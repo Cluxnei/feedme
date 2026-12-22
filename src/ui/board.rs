@@ -39,12 +39,25 @@ pub fn card(card: &Card) -> Html {
                 @if let Some(who) = card.assignee { (avatar(who)) }
                 (status(card.status))
                 @if card.expired { span { "· claim expirado" } }
-                span.spacer {}
-                @if card.comments > 0 {
-                    span title="Comentários" { (card.comments) " com." }
+                span.card-when {
+                    @if card.comments > 0 { (comment_count(card.comments)) }
+                    (relative_time(card.updated_at))
                 }
-                (relative_time(card.updated_at))
             }
+        }
+    }
+}
+
+/// A balloon and a number: words would not fit beside the rest of the foot.
+fn comment_count(count: usize) -> Html {
+    let label = match count {
+        1 => "1 comentário".to_owned(),
+        _ => format!("{count} comentários"),
+    };
+    html! {
+        span role="img" aria-label=(label) title=(label) {
+            svg viewBox="0 0 16 16" aria-hidden="true" { path d="M2 3h12v8H7.5L4.5 14v-3H2z" {} }
+            (count)
         }
     }
 }

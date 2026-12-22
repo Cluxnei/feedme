@@ -17,6 +17,8 @@
   /* Leaves a good strip of the next one in sight. */
   .column { flex-basis: 78%; scroll-snap-align: start; }
 }
+.card-when { display: flex; gap: 6px; margin-left: auto; }
+.card-when svg { width: 11px; height: 11px; margin-right: 3px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .key { color: var(--muted); font: 11px var(--mono); }
 .cards > .muted { padding: 0 2px; }
 .cards > .none { padding: 9px 10px; border: 1px dashed var(--line); border-radius: var(--radius); }
