@@ -66,6 +66,18 @@ pub enum Command {
         #[arg(long, value_name = "CARD")]
         by: String,
     },
+    /// Link a page to a card: its report, its specification
+    Link {
+        card: String,
+        #[arg(long)]
+        page: String,
+    },
+    /// Remove a page's link to a card. Neither is changed otherwise
+    Unlink {
+        card: String,
+        #[arg(long)]
+        page: String,
+    },
     /// Take a card to work on, so that nobody else does, and print it
     ///
     /// The claim ends by itself 15 minutes (or --lease) after the last `card heartbeat`. Claiming a
@@ -329,6 +341,10 @@ pub fn run(command: Command, client: Client, output: Output) -> Result<()> {
             &[],
             None,
         )?,
+        Command::Link { card, page } => return link(&client, output, Method::PUT, &card, &page),
+        Command::Unlink { card, page } => {
+            return link(&client, output, Method::DELETE, &card, &page);
+        }
         Command::Release { card } => act(&client, &card, "release")?,
         Command::Done { card } => act(&client, &card, "complete")?,
         Command::Archive { card } => client.send(
@@ -344,6 +360,30 @@ pub fn run(command: Command, client: Client, output: Output) -> Result<()> {
     };
     output.show(&card, line);
     Ok(())
+}
+
+/// Links or unlinks, and says which pages the card has now.
+fn link(client: &Client, output: Output, method: Method, card: &str, page: &str) -> Result<()> {
+    let card = client.ask(method, &["cards", card, "pages", page], &[], None)?;
+    output.show(&card, |card| match pages(card) {
+        pages if pages.is_empty() => format!("{}\nno pages", line(card)),
+        pages => format!("{}\npages: {pages}", line(card)),
+    });
+    Ok(())
+}
+
+/// The slugs of its pages, saying which are archived.
+fn pages(card: &Value) -> String {
+    let pages = card["pages"].as_array().into_iter().flatten();
+    let pages = pages.map(|page| {
+        let archived = if page["archived"] == true {
+            " (archived)"
+        } else {
+            ""
+        };
+        format!("{}{archived}", text(page, "/slug"))
+    });
+    pages.collect::<Vec<_>>().join(", ")
 }
 
 /// `complete` or `release`.
@@ -684,6 +724,7 @@ pub fn describe(card: &Value) -> String {
         ("claim lost by", claim("expired_claim")),
         ("blocked by", links("blocked_by")),
         ("blocks", links("blocks")),
+        ("pages", pages(card)),
         ("comments", comments),
         ("archived", when(card, "/archived_at")),
     ] {

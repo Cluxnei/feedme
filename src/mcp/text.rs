@@ -210,6 +210,13 @@ pub fn card(card: &Card, me: &str, comments: &Page<Comment>) -> String {
     }
     links(&mut out, "blocked by", &card.blocked_by);
     links(&mut out, "blocks", &card.blocks);
+    if !card.pages.is_empty() {
+        out.push_str("pages:\n");
+        for page in &card.pages {
+            let archived = if page.archived { " (archived)" } else { "" };
+            writeln!(out, "  {}{archived} — {}", page.slug, page.title).unwrap();
+        }
+    }
     if card.comments > 0 {
         writeln!(out, "comments ({}, newest first):", card.comments).unwrap();
         out.push_str(&self::comments(comments));
@@ -270,6 +277,25 @@ pub fn page(page: &PageInfo) -> String {
     let mut out = String::new();
     page_line(page, &mut out);
     out
+}
+
+/// The cards a page is linked to, on a line of its head.
+pub fn page_cards(out: &mut String, cards: &[Link]) {
+    if cards.is_empty() {
+        return;
+    }
+    let shown: Vec<String> = cards
+        .iter()
+        .take(20)
+        .map(|card| {
+            let archived = if card.archived { " (archived)" } else { "" };
+            format!("{}{archived}", card.key)
+        })
+        .collect();
+    write!(out, "\ncards: {}", shown.join(", ")).unwrap();
+    if shown.len() < cards.len() {
+        write!(out, " and {} more", cards.len() - shown.len()).unwrap();
+    }
 }
 
 /// A line for each page of the tree, indented by its level.

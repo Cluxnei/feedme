@@ -574,6 +574,74 @@ async fn a_role_applies_from_the_next_call_on() {
 }
 
 #[tokio::test]
+async fn pages_are_linked_to_cards() {
+    let s = serve().await;
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    bot.ok("create_card", json!({ "title": "Load test" })).await;
+    let report = json!({ "title": "Report", "body": "## Result\n\nFine", "card": "CAS-1" });
+    bot.ok("create_page", report).await;
+    let spec = json!({ "title": "Spec", "body": "What" });
+    bot.ok("create_page", spec).await;
+
+    let link = json!({ "card": "CAS-1", "link_page": "spec" });
+    bot.ok("update_card", link.clone()).await;
+    bot.ok("organize_page", json!({ "page": "spec", "archived": true }))
+        .await;
+    let listed = ["pages:\n  report — Report\n  spec (archived) — Spec\n"];
+    has(
+        &bot.ok("get_card", json!({ "card": "CAS-1" })).await,
+        &listed,
+    );
+    has(
+        &bot.ok("claim_card", json!({ "card": "CAS-1" })).await,
+        &listed,
+    );
+    for view in [
+        json!({ "page": "report" }),
+        json!({ "page": "report", "outline": true }),
+        json!({ "page": "report", "section": "Result" }),
+    ] {
+        has(&bot.ok("read_page", view).await, &["\ncards: CAS-1\n"]);
+    }
+
+    let unlink = json!({ "card": "CAS-1", "unlink_page": "spec" });
+    bot.ok("update_card", unlink.clone()).await;
+    let card = bot.ok("get_card", json!({ "card": "CAS-1" })).await;
+    assert!(!card.contains("spec"), "{card}");
+    bot.refused("update_card", unlink, &["link not found", "get_card"])
+        .await;
+    bot.refused("update_card", link, &["is archived", "archived=false"])
+        .await;
+    let both = json!({ "card": "CAS-1", "link_page": "report", "title": "x" });
+    bot.refused("update_card", both, &["nothing was changed", "link_page"])
+        .await;
+    let both = json!({ "card": "CAS-1", "link_page": "report", "unlink_page": "report" });
+    bot.refused("update_card", both, &["nothing was changed"])
+        .await;
+    let lost = json!({ "title": "Lost", "body": "", "card": "CAS-9" });
+    bot.refused("create_page", lost, &["no such card", "list_cards"])
+        .await;
+    bot.refused("read_page", json!({ "page": "lost" }), &["page not found"])
+        .await;
+
+    // Another workspace's page or card is no page or card.
+    let other = s.w.agent("loja", "other", Role::Member);
+    let other = s.http(&other, modern()).await;
+    let page = json!({ "title": "Theirs", "body": "x" });
+    other.ok("create_page", page).await;
+    for tool in ["link_page", "unlink_page"] {
+        let mut arguments = json!({ "card": "CAS-1" });
+        arguments[tool] = "theirs".into();
+        bot.refused("update_card", arguments, &["page not found"])
+            .await;
+    }
+    let theirs = json!({ "title": "Mine", "body": "", "card": "CAS-1" });
+    other
+        .refused("create_page", theirs, &["no such card"])
+        .await;
+}
+
+#[tokio::test]
 async fn another_workspace_does_not_exist() {
     let s = serve().await;
     let (_, bot) = s.agent("bot", Role::Admin).await;
