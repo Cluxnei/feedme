@@ -10,9 +10,10 @@
   const stateOf = (region) => states.get(region) ?? states.set(region, {}).get(region);
 
   // Do not pull the page from under someone: a field in use or filled in, an open dialog or menu.
+  // Disabled ones are the checkboxes of a task list, whose value never equals its default.
   const inUse = (region) =>
     region.querySelector('dialog[open], :popover-open') ||
-    [...region.querySelectorAll('input, textarea')].some(
+    [...region.querySelectorAll('input:enabled, textarea:enabled')].some(
       (field) => field === document.activeElement || field.value !== field.defaultValue);
 
   const refresh = (region) => {

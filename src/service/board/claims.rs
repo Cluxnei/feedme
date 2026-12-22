@@ -100,6 +100,7 @@ pub fn claim(app: &App, actor: &Actor, slug: &str, request: ClaimRequest) -> Res
             }
         };
 
+        log_lapsed(tx, &access, &card)?;
         // Whatever is there expired. Had it not, the primary key would refuse the insert.
         tx.execute(
             "DELETE FROM card_claims WHERE card_id = ?1 AND expires_at <= ?2",
@@ -251,10 +252,19 @@ pub(super) fn refuse_others(access: &Access, card: &Card, what: &str) -> Result<
 /// Forgets the card's claim, active or expired. `record` tells the log of an active one's release;
 /// leave it out where another event says as much.
 pub(super) fn end(tx: &WriteTx, access: &Access, card: &Card, record: bool) -> Result<()> {
+    log_lapsed(tx, access, card)?;
     tx.execute("DELETE FROM card_claims WHERE card_id = ?1", [&card.id])?;
     if record && let Some(claim) = &card.claim {
         let more = json!({ "agent": claim.agent.name, "agent_id": claim.agent.id });
         card.record(tx, access, "released", more)?;
+    }
+    Ok(())
+}
+
+/// For before the card's claim is deleted: it may have run out after `open` logged the others.
+fn log_lapsed(tx: &WriteTx, access: &Access, card: &Card) -> Result<()> {
+    if card.expired_claim.is_some() {
+        log_expired_in(tx, Some(&access.workspace.id))?;
     }
     Ok(())
 }
