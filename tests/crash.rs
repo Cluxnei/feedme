@@ -262,8 +262,12 @@ fn a_backup_made_while_agents_write_restores_whole() {
     let (_, before) = while_writing(&address, &tokens, 0, |saved| {
         let before: Vec<Saved> = std::mem::take(&mut *saved.lock().unwrap());
         let live = w.raw();
-        live.backup("main", restored.path().join("test.db"), None)
-            .unwrap();
+        live.backup(
+            "main",
+            restored.path().join("test.db"),
+            None::<fn(rusqlite::backup::Progress)>,
+        )
+        .unwrap();
         // Agents go on writing between the two, and during them.
         std::thread::sleep(Duration::from_millis(50));
         for workspace in std::fs::read_dir(w.dir.path().join("files")).unwrap() {
