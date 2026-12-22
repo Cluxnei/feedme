@@ -18,6 +18,3 @@ th, td { min-width: 8.5em; padding: 10px 14px; text-align: left; vertical-align:
 tr + tr > *, tbody tr > * { border-top: 1px solid var(--line); }
 thead th { color: var(--muted); font-weight: 600; }
 tbody th { font-weight: 650; }
-.lost { display: grid; min-height: 60vh; align-content: center; gap: 48px; padding: 40px 0; }
-.lost h1 { font-size: clamp(2.1rem, 4.6vw, 3.4rem); }
-.lost p { margin-top: 14px; max-width: 60ch; }

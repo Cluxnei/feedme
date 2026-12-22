@@ -45,7 +45,7 @@ jobs:
           persist-credentials: false
       - run: docker build -t feedme .
       - run: scripts/smoke-test-image.sh feedme
-      # deploy/ against that image: a good deploy, rollbacks, refusals, a restore; then nginx.
+      # deploy/ against that image: a good deploy, rollbacks, refusals, a restore; then nginx, with the site.
       - run: scripts/test-deploy.sh feedme
       - run: scripts/test-nginx.sh feedme
 
@@ -56,6 +56,9 @@ jobs:
         with:
           persist-credentials: false
       - run: shellcheck scripts/*.sh deploy/bin/feedme-ctl
+      # The site is in budget, and the archive of one is installed, refused and taken back as it should.
+      - run: python3 site/build.py --check
+      - run: scripts/test-site.sh
       - run: systemd-analyze verify deploy/systemd/feedme-backup@.service deploy/systemd/feedme-backup@.timer
       - name: actionlint 1.7.12
         run: >

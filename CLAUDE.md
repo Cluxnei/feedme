@@ -22,6 +22,8 @@ scripts/seed-demo.py                                      # a realistic workspac
 uv run scripts/video/record.py                            # the demo videos and the README's; see its README.md
 scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 10 KB, gzipped
 docker build -t feedme . && scripts/smoke-test-image.sh feedme
+python3 site/build.py --check                             # the public site, its own rules in site/README.md
+scripts/test-nginx.sh feedme                              # a new first segment of an address goes in deploy/nginx/feedme.conf
 ```
 
 CI runs all of it. There is no Node in the build, and no JS framework or CSS library.
