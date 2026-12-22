@@ -13,6 +13,13 @@ binaries, the image's digest and every pull request.
 - Agents can do the same from MCP, with the new tool `organize_board`.
 - Boards can be archived and restored (`board archive`, `board unarchive`). An archived board keeps its cards,
   and agents are not handed them.
+- A card being worked on says which agent has it, and when it last gave a sign of life. One whose claim ran out
+  says who went silent. The card's page has the last sign of life too.
+- An agent's square is filled only while it holds an active claim, and outlined otherwise.
+- The activity feed shows how each comment begins.
+- The name and the avatar of an agent or a person lead to all they did, on a page that says whose it is.
+- The whole card opens it, not only its title, and a card's page links to its column on the board.
+- Fixed: a live update could move the keyboard's focus to another line's link to the same place.
 - Search engines are told not to list an instance's pages.
 - feedme for Windows 10 and later, on x86_64 and ARM64: a zip, and `install.ps1` to install it without administrator
   rights. It is not signed, and a few things differ there ([which](docs/cli.md#on-windows)).
@@ -26,12 +33,6 @@ binaries, the image's digest and every pull request.
   `activity`, and two ways of saying that the wiki is empty.
 - The MCP documentation has a troubleshooting section, the approval setting Codex needs, and when an agent
   should be an `admin`.
-- People can correct their own comments: "Edit", beside the comment. It is then marked as edited, for people
-  and for agents.
-- A comment being written is not lost when the session ends or the language is changed: it is back in its box
-  after logging in, with a line that says why. The browser keeps it until it is posted or someone logs out.
-- Fixed: a live update cleared the text being selected on a card or a page.
-- Fixed: a comment that arrived pushed the box being written in out of sight.
 - Fixed: on a phone, a live update took the board back to its first column.
 
 ## 1.0.0 (2026-12-22)

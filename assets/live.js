@@ -62,6 +62,8 @@
     // A focused link or button keeps the focus if its replacement can be told by its address.
     const focused = region.contains(document.activeElement) && document.activeElement;
     const [id, href] = focused ? [focused.id, focused.getAttribute('href')] : [];
+    // Many lines link to the same agent: look first in the one that had the focus.
+    const line = focused && focused.closest('[data-live] [id]')?.id;
     // The box someone writes in, further down, stays where they see it.
     const field = !focused && document.activeElement?.matches('input, textarea') && document.activeElement;
     const { top: was, bottom } = field ? field.getBoundingClientRect() : {};
@@ -70,8 +72,10 @@
     if (bottom > 0 && was < innerHeight) {
       scrollBy({ top: field.getBoundingClientRect().top - was, behavior: 'instant' });
     }
+    // An avatar links to the same place as the name after it, and the keyboard skips it.
+    const link = `[href="${CSS.escape(href ?? '')}"]${focused?.tabIndex < 0 ? '' : ':not([tabindex="-1"])'}`;
     const again = (id && document.getElementById(id)) ||
-      (href && region.querySelector(`[href="${CSS.escape(href)}"]`));
+      (href && ((line && document.getElementById(line)) || region).querySelector(link));
     if (again) again.focus({ preventScroll: true });
   }
 
@@ -182,5 +186,8 @@
       time.textContent = minutes < 1 ? now
         : ago[unit].replace('{}', Math.floor(minutes / [1, 60, 1440][unit]));
     }
+    // A sign of life is not an event, so ask, or an agent at work would seem silent.
+    if (document.hidden || !getSelection().isCollapsed) return;
+    for (const region of regions()) if (region.querySelector('.working')) refresh(region);
   }, 30000);
 })();

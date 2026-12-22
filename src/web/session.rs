@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 
-use super::{WebError, WebResult};
+use super::{WebError, WebResult, activity};
 use crate::page::PageRequest;
 use crate::service::users::{self, User};
 use crate::service::{Access, Actor, auth, auth::Credential, events, workspaces};
@@ -165,11 +165,13 @@ impl Cx {
     /// The full page: the navigation around `content`, following the workspace's events.
     pub fn page(&self, title: &str, current: Nav, content: Html) -> Html {
         let workspace = &self.access.workspace;
+        let mine = activity::path_of(self.slug(), &self.session.user.id);
         let shell = Shell {
             lang: self.lang,
             workspace: (&workspace.slug, &workspace.name),
             workspaces: &self.workspaces,
             user: &self.session.user.display_name,
+            user_href: &mine,
             csrf: &self.session.csrf,
             current,
             here: &self.here,

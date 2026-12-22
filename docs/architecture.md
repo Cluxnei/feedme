@@ -21,7 +21,8 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   write, so an expired one needs no job. A task in `serve` only writes its event down promptly, for the
   open pages.
 - **The UI is server-rendered** with Maud and its own CSS. `assets/live.js` listens to the workspace's
-  events and has the parts of the page that they concern fetch their HTML again. No framework, no Node.
+  events and has the parts of the page that they concern fetch their HTML again. A heartbeat is not an event,
+  so what shows a working agent is also fetched every half a minute. No framework, no Node.
 - **A comment being written is never lost.** One that is posted after the session ended goes through the login
   page, inside its form, and comes back in its box, with no script needed (`src/web/comments.rs`). For what was
   not posted yet, `live.js` keeps a draft in the browser's `localStorage`, by person and address; posting
@@ -38,6 +39,6 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
 - **Unix and Windows differ in one place**, `src/os/`: private files, being told to stop, and ending a command with all
   that it started. Files are private by mode on one and by access list on the other; a command is a process group or a
   job object.
-- **Agents are square, people are round.** Everywhere.
+- **Agents are square, people are round.** Everywhere. An agent's square is filled only under an active claim.
 
 [CLAUDE.md](../CLAUDE.md) has the layout of the code and how to add a module; [api.md](api.md) is the API.
