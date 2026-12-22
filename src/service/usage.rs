@@ -268,6 +268,13 @@ impl Usage {
         }
     }
 
+    /// Counts a limit that is kept elsewhere, as that on open event streams is.
+    pub(crate) fn reached_a_limit(&self, actor: &Actor) {
+        if let Some(key) = key(actor) {
+            self.with(key, Instant::now(), |entry| entry.counts.limited += 1);
+        }
+    }
+
     /// Takes the counts out, and forgets who has none and is not being held back.
     fn drain(&self, now: Instant) -> Vec<(Key, Counts)> {
         let mut drained = Vec::new();

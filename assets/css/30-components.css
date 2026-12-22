@@ -94,7 +94,7 @@
 .usage table { width: 100%; border-collapse: collapse; }
 .usage tr { border-bottom: 1px solid var(--line); }
 .usage th, .usage td { padding: 7px 8px; text-align: left; vertical-align: top; }
-.usage th:first-child { padding-left: 0; }
+.usage th:first-child { position: sticky; left: 0; min-width: 150px; padding-left: 0; background: var(--bg); overflow-wrap: anywhere; }
 .usage thead th { color: var(--muted); font-size: 12px; font-weight: 400; vertical-align: bottom; }
 .usage .number { font-variant-numeric: tabular-nums; text-align: right; }
 .usage .unusual { max-width: 260px; color: var(--accent); font-size: 12px; font-weight: 400; }
