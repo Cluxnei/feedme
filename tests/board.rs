@@ -15,7 +15,7 @@ use feedme::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
 use feedme::service::board::{Kind, Place, Priority, comments};
 use feedme::service::events::{self, Event, Filter};
-use feedme::service::{Actor, Role, agents, search, workspaces};
+use feedme::service::{Actor, Role, agents, search, wiki, workspaces};
 use feedme::{App, Config, Result};
 use serde_json::json;
 
@@ -1085,9 +1085,10 @@ async fn the_api_does_a_whole_job() {
     let (_, card) = api("PATCH", "/cards/CAS-1", Some(json!({ "assignee": null }))).await;
     assert_eq!(card["assignee"], json!(null));
     let stale = Some(json!({ "version": 1, "title": "y" }));
+    let (status, error) = api("PATCH", "/cards/CAS-1", stale).await;
     assert_eq!(
-        api("PATCH", "/cards/CAS-1", stale).await.0,
-        StatusCode::CONFLICT
+        (status, &error["error"]["current_version"]),
+        (StatusCode::CONFLICT, &card["version"])
     );
 
     let body = Some(json!({ "body": "Pronto" }));
@@ -1320,4 +1321,27 @@ async fn every_event_of_the_board_is_described() {
     let href = format!("/w/casa/cards/{}", get(&w, "CAS-1").id);
     assert!(found.contains(&href));
     assert!(ana.get(&href).await.contains("Outro título"));
+}
+
+#[tokio::test]
+async fn texts_link_to_wiki_pages() {
+    let w = World::new();
+    let page = wiki::NewPage {
+        title: "Guia de deploy".into(),
+        ..Default::default()
+    };
+    wiki::create(&w.app, &w.ana, "casa", page).unwrap();
+    let described = NewCard {
+        // The block is never closed: the comment's link must survive it.
+        description: "Ver [[guia-de-deploy]] e [[nao-existe]]\n\n```\naberto".into(),
+        ..new("Card")
+    };
+    cards::create(&w.app, &w.ana, "casa", described).unwrap();
+    let body = "Segui [[guia-de-deploy|o guia]]".to_owned();
+    comments::create(&w.app, &w.ana, "casa", "CAS-1", body).unwrap();
+    let page = Browser::new(&w, "rui").get("/w/casa/cards/CAS-1").await;
+    for text in ["Guia de deploy</a>", "o guia</a>"] {
+        assert!(page.contains(text), "{text} in {page}");
+    }
+    assert!(page.contains("nao-existe</span>"));
 }

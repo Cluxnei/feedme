@@ -126,7 +126,8 @@ not done. `view=full` answers with whole cards, descriptions included.
   "priority": "high", "labels": ["api"], "ready": true, "version": 3 }
 ```
 
-**Fields.** `priority` is `none`, `low`, `medium`, `high` or `urgent`. `labels` are lowercased, and a
+**Fields.** `description` and comments are markdown, where `[[slug]]` links to a page as in the wiki.
+`priority` is `none`, `low`, `medium`, `high` or `urgent`. `labels` are lowercased, and a
 `PATCH` replaces them all. `assignee` is a member (id, username or display name) or an active
 agent (id or name); `null` clears it.
 `place` is `"top"`, `"bottom"`, `{"before": …}` or `{"after": …}`, naming a card in the same column (or,
@@ -135,7 +136,8 @@ for a column, one on the same board). A card that changes column goes to the bot
 unknown field is refused.
 
 **Versions.** `version` grows when the title, description, labels, priority, assignee, column or
-archiving changes. Send the one you read, and the change is refused with `409` if the card moved on.
+archiving changes. Send the one you read, and the change is refused with `409` and
+`current_version` if the card moved on.
 
 **Ready** means not `done`, not archived, and every blocker in a `done` column. An archived blocker that
 was not done still blocks.

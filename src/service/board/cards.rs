@@ -12,14 +12,12 @@ use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
 use crate::service::events::NewEvent;
 use crate::service::search::{Entry, to_fts};
-use crate::service::{check_text, new_id, query_all};
+use crate::service::{check_labels, check_text, new_id, query_all};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 
 const TITLE_MAX: usize = 200;
 const DESCRIPTION_MAX: usize = 50_000;
-const LABELS_MAX: usize = 20;
-const LABEL_MAX: usize = 40;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Card {
@@ -442,22 +440,6 @@ fn fold_label(label: &str) -> String {
     label.trim().to_lowercase()
 }
 
-/// Lowercase and without repeats, so that filtering by a label finds all of its cards.
-fn check_labels(labels: Vec<String>) -> Result<Vec<String>> {
-    let mut checked = Vec::new();
-    for label in labels {
-        let label = check_text("labels", &fold_label(&label), LABEL_MAX)?;
-        if !checked.contains(&label) {
-            checked.push(label);
-        }
-    }
-    if checked.len() > LABELS_MAX {
-        let message = format!("a card has at most {LABELS_MAX} labels");
-        return Err(Error::invalid("labels", message));
-    }
-    Ok(checked)
-}
-
 /// A markdown text: at most `max` characters, and no control characters but tabs and line breaks.
 pub(super) fn check_markdown(field: &'static str, value: String, max: usize) -> Result<String> {
     let bad = |c: char| c.is_control() && !matches!(c, '\n' | '\r' | '\t');
@@ -520,7 +502,7 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewCard) -> Result<Card
         let access = open(tx, actor, slug)?;
         let title = check_text("title", &new.title, TITLE_MAX)?;
         let description = check_markdown("description", new.description, DESCRIPTION_MAX)?;
-        let labels = check_labels(new.labels)?;
+        let labels = check_labels(&new.labels)?;
         let assignee = match &new.assignee {
             None => None,
             Some(person) => Some(find_person(tx, &access, "assignee", person)?),
@@ -645,10 +627,10 @@ pub fn update(app: &App, actor: &Actor, slug: &str, card: &str, patch: CardPatch
         if let Some(version) = patch.version
             && version != card.version
         {
-            return Err(Error::Conflict(format!(
-                "stale version: {} is at version {}, not {version}; read it again",
-                card.key, card.version
-            )));
+            return Err(Error::Stale {
+                base: version,
+                current: card.version,
+            });
         }
 
         let mut next = card.clone();
@@ -673,7 +655,7 @@ pub fn update(app: &App, actor: &Actor, slug: &str, card: &str, patch: CardPatch
             }
         }
         if let Some(labels) = patch.labels {
-            next.labels = check_labels(labels)?;
+            next.labels = check_labels(&labels)?;
             if next.labels != card.labels {
                 changes.insert(
                     "labels".into(),

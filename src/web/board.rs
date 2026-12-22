@@ -6,8 +6,7 @@ use axum::{Router, routing::get};
 use maud::{Html, html};
 use serde::Deserialize;
 
-use super::{CsrfForm, Cx, WebResult, activity};
-use crate::App;
+use super::{CsrfForm, Cx, WebResult, activity, wiki};
 use crate::page::{Page, PageRequest};
 use crate::service::Role;
 use crate::service::board::boards::{self, Board};
@@ -20,7 +19,8 @@ use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::board::{self as view, priority};
 use crate::ui::comment::{comment, comment_form};
 use crate::ui::shell::{Nav, page_header};
-use crate::ui::{Status, Who, avatar, live_region, markdown, relative_time, status, tag};
+use crate::ui::{Status, Who, avatar, live_region, relative_time, status, tag};
+use crate::{App, Result};
 
 /// Cards shown in a column. More than that and nobody reads them; the count tells the rest.
 const COLUMN_LIMIT: usize = 100;
@@ -160,13 +160,14 @@ async fn show_card(
     Query(older): Query<Older>,
 ) -> WebResult<Html> {
     let latest = older.comments.is_none();
-    let (card, comments) = load_card(&app, &cx, &reference, older.comments).await?;
+    let loaded = load_card(&app, &cx, &reference, older.comments).await?;
+    let card = &loaded.card;
     let path = cx.path(&format!("cards/{}", card.key));
-    let content = content(&cx, &card, &comments);
+    let content = content(&cx, &loaded);
     let content = html! {
         (page_header(&card.key, latest))
         @if latest {
-            (live_region(&format!("{path}/content"), &["card", "column", "board"], content))
+            (live_region(&format!("{path}/content"), &["card", "column", "board", "page"], content))
         } @else {
             (content)
             p { a href=(path) { "Voltar aos comentários mais recentes" } }
@@ -178,7 +179,7 @@ async fn show_card(
         }
         section.card-section aria-label="Histórico" {
             h2 { "Histórico" }
-            (live_region(&format!("{path}/history"), &["card"], history(&app, &cx, &card).await?))
+            (live_region(&format!("{path}/history"), &["card"], history(&app, &cx, card).await?))
         }
     };
     Ok(cx.page(&format!("{} {}", card.key, card.title), Nav::Board, content))
@@ -189,8 +190,8 @@ async fn card_content(
     cx: Cx,
     Path((_, reference)): Path<(String, String)>,
 ) -> WebResult<Html> {
-    let (card, comments) = load_card(&app, &cx, &reference, None).await?;
-    Ok(content(&cx, &card, &comments))
+    let loaded = load_card(&app, &cx, &reference, None).await?;
+    Ok(content(&cx, &loaded))
 }
 
 async fn card_history(
@@ -205,12 +206,20 @@ async fn card_history(
     history(&app, &cx, &card).await
 }
 
+/// A card, a page of its comments, and their texts as HTML.
+struct Loaded {
+    card: Card,
+    description: Html,
+    comments: Page<Comment>,
+    bodies: Vec<Html>,
+}
+
 async fn load_card(
     app: &App,
     cx: &Cx,
     reference: &str,
     older: Option<String>,
-) -> WebResult<(Card, Page<Comment>)> {
+) -> WebResult<Loaded> {
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
     let reference = reference.to_owned();
     let page = PageRequest {
@@ -220,13 +229,30 @@ async fn load_card(
     let loaded = app.call(move |app| {
         let card = cards::get(app, &actor, &slug, &reference)?;
         let comments = comments::list(app, &actor, &slug, &card.id, &page)?;
-        Ok((card, comments))
+        // One by one: an unclosed code block in one must not swallow the links of the next.
+        let render = |text: &str| wiki::render_body(app, &actor, &slug, text);
+        Ok(Loaded {
+            description: render(&card.description)?,
+            bodies: comments
+                .items
+                .iter()
+                .map(|item| render(&item.body))
+                .collect::<Result<_>>()?,
+            card,
+            comments,
+        })
     });
     Ok(loaded.await?)
 }
 
 /// Everything about the card but its history.
-fn content(cx: &Cx, card: &Card, comments: &Page<Comment>) -> Html {
+fn content(cx: &Cx, loaded: &Loaded) -> Html {
+    let Loaded {
+        card,
+        description,
+        comments,
+        bodies,
+    } = loaded;
     let links = |title: &str, links: &[Link]| {
         html! {
             @if !links.is_empty() {
@@ -279,7 +305,7 @@ fn content(cx: &Cx, card: &Card, comments: &Page<Comment>) -> Html {
             @if card.description.trim().is_empty() {
                 p.muted { "Sem descrição." }
             } @else {
-                (markdown(&card.description))
+                (description)
             }
         }
         (links("Bloqueado por", &card.blocked_by))
@@ -290,8 +316,8 @@ fn content(cx: &Cx, card: &Card, comments: &Page<Comment>) -> Html {
                 @let query = serde_urlencoded::to_string([("comments", cursor)]).unwrap_or_default();
                 p { a href={ (card_path(cx.slug(), &card.key)) "?" (query) } { "Comentários anteriores" } }
             }
-            @for item in comments.items.iter().rev() {
-                (comment(&item.id, person(&item.author), &item.body, item.created_at, item.edited_at.is_some()))
+            @for (item, body) in comments.items.iter().zip(bodies).rev() {
+                (comment(&item.id, person(&item.author), body.clone(), item.created_at, item.edited_at.is_some()))
             }
             @if comments.items.is_empty() { p.muted { "Nenhum comentário ainda." } }
         }
