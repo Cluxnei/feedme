@@ -53,8 +53,9 @@ pub struct CommentForm<'a> {
 /// when they are too much, or when there is neither text nor image: without it, the server says so.
 pub fn comment_form(lang: Language, form: &CommentForm) -> Html {
     let edits = form.cancel.is_some();
-    // With nothing written, "here is what you had written" would not be true.
-    let text_back = !(form.lost_images && form.text.trim().is_empty());
+    // Hidden, it waits for a draft. Beside news of the images it has to be true: the text was not taken for
+    // want of a session, and there is some.
+    let text_back = !form.lost_images || (form.unsent && !form.text.trim().is_empty());
     html! {
         form.comment-form method="post" action=(form.action) data-edited=[form.edited_at.map(Timestamp::rfc3339)]
              enctype=[form.images.map(|_| "multipart/form-data")] {

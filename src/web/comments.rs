@@ -70,8 +70,13 @@ pub(super) struct Unsent {
 pub(super) enum Back<'a> {
     /// It was sent already and could not be taken: the session had ended.
     Unsent { text: &'a str, lost_images: bool },
-    /// It was not accepted, and why.
-    Refused { text: &'a str, why: &'a str },
+    /// It was not accepted, and why. A browser does not send a file field back filled in, so the images
+    /// that came with it are lost, too.
+    Refused {
+        text: &'a str,
+        why: &'a str,
+        lost_images: bool,
+    },
 }
 
 impl<'a> Back<'a> {
@@ -81,7 +86,11 @@ impl<'a> Back<'a> {
             Some(Self::Unsent { text, lost_images }) => {
                 (form.text, form.unsent, form.lost_images) = (text, true, lost_images);
             }
-            Some(Self::Refused { text, why }) => (form.text, form.refused) = (text, Some(why)),
+            Some(Self::Refused {
+                text,
+                why,
+                lost_images,
+            }) => (form.text, form.refused, form.lost_images) = (text, Some(why), lost_images),
             None => {}
         }
     }
@@ -571,7 +580,11 @@ async fn save(
     let Some(why) = why_refused(cx.lang, &error, &body, false) else {
         return Err(error.into());
     };
-    let back = Back::Refused { text: &body, why };
+    let back = Back::Refused {
+        text: &body,
+        why,
+        lost_images: false,
+    };
     let page = edit_page(&app, &cx, &card, &comment, Some(back)).await?;
     Ok((StatusCode::UNPROCESSABLE_ENTITY, page).into_response())
 }

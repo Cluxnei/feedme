@@ -1075,6 +1075,15 @@ async fn people_comment_with_images() {
     for (parts, reason, kept) in [
         (nothing.to_vec(), "Write something, or choose an image.", ""),
         (
+            vec![
+                csrf.clone(),
+                part("body", None, long.as_bytes()),
+                part("images", Some("e.png"), &png()),
+            ],
+            "The images you had chosen could not be kept",
+            "The comment is too long",
+        ),
+        (
             vec![csrf.clone(), part("body", None, long.as_bytes())],
             "The comment is too long",
             "&lt;b&gt;é&lt;b&gt;é",

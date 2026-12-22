@@ -27,7 +27,7 @@ use crate::ui::shell::{Nav, page_header, page_header_with};
 use crate::ui::{
     Author, CardLink, Status, Who, card_link, live_region, page_link, relative_time, status, tag,
 };
-use crate::{App, Language, Result};
+use crate::{App, Error, Language, Result};
 
 /// Cards shown in a column. More than that and nobody reads them; the count tells the rest.
 const COLUMN_LIMIT: usize = 100;
@@ -543,6 +543,7 @@ async fn post_comment(
         return Ok(page.into_response());
     }
     let path = card_path(cx.slug(), &reference);
+    let had_images = !images.is_empty();
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
     let created = {
         let (card, body) = (reference.clone(), body.clone());
@@ -560,7 +561,13 @@ async fn post_comment(
     let Some(why) = why_refused(cx.lang, &error, &body, true) else {
         return Err(error.into());
     };
-    let back = Back::Refused { text: &body, why };
+    // One about the images says so itself.
+    let about_text = matches!(&error, Error::Invalid { field: "body", .. });
+    let back = Back::Refused {
+        text: &body,
+        why,
+        lost_images: had_images && about_text,
+    };
     let page = card_page(&app, &cx, &reference, None, Some(back)).await?;
     Ok((StatusCode::UNPROCESSABLE_ENTITY, page).into_response())
 }
