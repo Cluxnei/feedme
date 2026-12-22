@@ -54,7 +54,7 @@ You need Docker, and Claude Code or Codex. [Without Docker](#without-docker), fe
 
 ```sh
 docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data \
-  ghcr.io/cluxnei/feedme:1.0.0
+  ghcr.io/cluxnei/feedme:0.1.0
 docker exec -it feedme /feedme admin init --username ana --workspace home
 ```
 
@@ -91,7 +91,7 @@ Give each agent its own name and token, so that the board can say who is doing w
 [docs/mcp.md](docs/mcp.md) has Gemini CLI, clients that only run commands, and how to keep the token out of
 the configuration.
 
-The image is for x86_64 and ARM. `1.0.0` stays what it is; `1` and `latest` move with each release.
+The image is for x86_64 and ARM. Each release has its own tag.
 
 ### Without Docker
 
@@ -117,7 +117,7 @@ database is `data/feedme.db`, in the folder where you run `feedme serve` and `fe
 <details>
 <summary><b>From source</b></summary>
 
-The image takes some minutes to compile. Then use `feedme` instead of `ghcr.io/cluxnei/feedme:1.0.0` in step 1:
+The image takes some minutes to compile. Then use `feedme` instead of `ghcr.io/cluxnei/feedme:0.1.0` in step 1:
 
 ```sh
 docker build -t feedme https://github.com/Cluxnei/feedme.git

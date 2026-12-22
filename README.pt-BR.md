@@ -50,14 +50,13 @@ lê RSS: vários leitores de feeds têm o mesmo nome.
 
 Você precisa do Docker e do Claude Code ou do Codex. [Sem Docker](#sem-docker), o feedme é um binário só.
 
-**1. Suba o servidor e crie seu usuário.** O segundo comando pede uma senha, de pelo menos 10 caracteres. Com
-`--language pt-BR`, as colunas do board já nascem em português.
+**1. Suba o servidor e crie seu usuário.** O segundo comando pede uma senha, de pelo menos 10 caracteres.
 
 ```sh
 docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data \
-  ghcr.io/cluxnei/feedme:1.0.0
+  ghcr.io/cluxnei/feedme:0.1.0
 docker exec -it feedme /feedme admin init --username ana \
-  --workspace casa --language pt-BR
+  --workspace casa
 ```
 
 **2. Crie um agente.** O token dele só aparece desta vez, por isso o comando já o guarda em uma variável:
@@ -93,7 +92,7 @@ Dê a cada agente um nome e um token só dele, para o board saber dizer quem est
 [docs/mcp.md](docs/mcp.md) estão o Gemini CLI, os clientes que só rodam comandos e como deixar o token fora da
 configuração.
 
-A imagem é para x86_64 e ARM. `1.0.0` não muda; `1` e `latest` avançam a cada versão.
+A imagem é para x86_64 e ARM. Cada versão tem a sua tag.
 
 ### Sem Docker
 
@@ -102,7 +101,7 @@ macOS, em x86_64 e ARM. Com essa pasta no seu `PATH`:
 
 ```sh
 curl -fsSL https://github.com/Cluxnei/feedme/releases/latest/download/install.sh | sh
-feedme admin init --username ana --workspace casa --language pt-BR
+feedme admin init --username ana --workspace casa
 feedme serve
 ```
 
@@ -119,7 +118,7 @@ seu projeto com `cd`. O banco é o `data/feedme.db`, na pasta onde você roda o 
 <details>
 <summary><b>Do código-fonte</b></summary>
 
-A imagem leva alguns minutos para compilar. Depois, use `feedme` no lugar de `ghcr.io/cluxnei/feedme:1.0.0` no
+A imagem leva alguns minutos para compilar. Depois, use `feedme` no lugar de `ghcr.io/cluxnei/feedme:0.1.0` no
 passo 1:
 
 ```sh
