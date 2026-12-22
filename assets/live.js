@@ -157,13 +157,14 @@
     form.addEventListener('paste', (event) => {
       if (!event.clipboardData.types.includes('text/plain')) take(event, event.clipboardData);
     });
-    form.addEventListener('dragover', (event) => {
+    // On the whole page: next to the form, the browser would open the file in place of what was typed.
+    document.addEventListener('dragover', (event) => {
       if (event.dataTransfer.types.includes('Files')) event.preventDefault();
     });
-    form.addEventListener('drop', (event) => {
-      // Whatever file it is: the browser would open it in place of the page, and of what was typed.
-      if (event.dataTransfer.files.length) event.preventDefault();
-      take(event, event.dataTransfer);
+    document.addEventListener('drop', (event) => {
+      if (!event.dataTransfer.files.length) return;
+      event.preventDefault();
+      if (form.contains(event.target)) take(event, event.dataTransfer);
     });
     field.addEventListener('change', check);
     check(); // The browser may have kept the files of a page that was left and come back to.
