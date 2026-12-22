@@ -444,6 +444,9 @@ disk is short the backup stops, and says so. Copy `backups/` to another machine 
   `docker compose exec feedme /feedme admin delete-removed-files`. Its copy in `backups/files` or
   `backups/files-removed` has the same name, which is the file's id: delete that too.
 
+feedme's own settings about files, [limits](configuration.md) and [where they are](configuration.md#where-files-are), go under
+`environment` in `compose.yaml`: what is only in `.env` does not reach the container.
+
 **With files in S3**, `feedme-ctl` backs up the database alone, and says on a restore how many files it did not find in
 the volume. The 30 days still hold, so a restored database finds its files in the bucket. What no command here covers is
 losing the bucket: turn on versioning or replication in the service, or copy it elsewhere with
