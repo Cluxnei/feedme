@@ -8,7 +8,12 @@
 | `--listen` | `FEEDME_LISTEN` | `127.0.0.1:3000` | In the image, `0.0.0.0:3000` |
 | `--secure-cookies` | `FEEDME_SECURE_COOKIES` | off | **Set it when people reach feedme over https.** It also sends `Strict-Transport-Security`: browsers then refuse plain http for this host, not its subdomains, for two years after their last visit |
 | `--trust-proxy` | `FEEDME_TRUST_PROXY` | off | Read client addresses from `X-Forwarded-For`, for login throttling. Set it behind a reverse proxy, and only there |
+| `--contact` | `FEEDME_CONTACT` | | Where who is [suspended](moderation.md) can appeal, which they are shown: an email address, a link starting with `https://`, or a few words |
 | | `RUST_LOG` | `info` | Log filter |
+
+The page that connects an agent writes this instance's address into its commands. It is the `Host` that the browser
+asked for, so a reverse proxy has to pass that on, and it is `https://` with `--secure-cookies`, or with `--trust-proxy` and an
+`X-Forwarded-Proto` of `https`.
 
 `feedme mcp`, the [bridge for agents](mcp.md#clients-that-only-run-commands), runs beside the agent and
 takes only these, as do the [agents' commands](cli.md):

@@ -14,6 +14,14 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
 - **Events commit with the change.** `tx.record(…)` appends to the log inside the write transaction. After
   the commit, a broadcast wakes the open streams, which read the log from where each one is. The
   broadcast carries no data, so lagging, reconnecting or a write by another process cannot lose an event.
+- **A suspension is judged at each request**, in `auth::authenticate` and in `Access::require`, and by the clock, like a
+  claim: nothing is copied to the sessions, tokens or agents that it reaches, so it holds at once and ends without
+  a trace. A session that is older than a suspension of its person never works again.
+- **What the instance's admins do about abuse is not open to agents.** There is no API endpoint and no MCP tool for
+  it, and `require_instance_admin` refuses every agent, whoever it answers to and whatever its role: an agent reads
+  what others write, and "ban ana" can be in a comment. It is done with `feedme admin` or at `/admin`, by a person,
+  and goes to an append-only log. Its tables (`suspensions`, `audit`) refer to nothing by foreign key: they are
+  about accounts, and will live apart from the workspaces. [moderation.md](moderation.md)
 - **A refusal reaches a client that is still sending.** What a handler leaves of a request's body is read and
   thrown away, up to 1 MB and 5 seconds, by one layer around the router (`src/http/unread.rs`). Closing the
   connection on it instead resets the client's, which can lose the answer. Past the limits it is closed, so
@@ -21,6 +29,11 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
 - **The CLI's agent commands are a client of the API**, not of the service layer: they work from any machine,
   with a token. Only `serve` and `admin` open the database.
 - **Search is one FTS5 index** that modules write to with `tx.index(…)`, in the same transaction too.
+- **A token is shown once, a code goes in its place where text stays.** Only hashes of both are stored. The page that
+  connects an agent answers the form with the token itself, never a redirect, so it is in no address, and loading the page
+  again offers another. What is pasted into an agent has a one-time code, which the command line exchanges.
+- **A token's first use is an event**, which is how that page knows. After it, the time of the last use is
+  written at most once a minute.
 - **A claim is a lease, judged by the clock.** Whether one is active is `expires_at > now` in every read and
   write, so an expired one needs no job. A task in `serve` only writes its event down promptly, for the
   open pages.

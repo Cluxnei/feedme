@@ -2,6 +2,7 @@
 //! `api`, a page in `web`, a line on stderr in `cli`.
 
 use crate::service::board::boards::Refusal;
+use crate::service::suspensions::{self, Notice};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -18,6 +19,9 @@ pub enum Error {
     TokenRefused,
     #[error("{0}")]
     Forbidden(String),
+    /// Who is asking, or the workspace they ask for, is suspended.
+    #[error("{0}")]
+    Suspended(Box<Notice>),
     /// The request could not be understood at all.
     #[error("{0}")]
     BadRequest(String),
@@ -32,6 +36,9 @@ pub enum Error {
     /// A rule of boards and columns.
     #[error(transparent)]
     Board(#[from] Refusal),
+    /// A rule of what admins do about abuse.
+    #[error(transparent)]
+    Suspending(#[from] suspensions::Refusal),
     /// An edit made on a version that is no longer the current one.
     #[error("based on version {base}, but the current version is {current}")]
     Stale { base: i64, current: i64 },
@@ -64,9 +71,12 @@ impl Error {
             Self::NotFound(_) => "not_found",
             Self::Unauthenticated | Self::NoToken | Self::TokenRefused => "unauthenticated",
             Self::Forbidden(_) => "forbidden",
+            Self::Suspended(_) => "suspended",
             Self::BadRequest(_) => "bad_request",
             Self::Invalid { .. } => "invalid",
-            Self::Conflict(_) | Self::Board(_) | Self::Stale { .. } => "conflict",
+            Self::Conflict(_) | Self::Board(_) | Self::Suspending(_) | Self::Stale { .. } => {
+                "conflict"
+            }
             Self::RateLimited { .. } | Self::TooManyStreams { .. } => "rate_limited",
             Self::Internal(_) => "internal",
         }
@@ -76,10 +86,10 @@ impl Error {
         match self {
             Self::NotFound(_) => 404,
             Self::Unauthenticated | Self::NoToken | Self::TokenRefused => 401,
-            Self::Forbidden(_) => 403,
+            Self::Forbidden(_) | Self::Suspended(_) => 403,
             Self::BadRequest(_) => 400,
             Self::Invalid { .. } => 422,
-            Self::Conflict(_) | Self::Board(_) | Self::Stale { .. } => 409,
+            Self::Conflict(_) | Self::Board(_) | Self::Suspending(_) | Self::Stale { .. } => 409,
             Self::RateLimited { .. } | Self::TooManyStreams { .. } => 429,
             Self::Internal(_) => 500,
         }

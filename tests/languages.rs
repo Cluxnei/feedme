@@ -7,10 +7,12 @@ use std::collections::BTreeSet;
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode, header};
 use common::{PASSWORD, World, text};
+use feedme::service::audit::Via;
 use feedme::service::board::boards;
 use feedme::service::board::cards::{self, CardPatch, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
 use feedme::service::board::{Priority, comments, pages};
+use feedme::service::suspensions::{self, Kind, NewSuspension};
 use feedme::service::{Actor, Role, auth, wiki, workspaces};
 use feedme::{App, Language};
 use serde_json::{Value, json};
@@ -166,10 +168,10 @@ async fn a_fragment_keeps_the_language_of_its_page() {
     let cookie = format!("{session}; feedme_language=pt-BR");
     let headers = [("cookie", cookie.as_str()), ("accept-language", "pt-BR")];
     let (_, fragment) = get(&w, "/w/casa/board/columns", &headers).await;
-    assert!(fragment.contains("Nenhum card"));
+    assert!(fragment.contains("Quem cria os cards"));
     let page = [headers[0], headers[1], ("x-page-language", "en")];
     let (_, fragment) = get(&w, "/w/casa/board/columns", &page).await;
-    assert!(fragment.contains("No cards") && !fragment.contains("Nenhum card"));
+    assert!(fragment.contains("Your agents create") && !fragment.contains("Quem cria"));
 
     // The script says so, and has no words of its own.
     let (_, script) = get(&w, "/assets/live.js", &[]).await;
@@ -291,8 +293,11 @@ fn may_be_shared(text: &str) -> bool {
         "Cards",
         "card",
         "item",
+        "Workspace",
         "Workspaces",
+        "workspace",
         "admin",
+        "rui",
         "feedme",
         "Design system",
         // A workspace's columns are its own data.
@@ -311,6 +316,7 @@ fn may_be_shared(text: &str) -> bool {
         "Loja",
         "ana",
         "root",
+        "system",
         "test",
     ];
     // The end of a sentence with a version, and the durations.
@@ -320,8 +326,12 @@ fn may_be_shared(text: &str) -> bool {
         .trim_end()
         .parse::<u32>()
         .is_ok();
+    // Of a suspension.
+    let reference = text.len() == 12 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
     let known = || text.split(" › ").all(|part| SHARED.contains(&part));
-    text.contains("zz") || short || duration || known()
+    // The start of a token, by which to recognise it.
+    let prefix = text.starts_with("fdm_");
+    text.contains("zz") || prefix || short || duration || reference || known()
 }
 
 /// A workspace with something for every part of every page to say.
@@ -468,8 +478,48 @@ fn furnish(w: &World) -> Vec<String> {
     ] {
         paths.push(format!("/w/zz/pages/{top}/{part}"));
     }
+    // Its admin's pages, with something to say about each kind.
+    for (kind, name, ban) in [
+        (Kind::User, "rui", true),
+        (Kind::User, "outsider", false),
+        (Kind::Agent, "zz/zz-late", false),
+        (Kind::Workspace, "loja", false),
+    ] {
+        let new = NewSuspension {
+            reason: "zz why".into(),
+            note: Some("zz note".into()),
+            until: (!ban).then_some(feedme::time::Timestamp(4_000_000_000_000)),
+            ban,
+        };
+        suspensions::suspend(app, root, Via::Cli, kind, name, new).unwrap();
+    }
+    suspensions::reinstate(app, root, Via::Web, Kind::User, "outsider", "zz fine").unwrap();
+    for path in [
+        "",
+        "/log",
+        "/log?limit=2",
+        "?limit=1",
+        "/find?kind=agent&name=zz",
+        "/users/ana",
+        "/users/rui",
+        "/users/root",
+        "/agents/zz/zz-late",
+        "/agents/zz/zz-bot",
+        "/workspaces/loja",
+        "/workspaces/zz",
+    ] {
+        paths.push(format!("/admin{path}"));
+    }
+    paths.push("/w/loja/board".into());
     // Pages with nothing to show, and those outside a workspace.
-    for path in ["board", "wiki", "pages", "activity?actor=nobody"] {
+    for path in [
+        "board",
+        "wiki",
+        "pages",
+        "activity?actor=nobody",
+        "agents",
+        "connect",
+    ] {
         paths.push(format!("/w/zz-bare/{path}"));
     }
     for path in [
@@ -504,6 +554,14 @@ async fn every_page_is_whole_in_both_languages() {
     // The viewer sees a card without the form. Who is in no workspace gets an empty picker.
     let mut visits: Vec<(usize, String)> = paths.drain(..).map(|path| (0, path)).collect();
     visits.extend([(1, "/w/zz/cards/ZZ-1".into()), (2, "/workspaces".into())]);
+    visits.extend([(1, "/w/zz/connect".into()), (1, "/w/zz/agents".into())]);
+    // Its newest agent was given a token, and never came. This one did.
+    let old = "UPDATE agent_tokens SET last_used_at = unixepoch() * 1000
+        WHERE agent_id = (SELECT id FROM agents WHERE name = 'zz-bot')";
+    w.raw().execute(old, []).unwrap();
+    for path in ["connect", "connect?agent=zz-bot", "agents"] {
+        visits.push((0, format!("/w/zz/{path}")));
+    }
     visits.push((3, "/login".into()));
     let mut problems = BTreeSet::new();
     let mut seen = 0;
@@ -557,19 +615,30 @@ async fn design_shows_either_language() {
     // The sample contents that do not depend on the language.
     let shared: BTreeSet<_> = texts(&english)
         .intersection(&texts(&portuguese))
-        .filter(|text| !may_be_shared(text))
+        // Nor what connects an agent: addresses, commands and settings.
+        .filter(|text| !may_be_shared(text) && !text.contains("feedme.example.com"))
         .cloned()
         .collect();
     let expected = [
+        "--scope user",
         "Ana Lima",
+        "Authorization: Bearer fdm_…",
         "Avatar",
+        "Claude Code",
+        "Codex",
+        "Cursor",
         "Login",
         "Markdown",
         "Rui Costa",
+        "abuse@example.org",
         "accent",
         "api",
         "bug",
+        "claude",
+        "codex",
+        "codex exec",
         "codex-api",
+        "default_tools_approval_mode = &quot;approve&quot;",
         "docker run -v feedme:/data -p 3000:3000 feedme",
         "feedme serve",
         "infra",
@@ -580,6 +649,8 @@ async fn design_shows_either_language() {
         "text",
         "throttle.rs",
         "volume",
+        "~/.codex/config.toml",
+        "~/.cursor/mcp.json",
     ];
     assert_eq!(shared, expected.map(String::from).into());
 }
@@ -683,6 +754,7 @@ async fn activity_sentences_are_whole_in_each_language() {
         ("member", "removed", json!({"name": "Rui"}), "removed Rui from the workspace", "removeu Rui do workspace"),
         ("member", "role_changed", json!({"name": "Rui", "from": "viewer", "role": "member"}), "changed the role of Rui from viewer to member", "mudou o papel de Rui de leitor para membro"),
         ("agent", "created", json!({"name": "bot", "role": "member"}), "created the agent bot as member", "criou o agente bot como membro"),
+        ("agent", "connected", json!({"name": "bot", "label": "cli"}), "connected, with the token cli", "se conectou, com o token cli"),
         ("agent", "deactivated", json!({"name": "bot"}), "deactivated the agent bot", "desativou o agente bot"),
         ("token", "created", json!({"label": "cli", "agent": "bot"}), "created the token cli for bot", "criou o token cli para bot"),
         ("token", "revoked", json!({"label": "cli", "agent": "bot"}), "revoked the token cli of bot", "revogou o token cli de bot"),

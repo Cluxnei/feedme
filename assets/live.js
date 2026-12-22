@@ -125,6 +125,38 @@
     follow();
   }
 
+  // ---- Copying, and choices that are kept ----
+
+  // This page shows something once. Loading it again must not send the form that made it again.
+  const once = document.querySelector('[data-once]');
+  if (once) history.replaceState(null, '', once.dataset.once);
+
+  root.dataset.script = 'on'; // shows the buttons
+  document.addEventListener('click', async ({ target }) => {
+    const button = target.closest('.copy button');
+    if (!button) return;
+    const text = button.previousElementSibling;
+    try {
+      await navigator.clipboard.writeText(text.textContent);
+    } catch {
+      // Browsers only have a clipboard for pages over https. This way is old, and works.
+      getSelection().selectAllChildren(text);
+      if (!document.execCommand('copy')) return;
+    }
+    const words = button.dataset.words ??= button.textContent;
+    button.textContent = button.dataset.done;
+    setTimeout(() => { button.textContent = words; }, 2000);
+  });
+
+  for (const input of document.querySelectorAll('.choice input')) {
+    const key = `choice-${input.name}`;
+    // Storage may be off: then the choice lasts as long as the page.
+    try {
+      if (localStorage.getItem(key) === input.value) input.checked = true;
+      input.addEventListener('change', () => localStorage.setItem(key, input.value));
+    } catch {}
+  }
+
   // ---- Drafts ----
 
   // A comment being written stays in this browser, by person and address, until it is posted or

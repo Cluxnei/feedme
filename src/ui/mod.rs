@@ -10,6 +10,7 @@ pub mod basics;
 pub mod board;
 pub mod brand;
 pub mod comment;
+pub mod connect;
 pub mod diff;
 pub mod form;
 pub mod layout;
@@ -18,6 +19,7 @@ pub mod login;
 pub mod markdown;
 pub mod search;
 pub mod shell;
+pub mod suspension;
 pub mod tree;
 pub mod wiki;
 
@@ -54,7 +56,9 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         comment::samples(lang),
         search::samples(lang),
         form::samples(lang),
+        connect::samples(lang),
         login::samples(lang),
+        suspension::samples(lang),
     ]
     .into_iter()
     .flatten()

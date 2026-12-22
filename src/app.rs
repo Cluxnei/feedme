@@ -21,6 +21,8 @@ pub struct Config {
     pub secure_cookies: bool,
     /// Take the client's address from the last `X-Forwarded-For` entry.
     pub trust_proxy: bool,
+    /// Where who is suspended can appeal: an email address, a link, or a few words.
+    pub contact: Option<String>,
 }
 
 impl Config {
@@ -29,6 +31,7 @@ impl Config {
             database: database.into(),
             secure_cookies: false,
             trust_proxy: false,
+            contact: None,
         }
     }
 }
@@ -45,6 +48,10 @@ struct Inner {
     changes: broadcast::Sender<Arc<str>>,
     shutdown: watch::Sender<bool>,
     login_throttle: Throttle,
+    /// Of the tokens that a person asks for, by their id.
+    token_throttle: Throttle,
+    /// Of the one-time codes that an address tries.
+    code_throttle: Throttle,
     /// How many event streams each identity holds open now.
     streams: Mutex<HashMap<String, usize>>,
 }
@@ -57,6 +64,8 @@ impl App {
             changes: broadcast::Sender::new(256),
             shutdown: watch::Sender::new(false),
             login_throttle: Throttle::default(),
+            token_throttle: Throttle::default(),
+            code_throttle: Throttle::default(),
             streams: Mutex::default(),
         })))
     }
@@ -66,12 +75,19 @@ impl App {
     }
 
     pub fn read<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
-        self.0.db.read(f)
+        self.0
+            .db
+            .read(f)
+            .map_err(|error| self.say_whom_to_ask(error))
     }
 
     /// Runs `f` in one write transaction, then announces the events it recorded.
     pub fn write<T>(&self, f: impl FnOnce(&WriteTx) -> Result<T>) -> Result<T> {
-        let (value, mut touched) = self.0.db.write(f)?;
+        let (value, mut touched) = self
+            .0
+            .db
+            .write(f)
+            .map_err(|error| self.say_whom_to_ask(error))?;
         touched.sort_unstable();
         touched.dedup();
         for workspace_id in touched {
@@ -79,6 +95,14 @@ impl App {
             let _ = self.0.changes.send(workspace_id.into());
         }
         Ok(value)
+    }
+
+    /// Whatever refused, the service layer included, knows the database and not the configuration.
+    fn say_whom_to_ask(&self, mut error: Error) -> Error {
+        if let Error::Suspended(notice) = &mut error {
+            notice.contact.clone_from(&self.0.config.contact);
+        }
+        error
     }
 
     /// Calls blocking service code from async code.
@@ -107,6 +131,14 @@ impl App {
 
     pub(crate) fn login_throttle(&self) -> &Throttle {
         &self.0.login_throttle
+    }
+
+    pub(crate) fn token_throttle(&self) -> &Throttle {
+        &self.0.token_throttle
+    }
+
+    pub(crate) fn code_throttle(&self) -> &Throttle {
+        &self.0.code_throttle
     }
 
     /// Takes a place for one more event stream of `identity` (an agent or a person, keyed by who it

@@ -951,6 +951,18 @@ fn dependency_changed(
     find(tx, access, &card.id)
 }
 
+/// Whether the workspace has any card, archived ones included.
+pub fn exist(app: &App, actor: &Actor, slug: &str) -> Result<bool> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        Ok(connection.query_row(
+            "SELECT EXISTS (SELECT 1 FROM cards WHERE workspace_id = ?1)",
+            [&access.workspace.id],
+            |row| row.get(0),
+        )?)
+    })
+}
+
 /// A board as the web shows it: each column with its first `limit` cards.
 pub fn overview(
     app: &App,
