@@ -1,5 +1,4 @@
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -7,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::{ApiResult, Body, Caller, Params};
 use crate::page::{Page, PageRequest};
-use crate::service::members::{self, Member};
+use crate::service::members::{self, Member, Removed};
 use crate::service::usage::{self, Standing};
 use crate::service::workspaces::{self, Workspace};
 use crate::service::{Role, agents};
@@ -124,8 +123,7 @@ async fn remove_member(
     State(app): State<App>,
     caller: Caller,
     Path((ws, username)): Path<(String, String)>,
-) -> ApiResult<StatusCode> {
-    app.call(move |app| members::remove(app, &caller.actor, &ws, &username))
-        .await?;
-    Ok(StatusCode::NO_CONTENT)
+) -> ApiResult<Json<Removed>> {
+    let removed = app.call(move |app| members::remove(app, &caller.actor, &ws, &username));
+    Ok(Json(removed.await?))
 }

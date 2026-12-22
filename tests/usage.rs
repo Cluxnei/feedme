@@ -239,6 +239,28 @@ async fn an_address_is_held_up_only_for_what_is_not_accepted() {
     assert!(row(&w, Kind::Address, "10.0.0.7").limited >= 3);
 }
 
+#[tokio::test]
+async fn a_browser_that_was_here_before_is_not_held_up_by_its_address() {
+    let w = world(Limits {
+        refused: 1,
+        ..Limits::default()
+    });
+    let ana = auth::log_in_from(&w.app, "ana", PASSWORD, "10.0.0.7", None).unwrap();
+    for _ in 0..4 {
+        api(&w, "nope").await;
+    }
+    let page = async |cookies: String| get(&w, "/w/casa/board", &[("cookie", &cookies)]).await;
+    retry_after(&page("feedme_session=over; feedme_device=nope".into()).await);
+    // Its session ran out: to the login, like any other day.
+    let known = page(format!("feedme_session=over; feedme_device={}", ana.device)).await;
+    assert_eq!(known.status(), 303);
+    // By itself it opens nothing, and it is no credential of the API.
+    let alone = page(format!("feedme_device={}", ana.device)).await;
+    assert_eq!(alone.status(), 303);
+    let session = page(format!("feedme_session={}", ana.device)).await;
+    assert_ne!(session.status(), 200);
+}
+
 #[test]
 fn logins_that_the_throttle_stops_are_limits_reached() {
     let w = world(Limits::default());
@@ -440,4 +462,57 @@ async fn a_comment_posted_is_one_request() {
         assert_eq!(w.send(request).await.status(), 303);
         assert_eq!(requests(), before + 1, "{kind}");
     }
+}
+
+#[tokio::test]
+async fn an_agent_sees_what_is_left_before_it_is_refused() {
+    let w = world(Limits {
+        requests: 0,
+        writes: 5,
+        workspace_writes: 20,
+        ..Limits::default()
+    });
+    let bot = w.agent("casa", "bot", Role::Member);
+    let other = w.agent("casa", "other", Role::Viewer);
+    let spy = w.agent("loja", "spy", Role::Viewer);
+    let limits = async |agent: &TestAgent| {
+        let (status, limits) = w.api(&agent.token, "GET", "/me/limits", None).await;
+        assert_eq!(status, 200);
+        limits
+    };
+    let none = json!({ "per_minute": null, "left": null });
+    let card = |n: i32| Some(json!({ "title": format!("Card {n}") }));
+    let before = limits(&bot).await;
+    assert_eq!(before["own"]["requests"], none);
+    assert_eq!(before["own"]["writes"]["per_minute"], 5);
+    for n in 0..2 {
+        let made = w
+            .api(&bot.token, "POST", "/workspaces/casa/cards", card(n))
+            .await;
+        assert_eq!(made.0, 201);
+    }
+    let left =
+        |limits: &serde_json::Value, of: &str| limits[of]["writes"]["left"].as_i64().unwrap();
+    let after = limits(&bot).await;
+    assert!(left(&after, "own") < left(&before, "own"), "{after}");
+    assert!(left(&after, "workspace") < left(&before, "workspace"));
+    // Another agent has its own, and shares the workspace's; another workspace notices nothing.
+    let others = limits(&other).await;
+    assert!(left(&others, "own") > left(&after, "own"), "{others}");
+    assert!(left(&others, "workspace") < left(&before, "workspace"));
+    let elsewhere = limits(&spy).await;
+    assert!(left(&elsewhere, "workspace") > left(&others, "workspace"));
+    assert_eq!(elsewhere["files"]["used"], 0);
+
+    // It is the same count that refuses: whoever is told so had one change left at most.
+    for n in 2..20 {
+        let last = left(&limits(&bot).await, "own");
+        w.api(&bot.token, "POST", "/workspaces/casa/cards", card(n))
+            .await;
+        if w.api(&bot.token, "GET", "/me", None).await.0 == 429 {
+            assert!(last <= 1, "{last}");
+            return;
+        }
+    }
+    panic!("never refused");
 }

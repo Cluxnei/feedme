@@ -31,6 +31,7 @@ scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤
 scripts/test-s3.sh                                        # the tests of files again, on a real S3 service
 docker build -t feedme . && scripts/smoke-test-image.sh feedme
 python3 site/build.py --check                             # the public site, its own rules in site/README.md
+cargo test --test parity                                  # each API route has a command and a tool, or a reason
 scripts/test-nginx.sh feedme                              # a new first segment of an address goes in deploy/nginx/feedme.conf
 ```
 
@@ -111,6 +112,8 @@ should not need to change.
    in `assets/css/40-board.css` or `50-wiki.css`, using the tokens in `00-tokens.css`.
    A form that manages something: `ui::form` for the markup, one page that answers GET and POST, and refusals
    in the reader's language beside what they are about. `web/board_settings.rs` is the model.
+   Give every route its command in `src/cli/remote/`, and both their line in `tests/parity.rs`: a command and a
+   tool, or the reason why there is none.
 7. **MCP**: an agent needs it? Extend a tool in `src/mcp/tools.rs` before adding one: every definition
    is in the context of every session, and a test caps their size. Answers go through `text.rs`, with what
    people wrote last or indented. Say what to do next about new refusals in `advise`.

@@ -44,7 +44,7 @@ pub enum MemberCommand {
         #[arg(value_parser = ROLES)]
         role: String,
     },
-    /// Remove somebody from the workspace. Takes an admin
+    /// Remove somebody from the workspace, and stop the agents they created there. Takes an admin
     Remove { username: String },
 }
 
@@ -57,7 +57,18 @@ pub fn run_member(command: MemberCommand, client: &Client, output: Output) -> Re
         }
         MemberCommand::Remove { username } => {
             let done = client.ask(Method::DELETE, &["members", &username], &[], None)?;
-            output.show(&done, |_| format!("removed {username}"));
+            output.show(&done, |done| {
+                let mut out = format!("removed {username}");
+                for agent in done["agents"].as_array().into_iter().flatten() {
+                    out += &format!("\nrevoked the tokens of {}", text(agent, "/name"));
+                    let cards = agent["released"].as_array().into_iter().flatten();
+                    let cards: Vec<&str> = cards.filter_map(Value::as_str).collect();
+                    if !cards.is_empty() {
+                        out += &format!(", and released {}", cards.join(", "));
+                    }
+                }
+                out
+            });
             return Ok(());
         }
         MemberCommand::Show { username } => client.fetch(&["members", &username])?,

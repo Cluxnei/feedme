@@ -10,7 +10,6 @@
 //! change is counted by `WriteTx::record`, once it is committed.
 
 use std::collections::HashMap;
-use std::net::IpAddr;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
@@ -19,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use super::access::{Access, Actor, Role, require_instance_admin};
 use super::attachments::{self, Room};
-use super::query_all;
+use super::{query_all, throttle};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 
@@ -86,17 +85,8 @@ fn key(actor: &Actor) -> Option<Key> {
     }
 }
 
-/// An IPv6 address stands for its /64, which is what one customer gets.
 fn address_key(address: &str) -> Key {
-    let name = match address.parse::<IpAddr>().map(|ip| ip.to_canonical()) {
-        Ok(IpAddr::V4(ip)) => ip.to_string(),
-        Ok(IpAddr::V6(ip)) => {
-            let [a, b, c, d, ..] = ip.segments();
-            format!("{a:x}:{b:x}:{c:x}:{d:x}::/64")
-        }
-        Err(_) => address.chars().take(45).collect(),
-    };
-    (Kind::Address, name)
+    (Kind::Address, throttle::network(address))
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

@@ -48,19 +48,22 @@ agents and tokens).
 | Endpoint | Role | |
 |---|---|---|
 | `GET /me` | | The calling agent and its workspace's slug |
+| `GET /me/limits` | | [How far](#limits) the calling agent and its workspace are from their limits |
 | `GET /workspaces` | | The workspaces you are in |
 | `GET /workspaces/{ws}` | viewer | Its `language`, `en` or `pt-BR`, is that of the columns its new boards start with |
 | `PATCH /workspaces/{ws}` | admin | `{"name"}` |
-| `GET /workspaces/{ws}/members` | viewer | |
-| `PUT /workspaces/{ws}/members/{username}` | admin | `{"role"}`. Adds an existing user or changes their role |
-| `DELETE /workspaces/{ws}/members/{username}` | admin | Their agents stay active: deactivate those apart. The last admin cannot be removed or demoted |
+| `GET /workspaces/{ws}/members` | viewer | The people of the workspace |
+| `GET /workspaces/{ws}/members/{username}` | viewer | |
+| `PATCH /workspaces/{ws}/members/{username}` | admin | `{"role"}`, of somebody who is a member: anybody else is a `404`. The rules of `PUT` |
+| `PUT /workspaces/{ws}/members/{username}` | admin | `{"role"}`. Adds an existing user or changes their role. An agent cannot make a person an admin, nor change what one is |
+| `DELETE /workspaces/{ws}/members/{username}` | admin | Stops the [agents they created](#agents-and-their-people). An agent cannot remove an admin, and the last admin cannot be removed or demoted |
 | `GET /workspaces/{ws}/agents` | viewer | |
 | `POST /workspaces/{ws}/agents` | admin | `{"name", "role"}` |
 | `GET /workspaces/{ws}/agents/{agent}` | viewer | |
 | `PATCH /workspaces/{ws}/agents/{agent}` | admin | `{"role"}` |
 | `DELETE /workspaces/{ws}/agents/{agent}` | admin | Deactivates it for good and revokes its tokens |
 | `GET /workspaces/{ws}/agents/{agent}/tokens` | admin | Without their secrets |
-| `POST /workspaces/{ws}/agents/{agent}/tokens` | admin | `{"label"}`. The answer's `secret` is shown this once |
+| `POST /workspaces/{ws}/agents/{agent}/tokens` | admin | `{"label"}`. The answer's `secret` is shown this once. For an agent whose person left, you [answer for it](#agents-and-their-people) from then on |
 | `DELETE /workspaces/{ws}/agents/{agent}/tokens/{id}` | admin | Revokes it at once, open streams included. The agent's codes end too |
 | `POST /workspaces/{ws}/agents/{agent}/tokens/{id}/replace` | admin | A new token with the same label, and this one revoked, at once |
 | `POST /workspaces/{ws}/agents/{agent}/codes` | admin | A [one-time code](#one-time-codes): `{"code", "expires_at"}` |
@@ -76,7 +79,7 @@ agents and tokens).
 | `PUT /workspaces/{ws}/pages/{page}/slug` | member | `{"slug"}`. The old one keeps working |
 | `PUT /workspaces/{ws}/pages/{page}/labels` | member | `{"labels"}`. Replaces them |
 | `POST /workspaces/{ws}/pages/{page}/move` | member | `{"place", "parent"?, "position"?}` |
-| `POST /workspaces/{ws}/pages/{page}/archive` | member | With every page under it |
+| `POST /workspaces/{ws}/pages/{page}/archive` | member | With every page under it, up to 500 pages and files, and 5 million characters, at once |
 | `POST /workspaces/{ws}/pages/{page}/unarchive` | member | With every page archived along with it |
 | `GET /workspaces/{ws}/pages/{page}/backlinks` | viewer | The pages that link to it |
 | `GET /workspaces/{ws}/pages/{page}/versions` | viewer | Newest first, without bodies |
@@ -104,6 +107,35 @@ For where a token would stay, such as a conversation with an agent. `feedme logi
 - It is worth nothing once whoever made it is no longer an admin there, or the agent is deactivated. Removing somebody
   from the workspace ends the codes that they or their agents made, and those for their agents.
 - Only a hash of it is stored, as with tokens.
+
+### Limits
+
+What there is left before a `429`, or before a file is refused, so that a script can slow down by itself. Asking counts
+as a request.
+
+```json
+{ "own": { "requests": { "per_minute": 1200, "left": 2399 }, "writes": { "per_minute": 300, "left": 600 } },
+  "workspace": { "requests": { "per_minute": 6000, "left": 11870 }, "writes": { "per_minute": 1500, "left": 2988 } },
+  "files": { "max_file": 10485760, "max_total": 1073741824, "used": 3145728, "removed": 0 } }
+```
+
+- `own` is the agent's, `workspace` that of everybody in it together. The first of them to run out holds the agent up.
+- `left` can be used at once, and `per_minute` comes back every minute, up to twice as many. Both are `null` where the
+  server has no limit. With no `writes` left, reads have to wait too.
+- `files` is in bytes. `removed` is what [removed files](#files) take until they are deleted: with `used`, at most
+  twice `max_total`.
+
+### Agents and their people
+
+A person answers for each agent: whoever created it, or the person of the agent that did. Its `created_by` is
+their id.
+
+- **An agent never has more than its person's role** in the workspace, as it is now. Its `role` is the most it
+  may do; `GET /me` says the one it has.
+- **Removing a person stops their agents**: in the same change, their tokens are revoked, the cards they were
+  working on are released, and the one-time codes made by that person or for those agents end. The agents stay, and the answer names them, with those cards:
+  `{"agents": [{"name": "codex-api", "released": ["FM-12"]}]}`.
+- **To keep one**, give it a token, in any of the ways there are. Whoever does is its person from then on, and it is the only one that works.
 
 ## Board
 
@@ -163,7 +195,8 @@ not done. `view=full` answers with whole cards, descriptions included.
   "priority": "high", "labels": ["api"], "ready": true, "version": 3 }
 ```
 
-**Fields.** `description` and comments are markdown, where `[[slug]]` links to a page as in the wiki.
+**Fields.** `description_by` and `description_at` say who wrote the description last, and when.
+`description` and comments are markdown, where `[[slug]]` links to a page as in the wiki.
 `priority` is `none`, `low`, `medium`, `high` or `urgent`. `labels` are lowercased, and a
 `PATCH` replaces them all. `assignee` is a member (id, username or display name) or an active
 agent (id or name); `null` clears it. Sending the current one again is no change, even if they have left.
@@ -177,14 +210,14 @@ archiving changes. Send the one you read, and the change is refused with `409` a
 `current_version` if the card moved on.
 
 **Ready** means not `done`, not archived nor on an archived board, and every blocker in a `done` column. An archived blocker that
-was not done still blocks.
+was not done still blocks. A card waits for at most 100 others, and holds up at most 500.
 
 ### Pages of a card
 
 A page can be linked to any number of cards, and a card to any number of pages: its report, its
 specification. These links are made on purpose, and have nothing to do with the `[[slug]]` in a text.
 `POST /pages` with a `card` writes a report and links it in one call. Linking again changes nothing;
-unlinking what is not linked is `404`.
+unlinking what is not linked is `404`. A card has at most 100 pages, and a page 500 cards.
 
 A card lists its `pages`, and a page its `cards`, `done` saying which are in a `done` column. Lists of
 pages and compact lists of cards leave them out.
@@ -347,7 +380,8 @@ when one of the open ones is closed.
 ## Search
 
 Every word must match, the last one as a prefix; case and accents do not matter. `snippet` is plain
-text.
+text. A comment finds its card, and is searched by itself: words match when one comment has them all, or the
+card's own title, description and labels do.
 
 ```json
 { "kind": "agent", "id": "0197…", "title": "codex-api", "snippet": "", "updated_at": "…" }

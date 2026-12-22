@@ -59,6 +59,8 @@ pub fn begin(app: &App, actor: &Actor, slug: &str, start: &Start) -> Result<Setu
         end_unused(tx, &access, &agent)?;
         let token = tokens::insert(tx, &access, &agent, LABEL)?;
         let code = codes::insert(tx, &access, &agent)?;
+        // Again: whoever gave it a token may answer for it now.
+        let agent = agents::find(tx, &access, &agent.id)?;
         Ok(Setup { agent, token, code })
     })
 }
