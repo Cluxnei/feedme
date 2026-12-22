@@ -98,7 +98,7 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "activity",
             Reads,
-            "What happened, newest first: in the workspace, to one card, to one page (its versions \
+            "What happened, newest first: in the workspace, to one card, to one page (its revs \
              too), or by one agent.",
             activity,
         ),
@@ -161,8 +161,8 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "read_page",
             Reads,
-            "A wiki page's text, its outline, one section, an old version, or what changed between \
-             two versions. For a long page read the outline first.",
+            "A wiki page's text, its outline, one section, an old rev, or what changed between \
+             two revs. For a long page read the outline first.",
             read_page,
         ),
         tool(
@@ -174,8 +174,8 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "edit_page",
             Changes(false),
-            "Change a page's text: a new title, one of append, replace, section, body and restore, or \
-             both. Prefer the smallest. Each edit is a version.",
+            "Change a page's title, its text (one of append, replace, section, body), or both; or \
+             restore an old rev. Prefer the smallest. Each edit is a new rev.",
             edit_page,
         ),
         tool(
@@ -190,21 +190,23 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
 /// What went wrong and what to do about it.
 pub fn advise(tool: &str, error: &Error) -> String {
     let next = match error {
-        Error::Stale { base, .. } if tool == "edit_page" => {
+        Error::Stale { base, current } if tool == "edit_page" => {
             return format!(
-                "{error}. See what changed with read_page diff_from={base}, then edit again with the \
-                 current base_version"
+                "based on rev {base}, but the current rev is {current}. See what changed with \
+                 read_page diff_from={base}, then edit again with base_version={current}"
             );
         }
-        Error::Stale { current, .. } => {
+        Error::Stale { base, current } => {
             return format!(
-                "{error}. Read it again with get_card, then retry with version={current} if your \
-                 change still holds"
+                "based on rev {base}, but the current rev is {current}. Read it again with \
+                 get_card, then retry with version={current} if your change still holds"
             );
         }
         Error::NotFound("card") => "search or list_cards finds its key",
         Error::NotFound("page") => "search or list_pages finds its slug",
-        Error::NotFound("version") => "activity with `page` lists its versions",
+        Error::NotFound("version") => {
+            return "rev not found. Next: activity with `page` lists its revs".into();
+        }
         Error::NotFound("board" | "column") => "overview lists the boards and their columns",
         Error::NotFound("blocker") => "get_card lists the blockers it has",
         Error::NotFound("link") => "get_card lists the pages it has",
@@ -272,13 +274,14 @@ fn overview(call: &Call, _: Overview) -> Result<String> {
     // Everything here is bounded so that the whole stays under `text::MAX`.
     let boards = boards::list(app, actor, ws, &request(None, 20, None))?;
     let mut shown = 0;
+    out.push_str("boards:\n");
     for board in &boards.items {
         let columns = board.columns.iter().map(|column| {
             let (name, kind, cards) = (&column.name, column.kind.as_str(), column.cards);
             format!("{name} ({kind}) {cards}")
         });
         let columns = columns.collect::<Vec<_>>().join(" | ");
-        let line = text::clip(&format!("board {}: {columns}", board.name), 1000);
+        let line = text::clip(&format!("  {}: {columns}", board.name), 1000);
         if out.chars().count() + line.chars().count() > 5000 {
             break;
         }
@@ -486,7 +489,7 @@ fn list_cards(call: &Call, args: ListCards) -> Result<String> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct GetCard {
-    /// Its key, like FM-12
+    /// Its key, as its line starts (prefix-number)
     card: String,
     /// How many comments, up to 100, default 5
     comments: Option<usize>,
@@ -525,7 +528,7 @@ struct CreateCard {
     board: Option<String>,
     /// Default: the first todo column
     column: Option<String>,
-    /// "top", "bottom" (default), "before FM-3" or "after FM-3"
+    /// "top", "bottom" (default), "before KEY" or "after KEY" (a card's key)
     place: Option<String>,
     /// Keys of the cards to be done first
     blocked_by: Option<Vec<String>>,
@@ -563,9 +566,9 @@ fn create_card(call: &Call, args: CreateCard) -> Result<String> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct UpdateCard {
-    /// Its key, like FM-12
+    /// Its key, as its line starts (prefix-number)
     card: String,
-    /// The version you read: refuses the change if the card has moved on
+    /// The rev you read: refuses the change if the card has moved on
     version: Option<i64>,
     title: Option<String>,
     /// Replaces the whole text
@@ -577,16 +580,16 @@ struct UpdateCard {
     assignee: Option<String>,
     /// Move it to this column
     column: Option<String>,
-    /// "top", "bottom", "before FM-3" or "after FM-3"
+    /// "top", "bottom", "before KEY" or "after KEY" (a card's key)
     place: Option<String>,
     archived: Option<bool>,
-    /// Key of a card to be done first. Goes alone, with `card`
+    /// Key of a card to be done first. No other change with it
     add_blocker: Option<String>,
-    /// Goes alone, with `card`
+    /// No other change with it
     remove_blocker: Option<String>,
-    /// Slug of a page about this card. Goes alone, with `card`
+    /// Slug of a page about this card. No other change with it
     link_page: Option<String>,
-    /// Goes alone, with `card`
+    /// No other change with it
     unlink_page: Option<String>,
 }
 
@@ -645,7 +648,7 @@ fn update_card(call: &Call, args: UpdateCard) -> Result<String> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct CommentOnCard {
-    /// Its key, like FM-12
+    /// Its key, as its line starts (prefix-number)
     card: String,
     /// Markdown
     body: String,
@@ -700,7 +703,7 @@ enum Action {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct UpdateClaim {
-    /// Its key, like FM-12
+    /// Its key, as its line starts (prefix-number)
     card: String,
     action: Action,
     /// For heartbeat: a new lease, 60 to 14400. Default: as long as before
@@ -737,6 +740,22 @@ struct ListPages {
     cursor: Option<String>,
 }
 
+/// What an empty list of pages says: whether the wiki itself is empty, or only what was asked for.
+fn no_pages(call: &Call) -> Result<&'static str> {
+    let any = wiki::Filter {
+        place: None,
+        label: None,
+        archived: false,
+    };
+    let page = request(Some(1), 1, None);
+    let all = wiki::list(call.app, call.actor, call.ws, &any, &page)?;
+    Ok(if all.items.is_empty() {
+        "the wiki has no pages yet"
+    } else {
+        "no pages"
+    })
+}
+
 fn list_pages(call: &Call, args: ListPages) -> Result<String> {
     let &Call { app, actor, ws, .. } = call;
     if args.loose.is_some() || args.label.is_some() || args.archived.is_some() {
@@ -749,12 +768,13 @@ fn list_pages(call: &Call, args: ListPages) -> Result<String> {
             let page = request(Some(limit), limit, args.cursor.clone());
             wiki::list(app, actor, ws, &filter, &page)
         };
-        return text::list(limit(args.limit, 30), "no pages", fetch, || text::page_line);
+        let empty = no_pages(call)?;
+        return text::list(limit(args.limit, 30), empty, fetch, || text::page_line);
     }
     let mut lines = Vec::new();
     text::tree(&wiki::tree(app, actor, ws)?, 0, &mut lines);
     if lines.is_empty() {
-        return Ok("the wiki has no pages yet".into());
+        return Ok(no_pages(call)?.into());
     }
     let from: usize = match args.cursor {
         None => 0,
@@ -793,9 +813,9 @@ struct ReadPage {
     outline: Option<bool>,
     /// Only what is under this heading, by text or anchor
     section: Option<String>,
-    /// This version instead of the current one
+    /// This rev instead of the current one
     version: Option<i64>,
-    /// The changes since this version, as a unified diff, up to `version`
+    /// The changes since this rev, as a unified diff, up to `version`
     diff_from: Option<i64>,
     /// Go on from this character of a long answer
     offset: Option<usize>,
@@ -816,12 +836,19 @@ fn read_page(call: &Call, args: ReadPage) -> Result<String> {
              version",
         ));
     }
+    // A former slug still opens the page: say what it is called now.
+    let now = wiki::get(app, actor, ws, page, View::Outline)?.info;
+    let renamed = if now.slug == page || now.id == page {
+        String::new()
+    } else {
+        format!("renamed: {page} is now {}\n", now.slug)
+    };
     if let Some(from) = args.diff_from {
         let changes = wiki::compare(app, actor, ws, page, Some(from), args.version)?;
         let to = &changes.to.info;
         let mut head = format!(
-            "{page} v{from} → v{}, current v{}",
-            to.version, changes.current
+            "{renamed}{} rev {from} → rev {}, current rev {}",
+            now.slug, to.version, changes.current
         );
         if let Some(from) = &changes.from
             && from.info.title != to.title
@@ -834,7 +861,7 @@ fn read_page(call: &Call, args: ReadPage) -> Result<String> {
     }
     if let Some(number) = args.version {
         let version = wiki::version(app, actor, ws, page, number)?;
-        let head = text::version(page, &version.info);
+        let head = renamed + &text::version(&now.slug, &version.info);
         return Ok(with_text(&head, &version.body, offset));
     }
     let view = match args.section {
@@ -843,7 +870,7 @@ fn read_page(call: &Call, args: ReadPage) -> Result<String> {
         None => View::Full,
     };
     let read = wiki::get(app, actor, ws, page, view)?;
-    let mut head = text::page(&read.info);
+    let mut head = renamed + &text::page(&read.info);
     text::page_cards(&mut head, &read.cards);
     let body = match read.content {
         Content::Body(body) if body.is_empty() => "empty".into(),
@@ -914,7 +941,7 @@ struct SectionText {
 struct EditPage {
     /// Its slug
     page: String,
-    /// The version you read
+    /// The rev you read
     base_version: i64,
     /// What changed and why, in a line, for the history
     summary: Option<String>,
@@ -925,7 +952,7 @@ struct EditPage {
     section: Option<SectionText>,
     /// Replaces the whole text
     body: Option<String>,
-    /// Brings back the title and text of this version. Goes alone
+    /// Brings back the title and text of this rev. No other change with it
     restore: Option<i64>,
 }
 
