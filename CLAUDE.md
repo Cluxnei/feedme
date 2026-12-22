@@ -1,11 +1,11 @@
 # feedme
 
 Agent-first board and wiki. Agents write through API/MCP/CLI; the web UI is for people to follow along,
-and its only writes are login and commenting. docs/architecture.md says how it fits together,
+and its only writes are login, commenting and the choice of a language. docs/architecture.md says how it fits together,
 docs/api.md is the API, docs/mcp.md the MCP server and docs/cli.md the command line;
 docs/configuration.md and docs/operations.md are for who runs it.
 
-UI copy is Brazilian Portuguese. Code, comments, API and docs are English.
+UI copy is in English and Brazilian Portuguese, below. Code, comments, API, MCP, CLI and docs are English only.
 
 ## Commands
 
@@ -14,7 +14,7 @@ cargo run -- admin init --username ana --workspace casa   # once; password on st
 cargo run -- serve                                        # http://localhost:3000, components at /design
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
 cargo test --test service                                 # one of tests/*.rs; --lib for unit tests
-scripts/seed-demo.py                                      # a realistic workspace, over the API; see its header
+scripts/seed-demo.py                                      # a realistic workspace, in either language; see its header
 scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 10 KB, gzipped
 docker build -t feedme . && scripts/smoke-test-image.sh feedme
 ```
@@ -32,10 +32,32 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 | `src/cli/` | `serve`, `admin` on the database file, and `mcp`, a stdio bridge to a server's `/mcp` |
 | `src/cli/remote/` | The commands for agents, over the API: `http.rs` is the client. Prints the API's JSON as it is |
 | `src/ui/` | Design system: functions from data to markup, no database |
+| `src/language.rs`, `src/web/language.rs` | The two languages; how a request gets one, and the switcher |
 | `src/http.rs` | Joins the surfaces; the SSE stream both `api` and `web` serve |
 | `src/db.rs`, `src/app.rs` | Transactions; `App`, which every service function takes |
 | `migrations/`, `assets/css/` | Embedded by `build.rs` in name order: add a file, edit no list |
 | `tests/common/` | `World`: two workspaces and someone in each role |
+
+## Adding a text
+
+Every text of the UI is written in both languages where it is used, so that one cannot be missing:
+
+```rust
+p { (lang.pick("No cards", "Nenhum card")) }
+```
+
+- `lang` is `cx.lang`, or a `Language` argument of a handler that has no `Cx`. A component that says anything
+  takes it first. `title`, `aria-label` and `placeholder` are texts too.
+- Write whole sentences, markup and all: `lang.pick(html! { … }, html! { … })`. Order, gender and prepositions
+  differ, so do not join translated pieces. Activity sentences are the model (`describe` in `web/board.rs`).
+- A date is `Timestamp::date(lang)`, a relative time `relative_time(lang, at)`. `live.js` has no words: it gets
+  them from the page.
+- English follows docs/brand.md, with these terms: Board, Wiki, Activity, Search, claimed by, To do, In progress,
+  Done. "Human", not "user".
+- `tests/languages.rs` renders every page in both languages, and fails on a text that is the same in both. A new
+  page goes in its list, a new event in its table of sentences.
+- Column names are data, in the language of the workspace (`default_columns` in the migrations). The reader's
+  language never changes them.
 
 ## Adding a module
 
@@ -62,7 +84,7 @@ should not need to change.
    Never do slow work (hashing, network) inside `app.write`: there is one writer.
 3. **API**: `src/api/board.rs`, `router()`. Extractors: `Caller`, `Params<T>`, `Body<T>`. Go through
    `app.call(move |app| …)`, since services block. Document it in docs/api.md.
-4. **Web**: `src/web/board.rs`: `router()`, `describe()` (its events, in the feed) and `link()` (its
+4. **Web**: `src/web/board.rs`: `router()`, `describe()` (its events, in the feed, in both languages) and `link()` (its
    search results). A handler that takes `Cx` is behind login and workspace access. Forms: `csrf_field`
    in the markup, `CsrfForm<T>` in the handler.
 5. **Live updates**: wrap what changes in `ui::live_region(url, &["card"], content)`, and serve the same
@@ -91,6 +113,7 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - Pages linked to cards (`service/board/pages.rs`) are the card's events, never the page's.
 - Agents are square avatars, people round: use `Who`, do not draw your own.
 - An accent border means a card is being worked on; do not use it for anything else on a card.
-- `relative_time`'s wording is in `ui/basics.rs` and in `assets/live.js`: change both.
+- `relative_time` counts in `ui/basics.rs` and in `assets/live.js`: change both. The words are only in the first.
+- An error of the web UI gets its page in `pages` (`web/error.rs`), which knows the reader's language.
 - `[[slug]]` links pages only where `ui::markdown::markdown_with_pages` renders the text, with
   `wiki::linked_pages` to resolve them. `wiki::text::OPTIONS` is how both sides parse markdown.

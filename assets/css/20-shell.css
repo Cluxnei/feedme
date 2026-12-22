@@ -14,6 +14,7 @@
 .symbol .human { fill: var(--text); }
 .switcher {
   anchor-name: --switcher;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -55,14 +56,15 @@
 .shell nav a { color: var(--muted); }
 .shell nav a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .shell nav svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
-.me { display: flex; align-items: center; gap: 8px; padding: 0 0 0 8px; }
-.me, .language { flex: none; }
-.shell .language { margin-top: auto; }
+/* The name has a row to itself: the words of the two buttons are as long as the language makes them. */
+.me { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding: 0 0 0 8px; }
+.me .name { flex: 1 1 calc(100% - 28px); }
+.me .language { margin-left: -6px; }
 .single .language { margin-top: 12px; text-align: center; }
-.me form { margin-left: auto; }
+.me .logout { margin-left: auto; }
 
 .page-header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-.live { color: var(--muted); font-size: 12px; }
+.live { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .live span::before {
   content: "";
   display: inline-block;
@@ -97,7 +99,7 @@
     border-bottom: 1px solid var(--line);
     background: var(--bg);
   }
-  .app > .shell .language { margin: 0 0 0 auto; }
+  .app > .shell .me { margin: 0 0 0 auto; }
   .app > .shell .me .name { display: none; }
   .app > .shell nav {
     position: fixed;

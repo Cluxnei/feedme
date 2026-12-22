@@ -40,7 +40,7 @@ button {
 button:hover { background: linear-gradient(var(--hover), var(--hover)) var(--surface); }
 button.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
 button.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
-button.quiet { padding: 4px 6px; border-color: transparent; background: none; color: var(--muted); }
+button.quiet { padding: 4px 6px; white-space: nowrap; border-color: transparent; background: none; color: var(--muted); }
 button.quiet:hover { background: var(--hover); color: var(--text); }
 
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

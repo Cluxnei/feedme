@@ -82,11 +82,11 @@ pub fn navigation(shell: &Shell) -> Html {
                     }
                 }
             }
-            (language_switch(lang, shell.csrf, shell.here))
             div.me {
                 (avatar(lang, Who::Human(shell.user)))
                 span.name { (shell.user) }
-                form method="post" action="/logout" {
+                (language_switch(lang, shell.csrf, shell.here))
+                form.logout method="post" action="/logout" {
                     (csrf_field(shell.csrf))
                     button.quiet { (lang.pick("Log out", "Sair")) }
                 }

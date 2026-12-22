@@ -46,7 +46,7 @@ agents and tokens).
 |---|---|---|
 | `GET /me` | | The calling agent and its workspace's slug |
 | `GET /workspaces` | | The workspaces you are in |
-| `GET /workspaces/{ws}` | viewer | |
+| `GET /workspaces/{ws}` | viewer | Its `language`, `en` or `pt-BR`, is that of the columns its new boards start with |
 | `PATCH /workspaces/{ws}` | admin | `{"name"}` |
 | `GET /workspaces/{ws}/members` | viewer | |
 | `PUT /workspaces/{ws}/members/{username}` | admin | `{"role"}`. Adds an existing user or changes their role |
@@ -89,7 +89,7 @@ is every card in a body. `{board}` and `{column}` are an id or a name.
 | Endpoint | Role | |
 |---|---|---|
 | `GET /boards` | viewer | With their columns |
-| `POST /boards` | member | `{"name"}`. It starts with the columns A fazer, Em andamento and Feito |
+| `POST /boards` | member | `{"name"}`. It starts with the columns To do, In progress and Done, or A fazer, Em andamento and Feito if the workspace's `language` is `pt-BR` |
 | `GET /boards/{board}` | viewer | |
 | `PATCH /boards/{board}` | member | `{"name"}` |
 | `POST /boards/{board}/columns` | member | `{"name", "kind", "place"?}` |
@@ -124,7 +124,7 @@ Each item is only what tells a card apart, without what is empty; `blocked_by` h
 not done. `view=full` answers with whole cards, descriptions included.
 
 ```json
-{ "key": "FM-12", "title": "Limit login attempts", "column": "A fazer", "kind": "todo",
+{ "key": "FM-12", "title": "Limit login attempts", "column": "To do", "kind": "todo",
   "priority": "high", "labels": ["api"], "ready": true, "version": 3 }
 ```
 
