@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use common::{World, serve_file};
 use feedme::service::Role;
 use feedme::{App, Config};
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -161,24 +161,25 @@ fn assert_whole(folder: &Path, saved: &[Saved]) {
     )
     .unwrap();
 
-    let has = |sql: &str, id: &str| db.prepare(sql).unwrap().exists([id]).unwrap();
+    // Only a row that is not there is a loss: anything else that goes wrong is a mistake in this test.
+    let find = |sql: &str, id: &str| -> Option<String> {
+        let found = db.query_row(sql, [id], |row| row.get(0));
+        found.optional().unwrap()
+    };
     for one in saved {
         let there = match one {
-            Saved::Card(id) => has("SELECT 1 FROM cards WHERE id = ?1", id),
-            Saved::Comment(id) => has("SELECT 1 FROM card_comments WHERE id = ?1", id),
+            Saved::Card(id) => find("SELECT id FROM cards WHERE id = ?1", id).is_some(),
+            Saved::Comment(id) => find("SELECT id FROM card_comments WHERE id = ?1", id).is_some(),
             Saved::Version(id, version, text) => {
-                let sql = "SELECT body FROM page_versions WHERE page_id = ?1 AND version = ?2";
-                let body = db.query_row(sql, (id, version), |row| row.get::<_, String>(0));
-                body.is_ok_and(|body| body.trim_end().ends_with(text.as_str()))
+                let sql = "SELECT body FROM page_versions WHERE page_id = ?1 AND number = ";
+                let body = find(&format!("{sql}{version}"), id);
+                body.is_some_and(|body| body.trim_end().ends_with(text.as_str()))
             }
             Saved::File(id, bytes) => {
-                let sql = "SELECT workspace_id FROM attachments WHERE id = ?1";
-                let workspace = db.query_row(sql, [id], |row| row.get::<_, String>(0));
-                workspace.is_ok_and(|workspace| {
-                    std::fs::read(folder.join("files").join(workspace).join(id))
-                        .ok()
-                        .as_ref()
-                        == Some(bytes)
+                let workspace = find("SELECT workspace_id FROM attachments WHERE id = ?1", id);
+                workspace.is_some_and(|workspace| {
+                    let file = folder.join("files").join(workspace).join(id);
+                    std::fs::read(file).is_ok_and(|content| content == *bytes)
                 })
             }
         };
@@ -208,7 +209,7 @@ fn assert_whole(folder: &Path, saved: &[Saved]) {
         ),
         (
             "pages",
-            "SELECT count(*) FROM pages p JOIN page_versions v ON v.page_id = p.id AND v.version = p.version",
+            "SELECT count(*) FROM pages p JOIN page_versions v ON v.page_id = p.id AND v.number = p.version",
         ),
     ] {
         let rows = count(&db, &format!("SELECT count(*) FROM {what}"));
