@@ -127,6 +127,63 @@
     follow();
   }
 
+  // ---- Images ----
+
+  // One opens larger in the page's dialog. Without this, or with a key for another tab, it is a link.
+  const viewer = document.querySelector('.viewer');
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest('a[data-image]');
+    if (!link || !viewer || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    const href = link.getAttribute('href');
+    const image = viewer.querySelector('img');
+    viewer.querySelector('strong').textContent = image.alt = link.dataset.image;
+    viewer.querySelector('a').href = image.src = href;
+    viewer.showModal();
+    viewer.onclose = () => {
+      image.removeAttribute('src');
+      // The browser gives the focus back, unless a live update replaced the link meanwhile.
+      if (!link.isConnected) document.querySelector(`a[data-image][href="${CSS.escape(href)}"]`)?.focus();
+    };
+  });
+
+  // Images pasted or dropped on the comment form join the ones chosen in its field.
+  const field = document.querySelector('.comment-form [type="file"]');
+  if (field) {
+    const { form } = field;
+    const check = () => {
+      const sizes = [...field.files].map((file) => file.size);
+      const max = Number(field.dataset.max);
+      const fits = sizes.every((size) => size <= max) && sizes.reduce((a, b) => a + b, 0) <= 4 * max;
+      field.setCustomValidity(fits ? '' : field.dataset.tooLarge);
+      form.elements.body.required = !sizes.length;
+    };
+    const take = (event, data) => {
+      const images = [...data.files].filter((file) => file.type && field.accept.includes(file.type));
+      if (!images.length) return;
+      event.preventDefault();
+      const all = new DataTransfer();
+      for (const file of [...field.files, ...images]) all.items.add(file);
+      field.files = all.files;
+      check();
+    };
+    // Text copied from an office program brings a picture of itself: the text is what is meant.
+    form.addEventListener('paste', (event) => {
+      if (!event.clipboardData.types.includes('text/plain')) take(event, event.clipboardData);
+    });
+    // On the whole page: next to the form, the browser would open the file in place of what was typed.
+    document.addEventListener('dragover', (event) => {
+      if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+    });
+    document.addEventListener('drop', (event) => {
+      if (!event.dataTransfer.files.length) return;
+      event.preventDefault();
+      if (form.contains(event.target)) take(event, event.dataTransfer);
+    });
+    field.addEventListener('change', check);
+    check(); // The browser may have kept the files of a page that was left and come back to.
+  }
+
   // ---- Copying, and choices that are kept ----
 
   // This page shows something once. Loading it again must not send the form that made it again.

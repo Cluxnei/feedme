@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::access::{Access, Actor, Role};
+use super::attachments::{self, FileRef};
 use super::board::cards::Link;
 use super::board::pages;
 use super::events::{EventActor, NewEvent};
@@ -123,6 +124,8 @@ pub struct PageView {
     pub info: PageInfo,
     /// The cards linked to it.
     pub cards: Vec<Link>,
+    /// In the order they were attached.
+    pub attachments: Vec<FileRef>,
     #[serde(flatten)]
     pub content: Content,
 }
@@ -408,7 +411,7 @@ fn index(tx: &WriteTx, access: &Access, id: &str, title: &str, body: &str) -> Re
     )
 }
 
-fn record(
+pub(super) fn record(
     tx: &WriteTx,
     access: &Access,
     id: &str,
@@ -548,6 +551,7 @@ pub fn get(app: &App, actor: &Actor, slug: &str, page: &str, view: View) -> Resu
         Ok(PageView {
             info: info(connection, &page.id)?,
             cards: pages::cards_of(connection, &page.id)?,
+            attachments: attachments::of_page(connection, &page.id)?,
             content,
         })
     })

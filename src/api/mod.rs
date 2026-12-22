@@ -2,6 +2,7 @@
 //! Documented in docs/api.md.
 
 mod agents;
+mod attachments;
 mod board;
 mod events;
 mod reports;
@@ -30,6 +31,7 @@ pub fn router() -> Router<App> {
         .merge(reports::router())
         .merge(board::router())
         .merge(wiki::router())
+        .merge(attachments::router())
         .fallback(async || ApiError(Error::NotFound("endpoint")))
         .method_not_allowed_fallback(async || {
             error_response(

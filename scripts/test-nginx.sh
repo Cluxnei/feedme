@@ -211,6 +211,28 @@ answer=$(from 127.0.0.2 -H "Authorization: Bearer $token" -H 'Content-Type: appl
 [[ $answer == *'"serverInfo"'* ]] || fail "MCP does not answer: $answer"
 passed "MCP answers"
 
+# An agent sends a file to an address that MCP gives, and nobody who reads the logs could.
+from 127.0.0.2 -o /dev/null -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+    -d '{"title":"with a file"}' "https://$domain/api/v1/workspaces/casa/cards"
+upload=$(from 127.0.0.2 -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+    -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{
+        "name":"attach_file","arguments":{"card":"CAS-1"}}}' "https://$domain/mcp" | grep -o "https://$domain/upload/[^/]*/")
+[ -n "$upload" ] || fail "MCP gives no address to send files to"
+answer=$(from 127.0.0.2 -X PUT --data-binary 'line one' "${upload}note.txt")
+[[ $answer == *'text/plain'*'note.txt'* ]] || fail "a file does not arrive: $answer"
+docker exec "$name-nginx" nginx -T 2>/dev/null | sed -n '/location ^~ \/upload\/ {/,/}/p' | grep -q 'proxy_request_buffering off' ||
+    fail "/upload/ waits for the whole file"
+secret=$(basename "$upload")
+# logged <text>: whether nginx has written it anywhere. Reads to the end: with pipefail, a grep -q that stops at what
+# it finds would make a yes look like a no.
+logged() {
+    { docker logs "$name-nginx" 2>&1; docker exec "$name-nginx" sh -c 'cat $(find /var/log/nginx -type f)' </dev/null 2>/dev/null; } |
+        grep -F -- "$1" >/dev/null
+}
+logged '/api/v1/workspaces/casa/cards' || fail "no request is logged, so this shows nothing"
+if logged "$secret"; then fail "an upload address is in nginx's log"; fi
+passed "a file reaches an upload address, which is in no log"
+
 # A person signs in, and / is the app's for them alone.
 jar=(-b /tmp/jar -c /tmp/jar)
 csrf=$(from 127.0.0.2 "${jar[@]}" "https://$domain/login" | grep -o 'name="csrf"[^>]*value="[^"]*"' | sed -n '1{s/.*value="//; s/"$//; p}')
@@ -234,3 +256,11 @@ live=$(from 127.0.0.2 "${jar[@]}" -N -m 3 "https://$domain/w/casa/events" &
     wait) || true
 [[ $live == *$'\ndata:'* ]] || fail "a change does not reach an open page: $live"
 passed "a change reaches an open page while it is open"
+
+# Last, since nothing answers after it.
+docker stop "$name" >/dev/null
+[[ $(get /healthz) == 'HTTP/2 502'* ]] || fail "feedme still answers"
+from 127.0.0.2 -o /dev/null -X PUT --data-binary x "${upload}late.txt" || true
+logged '/healthz' || fail "nginx does not log that feedme does not answer, so this shows nothing"
+if logged "$secret"; then fail "an upload address is in nginx's log of errors"; fi
+passed "nor is it logged when feedme does not answer"

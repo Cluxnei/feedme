@@ -12,16 +12,26 @@ user cannot read the volume and feedme's image has nothing but its own binary.
   unswap        replaced.db becomes feedme.db again (feedme must be stopped)
   exists NAME   exits 0 if it is there and 3 if it is not; anything else means that nobody knows
   remove NAME...
+  files         the attached files in the volume, a name and a size per line. They are never changed, so
+                a name that a copy has already is a file that it has
+  missing NAME  the files that the database NAME refers to and that are not in the volume, by name
+  send          the files whose names come first on the lines of stdin, as a tar on stdout
+  receive-files a tar of files on stdin: puts those that are missing in the volume
 """
 
 import gzip
 import os
 import shutil
+import re
 import sqlite3
 import sys
+import tarfile
 
 DATA = "/data"
 LIVE = "feedme.db"
+FILES = os.path.join(DATA, "files")
+# workspace/attachment, both UUIDs. Nothing else is ever read or written there.
+FILE = re.compile(r"[0-9a-f-]{36}/[0-9a-f-]{36}(-thumbnail)?")
 NAMES = {LIVE, "undo.db", "incoming.db", "replaced.db", "backup.tmp", "undo.tmp", "incoming.tmp"}
 MIN_FREE = int(os.environ.get("MIN_FREE_MB", "0")) * 1024 * 1024
 
@@ -95,6 +105,61 @@ def copy(source, target):
     verify(target)
 
 
+def files():
+    if not os.path.isdir(FILES):
+        return
+    for workspace in sorted(os.scandir(FILES), key=lambda entry: entry.name):
+        if workspace.is_dir(follow_symlinks=False):
+            for file in sorted(os.scandir(workspace), key=lambda entry: entry.name):
+                name = f"{workspace.name}/{file.name}"
+                if FILE.fullmatch(name) and file.is_file(follow_symlinks=False):
+                    yield name, file.stat().st_size
+
+
+def missing(name):
+    there = {name for name, _ in files()}
+    database = connect(name)
+    try:
+        # A database from before there were files has none.
+        if "0300_attachments" not in migrations(name):
+            return []
+        rows = database.execute("SELECT workspace_id || '/' || id, thumbnail FROM attachments ORDER BY id")
+        names = [name for row in rows for name in ([row[0]] + ([row[0] + "-thumbnail"] if row[1] else []))]
+    finally:
+        database.close()
+    return [name for name in names if name not in there]
+
+
+def send(names):
+    with tarfile.open(fileobj=sys.stdout.buffer, mode="w|") as archive:
+        for name in names:
+            if not FILE.fullmatch(name):
+                sys.exit("not the name of a file")
+            try:
+                archive.add(os.path.join(FILES, name), name, recursive=False)
+            except FileNotFoundError:
+                pass  # Deleted since it was listed, weeks after it was removed.
+
+
+def receive_files():
+    with tarfile.open(fileobj=sys.stdin.buffer, mode="r|") as archive:
+        for member in archive:
+            if not FILE.fullmatch(member.name) or not member.isfile():
+                sys.exit("not a copy of feedme's files")
+            target = os.path.join(FILES, member.name)
+            if os.path.exists(target):
+                continue
+            if shutil.disk_usage(DATA).free < member.size + MIN_FREE:
+                sys.exit("not enough free disk for these files")
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            partial = os.path.join(os.path.dirname(target), ".partial-restore")
+            with open(partial, "wb") as file:
+                shutil.copyfileobj(archive.extractfile(member), file)
+                file.flush()
+                os.fsync(file.fileno())
+            os.rename(partial, target)
+
+
 def main(command, *names):
     os.umask(0o077)
     if command == "backup":
@@ -146,6 +211,16 @@ def main(command, *names):
             os.stat(path(names[0]))
         except FileNotFoundError:
             sys.exit(3)
+    elif command == "files":
+        for name, size in files():
+            print(name, size)
+    elif command == "missing":
+        print("\n".join(missing(names[0])))
+    elif command == "send":
+        send([line.split()[0] for line in sys.stdin if line.strip()])
+        sys.stdout.buffer.flush()
+    elif command == "receive-files":
+        receive_files()
     elif command == "remove":
         for name in names:
             remove(name)

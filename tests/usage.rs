@@ -5,6 +5,7 @@ mod common;
 use axum::body::Body;
 use axum::http::{Request, Response, header};
 use common::{PASSWORD, TestAgent, World, text};
+use feedme::service::board::cards::{self, NewCard};
 use feedme::service::suspensions::{self, NewSuspension};
 use feedme::service::usage::{self, Flag, Kind, Limits, Row, Window};
 use feedme::service::{Actor, Role, audit, auth, codes, workspaces};
@@ -396,4 +397,47 @@ fn codes_that_do_not_work_are_refused_logins_of_the_address() {
         (address.requests, address.refused, address.limited),
         (0, 12, 2)
     );
+}
+
+#[tokio::test]
+async fn a_comment_posted_is_one_request() {
+    let w = world(Limits::default());
+    let new = NewCard {
+        title: "Login".into(),
+        ..NewCard::default()
+    };
+    cards::create(&w.app, &w.ana, "casa", new).unwrap();
+    let session = auth::log_in(&w.app, "ana", PASSWORD, "x").unwrap();
+    let cookie = format!("feedme_session={session}");
+    let page = text(get(&w, "/w/casa/cards/CAS-1", &[("cookie", &cookie)]).await).await;
+    let csrf = page.split_once("name=\"csrf\" value=\"").unwrap().1;
+    let csrf = csrf.split('"').next().unwrap();
+    let requests = || row(&w, Kind::User, "ana").requests;
+    let fields = |body: &str| {
+        let author = w.ana.id().unwrap();
+        format!("csrf={csrf}&author={author}&body={body}")
+    };
+    let multipart: String = [("csrf", csrf), ("body", "second")]
+        .iter()
+        .map(|(name, value)| {
+            format!("--b\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
+        })
+        .chain(["--b--\r\n".to_owned()])
+        .collect();
+    let forms = [
+        ("application/x-www-form-urlencoded", fields("first")),
+        ("multipart/form-data; boundary=b", multipart),
+    ];
+    for (kind, body) in forms {
+        let before = requests();
+        let request = Request::builder()
+            .method("POST")
+            .uri("/w/casa/cards/CAS-1")
+            .header(header::COOKIE, &cookie)
+            .header(header::CONTENT_TYPE, kind)
+            .body(body.into())
+            .unwrap();
+        assert_eq!(w.send(request).await.status(), 303);
+        assert_eq!(requests(), before + 1, "{kind}");
+    }
 }

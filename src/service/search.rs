@@ -3,6 +3,7 @@
 use serde::{Serialize, Serializer};
 
 use super::access::{Access, Actor, Role};
+use super::attachments;
 use super::query_all;
 use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
@@ -22,6 +23,8 @@ pub struct Entry<'a> {
 impl WriteTx<'_> {
     /// Adds the subject to the workspace's index, or replaces its entry.
     pub fn index(&self, access: &Access, entry: Entry) -> Result<()> {
+        // An id is no word: it would only be noise in the excerpts, and match by accident.
+        let body = attachments::without_ids(entry.body);
         self.execute(
             "INSERT INTO search_entries (workspace_id, kind, subject_id, title, body, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -32,7 +35,7 @@ impl WriteTx<'_> {
                 entry.kind,
                 entry.subject_id,
                 entry.title,
-                entry.body,
+                body,
                 Timestamp::now(),
             ),
         )?;

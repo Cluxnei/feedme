@@ -24,6 +24,16 @@ pub fn private_directory(path: &Path) -> Result<()> {
     DirBuilder::new().recursive(true).mode(0o700).create(path)
 }
 
+/// Puts on the disk what was created or renamed in a directory, so that it outlasts a power cut.
+pub fn sync_directory(path: &Path) -> Result<()> {
+    File::open(path)?.sync_all()
+}
+
+/// Whether a name from elsewhere means a file of that name here. It may not have a separator of paths.
+pub fn is_file_name(_name: &str) -> bool {
+    true
+}
+
 /// SQLite gives the files it puts beside a database (-wal, -shm) the database's own permissions.
 pub fn private_sqlite_files() -> Result<()> {
     Ok(())

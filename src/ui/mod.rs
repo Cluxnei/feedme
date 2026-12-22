@@ -12,6 +12,7 @@ pub mod brand;
 pub mod comment;
 pub mod connect;
 pub mod diff;
+pub mod files;
 pub mod form;
 pub mod layout;
 pub mod live;
@@ -55,6 +56,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         wiki::samples(lang),
         activity::samples(lang),
         comment::samples(lang),
+        files::samples(lang),
         search::samples(lang),
         form::samples(lang),
         connect::samples(lang),
