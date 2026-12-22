@@ -9,11 +9,18 @@ pub enum Nav {
     Board,
     Wiki,
     Activity,
+    Agents,
     Search,
 }
 
 impl Nav {
-    const ALL: [Self; 4] = [Self::Board, Self::Wiki, Self::Activity, Self::Search];
+    const ALL: [Self; 5] = [
+        Self::Board,
+        Self::Wiki,
+        Self::Activity,
+        Self::Agents,
+        Self::Search,
+    ];
 
     /// The label, the path under the workspace, and the icon's outline on a 16-unit grid.
     fn parts(self, lang: Language) -> (&'static str, &'static str, &'static str) {
@@ -32,6 +39,11 @@ impl Nav {
                 lang.pick("Activity", "Atividade"),
                 "activity",
                 "M1.5 8.5h3l2-5 3 9 2-4h3",
+            ),
+            Self::Agents => (
+                lang.pick("Agents", "Agentes"),
+                "agents",
+                "M3 5.5h10v8H3zM8 5.5v-3M6 8.5v2M10 8.5v2",
             ),
             Self::Search => (
                 lang.pick("Search", "Buscar"),

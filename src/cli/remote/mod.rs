@@ -95,13 +95,20 @@ pub struct Verb<A: clap::Args> {
 #[derive(clap::Args)]
 pub struct Nothing {}
 
+#[derive(clap::Args)]
+pub struct Login {
+    /// A one-time code, to exchange for a token. Unlike one, it can be an argument: used, it is worth nothing
+    #[arg(long)]
+    code: Option<String>,
+}
+
 #[derive(Subcommand)]
 pub enum Command {
     /// Save a server's address and a token, read from stdin or prompted for
     ///
     /// The token is checked first, and kept in ~/.config/feedme/config.json (or FEEDME_CONFIG),
     /// which only you can read.
-    Login(Verb<Nothing>),
+    Login(Verb<Login>),
     /// Say which agent the token is for, its role and its workspace
     Whoami(Verb<Nothing>),
     /// Cards: list, read, change, claim and work on them
@@ -141,7 +148,8 @@ pub fn refuse(error: &clap::Error) -> ExitCode {
 
 pub fn run(command: Command) -> ExitCode {
     let options = match &command {
-        Command::Login(verb) | Command::Whoami(verb) => &verb.options,
+        Command::Login(verb) => &verb.options,
+        Command::Whoami(verb) => &verb.options,
         Command::Card(noun) => &noun.options,
         Command::Page(noun) => &noun.options,
         Command::Board(noun) => &noun.options,
@@ -152,8 +160,8 @@ pub fn run(command: Command) -> ExitCode {
         Command::Token(noun) => &noun.options,
     };
     let output = Output::new(options.json);
-    let result = if matches!(command, Command::Login(_)) {
-        config::login(&options.connection, output)
+    let result = if let Command::Login(Verb { args, .. }) = &command {
+        config::login(&options.connection, args.code.as_deref(), output)
     } else {
         config::client(&options.connection).and_then(|client| dispatch(command, client, output))
     };

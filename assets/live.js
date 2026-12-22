@@ -113,6 +113,38 @@
     follow();
   }
 
+  // ---- Copying, and choices that are kept ----
+
+  // This page shows something once. Loading it again must not send the form that made it again.
+  const once = document.querySelector('[data-once]');
+  if (once) history.replaceState(null, '', once.dataset.once);
+
+  for (const button of document.querySelectorAll('.copy button')) {
+    const words = button.textContent;
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      const text = button.previousElementSibling;
+      try {
+        await navigator.clipboard.writeText(text.textContent);
+      } catch {
+        // Browsers only have a clipboard for pages over https. This way is old, and works.
+        getSelection().selectAllChildren(text);
+        if (!document.execCommand('copy')) return;
+      }
+      button.textContent = button.dataset.done;
+      setTimeout(() => { button.textContent = words; }, 2000);
+    });
+  }
+
+  for (const input of document.querySelectorAll('.choice input')) {
+    const key = `choice-${input.name}`;
+    // Storage may be off: then the choice lasts as long as the page.
+    try {
+      if (localStorage.getItem(key) === input.value) input.checked = true;
+      input.addEventListener('change', () => localStorage.setItem(key, input.value));
+    } catch {}
+  }
+
   // ---- Keyboard ----
 
   // Browsers leave a focused card where it is as long as a bit of its column shows.

@@ -321,7 +321,9 @@ fn may_be_shared(text: &str) -> bool {
         .parse::<u32>()
         .is_ok();
     let known = || text.split(" › ").all(|part| SHARED.contains(&part));
-    text.contains("zz") || short || duration || known()
+    // The start of a token, by which to recognise it.
+    let prefix = text.starts_with("fdm_");
+    text.contains("zz") || prefix || short || duration || known()
 }
 
 /// A workspace with something for every part of every page to say.
@@ -468,7 +470,14 @@ fn furnish(w: &World) -> Vec<String> {
         paths.push(format!("/w/zz/pages/{top}/{part}"));
     }
     // Pages with nothing to show, and those outside a workspace.
-    for path in ["board", "wiki", "pages", "activity?actor=nobody"] {
+    for path in [
+        "board",
+        "wiki",
+        "pages",
+        "activity?actor=nobody",
+        "agents",
+        "connect",
+    ] {
         paths.push(format!("/w/zz-bare/{path}"));
     }
     for path in [
@@ -503,6 +512,14 @@ async fn every_page_is_whole_in_both_languages() {
     // The viewer sees a card without the form. Who is in no workspace gets an empty picker.
     let mut visits: Vec<(usize, String)> = paths.drain(..).map(|path| (0, path)).collect();
     visits.extend([(1, "/w/zz/cards/ZZ-1".into()), (2, "/workspaces".into())]);
+    visits.extend([(1, "/w/zz/connect".into()), (1, "/w/zz/agents".into())]);
+    // Its newest agent was given a token, and never came. This one did.
+    let old = "UPDATE agent_tokens SET last_used_at = unixepoch() * 1000
+        WHERE agent_id = (SELECT id FROM agents WHERE name = 'zz-bot')";
+    w.raw().execute(old, []).unwrap();
+    for path in ["connect", "connect?agent=zz-bot", "agents"] {
+        visits.push((0, format!("/w/zz/{path}")));
+    }
     visits.push((3, "/login".into()));
     let mut problems = BTreeSet::new();
     let mut seen = 0;
@@ -682,6 +699,7 @@ async fn activity_sentences_are_whole_in_each_language() {
         ("member", "removed", json!({"name": "Rui"}), "removed Rui from the workspace", "removeu Rui do workspace"),
         ("member", "role_changed", json!({"name": "Rui", "from": "viewer", "role": "member"}), "changed the role of Rui from viewer to member", "mudou o papel de Rui de leitor para membro"),
         ("agent", "created", json!({"name": "bot", "role": "member"}), "created the agent bot as member", "criou o agente bot como membro"),
+        ("agent", "connected", json!({"name": "bot", "label": "cli"}), "connected, with the token cli", "se conectou, com o token cli"),
         ("agent", "deactivated", json!({"name": "bot"}), "deactivated the agent bot", "desativou o agente bot"),
         ("token", "created", json!({"label": "cli", "agent": "bot"}), "created the token cli for bot", "criou o token cli para bot"),
         ("token", "revoked", json!({"label": "cli", "agent": "bot"}), "revoked the token cli of bot", "revogou o token cli de bot"),

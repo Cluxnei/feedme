@@ -5,6 +5,8 @@ pub mod access;
 pub mod agents;
 pub mod auth;
 pub mod board;
+pub mod codes;
+pub mod connect;
 pub mod events;
 pub mod members;
 pub mod search;

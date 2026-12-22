@@ -127,7 +127,7 @@ fn describe(lang: Language, ws: &str, event: &Event) -> Html {
 }
 
 /// A stored role in the words of the UI.
-fn role_label(lang: Language, role: &str) -> &str {
+pub fn role_label(lang: Language, role: &str) -> &str {
     match role {
         "admin" => lang.pick("admin", "admin"),
         "member" => lang.pick("member", "membro"),
@@ -161,6 +161,10 @@ fn describe_admin(lang: Language, event: &Event) -> Option<Html> {
         ("agent", "created") => lang.pick(
             html! { "created the agent " (name) " as " (role("role")) },
             html! { "criou o agente " (name) " como " (role("role")) },
+        ),
+        ("agent", "connected") => lang.pick(
+            html! { "connected, with the token " (em("label")) },
+            html! { "se conectou, com o token " (em("label")) },
         ),
         ("agent", "deactivated") => lang.pick(
             html! { "deactivated the agent " (name) },

@@ -58,12 +58,24 @@ pub fn run(command: Command, client: &Client, output: Output) -> Result<()> {
     Ok(())
 }
 
+fn show_secret(output: Output, agent: &str, token: &Value) {
+    if !output.json {
+        output.note(&format!("a token for {agent}, which is not shown again:"));
+    }
+    output.show(token, |token| text(token, "/secret").to_owned());
+}
+
 fn line(agent: &Value) -> String {
     let gone = match when(agent, "/deactivated_at") {
         time if time.is_empty() => time,
         time => format!(", deactivated {time}"),
     };
-    format!("{} ({}{gone})", text(agent, "/name"), text(agent, "/role"))
+    let seen = match when(agent, "/last_seen_at") {
+        time if time.is_empty() => "never connected".into(),
+        time => format!("last seen {time}"),
+    };
+    let (name, role) = (text(agent, "/name"), text(agent, "/role"));
+    format!("{name} ({role}, {seen}{gone})")
 }
 
 #[derive(clap::Subcommand)]
@@ -81,6 +93,16 @@ pub enum TokenCommand {
         #[arg(long, default_value = "cli")]
         label: String,
     },
+    /// Create a token with the same label and revoke this one, at once. Prints it like `create`
+    Replace {
+        agent: String,
+        /// The token's id, from `feedme token list`
+        id: String,
+    },
+    /// Create a one-time code and print it, alone on stdout: for a conversation, where a token would stay
+    ///
+    /// `feedme login --code` exchanges it for a token of the agent, once and within 10 minutes.
+    Code { agent: String },
     /// Revoke a token, at once
     Revoke {
         agent: String,
@@ -99,16 +121,33 @@ pub fn run_token(command: TokenCommand, client: &Client, output: Output) -> Resu
                     time => format!("revoked {time}"),
                 };
                 let (id, prefix) = (text(token, "/id"), text(token, "/prefix"));
-                format!("{id} {prefix}… {} ({state})", text(token, "/label"))
+                let used = match when(token, "/last_used_at") {
+                    time if time.is_empty() => "never used".into(),
+                    time => format!("last used {time}"),
+                };
+                format!("{id} {prefix}… {} ({state}, {used})", text(token, "/label"))
             });
         }
         TokenCommand::Create { agent, label } => {
             let path = ["agents", agent.as_str(), "tokens"];
             let token = client.send(Method::POST, &path, json!({ "label": label }))?;
+            show_secret(output, &agent, &token);
+        }
+        TokenCommand::Replace { agent, id } => {
+            let path = ["agents", agent.as_str(), "tokens", id.as_str(), "replace"];
+            let token = client.ask(Method::POST, &path, &[], None)?;
+            show_secret(output, &agent, &token);
+        }
+        TokenCommand::Code { agent } => {
+            let path = ["agents", agent.as_str(), "codes"];
+            let code = client.ask(Method::POST, &path, &[], None)?;
             if !output.json {
-                output.note(&format!("a token for {agent}, which is not shown again:"));
+                output.note(&format!(
+                    "a code for {agent}, for one `feedme login --code` until {}:",
+                    when(&code, "/expires_at")
+                ));
             }
-            output.show(&token, |token| text(token, "/secret").to_owned());
+            output.show(&code, |code| text(code, "/code").to_owned());
         }
         TokenCommand::Revoke { agent, id } => {
             let path = ["agents", agent.as_str(), "tokens", id.as_str()];

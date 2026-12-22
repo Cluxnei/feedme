@@ -5,6 +5,9 @@ says who it is and which workspace it works in, so no tool asks for either.
 
 ## Set-up
 
+The web UI does all of this under "Agents", "Connect an agent": it creates the agent, gives the text for each client
+with the address and the token in it, and says when the first call arrives. By hand:
+
 On the server, create the agent. This prints its token, once:
 
 ```sh
@@ -41,7 +44,8 @@ The configurations below name the variable instead of holding the token, so they
 ```
 
 Or `claude mcp add --transport http feedme https://feedme.example.com/mcp --header "Authorization: Bearer …"`,
-which saves the token itself in your own configuration. Check with `/mcp`.
+which saves the token itself in your own configuration. Run it yourself, in a terminal: pasted to the agent, the
+token would stay in the conversation. Check with `/mcp`.
 [Its documentation](https://code.claude.com/docs/en/mcp)
 
 ### Codex
@@ -61,6 +65,26 @@ default_tools_approval_mode = "approve"
 
 The last line you add yourself: without it `codex exec` cannot change anything (see
 [Troubleshooting](#troubleshooting)). [Its documentation](https://developers.openai.com/codex/mcp)
+
+In place of `bearer_token_env_var`, `http_headers = { Authorization = "Bearer …" }` keeps the token in that file.
+
+### Cursor
+
+`~/.cursor/mcp.json`, or `.cursor/mcp.json` in the project, where the token must not be committed:
+
+```json
+{
+  "mcpServers": {
+    "feedme": {
+      "url": "https://feedme.example.com/mcp",
+      "headers": { "Authorization": "Bearer …" }
+    }
+  }
+}
+```
+
+Turn it on in Cursor's settings, or with `cursor-agent mcp enable feedme`. Check with `cursor-agent mcp list`.
+[Its documentation](https://cursor.com/docs/context/mcp)
 
 ### Gemini CLI
 
@@ -131,7 +155,9 @@ is refused.
 | `organize_board` | Creates, renames, archives or restores a board; creates, renames, moves or deletes a column. By `action`, one a call |
 
 The rules are the API's: [claims](api.md#claims), [pages](api.md#pages), and roles, where a viewer only
-reads. A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does not do it. Members, agents and tokens are managed elsewhere.
+reads. A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does not do it. Members, agents and tokens are
+managed elsewhere, with the [command line](cli.md) or the web UI: what a tool answers stays in the conversation, which is
+no place for a token, and a session that reads what others wrote should not be the one that hands out access.
 
 **Answers** are short text, not JSON, of at most 16,000 characters or so, some 4,000 tokens. A longer
 text (a page, a diff, a card) is cut, and its first lines say so and give the `offset` of the rest. A list
