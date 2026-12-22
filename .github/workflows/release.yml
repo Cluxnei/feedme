@@ -11,11 +11,14 @@ on:
       - .github/workflows/release.yml
       - Dockerfile
       - .dockerignore
+      - Cargo.toml
       - Cargo.lock
+      - build.rs
       - rust-toolchain.toml
       - scripts/install.sh
       - scripts/test-install.sh
       - scripts/publish-image.sh
+      - scripts/smoke-test-image.sh
 
 permissions: {}
 

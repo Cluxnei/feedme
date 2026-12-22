@@ -5,7 +5,8 @@ name: ${FEEDME_PROJECT:-feedme}
 services:
   feedme:
     # By digest, so what runs is exactly what the release attested.
-    image: ${FEEDME_IMAGE:?nothing is deployed yet}
+    # The default does not exist: it is there for `docker compose down` when nothing is deployed.
+    image: ${FEEDME_IMAGE:-ghcr.io/cluxnei/feedme:nothing-is-deployed}
     restart: unless-stopped
     ports:
       # Loopback only: nginx is the way in, and the app trusts the client address it sends.

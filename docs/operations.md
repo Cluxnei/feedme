@@ -79,6 +79,9 @@ the server, [feedme-ctl](../deploy/bin/feedme-ctl):
    if migrations ran;
 5. removes feedme's own images, except this one and the previous one.
 
+A deploy that is cut short, by a reboot say, is finished by the next one if its version answers; if not, see
+[An interrupted deploy](#an-interrupted-deploy).
+
 feedme is down from step 3 until the new version answers, normally a few seconds.
 
 ### First-time set-up
@@ -120,7 +123,7 @@ network and the volume `feedme_data`. Only 127.0.0.1 can reach it. The digest is
 ~/apps/feedme/bin/feedme-ctl status
 ```
 
-*Undo:* `cd ~/apps/feedme && docker compose down`. Adding `--volumes` deletes the database too.
+*Undo*, also after a first deploy that failed: `cd ~/apps/feedme && docker compose down`. Adding `--volumes` deletes the database too.
 
 **5. First user and workspace.** Writes them to the database. It prompts for the password.
 
@@ -229,10 +232,22 @@ To deploy each release by itself, also set the **repository** variable `DEPLOY_A
   from the release's tag as in steps 3 and 7.
 - **The key leaked**: delete its line from `authorized_keys`, and do step 9 and its secret again.
 
+### An interrupted deploy
+
+When a deploy says that *a person has to choose*, an earlier one was cut short after its new version had started,
+and that version does not answer now. It may have been taking writes since, so nothing is undone by itself, and
+every deploy and restore stops there until you choose. feedme's own output is in `docker compose logs`.
+
+- `~/apps/feedme/bin/feedme-ctl resolve keep` stays on the new version and its database, and starts it again. The
+  database from before that deploy becomes an `undo-…` backup. If the version is still not healthy, deploy a fixed one.
+- `~/apps/feedme/bin/feedme-ctl resolve back` starts the previous version. If the new one had migrated the database,
+  the one from before is put back, and **what was written since is then only in the `replaced-…` backup**.
+
 ### Backups and restoring
 
 `~/apps/feedme/backups` keeps the last 7 (`FEEDME_KEEP_BACKUPS`) of each kind: `daily-…`; `deploy-…`, from
-before each deploy; and `replaced-…`, a database that a restore or a rollback took out. Each name has the time in
+before each deploy; `replaced-…`, a database that a restore or a rollback took out; and `undo-…`, from
+`resolve keep`. Each name has the time in
 UTC and the version that wrote it. Each is a whole SQLite database, gzipped, whose integrity was checked. They
 hold password hashes and everything people wrote, and they are **on the same disk as the database**: copy them to
 another machine, too.

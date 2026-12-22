@@ -5,6 +5,8 @@
 #   feedme-ctl deploy [--allow-downgrade] <version> <image>@sha256:<digest>
 #   feedme-ctl backup              a verified copy of the running database, in backups/
 #   feedme-ctl restore <file>      puts a backup in place of the database
+#   feedme-ctl resolve keep|back   after an interrupted deploy that only a person can settle: keep the new
+#                                  version and its database, or go back to the previous version and its own
 #   feedme-ctl status
 #   feedme-ctl ssh                 what the deploy key is limited to, in authorized_keys: runs
 #                                  "deploy <version> <image>@sha256:<digest>" and nothing else
@@ -94,6 +96,18 @@ wait_healthy() {
     return 1
 }
 
+# For a deploy that was interrupted, maybe long ago: does it answer now? Past restarts say nothing.
+answers() {
+    local deadline=$((SECONDS + FEEDME_HEALTH_TIMEOUT))
+    until healthy "$1"; do
+        [ "$SECONDS" -lt "$deadline" ] || return 1
+        sleep 1
+    done
+}
+
+# Always a new container: wait_healthy reads its restart count, which must not include older ones.
+start() { compose up -d --force-recreate feedme; }
+
 # Records what Compose is to run, in one write.
 set_release() {
     local new
@@ -147,26 +161,25 @@ archive_replaced() {
 
 # --- Deploy ------------------------------------------------------------------------------------------
 
-# While a release is being switched, `deploying` says from what to what, so that a deploy cut short by a
-# reboot is finished or undone by the next one.
-settle() {
-    local old_version old_image old_previous new_version new_image
+# While a release is being switched, `deploying` says from what to what, so that the next deploy can tell
+# that this one was cut short.
+read_marker() {
     read -r new_version new_image old_version old_image old_previous <deploying
     [ "$old_image" != - ] || old_version='' old_image=''
     [ "$old_previous" != - ] || old_previous=''
+}
 
-    if wait_healthy "$new_image"; then
-        if [ "$old_image" = "$new_image" ]; then old_image=$old_previous; fi
-        set_release "$new_version" "$new_image" "$old_image"
-        rm -f deploying
-        tool remove undo.db || true
-        remove_old_images || true
-        say "running $new_version"
-        return 0
-    fi
+accept_new() {
+    if [ "$old_image" = "$new_image" ]; then old_image=$old_previous; fi
+    set_release "$new_version" "$new_image" "$old_image" || return 1
+    rm -f deploying
+    remove_old_images || true
+}
 
-    say "$new_version is not healthy"
-    compose logs --no-color --tail 100 feedme 2>&1 | sed 's/^/  | /' || true
+# The previous version again, with the database from before if the new one migrated it. Only for a version
+# that failed as it started, or when a person asks: it takes away what was written since.
+roll_back() {
+    local before after
     compose stop feedme || true
     if [ -z "$old_image" ]; then
         set_release '' '' ''
@@ -175,7 +188,6 @@ settle() {
         return 1
     fi
     if tool exists undo.db; then
-        local before after
         # Unreadable counts as changed.
         before=$(tool migrations undo.db) || before=
         after=$(tool migrations feedme.db) || after=unreadable
@@ -185,25 +197,90 @@ settle() {
             say "it had migrated the database: put back the copy from before"
             archive_replaced
         else
-            say "IT HAD MIGRATED THE DATABASE, AND THE COPY FROM BEFORE COULD NOT BE PUT BACK"
+            say "THE DATABASE FROM BEFORE COULD NOT BE PUT BACK: feedme is stopped and needs a person"
+            return 1
         fi
     fi
     set_release "$old_version" "$old_image" "$old_previous"
-    compose up -d feedme || true
+    start || true
     rm -f deploying
-    if wait_healthy "$old_image"; then
-        remove_old_images || true
-        say "rolled back to $old_version, which is healthy"
-    else
+    if ! wait_healthy "$old_image"; then
         say "ROLLED BACK TO $old_version, BUT IT IS NOT HEALTHY: feedme is down and needs a person"
+        return 1
     fi
+    remove_old_images || true
+    say "rolled back to $old_version, which is healthy"
+}
+
+# The end of a deploy that this process started.
+settle() {
+    local new_version new_image old_version old_image old_previous
+    read_marker
+    if wait_healthy "$new_image"; then
+        accept_new
+        tool remove undo.db || true
+        say "running $new_version"
+        return 0
+    fi
+    say "$new_version is not healthy"
+    compose logs --no-color --tail 100 feedme 2>&1 | sed 's/^/  | /' || true
+    roll_back || true
     return 1
 }
 
+# Can the new version of an interrupted deploy never have run? When in doubt, it may have.
+never_started() {
+    local container state
+    container=$(compose ps -aq feedme) || return 1
+    if [ -z "$container" ]; then
+        if has_data; then return 1; else return 0; fi
+    fi
+    state=$(docker inspect -f '{{.Config.Image}} {{.State.Status}}' "$container") || return 1
+    [ "${state% *}" != "$new_image" ] || [ "${state#* }" = created ]
+}
+
+# An earlier deploy that was cut short, by a reboot say. Its new version may have been serving, and taking
+# writes, ever since: undo.db is never put back here.
 finish_interrupted() {
+    local new_version new_image old_version old_image old_previous
     [ -f deploying ] || return 0
-    say "an earlier deploy was interrupted: finishing it first"
-    settle || true
+    read_marker
+    say "the deploy of $new_version was interrupted: finishing it first"
+    if never_started; then
+        # So the database is as the previous version left it.
+        set_release "$old_version" "$old_image" "$old_previous"
+        [ -z "$old_image" ] || start || true
+        rm -f deploying
+        say "$new_version had not started: still on ${old_version:-nothing}"
+    elif answers "$new_image"; then
+        accept_new
+        tool remove undo.db || true
+        say "$new_version is running"
+    else
+        say "$new_version does not answer, and may have taken writes since it was deployed"
+        say "stopped, with nothing changed: both databases are kept, and a person has to choose on the server"
+        say "see 'An interrupted deploy' in docs/operations.md (feedme-ctl resolve keep, or back)"
+        exit 1
+    fi
+}
+
+resolve() {
+    local new_version new_image old_version old_image old_previous
+    [ -f deploying ] || die "no deploy was interrupted: there is nothing to choose"
+    read_marker
+    if [ "$1" = back ]; then
+        [ -n "$old_image" ] || die "there is no previous version to go back to"
+        roll_back
+        return
+    fi
+    if tool exists undo.db; then
+        backup_database undo undo.db || die "the database from before could not be backed up: nothing was changed"
+    fi
+    accept_new
+    tool remove undo.db || true
+    start || true
+    wait_healthy "$new_image" || die "kept $new_version and its database, but it is not healthy: deploy a fixed version"
+    say "kept $new_version, which is healthy"
 }
 
 deploy() {
@@ -242,7 +319,7 @@ deploy() {
     # Whatever fails here, settle sees that the new image is not running and goes back. The second copy
     # is taken with feedme stopped, so that going back loses nothing written since the backup.
     if [ -z "$FEEDME_IMAGE" ] || { compose stop feedme && tool snapshot; }; then
-        if set_release "$version" "$image" "$FEEDME_PREVIOUS"; then compose up -d feedme || true; fi
+        if set_release "$version" "$image" "$FEEDME_PREVIOUS"; then start || true; fi
     fi
     settle
 }
@@ -264,10 +341,10 @@ restore() {
     fi
     compose stop feedme || die "feedme does not stop: nothing was changed"
     if ! tool swap incoming.db; then
-        compose up -d feedme || true
+        start || true
         die "the backup could not be put in place: the database is as it was"
     fi
-    compose up -d feedme || true
+    start || true
     if wait_healthy "$FEEDME_IMAGE"; then
         archive_replaced
         say "restored $(basename -- "$file")"
@@ -277,7 +354,7 @@ restore() {
     compose logs --no-color --tail 100 feedme 2>&1 | sed 's/^/  | /' || true
     compose stop feedme || true
     tool unswap || say "THE DATABASE COULD NOT BE PUT BACK: it is replaced.db in the volume"
-    compose up -d feedme || true
+    start || true
     wait_healthy "$FEEDME_IMAGE" || say "FEEDME IS NOT HEALTHY EITHER WAY: it needs a person"
     return 1
 }
@@ -348,6 +425,17 @@ case $command in
             # shellcheck source=/dev/null
             . ./.env
             restore "$1"
+        fi
+        ;;
+    resolve)
+        [[ $# == 1 && ($1 == keep || $1 == back) ]] || usage
+        if [ -z "${FEEDME_DETACHED-}" ]; then
+            detached resolve "$1"
+        else
+            lock 60
+            # shellcheck source=/dev/null
+            . ./.env
+            resolve "$1"
         fi
         ;;
     backup)

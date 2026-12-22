@@ -42,7 +42,7 @@ refuses() { expect "$@"; [ "$status" != 0 ] || fail "'${*:2}' should have failed
 ssh-keygen -q -t ed25519 -N '' -f "$work/key"
 docker build -q -t "$name-server" - >/dev/null <<'DOCKERFILE' &
 FROM ubuntu:26.04
-RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends openssh-server curl >/dev/null \
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends openssh-server curl procps >/dev/null \
     && mkdir -p /run/sshd
 COPY --from=docker:29-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker:29-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
@@ -75,6 +75,9 @@ FROM $python_image
 USER 65532:65532
 ENTRYPOINT ["python3", "-c", "import sqlite3; d = sqlite3.connect('/data/feedme.db'); d.execute(\"INSERT INTO schema_migrations VALUES ('9000_bad', 0)\"); d.execute('CREATE TABLE left_behind (x)'); d.commit(); raise SystemExit('migration 9001 failed')"]
 DOCKERFILE
+for version in 1.4.0 1.5.0 1.6.0 1.7.0; do
+    release "$version" "$version" <<<"FROM $image"$'\nLABEL release='"$version"
+done
 release 9.0.0 0.9.0 <<<"FROM $image"$'\nLABEL release=mislabelled'
 
 wait "$server_build"
@@ -147,7 +150,26 @@ refuses 'Host key verification failed' deploy 1.0.0
 cp "$work/good" "$work/known_hosts"
 passed "another host key is refused"
 
+# order <a> <b>: a is older than b, and not the other way round.
+order() {
+    host "export LC_ALL=C; eval \"\$(sed -n '/^older() {/,/^}/p' bin/feedme-ctl)\"
+        older $1 $2 && ! older $2 $1 && ! older $1 $1" || fail "$1 should be older than $2"
+}
+order 1.0.0-rc.1 1.0.0-rc.2
+order 1.0.0-rc.2 1.0.0
+order 1.0.0-rc.1 1.0.0
+order 1.0.0-rc.2 1.0.0-rc.10
+order 1.0.0 1.0.1-rc.1
+order 1.9.0 1.10.0
+passed "versions are in order, pre-releases before their release"
+
 # --- Deploys -----------------------------------------------------------------------------------------
+
+refuses 'no previous version to go back to' deploy 1.2.0
+host 'grep -qx FEEDME_IMAGE= .env && docker compose down && docker compose down --volumes' ||
+    fail "docker compose down, after a failed first deploy"
+[ -z "$(docker ps -aq --filter "name=$name-feedme-1")" ] || fail "down left the container"
+passed "a failed first deploy can be taken down"
 
 succeeds 'running 1.0.0' deploy 1.0.0
 runs 1.0.0
@@ -216,7 +238,61 @@ docker stop "$name-feedme-1" >/dev/null
 host "echo '1.2.0 ${releases[1.2.0]} 1.1.0 ${releases[1.1.0]} -' >deploying"
 succeeds 'interrupted' deploy 1.1.0
 runs 1.1.0
-passed "an interrupted deploy is finished first"
+passed "a deploy interrupted before the new version started is finished first"
+
+# interrupt <version>: deploys it and kills feedme-ctl once the new version runs. Then the new version
+# migrates, as far as feedme-ctl can tell, and takes a write.
+interrupt() {
+    deploy "$1" >/dev/null 2>&1 & local deploying=$!
+    until [ "$(running 2>/dev/null)" = "${releases[$1]} running" ]; do sleep 0.1; done
+    docker exec "$name-server" pkill -KILL -f "feedme-ctl deploy $1"
+    wait "$deploying" || true
+    host '[ -e deploying ]' || fail "the deploy was over before it could be interrupted"
+    for _ in $(seq 100); do curl -fs -o /dev/null "http://127.0.0.1:$port/healthz" && break; sleep 0.2; done
+    docker run --rm --user 65532:65532 -v "${name}_data:/data" "$python_image" python3 -c "
+import sqlite3
+database = sqlite3.connect('/data/feedme.db', timeout=30)
+database.execute('INSERT INTO schema_migrations VALUES (?, 0)', ('9000_$1',))
+database.commit()"
+    add_agent "written-on-$1"
+}
+volume_has() { docker run --rm -v "${name}_data:/data:ro" "$python_image" test -s "/data/$1"; }
+
+interrupt 1.4.0
+# A crash: Docker does not restart what `docker kill` stopped.
+docker run --rm --privileged --pid host busybox:1.37 \
+    kill -9 "$(docker inspect -f '{{.State.Pid}}' "$name-feedme-1")"
+for _ in $(seq 100); do [ "$(docker inspect -f '{{.RestartCount}}' "$name-feedme-1")" = 0 ] || break; sleep 0.2; done
+[ "$(docker inspect -f '{{.RestartCount}}' "$name-feedme-1")" != 0 ] || fail "it did not restart"
+succeeds 'running 1.5.0' deploy 1.5.0
+runs 1.5.0
+[[ $(agents) == *written-on-1.4.0* ]] || fail "finishing an interrupted deploy lost writes"
+passed "an interrupted deploy that served, and restarted, keeps its writes"
+
+interrupt 1.6.0
+docker stop "$name-feedme-1" >/dev/null
+refuses 'a person has to choose' deploy 1.7.0
+refuses 'a person has to choose' deploy 1.7.0
+[ "$(running)" = "${releases[1.6.0]} exited" ] || fail "it did not stop there: $(running)"
+if ! volume_has undo.db || ! volume_has feedme.db || ! host '[ -e deploying ]'; then
+    fail "it did not keep both databases"
+fi
+[[ $(agents) == *written-on-1.6.0* ]] || fail "it changed the database"
+succeeds 'rolled back to 1.5.0' ctl resolve back
+runs 1.5.0
+[[ $(agents) != *written-on-1.6.0* && $(agents) == *written-on-1.4.0* ]] || fail "back is not the database from before"
+[[ $(agents "$(host 'ls backups/replaced-* | tail -n 1')") == *written-on-1.6.0* ]] || fail "back lost the writes"
+
+interrupt 1.6.0
+docker stop "$name-feedme-1" >/dev/null
+refuses 'a person has to choose' deploy 1.7.0
+succeeds 'kept 1.6.0, which is healthy' ctl resolve keep
+runs 1.6.0
+[[ $(agents) == *written-on-1.6.0* ]] || fail "keep lost the writes"
+[[ $(agents "$(host 'ls backups/undo-* | tail -n 1')") != *written-on-1.6.0* ]] || fail "keep lost the database from before"
+refuses 'nothing to choose' ctl resolve keep
+succeeds 'running 1.7.0' deploy 1.7.0
+passed "an interrupted deploy that does not answer is left to a person, who can keep it or go back"
 
 # --- Restore -----------------------------------------------------------------------------------------
 
@@ -224,7 +300,7 @@ host "head -c 3000 $backup >backups/cut.db.gz; echo no | gzip >backups/other.db.
 refuses 'not usable: nothing was changed' ctl restore backups/cut.db.gz
 refuses 'not usable: nothing was changed' ctl restore backups/other.db.gz
 succeeds "restored" ctl restore "$backup"
-runs 1.1.0
+runs 1.7.0
 [[ $(agents) == *first* && $(agents) != *before-migration* ]] || fail "the backup is not what runs"
 [[ $(agents "$(host 'ls backups/replaced-* | tail -n 1')") == *before-migration* ]] ||
     fail "the replaced database was not kept"
@@ -237,11 +313,11 @@ succeeds 'running 1.0.0' ctl deploy --allow-downgrade 1.0.0 "${releases[1.0.0]}"
 runs 1.0.0
 passed "a person can go back a version"
 ssh_options=(-n)
-deploy 1.1.0 >"$work/dropped" 2>&1 & dropped=$!
+deploy 1.7.0 >"$work/dropped" 2>&1 & dropped=$!
 until grep -q pulling "$work/dropped"; do sleep 0.1; done
 kill "$dropped"
-for _ in $(seq 60); do host 'grep -q "^FEEDME_VERSION=1.1.0" .env && [ ! -e deploying ]' && break; sleep 0.5; done
-runs 1.1.0
+for _ in $(seq 60); do host 'grep -q "^FEEDME_VERSION=1.7.0" .env && [ ! -e deploying ]' && break; sleep 0.5; done
+runs 1.7.0
 succeeds "healthy" ctl status
 passed "a deploy outlives its connection"
 
