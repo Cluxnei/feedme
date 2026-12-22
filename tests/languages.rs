@@ -333,6 +333,7 @@ fn furnish(w: &World) -> Vec<String> {
     let bot = w.agent("zz", "zz-bot", Role::Member).actor;
     let late = w.agent("zz", "zz-late", Role::Member).actor;
     boards::create(app, root, "zz", "zz second").unwrap();
+    let away = boards::create(app, root, "zz", "zz away").unwrap().id;
     let card = |title: &str, priority: Priority, description: &str| {
         let new = NewCard {
             title: title.into(),
@@ -343,6 +344,13 @@ fn furnish(w: &World) -> Vec<String> {
         };
         cards::create(app, root, "zz", new).unwrap().key
     };
+    let kept = NewCard {
+        title: "zz kept".into(),
+        board: Some(away.clone()),
+        ..NewCard::default()
+    };
+    let kept = cards::create(app, root, "zz", kept).unwrap().key;
+    boards::set_archived(app, root, "zz", &away, true).unwrap();
     let main = card("zz main", Priority::High, "zz [[zz-missing]]");
     let base = card("zz base", Priority::Low, "");
     let lost = card("zz lost", Priority::Urgent, "");
@@ -428,7 +436,11 @@ fn furnish(w: &World) -> Vec<String> {
     .iter()
     .map(|path| format!("/w/zz/{path}"))
     .collect();
-    for key in [&main, &base, &lost, &done] {
+    let board = boards::get(app, root, "zz", None).unwrap().id;
+    for path in ["boards/", "board?board="] {
+        paths.extend([&board, &away].map(|id| format!("/w/zz/{path}{id}")));
+    }
+    for key in [&main, &base, &lost, &done, &kept] {
         for part in ["", "/content", "/history"] {
             paths.push(format!("/w/zz/cards/{key}{part}"));
         }
@@ -571,6 +583,64 @@ async fn design_shows_either_language() {
     assert_eq!(shared, expected.map(String::from).into());
 }
 
+/// What the board's settings say when they refuse a change, in one language and in the other.
+#[tokio::test]
+async fn the_settings_of_a_board_refuse_in_the_language() {
+    let w = World::new();
+    furnish(&w);
+    let (app, root) = (&w.app, &w.root);
+    let session = session(&w, "root");
+    let board = boards::get(app, root, "zz", None).unwrap();
+    let away = boards::list(app, root, "zz", true, &Default::default()).unwrap();
+    let away = &away.items[0].id;
+    let only = boards::get(app, root, "zz-bare", None).unwrap().id;
+    let (_, page) = get(&w, "/w/zz/board", &[("cookie", &session)]).await;
+    let token = csrf(&page);
+    let [todo, doing] = [0, 1].map(|at| board.columns[at].id.as_str());
+    let here = format!("/w/zz/boards/{}", board.id);
+    for (path, form) in [
+        (&here, vec![("action", "create_board"), ("name", "zz away")]),
+        (&here, vec![("action", "rename_board"), ("name", "")]),
+        (
+            &here,
+            vec![
+                ("action", "rename_column"),
+                ("column", todo),
+                ("name", "done"),
+            ],
+        ),
+        (&here, vec![("action", "delete_column"), ("column", todo)]),
+        (&here, vec![("action", "delete_column"), ("column", doing)]),
+        (&here, vec![("action", "delete_column"), ("column", "gone")]),
+        (&here, vec![("action", "archive")]),
+        (
+            &format!("/w/zz/boards/{away}"),
+            vec![("action", "rename_board"), ("name", "x")],
+        ),
+        (
+            &format!("/w/zz-bare/boards/{only}"),
+            vec![("action", "archive")],
+        ),
+    ] {
+        let mut form = form.clone();
+        form.push(("csrf", token));
+        let form = serde_urlencoded::to_string(form).unwrap();
+        let mut said = Vec::new();
+        for code in LANGUAGES {
+            let headers = [("cookie", session.as_str()), ("accept-language", code)];
+            let refused = send(&w, "POST", path, &headers, form.clone()).await;
+            assert!(refused.status().is_client_error(), "{form}");
+            let page = text(refused).await;
+            assert!(in_language(&page, code), "{page}");
+            let (_, why) = page.split_once("role=\"alert\"").expect(&form);
+            let why = why.split_once('>').unwrap().1.split('<').next().unwrap();
+            assert!(why.contains(' '), "{why}");
+            said.push(why.to_owned());
+        }
+        assert_ne!(said[0], said[1]);
+    }
+}
+
 // ---- Sentences ----
 
 /// The text of an activity, without its tags, its avatar and its time.
@@ -617,6 +687,8 @@ async fn activity_sentences_are_whole_in_each_language() {
         ("token", "revoked", json!({"label": "cli", "agent": "bot"}), "revoked the token cli of bot", "revogou o token cli de bot"),
         ("board", "created", json!({"name": "B"}), "created the board B", "criou o board B"),
         ("board", "renamed", json!({"from": "A", "name": "B"}), "renamed the board from A to B", "renomeou o board de A para B"),
+        ("board", "archived", json!({"name": "B"}), "archived the board B", "arquivou o board B"),
+        ("board", "restored", json!({"name": "B"}), "restored the board B from the archive", "tirou o board B do arquivo"),
         ("column", "created", json!({"name": "C", "board": "B"}), "created the column C on the board B", "criou a coluna C do board B"),
         ("column", "renamed", json!({"from": "D", "name": "C", "board": "B"}), "renamed the column from D to C on the board B", "renomeou a coluna de D para C do board B"),
         ("column", "reordered", json!({"name": "C", "board": "B"}), "reordered the column C on the board B", "mudou a ordem da coluna C do board B"),

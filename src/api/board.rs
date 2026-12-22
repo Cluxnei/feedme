@@ -26,7 +26,7 @@ pub fn router() -> Router<App> {
         )
         .route(
             "/workspaces/{ws}/boards/{board}",
-            get(show_board).patch(rename_board),
+            get(show_board).patch(update_board),
         )
         .route(
             "/workspaces/{ws}/boards/{board}/columns",
@@ -73,13 +73,21 @@ struct Named {
     name: String,
 }
 
+#[derive(Deserialize)]
+struct WhichBoards {
+    /// The archived ones instead.
+    #[serde(default)]
+    archived: bool,
+}
+
 async fn list_boards(
     State(app): State<App>,
     caller: Caller,
     Path(ws): Path<String>,
+    Params(WhichBoards { archived }): Params<WhichBoards>,
     Params(page): Params<PageRequest>,
 ) -> ApiResult<Json<Page<Board>>> {
-    let list = app.call(move |app| boards::list(app, &caller.actor, &ws, &page));
+    let list = app.call(move |app| boards::list(app, &caller.actor, &ws, archived, &page));
     Ok(Json(list.await?))
 }
 
@@ -102,14 +110,27 @@ async fn show_board(
     Ok(Json(found.await?))
 }
 
-async fn rename_board(
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BoardPatch {
+    name: Option<String>,
+    archived: Option<bool>,
+}
+
+async fn update_board(
     State(app): State<App>,
     caller: Caller,
     Path((ws, board)): Path<(String, String)>,
-    Body(body): Body<Named>,
+    Body(patch): Body<BoardPatch>,
 ) -> ApiResult<Json<Board>> {
-    let renamed = app.call(move |app| boards::rename(app, &caller.actor, &ws, &board, &body.name));
-    Ok(Json(renamed.await?))
+    let updated = app.call(move |app| match (patch.name, patch.archived) {
+        (Some(name), None) => boards::rename(app, &caller.actor, &ws, &board, &name),
+        (None, Some(archived)) => boards::set_archived(app, &caller.actor, &ws, &board, archived),
+        _ => Err(Error::BadRequest(
+            "give name or archived, one at a time".into(),
+        )),
+    });
+    Ok(Json(updated.await?))
 }
 
 async fn create_column(

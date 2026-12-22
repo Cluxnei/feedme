@@ -10,13 +10,13 @@ use axum::http::{Request, StatusCode, header};
 use common::{PASSWORD, World, text};
 use feedme::page::PageRequest;
 use feedme::service::auth::log_in;
-use feedme::service::board::boards::{self, ColumnPatch, NewColumn};
+use feedme::service::board::boards::{self, ColumnPatch, NewColumn, Refusal};
 use feedme::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
 use feedme::service::board::{Kind, Place, Priority, comments};
 use feedme::service::events::{self, Event, Filter};
 use feedme::service::{Actor, Role, agents, members, search, users, wiki, workspaces};
-use feedme::{App, Config, Language, Result};
+use feedme::{App, Config, Error, Language, Result};
 use serde_json::json;
 
 fn all() -> PageRequest {
@@ -110,7 +110,7 @@ fn keys(w: &World, filter: CardFilter) -> Vec<String> {
 // ---- Permissions and isolation ----
 
 /// Every operation of the module on `slug`, by name, with its outcome for the actor.
-fn attempt(w: &World, actor: &Actor, slug: &str, card: &Card) -> [Vec<&'static str>; 3] {
+fn attempt(w: &World, actor: &Actor, slug: &str, card: &Card) -> [Vec<&'static str>; 4] {
     let app = &w.app;
     let id = card.id.as_str();
     let column = || NewColumn {
@@ -119,7 +119,7 @@ fn attempt(w: &World, actor: &Actor, slug: &str, card: &Card) -> [Vec<&'static s
         place: None,
     };
     let reads = vec![
-        code(boards::list(app, actor, slug, &all())),
+        code(boards::list(app, actor, slug, false, &all())),
         code(boards::get(app, actor, slug, None)),
         code(boards::card_prefix(app, actor, slug)),
         code(cards::list(
@@ -133,7 +133,7 @@ fn attempt(w: &World, actor: &Actor, slug: &str, card: &Card) -> [Vec<&'static s
         code(cards::get(app, actor, slug, id)),
         code(comments::list(app, actor, slug, id, &all())),
     ];
-    let writes = vec![
+    let layout = vec![
         code(boards::create(app, actor, slug, "Outro")),
         code(boards::rename(app, actor, slug, "Outro", "Mais um")),
         code(boards::create_column(app, actor, slug, "Board", column())),
@@ -146,12 +146,15 @@ fn attempt(w: &World, actor: &Actor, slug: &str, card: &Card) -> [Vec<&'static s
             ColumnPatch::default(),
         )),
         code(boards::delete_column(app, actor, slug, "Board", "Revisão")),
+        code(boards::set_archived(app, actor, slug, "Mais um", true)),
+    ];
+    let writes = vec![
         code(cards::create(app, actor, slug, new("Card"))),
         code(cards::update(app, actor, slug, id, CardPatch::default())),
         code(comments::create(app, actor, slug, id, "oi".into())),
     ];
     let admin = vec![code(boards::set_card_prefix(app, actor, slug, "FM"))];
-    [reads, writes, admin]
+    [reads, writes, layout, admin]
 }
 
 #[test]
@@ -168,9 +171,10 @@ fn each_role_does_what_it_may() {
     let stranger = w.agent("loja", "stranger", Role::Admin).actor;
 
     for actor in [&w.rui, &viewer] {
-        let [reads, writes, admin] = attempt(&w, actor, "casa", &card);
+        let [reads, writes, layout, admin] = attempt(&w, actor, "casa", &card);
         all_are(&reads, "ok");
         all_are(&writes, "forbidden");
+        all_are(&layout, "forbidden");
         all_are(&admin, "forbidden");
         assert_eq!(code(claim(&w, actor, ClaimRequest::default())), "forbidden");
     }
@@ -180,10 +184,15 @@ fn each_role_does_what_it_may() {
         }
         assert_eq!(code(claim(&w, actor, ClaimRequest::default())), "not_found");
     }
-    let [reads, writes, admin] = attempt(&w, &w.ana, "casa", &card);
-    all_are(&reads, "ok");
-    all_are(&writes, "ok");
-    all_are(&admin, "forbidden");
+    // Of the members, only agents change boards and columns.
+    let member = w.agent("casa", "member", Role::Member).actor;
+    for (actor, expected) in [(&w.ana, "forbidden"), (&member, "ok")] {
+        let [reads, writes, layout, admin] = attempt(&w, actor, "casa", &card);
+        all_are(&reads, "ok");
+        all_are(&writes, "ok");
+        all_are(&layout, expected);
+        all_are(&admin, "forbidden");
+    }
     assert_eq!(
         code(boards::set_card_prefix(&w.app, &w.root, "casa", "fm")),
         "ok"
@@ -365,7 +374,7 @@ fn columns_are_reordered_renamed_and_deleted_when_empty() {
         kind: Kind::Doing,
         place: Some(Place::Before("Feito".into())),
     };
-    boards::create_column(app, &w.ana, "casa", "Board", review).unwrap();
+    boards::create_column(app, &w.root, "casa", "Board", review).unwrap();
     assert_eq!(names(), ["A fazer", "Em andamento", "Revisão", "Feito"]);
 
     let events = || w.count("SELECT count(*) FROM events WHERE subject_type = 'column'");
@@ -374,7 +383,7 @@ fn columns_are_reordered_renamed_and_deleted_when_empty() {
             name: None,
             place: Some(place),
         };
-        boards::update_column(app, &w.ana, "casa", "Board", column, patch).unwrap();
+        boards::update_column(app, &w.root, "casa", "Board", column, patch).unwrap();
     };
     place("Feito", Place::Top);
     assert_eq!(names(), ["Feito", "A fazer", "Em andamento", "Revisão"]);
@@ -394,14 +403,14 @@ fn columns_are_reordered_renamed_and_deleted_when_empty() {
             name: Some(to.into()),
             place: None,
         };
-        boards::update_column(app, &w.ana, "casa", "Board", "Revisão", patch)
+        boards::update_column(app, &w.root, "casa", "Board", "Revisão", patch)
     };
     assert_eq!(code(rename("feito")), "conflict");
     rename("Em revisão").unwrap();
 
     let card = add(&w, "Card");
     update(&w, &w.ana, &card.key, move_to("Em revisão")).unwrap();
-    let delete = |column: &str| boards::delete_column(app, &w.ana, "casa", "Board", column);
+    let delete = |column: &str| boards::delete_column(app, &w.root, "casa", "Board", column);
     assert_eq!(code(delete("Em revisão")), "conflict");
     update(&w, &w.ana, &card.key, move_to("A fazer")).unwrap();
     delete("Em revisão").unwrap();
@@ -410,6 +419,91 @@ fn columns_are_reordered_renamed_and_deleted_when_empty() {
 }
 
 // ---- Cards ----
+
+#[test]
+fn an_archived_board_keeps_its_cards_out_of_the_way() {
+    let w = World::new();
+    let app = &w.app;
+    let bot = w.agent("casa", "bot", Role::Member).actor;
+    let archive = |board: &str, archived| boards::set_archived(app, &bot, "casa", board, archived);
+    let refusal = |result: Result<boards::Board>| match result {
+        Err(Error::Board(refusal)) => refusal,
+        other => panic!("{other:?}"),
+    };
+    let names = |archived| {
+        let list = boards::list(app, &w.rui, "casa", archived, &all()).unwrap();
+        let names = list.items.into_iter().map(|board| board.name);
+        names.collect::<Vec<_>>()
+    };
+    assert_eq!(refusal(archive("Board", true)), Refusal::OnlyBoard);
+
+    let other = boards::create(app, &bot, "casa", "Outro").unwrap();
+    let there = NewCard {
+        board: Some("Outro".into()),
+        ..new("there")
+    };
+    let there = cards::create(app, &bot, "casa", there).unwrap().key;
+    let here = add(&w, "here").key;
+    claim(&w, &bot, this(&there)).unwrap();
+    assert_eq!(
+        refusal(archive("Outro", true)),
+        Refusal::CardsClaimed(vec![there.clone()])
+    );
+    claims::release(app, &bot, "casa", &there).unwrap();
+
+    let before = w.count("SELECT count(*) FROM events");
+    assert!(archive("Outro", true).unwrap().archived_at.is_some());
+    archive("Outro", true).unwrap();
+    assert_eq!(w.count("SELECT count(*) FROM events"), before + 1);
+    assert_eq!(
+        (names(false), names(true)),
+        (vec!["Board".into()], vec!["Outro".into()])
+    );
+
+    // Its card can be read, but is not listed, ready, claimed, or joined by others.
+    assert!(!get(&w, &there).ready);
+    assert_eq!(keys(&w, CardFilter::default()), [here.clone()]);
+    let on = |board: &str| CardFilter {
+        board: Some(board.into()),
+        ..CardFilter::default()
+    };
+    assert_eq!(keys(&w, on("Outro")), [there.clone()]);
+    let in_column = CardFilter {
+        column: Some(other.columns[1].id.clone()),
+        ..CardFilter::default()
+    };
+    assert_eq!(keys(&w, in_column), [there.clone()]);
+    assert_eq!(cards::count_available(app, &bot, "casa").unwrap(), 1);
+    assert_eq!(code(claim(&w, &bot, this(&there))), "conflict");
+    let column = &other.columns[0].id;
+    let into = |board: Option<&str>, column: Option<&str>| {
+        let new = NewCard {
+            board: board.map(Into::into),
+            column: column.map(Into::into),
+            ..new("no")
+        };
+        code(cards::create(app, &bot, "casa", new))
+    };
+    assert_eq!(into(Some("Outro"), None), "conflict");
+    assert_eq!(into(None, Some(column)), "conflict");
+    assert_eq!(code(update(&w, &bot, &here, move_to(column))), "conflict");
+    assert_eq!(
+        code(boards::rename(app, &bot, "casa", "Outro", "x")),
+        "conflict"
+    );
+    let gone = boards::delete_column(app, &bot, "casa", "Outro", column);
+    assert_eq!(code(gone), "conflict");
+    // Its name stays taken, and its cards can leave.
+    assert_eq!(code(boards::create(app, &bot, "casa", "outro")), "conflict");
+    let todo = boards::get(app, &bot, "casa", None).unwrap().columns[0]
+        .id
+        .clone();
+    assert!(update(&w, &bot, &there, move_to(&todo)).unwrap().ready);
+
+    archive("Outro", false).unwrap();
+    assert_eq!(names(false), ["Board", "Outro"]);
+    assert_eq!(into(Some("Outro"), None), "ok");
+}
 
 #[test]
 fn cards_are_ordered_filtered_and_paged() {
@@ -1178,6 +1272,25 @@ async fn the_api_does_a_whole_job() {
     );
     let deleted = api("DELETE", &format!("{columns}/Revis%C3%A3o"), None).await;
     assert_eq!(deleted.0, StatusCode::NO_CONTENT);
+
+    api("POST", "/boards", Some(json!({ "name": "Outro" }))).await;
+    let patch = |body| api("PATCH", "/boards/Outro", Some(body));
+    let (status, archived) = patch(json!({ "archived": true })).await;
+    assert!(status == StatusCode::OK && archived["archived_at"].is_string());
+    let (_, list) = api("GET", "/boards?archived=true", None).await;
+    assert_eq!(list["items"][0]["name"], "Outro");
+    let (_, list) = api("GET", "/boards", None).await;
+    assert_eq!(list["items"].as_array().unwrap().len(), 1);
+    let (status, refused) = patch(json!({ "name": "x" })).await;
+    assert_eq!(
+        (status, &refused["error"]["code"]),
+        (StatusCode::CONFLICT, &json!("conflict"))
+    );
+    let (_, back) = patch(json!({ "archived": false })).await;
+    assert!(back["archived_at"].is_null(), "{back}");
+    for body in [json!({}), json!({ "name": "x", "archived": true })] {
+        assert_eq!(patch(body).await.0, StatusCode::BAD_REQUEST);
+    }
 }
 
 struct Browser<'w>(&'w World, String);
@@ -1260,6 +1373,191 @@ async fn pages_follow_the_work() {
 }
 
 #[tokio::test]
+async fn admins_manage_boards_and_columns_with_plain_forms() {
+    let w = World::new();
+    let app = &w.app;
+    let root = Browser::new(&w, "root");
+    let first = boards::get(app, &w.root, "casa", None).unwrap();
+    let settings = format!("/w/casa/boards/{}", first.id);
+    let page = root.get(&settings).await;
+    let (_, token) = page.split_once("name=\"csrf\" value=\"").unwrap();
+    let token = token.split('"').next().unwrap();
+    let body = |fields: &[(&str, &str)]| {
+        let mut fields = fields.to_vec();
+        fields.push(("csrf", token));
+        serde_urlencoded::to_string(fields).unwrap()
+    };
+    let names = || {
+        let board = boards::get(app, &w.root, "casa", Some(&first.id)).unwrap();
+        let names = board.columns.into_iter().map(|column| column.name);
+        names.collect::<Vec<_>>()
+    };
+    let id = |name: &str| {
+        let board = boards::get(app, &w.root, "casa", Some(&first.id)).unwrap();
+        board
+            .columns
+            .into_iter()
+            .find(|c| c.name == name)
+            .unwrap()
+            .id
+    };
+    let does = async |fields: &[(&str, &str)]| {
+        let (status, to, _) = root.send("POST", &settings, body(fields)).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{fields:?}");
+        to
+    };
+    // The page comes back with the reason, once, and without losing what was typed.
+    let refuses = async |fields: &[(&str, &str)], status: StatusCode, why: &str| {
+        let (found, _, page) = root.send("POST", &settings, body(fields)).await;
+        assert!(found == status && page.contains(why), "{found} {page}");
+        assert_eq!(page.matches("role=\"alert\"").count(), 1, "{page}");
+        page
+    };
+
+    // Only admins see the way in, and only they get in, whatever they post.
+    let link = format!("href=\"{settings}\"");
+    assert!(root.get("/w/casa/board").await.contains(&link));
+    for name in ["ana", "rui"] {
+        let browser = Browser::new(&w, name);
+        assert!(!browser.get("/w/casa/board").await.contains(&link));
+        let refused = browser.send("GET", &settings, String::new()).await.0;
+        assert_eq!(refused, StatusCode::FORBIDDEN);
+        let (_, page) = browser
+            .get("/w/casa/board")
+            .await
+            .split_once("name=\"csrf\" value=\"")
+            .map(|(a, b)| (a.to_owned(), b.to_owned()))
+            .unwrap();
+        let own = page.split('"').next().unwrap().to_owned();
+        for action in ["archive", "create_board", "rename_board"] {
+            let form = [("action", action), ("name", "x"), ("csrf", own.as_str())];
+            let form = serde_urlencoded::to_string(form).unwrap();
+            let refused = browser.send("POST", &settings, form).await.0;
+            assert_eq!(refused, StatusCode::FORBIDDEN);
+        }
+    }
+    let forged = "action=create_board&name=x&csrf=x".to_owned();
+    let refused = root.send("POST", &settings, forged).await.0;
+    assert_eq!(refused, StatusCode::FORBIDDEN);
+    let elsewhere = format!("/w/loja/boards/{}", first.id);
+    let hidden = root.send("GET", &elsewhere, String::new()).await.0;
+    assert_eq!(hidden, StatusCode::NOT_FOUND);
+
+    // A new column goes after the last of its kind.
+    does(&[
+        ("action", "create_column"),
+        ("name", "Revisão"),
+        ("kind", "doing"),
+    ])
+    .await;
+    assert_eq!(names(), ["A fazer", "Em andamento", "Revisão", "Feito"]);
+    let review = id("Revisão");
+    let to = does(&[
+        ("action", "column_later"),
+        ("column", &review),
+        ("name", ""),
+    ])
+    .await;
+    assert_eq!(names(), ["A fazer", "Em andamento", "Feito", "Revisão"]);
+    // At the end its arrow is off, and the focus goes to the other one.
+    let page = root.get(&to).await;
+    assert_eq!(page.matches(" autofocus").count(), 1, "{page}");
+    let focused = page
+        .split("<button")
+        .find(|tag| tag.contains(" autofocus"))
+        .unwrap();
+    assert!(focused.contains("Subir Revisão"), "{focused}");
+    does(&[("action", "column_later"), ("column", &review)]).await;
+    does(&[("action", "column_earlier"), ("column", &review)]).await;
+    assert_eq!(names(), ["A fazer", "Em andamento", "Revisão", "Feito"]);
+    does(&[
+        ("action", "rename_column"),
+        ("column", &review),
+        ("name", "QA"),
+    ])
+    .await;
+
+    let conflict = StatusCode::CONFLICT;
+    let page = refuses(
+        &[
+            ("action", "rename_column"),
+            ("column", &review),
+            ("name", "feito"),
+        ],
+        conflict,
+        "já tem uma coluna com esse nome",
+    )
+    .await;
+    assert!(page.contains("value=\"feito\""), "{page}");
+    let taken = [
+        ("action", "create_column"),
+        ("name", "QA"),
+        ("kind", "done"),
+    ];
+    let page = refuses(&taken, conflict, "já tem uma coluna").await;
+    assert!(page.contains("value=\"done\" selected"), "{page}");
+    let empty = [("action", "rename_board"), ("name", " ")];
+    refuses(&empty, StatusCode::UNPROCESSABLE_ENTITY, "Escreva um nome").await;
+
+    let card = add(&w, "Card");
+    update(&w, &w.ana, &card.key, move_to("QA")).unwrap();
+    let delete = [("action", "delete_column"), ("column", review.as_str())];
+    refuses(&delete, conflict, "esta tem 1 card.").await;
+    let archived = CardPatch {
+        archived: Some(true),
+        ..CardPatch::default()
+    };
+    update(&w, &w.ana, &card.key, archived).unwrap();
+    refuses(&delete, conflict, "esta tem 1 card arquivado.").await;
+    update(&w, &w.ana, &card.key, move_to("Feito")).unwrap();
+    does(&delete).await;
+    refuses(&delete, StatusCode::NOT_FOUND, "excluiu essa coluna").await;
+    let last = id("Feito");
+    // The last of its kind, whether or not it has cards.
+    boards::get(app, &w.root, "casa", None).unwrap();
+    let doing = id("Em andamento");
+    refuses(
+        &[("action", "delete_column"), ("column", &last)],
+        conflict,
+        "arquivado",
+    )
+    .await;
+    refuses(
+        &[("action", "delete_column"), ("column", &doing)],
+        conflict,
+        "última do tipo",
+    )
+    .await;
+
+    let archive = [("action", "archive")];
+    refuses(&archive, conflict, "Este é o único board").await;
+    let second = does(&[("action", "create_board"), ("name", "Outro")]).await;
+    assert_ne!(second, settings);
+    refuses(
+        &[("action", "create_board"), ("name", "outro")],
+        conflict,
+        "talvez arquivado",
+    )
+    .await;
+    does(&[("action", "rename_board"), ("name", "Primeiro")]).await;
+    assert_eq!(does(&archive).await, settings);
+    assert!(root.get(&settings).await.contains("está arquivado"));
+    let board = root.get(&format!("/w/casa/board?board={}", first.id)).await;
+    assert!(board.contains("está arquivado"));
+    let late = [("action", "create_column"), ("name", "x"), ("kind", "todo")];
+    refuses(&late, conflict, "Restaure-o").await;
+    // From the other board's page.
+    assert!(root.get(&second).await.contains(&first.id));
+    let restore = body(&[("action", "restore"), ("board", &first.id)]);
+    let (_, to, _) = root.send("POST", &second, restore).await;
+    assert_eq!(to, settings);
+    assert_eq!(
+        boards::get(app, &w.root, "casa", None).unwrap().name,
+        "Primeiro"
+    );
+}
+
+#[tokio::test]
 async fn members_comment_on_the_page() {
     let w = World::new();
     add(&w, "Card");
@@ -1313,21 +1611,23 @@ async fn every_event_of_the_board_is_described() {
     add(&w, "Card");
     add(&w, "Base");
     let patch = CardPatch::default;
-    boards::create(app, &w.ana, "casa", "Outro").unwrap();
-    boards::rename(app, &w.ana, "casa", "Outro", "Marketing").unwrap();
+    boards::create(app, &w.root, "casa", "Outro").unwrap();
+    boards::rename(app, &w.root, "casa", "Outro", "Marketing").unwrap();
     boards::set_card_prefix(app, &w.root, "casa", "FM").unwrap();
     let column = NewColumn {
         name: "Ideias".into(),
         kind: Kind::Todo,
         place: None,
     };
-    boards::create_column(app, &w.ana, "casa", "Board", column).unwrap();
+    boards::create_column(app, &w.root, "casa", "Board", column).unwrap();
     let change = ColumnPatch {
         name: Some("Triagem".into()),
         place: Some(Place::Top),
     };
-    boards::update_column(app, &w.ana, "casa", "Board", "Ideias", change).unwrap();
-    boards::delete_column(app, &w.ana, "casa", "Board", "Triagem").unwrap();
+    boards::update_column(app, &w.root, "casa", "Board", "Ideias", change).unwrap();
+    boards::delete_column(app, &w.root, "casa", "Board", "Triagem").unwrap();
+    boards::set_archived(app, &w.root, "casa", "Marketing", true).unwrap();
+    boards::set_archived(app, &w.root, "casa", "Marketing", false).unwrap();
     let change = CardPatch {
         title: Some("Outro título".into()),
         priority: Some(Priority::Medium),

@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::Result;
 use crate::page::Page;
 use crate::service::board::Priority;
+use crate::service::board::boards::Board;
 use crate::service::board::cards::{Card, Link};
 use crate::service::board::claims::Claim;
 use crate::service::board::comments::Comment;
@@ -135,6 +136,20 @@ pub fn column(card: &Card) -> String {
         column.name,
         column.kind.as_str()
     )
+}
+
+/// One line: `board Board: To do (todo) 3 | …`
+pub fn board(board: &Board) -> String {
+    let columns = board.columns.iter().map(|column| {
+        let (name, kind, cards) = (&column.name, column.kind.as_str(), column.cards);
+        format!("{name} ({kind}) {cards}")
+    });
+    let columns = columns.collect::<Vec<_>>().join(" | ");
+    let archived = match board.archived_at {
+        Some(_) => " (archived)",
+        None => "",
+    };
+    format!("board {}{archived}: {columns}", board.name)
 }
 
 /// One line: `FM-12 v3 high ready [api] @ana — Limit login attempts`
