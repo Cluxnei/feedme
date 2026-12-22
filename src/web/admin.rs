@@ -1,0 +1,733 @@
+//! /admin: what the instance's admins do about abuse. To anybody else, logged in or not, none of it
+//! exists. Accounts, names and dates only: there is no way from here into a workspace's content.
+
+use axum::extract::{FromRequestParts, Path, Query, State};
+use axum::http::{Extensions, HeaderMap, StatusCode, request::Parts};
+use axum::response::{IntoResponse, Redirect, Response};
+use axum::{Router, routing::get};
+use maud::{Html, html};
+use serde::Deserialize;
+
+use super::login::PASSWORD_CHECKS;
+use super::{CsrfForm, Session, WebError, WebResult};
+use crate::http::client_address;
+use crate::page::{Page, PageRequest};
+use crate::service::audit::{self, Entry, Via};
+use crate::service::auth;
+use crate::service::suspensions::{
+    self, About, Kind, NewSuspension, REASON_MAX, Refusal, Related, Subject, Suspension,
+};
+use crate::ui::activity::{activity_item, activity_list};
+use crate::ui::form::{Form, field, form, panel, refusal, select, submit, text_input};
+use crate::ui::layout::{Document, document};
+use crate::ui::shell::{language_switch, page_header_with};
+use crate::ui::{Who, avatar, empty_state, relative_time, tag};
+use crate::{App, Error, Language};
+
+pub fn router() -> Router<App> {
+    Router::new()
+        .route("/admin", get(overview))
+        .route("/admin/find", get(find))
+        .route("/admin/log", get(log))
+        .route("/admin/users/{name}", get(show_user).post(change_user))
+        .route(
+            "/admin/workspaces/{name}",
+            get(show_workspace).post(change_workspace),
+        )
+        .route(
+            "/admin/agents/{ws}/{name}",
+            get(show_agent).post(change_agent),
+        )
+}
+
+/// A logged-in instance admin. A handler that takes one is not found by anybody else.
+struct Superadmin {
+    lang: Language,
+    session: Session,
+    here: String,
+}
+
+impl FromRequestParts<App> for Superadmin {
+    type Rejection = WebError;
+
+    async fn from_request_parts(parts: &mut Parts, app: &App) -> WebResult<Self> {
+        let hidden = || WebError::from(Error::NotFound("page"));
+        let Ok(lang) = Language::from_request_parts(parts, app).await;
+        let session = match Session::from_request_parts(parts, app).await {
+            Err(WebError::Login(_)) => return Err(hidden()),
+            other => other?,
+        };
+        if !session.user.is_admin {
+            return Err(hidden());
+        }
+        let here = parts.uri.path_and_query().map(ToString::to_string);
+        Ok(Self {
+            lang,
+            session,
+            here: here.unwrap_or_default(),
+        })
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Suspensions,
+    Log,
+}
+
+impl Superadmin {
+    fn page(&self, title: &str, tab: Option<Tab>, content: Html) -> Html {
+        let lang = self.lang;
+        let tabs = [
+            (
+                Tab::Suspensions,
+                "/admin",
+                lang.pick("Suspensions", "Suspensões"),
+            ),
+            (Tab::Log, "/admin/log", lang.pick("Audit log", "Auditoria")),
+        ];
+        document(
+            Document::new(lang, title),
+            html! {
+                main.admin {
+                    (page_header_with(lang, title, false, html! {
+                        a.action href="/workspaces" { (lang.pick("Leave administration", "Sair da administração")) }
+                        (language_switch(lang, &self.session.csrf, &self.here))
+                    }))
+                    nav.tabs aria-label=(lang.pick("Administration", "Administração")) {
+                        @for (this, href, label) in tabs {
+                            a href=(href) aria-current=[(tab == Some(this)).then_some("page")] { (label) }
+                        }
+                    }
+                    (content)
+                }
+            },
+        )
+    }
+}
+
+fn path(subject: &Subject) -> String {
+    let kind = match subject.kind {
+        Kind::User => "users",
+        Kind::Agent => "agents",
+        Kind::Workspace => "workspaces",
+    };
+    format!("/admin/{kind}/{}", subject.name)
+}
+
+fn kind_words(lang: Language, kind: Kind) -> &'static str {
+    match kind {
+        Kind::User => lang.pick("person", "pessoa"),
+        Kind::Agent => lang.pick("agent", "agente"),
+        Kind::Workspace => "workspace",
+    }
+}
+
+// ---- What is suspended now ----
+
+async fn overview(
+    State(app): State<App>,
+    admin: Superadmin,
+    Query(page): Query<PageRequest>,
+) -> WebResult<Html> {
+    overview_page(&app, &admin, page, None).await
+}
+
+/// `missing` is what was looked for and is not there.
+async fn overview_page(
+    app: &App,
+    admin: &Superadmin,
+    page: PageRequest,
+    missing: Option<(Kind, &str)>,
+) -> WebResult<Html> {
+    let lang = admin.lang;
+    let actor = admin.session.actor.clone();
+    let (list, unmanaged) = app
+        .call(move |app| {
+            Ok((
+                suspensions::list(app, &actor, &page)?,
+                suspensions::without_admin(app, &actor)?,
+            ))
+        })
+        .await?;
+    let (kind, name) = missing.unwrap_or((Kind::User, ""));
+    let content = html! {
+        (panel(
+            lang.pick("Find", "Encontrar"),
+            Some(lang.pick(
+                "By username, by workspace address, or an agent as workspace/agent.",
+                "Pelo nome de usuário, pelo endereço do workspace, ou um agente como workspace/agente.",
+            )),
+            html! {
+                form.form method="get" action="/admin/find" {
+                    @if missing.is_some() {
+                        (refusal(lang.pick(
+                            "Nothing has exactly this name. Check the spelling and what you are looking for.",
+                            "Nada tem exatamente esse nome. Confira como se escreve e o que você procura.",
+                        )))
+                    }
+                    div.row {
+                        (select("kind", kind.as_str(), &[
+                            (Kind::User.as_str(), lang.pick("Person", "Pessoa")),
+                            (Kind::Agent.as_str(), lang.pick("Agent", "Agente")),
+                            (Kind::Workspace.as_str(), lang.pick("Workspace", "Workspace")),
+                        ]))
+                        input name="name" value=(name) required maxlength="80" autocomplete="off"
+                            autocapitalize="none" spellcheck="false" aria-label=(lang.pick("Exact name", "Nome exato"))
+                            placeholder=(lang.pick("Exact name", "Nome exato"));
+                        button { (lang.pick("Open", "Abrir")) }
+                    }
+                }
+            },
+        ))
+        (panel(lang.pick("Suspended now", "Suspensos agora"), None, html! {
+            @if list.items.is_empty() {
+                (empty_state(
+                    lang.pick("Nobody is suspended", "Ninguém está suspenso"),
+                    html! { (lang.pick(
+                        "Find a person, an agent or a workspace above to suspend it.",
+                        "Encontre acima uma pessoa, um agente ou um workspace para suspender.",
+                    )) },
+                ))
+            } @else {
+                ul.items { @for suspension in &list.items { li { (summary(lang, suspension)) } } }
+                @if let Some(cursor) = &list.next_cursor {
+                    p { a href={ "/admin?cursor=" (cursor) } { (lang.pick("Older", "Mais antigos")) } }
+                }
+            }
+        }))
+        @if !unmanaged.is_empty() {
+            (panel(
+                lang.pick("Workspaces without an active admin", "Workspaces sem admin ativo"),
+                Some(lang.pick(
+                    "They go on for their members, but nobody can manage them. Name an admin with feedme admin set-member.",
+                    "Continuam funcionando para os membros, mas ninguém pode administrá-los. Defina um admin com feedme admin set-member.",
+                )),
+                html! {
+                    ul.items {
+                        @for slug in &unmanaged { li { a href={ "/admin/workspaces/" (slug) } { (slug) } } }
+                    }
+                },
+            ))
+        }
+    };
+    let title = lang.pick("Administration", "Administração");
+    Ok(admin.page(title, Some(Tab::Suspensions), content))
+}
+
+fn summary(lang: Language, suspension: &Suspension) -> Html {
+    html! {
+        div.row {
+            a href=(path(&suspension.subject)) { (suspension.subject.name) }
+            div.row.end {
+                (tag(kind_words(lang, suspension.subject.kind)))
+                @if suspension.ban { (tag(lang.pick("banned", "banido"))) }
+                (relative_time(lang, suspension.created_at))
+            }
+        }
+        p { (suspension.reason) }
+        p.hint { (end_words(lang, suspension)) }
+    }
+}
+
+fn end_words(lang: Language, suspension: &Suspension) -> String {
+    match suspension.until {
+        Some(until) => {
+            let until = until.absolute(lang);
+            lang.pick(format!("Until {until}."), format!("Até {until}."))
+        }
+        None => lang.pick("No end date.", "Sem data para terminar.").into(),
+    }
+}
+
+#[derive(Deserialize)]
+struct Find {
+    kind: Kind,
+    name: String,
+}
+
+async fn find(
+    State(app): State<App>,
+    admin: Superadmin,
+    Query(Find { kind, name }): Query<Find>,
+) -> WebResult<Response> {
+    let name = name.trim().to_lowercase();
+    let found = {
+        let (actor, name) = (admin.session.actor.clone(), name.clone());
+        app.call(move |app| suspensions::about(app, &actor, kind, &name))
+            .await
+    };
+    match found {
+        Ok(about) => Ok(Redirect::to(&path(&about.subject)).into_response()),
+        Err(Error::NotFound(_) | Error::Invalid { .. }) => {
+            let missing = Some((kind, name.as_str()));
+            let page = overview_page(&app, &admin, PageRequest::default(), missing).await?;
+            Ok((StatusCode::NOT_FOUND, page).into_response())
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+// ---- One person, agent or workspace ----
+
+#[derive(Clone, Default, Deserialize)]
+struct Change {
+    action: String,
+    reason: String,
+    #[serde(default)]
+    note: String,
+    #[serde(default)]
+    until: String,
+    #[serde(default)]
+    password: String,
+}
+
+async fn show_user(
+    State(app): State<App>,
+    admin: Superadmin,
+    Path(name): Path<String>,
+) -> WebResult<Html> {
+    subject_page(&app, &admin, Kind::User, name, None).await
+}
+
+async fn show_workspace(
+    State(app): State<App>,
+    admin: Superadmin,
+    Path(name): Path<String>,
+) -> WebResult<Html> {
+    subject_page(&app, &admin, Kind::Workspace, name, None).await
+}
+
+async fn show_agent(
+    State(app): State<App>,
+    admin: Superadmin,
+    Path((ws, name)): Path<(String, String)>,
+) -> WebResult<Html> {
+    subject_page(&app, &admin, Kind::Agent, format!("{ws}/{name}"), None).await
+}
+
+async fn change_user(
+    State(app): State<App>,
+    admin: Superadmin,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+    extensions: Extensions,
+    CsrfForm(change): CsrfForm<Change>,
+) -> WebResult<Response> {
+    let client = client_address(&app, &headers, &extensions);
+    apply(&app, &admin, Kind::User, name, client, change).await
+}
+
+async fn change_workspace(
+    State(app): State<App>,
+    admin: Superadmin,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+    extensions: Extensions,
+    CsrfForm(change): CsrfForm<Change>,
+) -> WebResult<Response> {
+    let client = client_address(&app, &headers, &extensions);
+    apply(&app, &admin, Kind::Workspace, name, client, change).await
+}
+
+async fn change_agent(
+    State(app): State<App>,
+    admin: Superadmin,
+    Path((ws, name)): Path<(String, String)>,
+    headers: HeaderMap,
+    extensions: Extensions,
+    CsrfForm(change): CsrfForm<Change>,
+) -> WebResult<Response> {
+    let client = client_address(&app, &headers, &extensions);
+    let name = format!("{ws}/{name}");
+    apply(&app, &admin, Kind::Agent, name, client, change).await
+}
+
+async fn apply(
+    app: &App,
+    admin: &Superadmin,
+    kind: Kind,
+    name: String,
+    client: String,
+    change: Change,
+) -> WebResult<Response> {
+    let ban = match change.action.as_str() {
+        "suspend" => Some(false),
+        "ban" => Some(true),
+        "reinstate" => None,
+        _ => return Err(Error::BadRequest("unknown action".into()).into()),
+    };
+    // Each check of a password is slow on purpose.
+    let _permit = PASSWORD_CHECKS.acquire().await;
+    let done = {
+        let actor = admin.session.actor.clone();
+        let (name, change) = (name.clone(), change.clone());
+        app.call(move |app| {
+            let Some(ban) = ban else {
+                return suspensions::reinstate(app, &actor, Via::Web, kind, &name, &change.reason);
+            };
+            let until = match change.until.as_str() {
+                "" => None,
+                day => Some(suspensions::parse_end(day)?),
+            };
+            auth::confirm_password(app, &actor, &change.password, &client)?;
+            let new = NewSuspension {
+                reason: change.reason,
+                note: Some(change.note),
+                until,
+                ban,
+            };
+            let outcome = suspensions::suspend(app, &actor, Via::Web, kind, &name, new)?;
+            Ok(outcome.suspension.subject)
+        })
+        .await
+    };
+    let error = match done {
+        Ok(subject) => return Ok(Redirect::to(&path(&subject)).into_response()),
+        Err(error) => error,
+    };
+    let Some(message) = explain(admin.lang, &error) else {
+        return Err(error.into());
+    };
+    let status = StatusCode::from_u16(error.status()).unwrap_or(StatusCode::CONFLICT);
+    let refused = Some((&change, message.as_str()));
+    let page = subject_page(app, admin, kind, name, refused).await?;
+    Ok((status, page).into_response())
+}
+
+/// Why it was refused, and what to do. None for what is not about the form.
+fn explain(lang: Language, error: &Error) -> Option<String> {
+    let words = match error {
+        Error::Suspending(refusal) => match refusal {
+            Refusal::Yourself => lang.pick(
+                "You cannot suspend yourself. Ask another admin of the instance.",
+                "Você não pode suspender a si mesmo. Peça a outro admin da instância.",
+            ),
+            Refusal::LastAdmin => lang.pick(
+                "This is the only admin of the instance who is not suspended. Make somebody else one first.",
+                "Este é o único admin da instância que não está suspenso. Torne outra pessoa admin antes.",
+            ),
+            Refusal::OnlyPeopleAreBanned => lang.pick(
+                "Only a person can be banned. Suspend it without an end date instead.",
+                "Só dá para banir uma pessoa. Suspenda sem data para terminar.",
+            ),
+            Refusal::NotSuspended => lang.pick(
+                "It is no longer suspended: it ended, or another admin ended it.",
+                "A suspensão já não vale: terminou, ou outro admin a encerrou.",
+            ),
+            Refusal::Deactivated => lang.pick(
+                "This agent was deactivated, and can never act again.",
+                "Este agente foi desativado e nunca mais poderá agir.",
+            ),
+        },
+        Error::Invalid { field, .. } => match *field {
+            "password" => lang.pick(
+                "That is not your password. Nothing was changed.",
+                "Essa não é a sua senha. Nada foi alterado.",
+            ),
+            "until" => lang.pick(
+                "The end has to be a day to come, and a ban has none: leave it empty.",
+                "O fim precisa ser um dia futuro, e um banimento não tem fim: deixe em branco.",
+            ),
+            _ => {
+                return Some(lang.pick(
+                    format!("Write the reason and the note on one line each, of up to {REASON_MAX} characters."),
+                    format!("Escreva o motivo e a nota em uma linha cada, de até {REASON_MAX} caracteres."),
+                ));
+            }
+        },
+        Error::RateLimited { .. } => lang.pick(
+            "Too many wrong passwords. Try again in 15 minutes.",
+            "Senhas erradas demais. Tente de novo em 15 minutos.",
+        ),
+        _ => return None,
+    };
+    Some(words.into())
+}
+
+async fn subject_page(
+    app: &App,
+    admin: &Superadmin,
+    kind: Kind,
+    name: String,
+    refused: Option<(&Change, &str)>,
+) -> WebResult<Html> {
+    let lang = admin.lang;
+    let actor = admin.session.actor.clone();
+    let (about, history) = app
+        .call(move |app| {
+            let about = suspensions::about(app, &actor, kind, &name)?;
+            let of = Some((kind, about.subject.id.as_str()));
+            let history = audit::list(app, &actor, of, &PageRequest::default())?;
+            Ok((about, history))
+        })
+        .await?;
+    let itself = admin.session.actor.id() == Some(about.subject.id.as_str());
+    // The form that was refused may not be there any more, to say it beside.
+    let astray = refused.filter(|(change, _)| match change.action.as_str() {
+        "reinstate" => about.suspension.is_none(),
+        _ => itself || about.deactivated_at.is_some(),
+    });
+    let content = html! {
+        @if let Some((_, message)) = astray { (refusal(message)) }
+        (panel(lang.pick("Who this is", "Quem é"), None, facts(lang, &about)))
+        @for other in &about.stopped_by {
+            p.notice {
+                (lang.pick(
+                    html! { "Stopped as long as " a href=(path(&other.subject)) { (other.subject.name) } " is suspended." },
+                    html! { "Parado enquanto " a href=(path(&other.subject)) { (other.subject.name) } " continuar suspenso." },
+                ))
+            }
+        }
+        @if let Some(suspension) = &about.suspension {
+            (panel(
+                if suspension.ban { lang.pick("Banned", "Banimento em vigor") } else { lang.pick("Suspended", "Suspensão em vigor") },
+                None,
+                html! {
+                    (summary(lang, suspension))
+                    @if let Some(note) = &suspension.note {
+                        p { (lang.pick("Note for admins: ", "Nota para admins: ")) (note) }
+                    }
+                    p.hint { (lang.pick("Reference: ", "Referência: ")) code { (suspension.reference()) } }
+                    (reinstate_form(admin, &about, refused))
+                },
+            ))
+        }
+        @if itself {
+            p.notice { (lang.pick("This is you: only another admin of the instance can suspend you.", "Esta é a sua conta: só outro admin da instância pode suspender você.")) }
+        } @else if about.deactivated_at.is_none() {
+            (suspend_panel(admin, &about, refused))
+        }
+        @if !history.items.is_empty() {
+            (panel(lang.pick("History", "Histórico"), None, entries(lang, &history)))
+        }
+    };
+    Ok(admin.page(&about.subject.name, None, content))
+}
+
+fn facts(lang: Language, about: &About) -> Html {
+    let kind = about.subject.kind;
+    let related = |title: &str, list: &[Related]| {
+        html! {
+            @if !list.is_empty() {
+                div.facts {
+                    span.muted { (title) }
+                    ul.links {
+                        @for other in list {
+                            li.row { a href=(path(&other.subject)) { (other.subject.name) } (tag(role(lang, other))) }
+                        }
+                    }
+                }
+            }
+        }
+    };
+    let (people, agents) = match kind {
+        Kind::Agent => (lang.pick("Answers to", "Responde a"), ""),
+        Kind::User => ("", lang.pick("Their agents", "Os agentes dela")),
+        Kind::Workspace => (
+            lang.pick("People", "Pessoas"),
+            lang.pick("Agents", "Agentes"),
+        ),
+    };
+    html! {
+        div.row {
+            @match kind {
+                Kind::User => (avatar(lang, Who::Human(&about.name))),
+                Kind::Agent => (avatar(lang, Who::Agent(&about.name))),
+                Kind::Workspace => {}
+            }
+            strong { (about.name) }
+            (tag(kind_words(lang, kind)))
+            @if about.is_admin { (tag(lang.pick("instance admin", "admin da instância"))) }
+            @if about.deactivated_at.is_some() { (tag(lang.pick("deactivated", "desativado"))) }
+            span.muted { (lang.pick("since ", "desde ")) (about.created_at.date(lang)) }
+        }
+        (related(people, &about.people))
+        (related(lang.pick("In the workspaces", "Nos workspaces"), &about.workspaces))
+        (related(agents, &about.agents))
+    }
+}
+
+fn role(lang: Language, related: &Related) -> &'static str {
+    match related.role {
+        crate::service::Role::Viewer => lang.pick("viewer", "leitor"),
+        crate::service::Role::Member => lang.pick("member", "membro"),
+        crate::service::Role::Admin => lang.pick("admin", "admin"),
+    }
+}
+
+fn post_to(admin: &Superadmin, about: &About, error: Option<&str>, content: Html) -> Html {
+    let to = Form {
+        to: &path(&about.subject),
+        csrf: &admin.session.csrf,
+        error,
+    };
+    form(&to, content)
+}
+
+fn reinstate_form(admin: &Superadmin, about: &About, refused: Option<(&Change, &str)>) -> Html {
+    let lang = admin.lang;
+    let mine = refused.filter(|(change, _)| change.action == "reinstate");
+    let typed = mine.map_or("", |(change, _)| change.reason.as_str());
+    let hint = match about.subject.kind {
+        Kind::User => lang.pick(
+            "For the audit log. They log in again, and their agents go on with the tokens they have.",
+            "Para a auditoria. A pessoa entra de novo, e os agentes dela continuam com os tokens que já têm.",
+        ),
+        _ => lang.pick(
+            "For the audit log. Agents go on with the tokens they have.",
+            "Para a auditoria. Os agentes continuam com os tokens que já têm.",
+        ),
+    };
+    post_to(
+        admin,
+        about,
+        mine.map(|(_, message)| message),
+        html! {
+            (field(
+                lang.pick("Why it ends now", "Por que termina agora"),
+                Some(hint),
+                text_input("reason", typed, REASON_MAX, true),
+            ))
+            (submit("reinstate", lang.pick("Reinstate", "Encerrar a suspensão"), true))
+        },
+    )
+}
+
+fn suspend_panel(admin: &Superadmin, about: &About, refused: Option<(&Change, &str)>) -> Html {
+    let lang = admin.lang;
+    let mine = refused.filter(|(change, _)| change.action != "reinstate");
+    let blank = Change::default();
+    let typed = mine.map_or(&blank, |(change, _)| change);
+    let hint = match about.subject.kind {
+        Kind::User => lang.pick(
+            "It holds from their next request. Their agents stop too, in every workspace, and let go of their cards. The workspaces go on for the others.",
+            "Vale já no próximo pedido. Os agentes dela também param, em todos os workspaces, e liberam os cards. Os workspaces continuam para os outros.",
+        ),
+        Kind::Agent => lang.pick(
+            "It holds from its next request, and it lets go of its cards. It is told to stop and to tell its user.",
+            "Vale já no próximo pedido, e ele libera os cards. O agente recebe a ordem de parar e avisar o usuário dele.",
+        ),
+        Kind::Workspace => lang.pick(
+            "It holds from the next request: its members see why in the place of its pages, and its agents stop.",
+            "Vale já no próximo pedido: os membros veem o motivo no lugar das páginas, e os agentes param.",
+        ),
+    };
+    let title = if about.suspension.is_some() {
+        lang.pick("Change the suspension", "Mudar a suspensão")
+    } else {
+        lang.pick("Suspend", "Suspender")
+    };
+    let content = html! {
+        (field(
+            lang.pick("Reason", "Motivo"),
+            Some(lang.pick(
+                "They read it: say what happened, in their language.",
+                "É o que será mostrado: diga o que aconteceu, no idioma de quem vai ler.",
+            )),
+            text_input("reason", &typed.reason, REASON_MAX, true),
+        ))
+        (field(
+            lang.pick("Note", "Nota"),
+            Some(lang.pick("Optional, for the admins of the instance only.", "Opcional, só para os admins da instância.")),
+            text_input("note", &typed.note, REASON_MAX, false),
+        ))
+        (field(
+            lang.pick("Ends on", "Termina em"),
+            Some(lang.pick(
+                "Optional. It is over as that day begins, in UTC.",
+                "Opcional. Acaba quando esse dia começa, em UTC.",
+            )),
+            html! { input type="date" name="until" value=(typed.until); },
+        ))
+        (field(
+            lang.pick("Your password", "Sua senha"),
+            None,
+            html! { input type="password" name="password" required autocomplete="current-password"; },
+        ))
+        div.row {
+            (submit("suspend", title, about.suspension.is_none()))
+            @if about.subject.kind == Kind::User {
+                (submit("ban", lang.pick("Ban", "Banir"), false))
+                span.hint { (lang.pick(
+                    "A ban has no end, and nobody can use the username again.",
+                    "Um banimento não termina, e ninguém pode voltar a usar o nome de usuário.",
+                )) }
+            }
+        }
+    };
+    panel(
+        title,
+        Some(hint),
+        post_to(admin, about, mine.map(|(_, message)| message), content),
+    )
+}
+
+// ---- The audit log ----
+
+async fn log(
+    State(app): State<App>,
+    admin: Superadmin,
+    Query(page): Query<PageRequest>,
+) -> WebResult<Html> {
+    let lang = admin.lang;
+    let actor = admin.session.actor.clone();
+    let list = app
+        .call(move |app| audit::list(app, &actor, None, &page))
+        .await?;
+    let content = html! {
+        p.notice { (lang.pick(
+            "Everything that admins of the instance did about abuse. Nothing here can be changed or deleted.",
+            "Tudo o que os admins da instância fizeram contra abusos. Nada aqui pode ser alterado ou excluído.",
+        )) }
+        @if list.items.is_empty() {
+            (empty_state(lang.pick("Nothing yet", "Nada ainda"), html! {
+                (lang.pick("Suspensions and bans are recorded here.", "Suspensões e banimentos ficam registrados aqui."))
+            }))
+        } @else {
+            (entries(lang, &list))
+        }
+        @if let Some(cursor) = &list.next_cursor {
+            p { a href={ "/admin/log?cursor=" (cursor) } { (lang.pick("Older", "Mais antigos")) } }
+        }
+    };
+    let title = lang.pick("Audit log", "Auditoria");
+    Ok(admin.page(title, Some(Tab::Log), content))
+}
+
+fn entries(lang: Language, list: &Page<Entry>) -> Html {
+    activity_list(html! {
+        @for entry in &list.items {
+            @let who = if entry.actor_id.is_some() { Who::Human(&entry.actor) } else { Who::System };
+            (activity_item(lang, entry.id, who, describe(lang, entry), entry.created_at))
+        }
+    })
+}
+
+fn describe(lang: Language, entry: &Entry) -> Html {
+    let subject = html! { a href=(path(&entry.subject)) { (entry.subject.name) } };
+    let until = entry.details["until"]
+        .as_str()
+        .and_then(|until| until.parse::<jiff::Timestamp>().ok())
+        .map(|until| crate::time::Timestamp(until.as_millisecond()).absolute(lang));
+    let what = match (entry.action.as_str(), until) {
+        ("suspended", None) => lang.pick(
+            html! { "suspended " (subject) },
+            html! { "suspendeu " (subject) },
+        ),
+        ("suspended", Some(until)) => lang.pick(
+            html! { "suspended " (subject) " until " (until) },
+            html! { "suspendeu " (subject) " até " (until) },
+        ),
+        ("banned", _) => lang.pick(html! { "banned " (subject) }, html! { "baniu " (subject) }),
+        ("reinstated", _) => lang.pick(
+            html! { "ended the suspension of " (subject) },
+            html! { "encerrou a suspensão de " (subject) },
+        ),
+        (other, _) => html! { (other) " " (subject) },
+    };
+    html! {
+        (what) ": " em { (entry.reason) }
+        @if entry.via == "cli" { " " (tag(lang.pick("command line", "linha de comando"))) }
+    }
+}

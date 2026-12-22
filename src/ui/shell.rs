@@ -48,6 +48,8 @@ pub struct Shell<'a> {
     /// Every workspace the person can switch to, as (slug, name).
     pub workspaces: &'a [(String, String)],
     pub user: &'a str,
+    /// Instance admins get the way to /admin.
+    pub is_admin: bool,
     pub csrf: &'a str,
     pub current: Nav,
     /// The page's own address, to come back to in another language.
@@ -71,6 +73,7 @@ pub fn navigation(shell: &Shell) -> Html {
                         (name)
                     }
                 }
+                @if shell.is_admin { a.apart href="/admin" { (lang.pick("Administration", "Administração")) } }
             }
             nav aria-label=(lang.pick("Main", "Principal")) {
                 @for item in Nav::ALL {
@@ -141,6 +144,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         workspace: ("casa", lang.pick("Home", "Casa")),
         workspaces: &workspaces,
         user: "Ana Lima",
+        is_admin: false,
         csrf: "",
         current: Nav::Board,
         here: "/design",

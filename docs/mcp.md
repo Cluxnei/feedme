@@ -152,5 +152,7 @@ model.
   open with `initialize`, are served too, equally without a session.
 - Every request is authenticated: a revoked token gets `401` on its next call, and a new role applies
   from the next call on.
+- A [suspended](moderation.md) agent can connect and list the tools, and every call of one answers with an error that
+  tells it to stop and tell its user: models read the answers of tools, and not a refused connection.
 - A request with an `Origin` header gets `403`: only browsers send one, and none has business here. The
   `Host` can be any, so a reverse proxy needs no setting. It only has to pass `Authorization` on.

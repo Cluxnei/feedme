@@ -152,6 +152,7 @@ impl Cx {
             workspace: (&workspace.slug, &workspace.name),
             workspaces: &self.workspaces,
             user: &self.session.user.display_name,
+            is_admin: self.session.user.is_admin,
             csrf: &self.session.csrf,
             current,
             here: &self.here,

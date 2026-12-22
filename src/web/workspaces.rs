@@ -66,6 +66,7 @@ pub async fn picker(lang: Language, State(app): State<App>, session: Session) ->
                     form.row method="post" action="/logout" {
                         (csrf_field(&session.csrf))
                         span.muted { (session.user.display_name) }
+                        @if session.user.is_admin { a href="/admin" { (lang.pick("Administration", "Administração")) } }
                         button.quiet { (lang.pick("Log out", "Sair")) }
                     }
                     (language_switch(lang, &session.csrf, "/workspaces"))

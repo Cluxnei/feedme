@@ -22,7 +22,7 @@ use crate::{App, Error, Language};
 pub(super) const LOGIN_COOKIE: &str = "feedme_login";
 
 /// Each check takes 19 MiB and a core for a moment: do not let a burst take them all.
-static PASSWORD_CHECKS: Semaphore = Semaphore::const_new(4);
+pub(super) static PASSWORD_CHECKS: Semaphore = Semaphore::const_new(4);
 
 pub fn router() -> Router<App> {
     Router::new()
@@ -180,6 +180,7 @@ async fn log_in(
             },
             Some([(header::RETRY_AFTER, retry_after)]),
         ),
+        // Of who is suspended too: a page of its own says why.
         Err(error) => return Err(error.into()),
     };
     let form = fresh_form(lang, &app, jar, &username, &next, Some(&error))?;

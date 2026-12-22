@@ -3,11 +3,13 @@
 
 pub mod access;
 pub mod agents;
+pub mod audit;
 pub mod auth;
 pub mod board;
 pub mod events;
 pub mod members;
 pub mod search;
+pub mod suspensions;
 pub mod throttle;
 pub mod tokens;
 pub mod users;

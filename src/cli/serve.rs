@@ -22,6 +22,9 @@ pub struct Args {
     /// Take client addresses from X-Forwarded-For. Set it only behind a proxy that writes it
     #[arg(long, env = "FEEDME_TRUST_PROXY", value_parser = BoolishValueParser::new())]
     trust_proxy: bool,
+    /// Where who is suspended can appeal: an email address, a link, or a few words. They are shown it
+    #[arg(long, env = "FEEDME_CONTACT")]
+    contact: Option<String>,
 }
 
 pub fn run(args: Args) -> anyhow::Result<()> {
@@ -30,6 +33,7 @@ pub fn run(args: Args) -> anyhow::Result<()> {
     let app = App::open(Config {
         secure_cookies: args.secure_cookies,
         trust_proxy: args.trust_proxy,
+        contact: args.contact.filter(|contact| !contact.trim().is_empty()),
         ..Config::new(args.database.prepared()?)
     })
     .map_err(super::explain)?;

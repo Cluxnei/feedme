@@ -27,6 +27,9 @@ Removing a person from a workspace does not touch the agents they created: those
 workspace and keep working. If the person may hold an agent's token, revoke it or deactivate the agent
 too (`created_by` in the agent list says whose each one is).
 
+Suspending and banning, for people, agents and workspaces that misuse the instance, are in
+[Stopping abuse](moderation.md).
+
 ## Behind a proxy
 
 - Over https, set `FEEDME_SECURE_COOKIES`. Set `FEEDME_TRUST_PROXY` too, or login throttling sees

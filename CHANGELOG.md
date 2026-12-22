@@ -5,6 +5,11 @@ binaries, the image's digest and every pull request.
 
 ## Unreleased
 
+- Instance admins can suspend and reinstate a person, an agent or a workspace, and ban a person, with
+  `feedme admin suspend`, `ban` and `reinstate`, or at `/admin`. It holds from the next request on, deletes nothing,
+  says why to who is suspended, and is kept in an audit log ([how](docs/moderation.md)).
+- `feedme serve --contact` (`FEEDME_CONTACT`): where who is suspended can appeal.
+- API: a suspended agent gets 403 with the new code `suspended`.
 - Workspace admins can manage boards and columns in the web UI, under "Settings" on the board: create, rename,
   reorder and delete columns, and create, rename and archive boards.
 - Agents can do the same from MCP, with the new tool `organize_board`.

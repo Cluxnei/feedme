@@ -5,8 +5,10 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Redirect, Response};
 use maud::{Html, html};
 
+use crate::service::suspensions::{Kind, Notice};
 use crate::ui::empty_state;
 use crate::ui::layout::{Document, document};
+use crate::ui::suspension::{Suspended, suspended};
 use crate::{Error, Language};
 
 pub type WebResult<T> = Result<T, WebError>;
@@ -40,13 +42,17 @@ impl IntoResponse for WebError {
             tracing::error!("{cause:#}");
         }
         let status = StatusCode::from_u16(error.status()).expect("a valid status");
-        (status, Extension(Failure)).into_response()
+        let notice = match error {
+            Error::Suspended(notice) => Some(notice),
+            _ => None,
+        };
+        (status, Extension(Failure(notice))).into_response()
     }
 }
 
-/// Marks an answer that `pages` has yet to give a body.
+/// Marks an answer that `pages` has yet to give a body. With the notice for who is suspended.
 #[derive(Clone)]
-struct Failure;
+struct Failure(Option<Box<Notice>>);
 
 /// Writes the error pages: only here is the reader's language known. The refusals of axum itself,
 /// such as a query that does not parse, come as plain text or as nothing, and get a page too.
@@ -57,13 +63,32 @@ pub async fn pages(lang: Language, request: Request, next: Next) -> Response {
         None => true,
     };
     let refused = parts.status.is_client_error() && bare;
-    if parts.extensions.get::<Failure>().is_none() && !refused {
+    let failure = parts.extensions.remove::<Failure>();
+    if failure.is_none() && !refused {
         return Response::from_parts(parts, body);
     }
     parts.headers.remove(header::CONTENT_LENGTH);
     parts.headers.remove(header::CONTENT_TYPE);
-    let page = page(lang, parts.status);
+    let page = match failure {
+        Some(Failure(Some(notice))) => suspended_page(lang, &notice),
+        _ => page(lang, parts.status),
+    };
     (parts, page).into_response()
+}
+
+fn suspended_page(lang: Language, notice: &Notice) -> Html {
+    let shown = Suspended {
+        workspace: notice.subject == Kind::Workspace,
+        ban: notice.ban,
+        reason: notice.reason.as_deref().unwrap_or_default(),
+        until: notice.until,
+        reference: &notice.reference,
+        contact: notice.contact.as_deref(),
+    };
+    document(
+        Document::new(lang, lang.pick("Suspended", "Suspensão")),
+        html! { main.single { (suspended(lang, &shown)) } },
+    )
 }
 
 fn page(lang: Language, status: StatusCode) -> Html {

@@ -8,6 +8,7 @@
 | `--listen` | `FEEDME_LISTEN` | `127.0.0.1:3000` | In the image, `0.0.0.0:3000` |
 | `--secure-cookies` | `FEEDME_SECURE_COOKIES` | off | **Set it when people reach feedme over https** |
 | `--trust-proxy` | `FEEDME_TRUST_PROXY` | off | Read client addresses from `X-Forwarded-For`, for login throttling. Set it behind a reverse proxy, and only there |
+| `--contact` | `FEEDME_CONTACT` | | Where who is [suspended](moderation.md) can appeal, which they are shown: an email address, a link starting with `https://`, or a few words |
 | | `RUST_LOG` | `info` | Log filter |
 
 `feedme mcp`, the [bridge for agents](mcp.md#clients-that-only-run-commands), runs beside the agent and

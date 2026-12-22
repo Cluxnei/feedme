@@ -40,7 +40,7 @@ pub fn router() -> Router<App> {
 
 pub type ApiResult<T> = Result<T, ApiError>;
 
-/// `{"error": {"code", "message", "field"?, "current_version"?}}` with the matching status.
+/// `{"error": {"code", "message", "field"?, "current_version"?, "suspension"?}}` with the matching status.
 pub struct ApiError(pub Error);
 
 impl From<Error> for ApiError {
@@ -72,6 +72,7 @@ impl IntoResponse for ApiError {
         let detail = match &error {
             Error::Invalid { field, .. } => Some(("field", json!(field))),
             Error::Stale { current, .. } => Some(("current_version", json!(current))),
+            Error::Suspended(notice) => Some(("suspension", json!(notice))),
             _ => None,
         };
         let mut response = error_response(status, error.code(), &error.to_string(), detail);

@@ -6,7 +6,7 @@ use serde_json::json;
 
 use super::access::{Access, Actor, Role};
 use super::events::NewEvent;
-use super::{query_all, users};
+use super::{query_all, suspensions, users};
 use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -139,13 +139,8 @@ fn role_of(
 }
 
 fn keep_an_admin(connection: &Connection, access: &Access, leaving: &str) -> Result<()> {
-    let others: bool = connection.query_row(
-        "SELECT EXISTS (SELECT 1 FROM memberships
-             WHERE workspace_id = ?1 AND role = 'admin' AND user_id <> ?2)",
-        (&access.workspace.id, leaving),
-        |row| row.get(0),
-    )?;
-    if others {
+    // One who is suspended cannot manage it.
+    if suspensions::has_active_admin(connection, &access.workspace.id, leaving)? {
         Ok(())
     } else {
         Err(Error::Conflict(
