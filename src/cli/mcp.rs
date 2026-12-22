@@ -142,9 +142,14 @@ impl Bridge {
                 }
                 Ok(answer)
             }
-            _ if status == 401 => bail!(
-                "feedme refused the token: it is wrong or was revoked. Ask your user for another"
-            ),
+            answer if status == 401 => {
+                // The server's words say whether it got a token at all.
+                let said = answer
+                    .ok()
+                    .and_then(|answer| answer["error"]["message"].as_str().map(str::to_owned));
+                let said = said.unwrap_or_else(|| "authentication required".into());
+                bail!("feedme refused the token: {said}. Ask your user for another")
+            }
             _ => bail!(
                 "{} answered {status}, not as an MCP server: check the URL",
                 self.endpoint

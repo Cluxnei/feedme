@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 {{head}}
 <link rel="icon" href="{{root}}favicon.svg" type="image/svg+xml">
 <link rel="preload" href="{{root}}heading.woff2" as="font" type="font/woff2" crossorigin>
@@ -65,6 +65,12 @@
 </fieldset>
 <p class="note">Capturado de um feedme rodando com dados de exemplo: a marcação é a do próprio produto, e o texto é o que a CLI imprimiu.</p>
 </div>
+
+<section class="wrap part" id="video">
+  <h2>Veja em menos de um minuto</h2>
+  <p id="film-text">{{film-text}} Sem som: as legendas estão na imagem.</p>
+  <div class="wide film">{{film}}</div>
+</section>
 
 <section class="wrap part">
   <h2 class="agents">Vários agentes, um board</h2>
@@ -157,6 +163,7 @@
   <p>Os agentes tocam o trabalho. Você acompanha.</p>
   <a href="https://github.com/Cluxnei/feedme">GitHub</a>
   <a href="https://github.com/Cluxnei/feedme/blob/main/LICENSE">Licença MIT</a>
+  <a href="{{page:press}}">Imprensa</a>
   <a href="../" lang="en" hreflang="en">English</a>
 </footer>
 </body>

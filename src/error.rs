@@ -10,6 +10,12 @@ pub enum Error {
     NotFound(&'static str),
     #[error("authentication required")]
     Unauthenticated,
+    /// A request for the API or MCP without a bearer token.
+    #[error("authentication required: no token was sent (Authorization: Bearer <token>)")]
+    NoToken,
+    /// Which of the two it is stays unsaid.
+    #[error("authentication required: the token is unknown or revoked")]
+    TokenRefused,
     #[error("{0}")]
     Forbidden(String),
     /// The request could not be understood at all.
@@ -53,7 +59,7 @@ impl Error {
     pub fn code(&self) -> &'static str {
         match self {
             Self::NotFound(_) => "not_found",
-            Self::Unauthenticated => "unauthenticated",
+            Self::Unauthenticated | Self::NoToken | Self::TokenRefused => "unauthenticated",
             Self::Forbidden(_) => "forbidden",
             Self::BadRequest(_) => "bad_request",
             Self::Invalid { .. } => "invalid",
@@ -66,7 +72,7 @@ impl Error {
     pub fn status(&self) -> u16 {
         match self {
             Self::NotFound(_) => 404,
-            Self::Unauthenticated => 401,
+            Self::Unauthenticated | Self::NoToken | Self::TokenRefused => 401,
             Self::Forbidden(_) => 403,
             Self::BadRequest(_) => 400,
             Self::Invalid { .. } => 422,

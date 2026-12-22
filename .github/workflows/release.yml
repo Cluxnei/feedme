@@ -19,6 +19,7 @@ on:
       - build.rs
       - rust-toolchain.toml
       - scripts/build-macos.sh
+      - scripts/build-site.sh
       - scripts/install.sh
       - scripts/test-install.sh
       - scripts/publish-image.sh
@@ -156,11 +157,14 @@ jobs:
           pattern: binary-*
           path: dist
           merge-multiple: true
+      # The public pages. Its checksum and attestation come with everything else's.
+      - run: scripts/build-site.sh "$VERSION" dist
       - name: Checksums
         run: |
           cp scripts/install.sh dist/
           cd dist
           for target in {x86_64,aarch64}-{unknown-linux-musl,apple-darwin}; do test -s "feedme-$target.tar.gz"; done
+          test -s feedme-site.tar.gz
           sha256sum -- *.tar.gz install.sh | tee SHA256SUMS
       - run: scripts/test-install.sh dist
       - name: The multi-arch image, in a registry on this runner
@@ -320,7 +324,8 @@ jobs:
           DIGEST: ${{ steps.image.outputs.digest }}
           MACOS: ${{ needs.macos.result }}
         run: |
-          notes="Image: \`$IMAGE@$DIGEST\`"
+          site=$(sed -n 's/  feedme-site.tar.gz$//p' dist/SHA256SUMS)
+          notes="Image: \`$IMAGE@$DIGEST\`"$'\n\n'"Site: \`sha256:$site\`"
           if [ "$MACOS" != success ]; then
             notes+=$'\n\nThe macOS binaries had not been run on a Mac when this was published: GitHub had none free.'
           fi

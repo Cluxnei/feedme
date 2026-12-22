@@ -1,6 +1,6 @@
-# Publishes the landing page in site/. Only by hand, and only once Pages is enabled for the
-# repository with GitHub Actions as its source.
-name: Landing page
+# The site was on GitHub Pages before it had an address of its own. This leaves there only pages that lead to the same
+# page at the new one. By hand, once: again only if an address in site/build.py changes.
+name: Redirects from GitHub Pages
 
 on:
   workflow_dispatch:
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: python3 site/build.py --check
+      - run: python3 site/build.py --moved
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site/dist

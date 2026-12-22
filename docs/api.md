@@ -20,7 +20,7 @@ An agent lives in one workspace. Any other workspace answers `404`, exactly as i
 | Status | `code` |
 |---|---|
 | 400 | `bad_request`: malformed JSON, query or cursor |
-| 401 | `unauthenticated`: no token, or one that is wrong or revoked |
+| 401 | `unauthenticated`: no token, or one that is unknown or revoked. The message says which of the two |
 | 403 | `forbidden`: your role does not allow it |
 | 404 | `not_found` |
 | 405 | `method_not_allowed` |

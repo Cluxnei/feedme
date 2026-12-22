@@ -143,7 +143,7 @@ async fn the_working_loop() {
             json!({ "title": "Design it", "priority": "low" }),
         )
         .await;
-    has(&first, &["CAS-1 v1 low ready — Design it", "(todo)"]);
+    has(&first, &["CAS-1 rev 1 low ready — Design it", "(todo)"]);
     let second = json!({
         "title": "Build it", "description": "Until **it** works", "priority": "urgent",
         "labels": ["api"], "blocked_by": ["CAS-1"],
@@ -175,7 +175,7 @@ async fn the_working_loop() {
 
     let page =
         json!({ "title": "Design", "body": "Intro\n\n## Storage\n\nSQLite\n\n## API\n\nJSON" });
-    has(&bot.ok("create_page", page).await, &["design v1"]);
+    has(&bot.ok("create_page", page).await, &["design rev 1"]);
     let done = bot
         .ok(
             "update_claim",
@@ -187,7 +187,7 @@ async fn the_working_loop() {
     has(
         &next,
         &[
-            "CAS-2 v",
+            "CAS-2 rev ",
             "CAS-1 (done)",
             "description:\nUntil **it** works",
         ],
@@ -208,7 +208,7 @@ async fn the_working_loop() {
     let listed = bot.ok("list_cards", json!({ "ready": true })).await;
     has(
         &listed,
-        &["# ", "(doing)\nCAS-2 v", "urgent ready [api] — Build it"],
+        &["# ", "(doing)\nCAS-2 rev ", "urgent ready [api] — Build it"],
     );
     has(
         &bot.ok("search", json!({ "query": "sqlite" })).await,
@@ -250,7 +250,7 @@ async fn cards_change_one_way_at_a_time() {
     let assigned = bot
         .ok("update_card", update(json!({ "assignee": "bot" })))
         .await;
-    has(&assigned, &["CAS-3 v2 ready @bot — c"]);
+    has(&assigned, &["CAS-3 rev 2 ready @bot — c"]);
     let cleared = bot
         .ok("update_card", update(json!({ "assignee": "" })))
         .await;
@@ -324,7 +324,10 @@ async fn pages_are_read_and_edited_in_parts() {
         arguments
     };
     let summary = json!({ "append": "## Later", "summary": "room for more" });
-    has(&bot.ok("edit_page", edit(1, summary)).await, &["design v2"]);
+    has(
+        &bot.ok("edit_page", edit(1, summary)).await,
+        &["design rev 2"],
+    );
     bot.ok(
         "edit_page",
         edit(2, json!({ "replace": { "old": "JSON", "new": "MCP" } })),
@@ -345,18 +348,23 @@ async fn pages_are_read_and_edited_in_parts() {
         .await;
     has(
         &diff,
-        &["design v2 → v4, current v4", "-JSON", "+MCP", "+Tiny"],
+        &[
+            "design rev 2 → rev 4, current rev 4",
+            "-JSON",
+            "+MCP",
+            "+Tiny",
+        ],
     );
     let versions = bot.ok("activity", json!({ "page": "design" })).await;
-    has(&versions, &["version: 4", "summary: room for more"]);
+    has(&versions, &["rev: 4", "summary: room for more"]);
     has(
         &bot.ok("edit_page", edit(4, json!({ "restore": 1 }))).await,
-        &["design v5"],
+        &["design rev 5"],
     );
     let old = bot
         .ok("read_page", json!({ "page": "design", "version": 4 }))
         .await;
-    has(&old, &["design v4", "Tiny"]);
+    has(&old, &["design rev 4", "Tiny"]);
     let back = bot.ok("read_page", json!({ "page": "design" })).await;
     assert!(back.ends_with(body), "{back}");
 
@@ -413,7 +421,7 @@ async fn pages_are_read_and_edited_in_parts() {
     let loose = bot
         .ok("list_pages", json!({ "loose": true, "label": "x" }))
         .await;
-    has(&loose, &["child v1", "[x]", "loose"]);
+    has(&loose, &["child rev 1", "[x]", "loose"]);
     bot.ok("organize_page", organize(json!({ "slug": "kid" })))
         .await;
     has(
@@ -445,13 +453,17 @@ async fn refusals_say_what_to_do_next() {
     let edit = json!({ "page": "page", "base_version": 1, "append": "b" });
     bot.ok("edit_page", edit.clone()).await;
     rival
-        .refused("edit_page", edit, &["current version is 2", "diff_from=1"])
+        .refused(
+            "edit_page",
+            edit,
+            &["current rev is 2", "diff_from=1", "base_version=2"],
+        )
         .await;
     bot.ok("update_card", json!({ "card": "CAS-1", "title": "One" }))
         .await;
     let stale = json!({ "card": "CAS-1", "version": 1, "title": "uno" });
     rival
-        .refused("update_card", stale, &["current version is 2", "version=2"])
+        .refused("update_card", stale, &["current rev is 2", "version=2"])
         .await;
 
     let blocked = json!({ "card": "CAS-2" });
@@ -764,7 +776,7 @@ async fn long_answers_are_cut_and_can_be_read_to_the_end() {
             .await;
         assert!(part.chars().count() < 16_500);
         let (head, text) = part.split_once("\n\n").unwrap();
-        has(head, &["long v1", "cut: characters"]);
+        has(head, &["long rev 1", "cut: characters"]);
         read += text;
         let Some((_, next)) = head.split_once("offset=") else {
             break;
@@ -1132,7 +1144,7 @@ async fn members_organize_boards_and_columns() {
         .await;
     has(
         &organize(new.clone()).await,
-        &["board Board: A fazer (todo) 0 | Em andamento (doing) 0 | QA (doing) 0 | Feito (done) 0"],
+        &["Board: A fazer (todo) 0 | Em andamento (doing) 0 | QA (doing) 0 | Feito (done) 0"],
     );
     refused(new, &["column with this name", "another name"]).await;
     has(
@@ -1164,7 +1176,7 @@ async fn members_organize_boards_and_columns() {
     refused(archive.clone(), &["create another board"]).await;
     has(
         &organize(json!({ "action": "create_board", "name": "Second" })).await,
-        &["board Second: A fazer (todo) 0 |"],
+        &["Second: A fazer (todo) 0 |"],
     );
     organize(json!({ "action": "rename_board", "board": "Second", "name": "Two" })).await;
     let taken = json!({ "action": "create_board", "name": "two" });
@@ -1175,11 +1187,11 @@ async fn members_organize_boards_and_columns() {
     refused(archive.clone(), &["working on CAS-1", "when they are done"]).await;
     let release = json!({ "card": "CAS-1", "action": "release" });
     bot.ok("update_claim", release).await;
-    has(&organize(archive).await, &["board Board (archived): "]);
+    has(&organize(archive).await, &["Board (archived): "]);
     has(
         &bot.ok("overview", json!({})).await,
         &[
-            "board Two: ",
+            "boards:\n  Two: ",
             "archived boards: Board\n",
             "ready to claim: 0",
         ],
@@ -1211,7 +1223,7 @@ async fn a_board_is_grouped_by_its_columns() {
     assert_eq!(cards.matches("# ").count(), 2, "{cards}");
     has(
         &cards,
-        &["# Outro / A fazer (todo)\nCAS-2 v1 ready — there"],
+        &["# Outro / A fazer (todo)\nCAS-2 rev 1 ready — there"],
     );
     let page = bot.ok("list_cards", json!({ "limit": 1 })).await;
     let cursor = page.split_once("more: cursor=").unwrap().1;
@@ -1222,6 +1234,95 @@ async fn a_board_is_grouped_by_its_columns() {
     );
     has(
         &bot.ok("overview", json!({})).await,
-        &["board Outro: A fazer (todo) 1 | "],
+        &["boards:\n  ", "\n  Outro: A fazer (todo) 1 | "],
     );
+}
+
+#[tokio::test]
+async fn an_empty_wiki_says_so_however_it_is_listed() {
+    let s = serve().await;
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    let lists = [json!({}), json!({ "loose": true }), json!({ "label": "x" })];
+    for list in &lists {
+        let answer = bot.ok("list_pages", list.clone()).await;
+        assert_eq!(answer, "the wiki has no pages yet", "{list}");
+    }
+    let note = json!({ "title": "Note", "body": "a", "loose": true });
+    bot.ok("create_page", note).await;
+    // The tree is empty, but the wiki is not.
+    assert_eq!(bot.ok("list_pages", json!({})).await, "no pages");
+    let labelled = bot.ok("list_pages", json!({ "label": "x" })).await;
+    assert_eq!(labelled, "no pages");
+}
+
+#[tokio::test]
+async fn an_old_slug_says_what_the_page_is_called_now() {
+    let s = serve().await;
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    bot.ok("create_page", json!({ "title": "Old", "body": "a" }))
+        .await;
+    bot.ok("organize_page", json!({ "page": "old", "slug": "new" }))
+        .await;
+    for view in [
+        json!({}),
+        json!({ "version": 1 }),
+        json!({ "diff_from": 1 }),
+    ] {
+        let mut arguments = view;
+        arguments["page"] = json!("old");
+        let read = bot.ok("read_page", arguments.clone()).await;
+        assert!(
+            read.starts_with("renamed: old is now new\nnew rev "),
+            "{read}"
+        );
+        arguments["page"] = json!("new");
+        let read = bot.ok("read_page", arguments).await;
+        assert!(!read.contains("renamed:"), "{read}");
+    }
+}
+
+#[tokio::test]
+async fn a_name_is_said_once_and_a_missing_rev_is_named() {
+    let s = serve().await;
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    bot.ok("create_page", json!({ "title": "Design", "body": "a" }))
+        .await;
+    let activity = bot.ok("activity", json!({ "page": "design" })).await;
+    assert!(activity.contains(" created page design"), "{activity}");
+    assert!(!activity.contains("design Design"), "{activity}");
+    let missing = json!({ "page": "design", "version": 9 });
+    bot.refused("read_page", missing, &["rev not found", "lists its revs"])
+        .await;
+}
+
+#[tokio::test]
+async fn a_401_says_whether_a_token_was_sent() {
+    let s = serve().await;
+    let bridge = |token: &str| s.bridge(token);
+    let ping = r#"{"jsonrpc":"2.0","id":"a","method":"ping"}"#;
+    let (out, _) = run(bridge("wrong-token"), &format!("{ping}\n")).await;
+    has(&out, &["the token is unknown or revoked"]);
+
+    for (authorization, said) in [
+        (None, "no token was sent"),
+        (Some("Bearer "), "no token was sent"),
+        (Some("Basic nope"), "no token was sent"),
+        (Some("Bearer nope"), "the token is unknown or revoked"),
+    ] {
+        for uri in ["/mcp", "/api/v1/me"] {
+            let mut request = axum::http::Request::post(uri);
+            if uri != "/mcp" {
+                request = request.method("GET");
+            }
+            if let Some(value) = authorization {
+                request = request.header("authorization", value);
+            }
+            let response =
+                s.w.send(request.body(axum::body::Body::empty()).unwrap())
+                    .await;
+            assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+            assert_eq!(response.headers()["www-authenticate"], "Bearer");
+            has(&body_text(response).await, &[said, "unauthenticated"]);
+        }
+    }
 }
