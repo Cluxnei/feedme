@@ -1,0 +1,12 @@
+# What zizmor finds that is meant to be: .github/workflows/security.yml.
+rules:
+  dangerous-triggers:
+    ignore:
+      # Both start on `workflow_run` of Release, and neither takes code or files from the run that started them.
+      # deploy.yml checks that it was a push of this repository, and the image's attestation; release-please.yml
+      # only runs on main. Look again: until 2027-06-22.
+      - deploy.yml
+      - release-please.yml
+  # A matter of style: `./` means the same here.
+  self-repository:
+    disable: true
