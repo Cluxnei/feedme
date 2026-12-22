@@ -57,6 +57,16 @@ impl FromRequestParts<App> for Session {
         let login = || WebError::Login(here.to_owned());
         let jar = CookieJar::from_headers(&parts.headers);
         let secret = jar.get(COOKIE).ok_or_else(login)?.value().to_owned();
+        Self::open(app, secret).await.map_err(|error| match error {
+            Error::Unauthenticated => login(),
+            other => other.into(),
+        })
+    }
+}
+
+impl Session {
+    /// The session that a cookie's secret opens.
+    pub(super) async fn open(app: &App, secret: String) -> Result<Self, Error> {
         let csrf = csrf_token(&secret);
         let credential = Credential::Session(secret);
         let found = {
@@ -67,10 +77,7 @@ impl FromRequestParts<App> for Session {
                 Ok((actor, user))
             })
         };
-        let (actor, user) = found.await.map_err(|error| match error {
-            Error::Unauthenticated => login(),
-            other => other.into(),
-        })?;
+        let (actor, user) = found.await?;
         Ok(Self {
             actor,
             user,
@@ -106,6 +113,19 @@ impl FromRequestParts<App> for Cx {
             .await
             .map_err(|_| Error::NotFound("page"))?;
         let slug = path.remove("ws").ok_or(Error::NotFound("page"))?;
+        Ok(Self::open(app, lang, session, slug, here.unwrap_or_default()).await?)
+    }
+}
+
+impl Cx {
+    /// For a page of the workspace `slug` that is at `here`.
+    pub(super) async fn open(
+        app: &App,
+        lang: Language,
+        session: Session,
+        slug: String,
+        here: String,
+    ) -> Result<Self, Error> {
         let actor = session.actor.clone();
         let (access, workspaces, since) = app
             .call(move |app| {
@@ -121,7 +141,7 @@ impl FromRequestParts<App> for Cx {
             .await?;
         Ok(Self {
             lang,
-            here: here.unwrap_or_default(),
+            here,
             session,
             access,
             workspaces: workspaces
@@ -132,9 +152,7 @@ impl FromRequestParts<App> for Cx {
             since,
         })
     }
-}
 
-impl Cx {
     pub fn slug(&self) -> &str {
         &self.access.workspace.slug
     }

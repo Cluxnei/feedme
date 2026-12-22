@@ -3,18 +3,27 @@ mod common;
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode, header};
 use common::{PASSWORD, World, text};
+use feedme::page::PageRequest;
+use feedme::service::board::cards::{self, NewCard};
+use feedme::service::board::comments;
 use feedme::service::{Role, agents, workspaces};
 
 /// A browser, as far as cookies and forms go.
 struct Browser<'w> {
     world: &'w World,
     cookies: Vec<(String, String)>,
+    /// What it says of where a request comes from. Nothing over plain HTTP.
+    site: Option<&'static str>,
 }
 
 impl<'w> Browser<'w> {
     fn new(world: &'w World) -> Self {
         let cookies = Vec::new();
-        Self { world, cookies }
+        Self {
+            world,
+            cookies,
+            site: Some("same-origin"),
+        }
     }
 
     async fn request(&mut self, method: &str, path: &str, form: &[(&str, &str)]) -> Response<Body> {
@@ -23,9 +32,11 @@ impl<'w> Browser<'w> {
             .iter()
             .map(|(name, value)| format!("{name}={value}"))
             .collect();
-        let request = Request::builder()
-            .method(method)
-            .uri(path)
+        let mut request = Request::builder().method(method).uri(path);
+        if let Some(site) = self.site {
+            request = request.header("sec-fetch-site", site);
+        }
+        let request = request
             .header(header::COOKIE, cookies.join("; "))
             .header(header::ACCEPT_LANGUAGE, "pt-BR")
             .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
@@ -220,5 +231,234 @@ async fn nothing_is_for_search_engines() {
     for path in ["/login", "/", "/design", "/assets/app.css", "/nothing"] {
         let response = browser.request("GET", path, &[]).await;
         assert_eq!(response.headers()["x-robots-tag"], "noindex", "{path}");
+    }
+}
+
+// ---- Comments that are not lost ----
+
+const CARD: &str = "/w/casa/cards/CAS-1";
+const WRITTEN: &str = "\n<b>Um</b> \"texto\"\r\n</textarea>";
+
+/// What the browser has in a field of the page, as the parser would read it.
+fn field(page: &str, start: &str, end: &str) -> Option<String> {
+    let (_, rest) = page.split_once(start)?;
+    let raw = rest.split_once(end)?.0;
+    let read = raw.replace("&lt;", "<").replace("&gt;", ">");
+    Some(read.replace("&quot;", "\"").replace("&amp;", "&"))
+}
+
+fn hidden(page: &str, name: &str) -> Option<String> {
+    field(page, &format!("name=\"{name}\" value=\""), "\"")
+}
+
+/// The text in the comment's box, without the line break that the parser drops.
+fn boxed(page: &str) -> Option<String> {
+    let (_, rest) = page.split_once("<textarea")?;
+    field(rest, ">\n", "</textarea>")
+}
+
+fn in_its_box(page: &str) -> bool {
+    boxed(page).as_deref() == Some(&*WRITTEN.replace("\r\n", "\n"))
+        && page.contains("role=\"status\">Você saiu desta página")
+}
+
+fn count(w: &World) -> usize {
+    let all = PageRequest::default();
+    comments::list(&w.app, &w.ana, "casa", "CAS-1", &all)
+        .unwrap()
+        .items
+        .len()
+}
+
+fn with_card() -> World {
+    let w = World::new();
+    let new = NewCard {
+        title: "Card".into(),
+        ..NewCard::default()
+    };
+    cards::create(&w.app, &w.ana, "casa", new).unwrap();
+    w
+}
+
+/// The session ends while `browser` writes at `path`, and it posts: the page that answers.
+async fn post_too_late(browser: &mut Browser<'_>, path: &str) -> (StatusCode, String) {
+    let (_, page) = browser.get(path).await;
+    assert!(page.contains("role=\"status\" hidden>Você saiu"));
+    let (_, form) = page.split_once("class=\"comment-form\"").unwrap();
+    let (token, author) = (csrf(form), hidden(form, "author").unwrap());
+    browser
+        .world
+        .raw()
+        .execute("DELETE FROM sessions", [])
+        .unwrap();
+    let form = [
+        ("csrf", token.as_str()),
+        ("author", &author),
+        ("body", WRITTEN),
+    ];
+    let response = browser.request("POST", path, &form).await;
+    assert!(
+        response
+            .headers()
+            .get(header::LOCATION)
+            .is_none_or(|to| !to.to_str().unwrap().contains("texto"))
+    );
+    (response.status(), text(response).await)
+}
+
+/// Sends the login form as `page` has it.
+async fn log_in_from(
+    browser: &mut Browser<'_>,
+    page: &str,
+    username: &str,
+    password: &str,
+) -> Response<Body> {
+    let [token, next, author, body] =
+        ["csrf", "next", "author", "body"].map(|name| hidden(page, name).unwrap());
+    let form = [
+        ("csrf", token.as_str()),
+        ("next", &next),
+        ("author", &author),
+        ("body", &body),
+        ("username", username),
+        ("password", password),
+    ];
+    browser.request("POST", "/login", &form).await
+}
+
+#[tokio::test]
+async fn a_comment_survives_the_end_of_the_session() {
+    let w = with_card();
+    let comment = comments::create(&w.app, &w.ana, "casa", "CAS-1", "oi".into()).unwrap();
+    let edit = format!("{CARD}/comments/{}/edit", comment.id);
+    for path in [CARD, &edit] {
+        let mut ana = Browser::new(&w);
+        ana.log_in("ana", PASSWORD, "/").await;
+        let (status, page) = post_too_late(&mut ana, path).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert!(page.contains("Sua sessão terminou antes"));
+        assert_eq!(hidden(&page, "next").as_deref(), Some(path));
+
+        // A wrong password, and a login form that expired meanwhile, keep it too.
+        let wrong = log_in_from(&mut ana, &page, "ana", "wrong").await;
+        assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+        let page = text(wrong).await;
+        let known = std::mem::take(&mut ana.cookies);
+        let expired = log_in_from(&mut ana, &page, "ana", PASSWORD).await;
+        assert_eq!(expired.status(), StatusCode::FORBIDDEN);
+        assert_ne!(ana.cookies, known);
+        let page = text(expired).await;
+
+        let entered = log_in_from(&mut ana, &page, "ana", PASSWORD).await;
+        assert_eq!(entered.status(), StatusCode::OK);
+        let page = text(entered).await;
+        assert!(in_its_box(&page), "{page}");
+        assert!(page.contains(&format!("method=\"post\" action=\"{path}\"")));
+        // Nothing was posted for them, and now it can be.
+        assert_eq!(count(&w), 1);
+        assert_eq!(ana.get(path).await.0, StatusCode::OK);
+    }
+}
+
+#[tokio::test]
+async fn an_unsent_comment_is_only_for_who_wrote_it() {
+    let w = with_card();
+    let mut browser = Browser::new(&w);
+    browser.log_in("ana", PASSWORD, "/").await;
+    let (_, page) = post_too_late(&mut browser, CARD).await;
+    let entered = log_in_from(&mut browser, &page, "root", PASSWORD).await;
+    assert_eq!(location(&entered), CARD);
+    let (_, page) = browser.get(CARD).await;
+    assert_eq!(boxed(&page).as_deref(), Some(""));
+
+    // Not known to come from our own page: it may be another site's words.
+    let mut browser = Browser::new(&w);
+    browser.site = None;
+    browser.log_in("ana", PASSWORD, "/").await;
+    let (status, page) = post_too_late(&mut browser, CARD).await;
+    assert_eq!(
+        (status, page.contains("texto")),
+        (StatusCode::SEE_OTHER, false)
+    );
+}
+
+#[tokio::test]
+async fn a_form_from_an_earlier_session_is_shown_again() {
+    let w = with_card();
+    let mut ana = Browser::new(&w);
+    ana.log_in("ana", PASSWORD, "/").await;
+    let (_, page) = ana.get(CARD).await;
+    let author = hidden(&page, "author").unwrap();
+    let form = |token: &str, author: &str| {
+        [("csrf", token), ("author", author), ("body", WRITTEN)]
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    };
+    let mut send = async |token: &str, author: &str| {
+        let form = form(token, author);
+        let form = form.each_ref().map(|(name, value)| (&**name, &**value));
+        let response = ana.request("POST", CARD, &form).await;
+        (response.status(), text(response).await)
+    };
+    let (status, page) = send("of another session", &author).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(in_its_box(&page));
+    assert_eq!(count(&w), 0);
+    // The form of somebody else.
+    let refused = send("of another session", "somebody").await.0;
+    assert_eq!(refused, StatusCode::FORBIDDEN);
+    assert_eq!(send(&csrf(&page), &author).await.0, StatusCode::SEE_OTHER);
+    assert_eq!(count(&w), 1);
+}
+
+#[tokio::test]
+async fn people_correct_their_own_comments() {
+    let w = with_card();
+    let bot = w.agent("casa", "bot", Role::Member).actor;
+    let create = |actor, body: &str| {
+        let comment = comments::create(&w.app, actor, "casa", "CAS-1", body.into());
+        comment.unwrap().id
+    };
+    let (own, other) = (create(&w.ana, "\nerado"), create(&bot, "do bot"));
+    let edit = |id: &str| format!("{CARD}/comments/{id}/edit");
+
+    let mut ana = Browser::new(&w);
+    ana.log_in("ana", PASSWORD, "/").await;
+    for path in [CARD.to_owned(), format!("{CARD}/content")] {
+        let (_, page) = ana.get(&path).await;
+        assert!(page.contains(&edit(&own)) && !page.contains(&edit(&other)));
+    }
+    let (_, page) = ana.get(&edit(&own)).await;
+    assert_eq!(boxed(&page).as_deref(), Some("\nerado"));
+    assert!(!page.contains("data-edited"));
+    let (_, form) = page.split_once("class=\"comment-form\"").unwrap();
+    let form = [
+        ("csrf", &*csrf(form)),
+        ("author", &*hidden(form, "author").unwrap()),
+        ("body", "certo\r\nagora"),
+    ];
+    let saved = ana.request("POST", &edit(&own), &form).await;
+    assert_eq!(location(&saved), format!("{CARD}#comment-{own}"));
+    let list = comments::list(&w.app, &bot, "casa", "CAS-1", &PageRequest::default());
+    let list = list.unwrap().items;
+    let edited = list.iter().find(|comment| comment.id == own).unwrap();
+    assert_eq!(edited.body, "certo\nagora");
+    // A draft in the browser is held to the text that it was made from.
+    let version = format!("data-edited=\"{}\"", edited.edited_at.unwrap().rfc3339());
+    assert!(ana.get(&edit(&own)).await.1.contains(&version));
+
+    // Not somebody else's comment, not as a viewer, not from outside.
+    for method in ["GET", "POST"] {
+        let refused = ana.request(method, &edit(&other), &form).await;
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+        let unknown = ana.request(method, &edit("nothing"), &form).await;
+        assert_eq!(unknown.status(), StatusCode::NOT_FOUND);
+    }
+    for (username, status) in [
+        ("rui", StatusCode::FORBIDDEN),
+        ("outsider", StatusCode::NOT_FOUND),
+    ] {
+        let mut browser = Browser::new(&w);
+        browser.log_in(username, PASSWORD, "/").await;
+        assert_eq!(browser.get(&edit(&own)).await.0, status, "{username}");
     }
 }

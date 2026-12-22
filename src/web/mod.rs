@@ -1,12 +1,13 @@
 //! The web UI, for people: server-rendered pages behind a session cookie. It reads; its only
-//! writes are logging in and out, commenting, a cookie with the language, and what admins manage:
-//! boards and columns, agents and their tokens.
+//! writes are logging in and out, commenting (and correcting that), a cookie with the language, and what
+//! admins manage: boards and columns, agents and their tokens.
 
 mod activity;
 mod agents;
 mod assets;
 mod board;
 mod board_settings;
+mod comments;
 mod connect;
 mod design;
 mod error;
@@ -38,6 +39,7 @@ pub fn router() -> Router<App> {
         .merge(board::router())
         .merge(board_settings::router())
         .merge(agents::router())
+        .merge(comments::router())
         .merge(connect::router())
         .merge(wiki::router())
         .merge(activity::router())

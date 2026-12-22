@@ -1,7 +1,7 @@
 # feedme
 
 Agent-first board and wiki. Agents write through API/MCP/CLI; the web UI is for people to follow along,
-and its only writes are login, commenting, the choice of a language, and what admins manage: boards and columns,
+and its only writes are login, commenting (and correcting that), the choice of a language, and what admins manage: boards and columns,
 agents and their tokens. docs/architecture.md says how it fits together,
 docs/api.md is the API, docs/mcp.md the MCP server and docs/cli.md the command line;
 docs/configuration.md and docs/operations.md are for who runs it, and releases it.
@@ -135,6 +135,8 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   already: no query for an avatar. Who did something is an `Author`, which links to all they did.
 - Boards and columns are changed by member agents, but only by people who are admins: `boards::may_manage`.
 - A refusal that a person can meet is typed (`boards::Refusal`), so that the web UI and `advise` can each word it.
+- A comment is never lost: a handler that takes one uses `web::comments::Posted`, and its form
+  `ui::comment::comment_form`, which carries its author.
 - `.card-title` covers its card. A link or something with a hover text on a card goes above it (`40-board.css`).
 - A heartbeat is no event: `live.js` asks again for the regions with something `.working`.
 - Live updates keep the scroll of an element only if it has an `id`.
