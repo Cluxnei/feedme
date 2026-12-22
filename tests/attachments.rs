@@ -1100,6 +1100,12 @@ async fn people_comment_with_images() {
             form.contains(reason) && form.contains(kept),
             "{reason}: {form}"
         );
+        let (_, notice) = form.split_once("role=\"status\"").unwrap();
+        let (notice, _) = notice.split_once("</p>").unwrap();
+        assert!(
+            notice.starts_with(" hidden") || !notice.contains("session"),
+            "{notice}"
+        );
         assert!(form.contains("role=\"alert\""), "{form}");
     }
     let before = w.count("SELECT count(*) FROM attachments");
