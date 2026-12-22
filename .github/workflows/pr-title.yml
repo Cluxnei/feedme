@@ -1,0 +1,53 @@
+# With squash merges a pull request's title becomes the commit on main, which release-please reads. This checks it,
+# and the changelog block of the description. Nothing is checked out: both arrive as data, in variables, and the
+# token can do nothing. So it is safe on `pull_request`, and never needs `pull_request_target`.
+name: Pull request title
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Conventional commits
+        shell: bash
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          commit='^(feat|fix|perf|revert|docs|style|refactor|test|build|ci|chore)(\([a-z0-9._/-]+\))?!?: [^ ].*$'
+          footer='^(BREAKING CHANGE|Release-As): [^ ].*$'
+          failed=0
+          if ! [[ $TITLE =~ $commit ]]; then
+            echo "::error::The title is not a conventional commit, like 'fix: keep a claim renewed late' (CONTRIBUTING.md)."
+            failed=1
+          fi
+          # Cut as release-please does: from the first marker on, up to the end marker.
+          if [[ $BODY == *BEGIN_COMMIT_OVERRIDE* ]]; then
+            entries=${BODY#*BEGIN_COMMIT_OVERRIDE}
+            if [[ $entries != *END_COMMIT_OVERRIDE* ]]; then
+              echo "::error::The changelog block has no END_COMMIT_OVERRIDE."
+              failed=1
+            fi
+            entries=${entries%%END_COMMIT_OVERRIDE*}
+            number=0
+            while IFS= read -r line; do
+              number=$((number + 1))
+              line=${line%$'\r'}
+              if [[ -z ${line//[[:space:]]/} || $line =~ $commit || $line =~ $footer ]]; then continue; fi
+              # The line itself is not printed: it could be a command to the runner.
+              echo "::error::Line $number of the changelog block is not an entry. Each is one line, like 'feat: …' or 'fix: …'."
+              failed=1
+            done <<<"$entries"
+          fi
+          exit "$failed"

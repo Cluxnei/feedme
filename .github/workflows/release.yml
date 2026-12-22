@@ -1,4 +1,5 @@
-# Pushing a tag v1.2.3 releases that version: CI's checks, binaries, image, attestations, GitHub Release.
+# A tag v1.2.3 releases that version: CI's checks, binaries, image, attestations, GitHub Release. Merging a release
+# pull request makes the tag (release-please.yml).
 # A pull request that changes how releases are built runs everything up to publishing, with a read-only
 # token and no secrets: the dry run. Only the `publish` job can write anything, and only for a tag.
 #

@@ -1,0 +1,32 @@
+# What makes or ships a release is approved by the maintainer. Everything else, collaborators may review for each
+# other. Every release pull request changes CHANGELOG.md and the manifest, so it always needs this approval.
+# docs/operations.md, "Who can release".
+
+# Workflows, this file
+/.github/                           @Cluxnei
+
+/.release-please-manifest.json      @Cluxnei
+/release-please-config.json         @Cluxnei
+/CHANGELOG.md                       @Cluxnei
+/SECURITY.md                        @Cluxnei
+
+/Dockerfile                         @Cluxnei
+/.dockerignore                      @Cluxnei
+/deploy/                            @Cluxnei
+
+# What release.yml and release-please.yml run, and the tests that hold them to it
+/scripts/build-macos.sh             @Cluxnei
+/scripts/build-site.sh              @Cluxnei
+/scripts/install.sh                 @Cluxnei
+/scripts/move-image-tags.sh         @Cluxnei
+/scripts/publish-image.sh           @Cluxnei
+/scripts/publish-release.sh         @Cluxnei
+/scripts/retry-not-found.sh         @Cluxnei
+/scripts/set-readme-version.sh      @Cluxnei
+/scripts/smoke-test-image.sh        @Cluxnei
+/scripts/test-deploy.sh             @Cluxnei
+/scripts/test-install.sh            @Cluxnei
+/scripts/test-nginx.sh              @Cluxnei
+/scripts/test-publish-image.sh      @Cluxnei
+/scripts/test-publish-release.sh    @Cluxnei
+/scripts/test-site.sh               @Cluxnei
