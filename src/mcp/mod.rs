@@ -29,7 +29,8 @@ use rmcp::service::{RequestContext, RoleServer};
 use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
 
-use crate::api::Caller;
+use crate::api::{ApiError, Caller};
+use crate::service::suspensions::Notice;
 use crate::service::{Actor, agents};
 use crate::{App, Error};
 
@@ -87,16 +88,22 @@ async fn endpoint(State(app): State<App>, request: Request) -> Response {
             .into_response();
     }
     let (mut parts, body) = request.into_parts();
-    let caller = match Caller::from_request_parts(&mut parts, &app).await {
-        Ok(caller) => caller,
+    // A model never sees what clients make of a refused request, only the answers of tools. So who is
+    // suspended gets in as far as `call_tool`, which tells it to stop and does nothing else.
+    let caller: Asking = match Caller::from_request_parts(&mut parts, &app).await {
+        Ok(caller) => Ok(caller.actor),
+        Err(ApiError(Error::Suspended(notice))) => Err(notice),
         Err(error) => return error.into_response(),
     };
-    parts.extensions.insert((app, caller.actor));
+    parts.extensions.insert((app, caller));
     SERVICE
         .handle(Request::from_parts(parts, body))
         .await
         .into_response()
 }
+
+/// Who calls, or why they are refused.
+type Asking = Result<Actor, Box<Notice>>;
 
 struct Server;
 
@@ -133,14 +140,15 @@ impl ServerHandler for Server {
             .ok_or_else(|| {
                 ErrorData::invalid_params(format!("unknown tool: {}", request.name), None)
             })?;
-        let (app, actor) = context
+        let (app, caller) = context
             .extensions
             .get::<Parts>()
-            .and_then(|parts| parts.extensions.get::<(App, Actor)>())
+            .and_then(|parts| parts.extensions.get::<(App, Asking)>())
             .cloned()
             .ok_or_else(|| ErrorData::internal_error("no caller", None))?;
         let arguments = request.arguments.unwrap_or_default();
         let answer = app.call(move |app| {
+            let actor = caller.map_err(Error::Suspended)?;
             let (me, workspace) = agents::current(app, &actor)?.ok_or(Error::Unauthenticated)?;
             let call = tools::Call {
                 app,

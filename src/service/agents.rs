@@ -8,6 +8,7 @@ use super::access::{Access, Actor, Role, role_in};
 use super::events::NewEvent;
 use super::search::Entry;
 use super::{check_handle, new_id, query_all, tokens};
+use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -23,9 +24,13 @@ pub struct Agent {
     pub created_at: Timestamp,
     /// Set once, and for good: a deactivated agent only remains as the author of what it did.
     pub deactivated_at: Option<Timestamp>,
+    /// Its last authenticated call, to within a minute. None until it has connected.
+    pub last_seen_at: Option<Timestamp>,
 }
 
-const COLUMNS: &str = "id, name, role, created_by, created_at, deactivated_at";
+/// Of a query `FROM agents`.
+const COLUMNS: &str = "id, name, role, created_by, created_at, deactivated_at,
+    (SELECT max(t.last_used_at) FROM agent_tokens t WHERE t.agent_id = agents.id)";
 
 fn from_row(row: &Row) -> rusqlite::Result<Agent> {
     Ok(Agent {
@@ -35,6 +40,7 @@ fn from_row(row: &Row) -> rusqlite::Result<Agent> {
         created_by: row.get(3)?,
         created_at: row.get(4)?,
         deactivated_at: row.get(5)?,
+        last_seen_at: row.get(6)?,
     })
 }
 
@@ -69,10 +75,12 @@ pub fn current(app: &App, actor: &Actor) -> Result<Option<(Agent, String)>> {
     app.read(|connection| {
         let found: Option<(Agent, String, String)> = connection
             .query_row(
-                "SELECT a.id, a.name, a.role, a.created_by, a.created_at, a.deactivated_at, w.slug, w.id
-                 FROM agents a JOIN workspaces w ON w.id = a.workspace_id WHERE a.id = ?1",
+                &format!(
+                    "SELECT {COLUMNS}, (SELECT slug FROM workspaces WHERE id = workspace_id), workspace_id
+                     FROM agents WHERE id = ?1"
+                ),
                 [id],
-                |row| Ok((from_row(row)?, row.get(6)?, row.get(7)?)),
+                |row| Ok((from_row(row)?, row.get(7)?, row.get(8)?)),
             )
             .optional()?;
         let Some((agent, slug, workspace_id)) = found else {
@@ -135,51 +143,55 @@ pub(super) fn of_user(
 pub fn create(app: &App, actor: &Actor, slug: &str, name: &str, role: Role) -> Result<Agent> {
     app.write(|tx| {
         let access = Access::require(tx, actor, slug, Role::Admin)?;
-        check_handle("name", name)?;
-        let created_by = accountable(tx, &access)?;
-        let agent = Agent {
-            id: new_id(),
-            name: name.to_owned(),
-            role,
-            created_by,
-            created_at: Timestamp::now(),
-            deactivated_at: None,
-        };
-        tx.execute(
-            "INSERT INTO agents (id, workspace_id, name, role, created_by, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            (
-                &agent.id,
-                &access.workspace.id,
-                &agent.name,
-                agent.role,
-                &agent.created_by,
-                agent.created_at,
-            ),
-        )
-        .map_err(|error| {
-            Error::on_duplicate(error, "this workspace has an agent with this name")
-        })?;
-        tx.index(
-            &access,
-            Entry {
-                kind: "agent",
-                subject_id: &agent.id,
-                title: &agent.name,
-                body: "",
-            },
-        )?;
-        tx.record(
-            &access,
-            NewEvent {
-                verb: "created",
-                subject_type: "agent",
-                subject_id: &agent.id,
-                payload: json!({ "name": agent.name, "role": agent.role }),
-            },
-        )?;
-        Ok(agent)
+        insert(tx, &access, name, role)
     })
+}
+
+/// `create`, for who has checked that the actor is an admin.
+pub(super) fn insert(tx: &WriteTx, access: &Access, name: &str, role: Role) -> Result<Agent> {
+    check_handle("name", name)?;
+    let created_by = accountable(tx, access)?;
+    let agent = Agent {
+        id: new_id(),
+        name: name.to_owned(),
+        role,
+        created_by,
+        created_at: Timestamp::now(),
+        deactivated_at: None,
+        last_seen_at: None,
+    };
+    tx.execute(
+        "INSERT INTO agents (id, workspace_id, name, role, created_by, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        (
+            &agent.id,
+            &access.workspace.id,
+            &agent.name,
+            agent.role,
+            &agent.created_by,
+            agent.created_at,
+        ),
+    )
+    .map_err(|error| Error::on_duplicate(error, "this workspace has an agent with this name"))?;
+    tx.index(
+        access,
+        Entry {
+            kind: "agent",
+            subject_id: &agent.id,
+            title: &agent.name,
+            body: "",
+        },
+    )?;
+    tx.record(
+        access,
+        NewEvent {
+            verb: "created",
+            subject_type: "agent",
+            subject_id: &agent.id,
+            payload: json!({ "name": agent.name, "role": agent.role }),
+        },
+    )?;
+    Ok(agent)
 }
 
 pub fn set_role(

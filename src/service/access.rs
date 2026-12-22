@@ -4,6 +4,7 @@ use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, Value
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use super::suspensions;
 use super::workspaces::{self, Workspace};
 use crate::{Error, Result};
 
@@ -109,6 +110,11 @@ impl Access {
         let hidden = || Error::NotFound("workspace");
         let workspace = workspaces::find(connection, slug)?.ok_or_else(hidden)?;
         let role = role_in(connection, actor, &workspace.id)?.ok_or_else(hidden)?;
+        // The operator sets a suspended workspace right: names it another admin, say.
+        if *actor != Actor::System {
+            suspensions::refuse_actor(connection, actor)?;
+            suspensions::refuse_workspace(connection, &workspace.id)?;
+        }
         if role < needed {
             return Err(Error::Forbidden(format!(
                 "this needs the {} role; you are a {}",
@@ -161,8 +167,10 @@ pub(super) fn role_of_user(
         .optional()?)
 }
 
-/// Creating users and workspaces: instance admins and the operator.
+/// Creating users and workspaces, and what is done about abuse: instance admins and the operator.
+/// Never an agent, whoever it answers to.
 pub fn require_instance_admin(connection: &Connection, actor: &Actor) -> Result<()> {
+    suspensions::refuse_actor(connection, actor)?;
     let allowed = match actor {
         Actor::System => true,
         Actor::Agent { .. } => false,

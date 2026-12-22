@@ -9,10 +9,12 @@
   const states = new WeakMap(); // region -> { timer, loading, stale }
   const stateOf = (region) => states.get(region) ?? states.set(region, {}).get(region);
 
-  // Do not pull the page from under someone: a field in use or filled in, an open dialog or menu.
+  // Do not pull the page from under someone: a field in use or filled in, an open dialog or menu,
+  // text being selected.
   // Disabled ones are the checkboxes of a task list, whose value never equals its default.
   const inUse = (region) =>
     region.querySelector('dialog[open], :popover-open') ||
+    (!getSelection().isCollapsed && getSelection().containsNode(region, true)) ||
     [...region.querySelectorAll('input:enabled, textarea:enabled')].some(
       (field) => field === document.activeElement || field.value !== field.defaultValue);
 
@@ -30,7 +32,9 @@
     try {
       const response = await fetch(region.dataset.live, { headers: { 'X-Page-Language': root.lang } });
       // The session ended, or the page is gone: let a full load say so.
-      if (response.redirected || (response.status >= 400 && response.status < 500)) return location.reload();
+      // Not when asked to wait (429): that passes.
+      const gone = response.status >= 400 && response.status < 500 && response.status !== 429;
+      if (response.redirected || gone) return location.reload();
       if (!response.ok) throw new Error(response.status);
       const html = await response.text();
       if (inUse(region)) state.stale = true;
@@ -62,8 +66,14 @@
     const [id, href] = focused ? [focused.id, focused.getAttribute('href')] : [];
     // Many lines link to the same agent: look first in the one that had the focus.
     const line = focused && focused.closest('[data-live] [id]')?.id;
+    // The box someone writes in, further down, stays where they see it.
+    const field = !focused && document.activeElement?.matches('input, textarea') && document.activeElement;
+    const { top: was, bottom } = field ? field.getBoundingClientRect() : {};
     region.replaceChildren(template.content);
     for (const [node, left, top] of scrolled) node.scrollTo({ left, top, behavior: 'instant' });
+    if (bottom > 0 && was < innerHeight) {
+      scrollBy({ top: field.getBoundingClientRect().top - was, behavior: 'instant' });
+    }
     // An avatar links to the same place as the name after it, and the keyboard skips it.
     const link = `[href="${CSS.escape(href ?? '')}"]${focused?.tabIndex < 0 ? '' : ':not([tabindex="-1"])'}`;
     const again = (id && document.getElementById(id)) ||
@@ -73,7 +83,7 @@
 
   const regions = () => document.querySelectorAll('[data-live]');
   // Whatever kept a region in use may be over.
-  for (const type of ['focusout', 'toggle', 'close', 'input']) {
+  for (const type of ['focusout', 'toggle', 'close', 'input', 'selectionchange']) {
     document.addEventListener(type, () => {
       for (const region of regions()) if (states.get(region)?.stale) refresh(region);
     }, true);
@@ -116,6 +126,86 @@
     addEventListener('pagehide', disconnect);
     follow();
   }
+
+  // ---- Copying, and choices that are kept ----
+
+  // This page shows something once. Loading it again must not send the form that made it again.
+  const once = document.querySelector('[data-once]');
+  if (once) history.replaceState(null, '', once.dataset.once);
+
+  root.dataset.script = 'on'; // shows the buttons
+  document.addEventListener('click', async ({ target }) => {
+    const button = target.closest('.copy button');
+    if (!button) return;
+    const text = button.previousElementSibling;
+    try {
+      await navigator.clipboard.writeText(text.textContent);
+    } catch {
+      // Browsers only have a clipboard for pages over https. This way is old, and works.
+      getSelection().selectAllChildren(text);
+      if (!document.execCommand('copy')) return;
+    }
+    const words = button.dataset.words ??= button.textContent;
+    button.textContent = button.dataset.done;
+    setTimeout(() => { button.textContent = words; }, 2000);
+  });
+
+  for (const input of document.querySelectorAll('.choice input')) {
+    const key = `choice-${input.name}`;
+    // Storage may be off: then the choice lasts as long as the page.
+    try {
+      if (localStorage.getItem(key) === input.value) input.checked = true;
+      input.addEventListener('change', () => localStorage.setItem(key, input.value));
+    } catch {}
+  }
+
+  // ---- Drafts ----
+
+  // A comment being written stays in this browser, by person and address, until it is posted or
+  // someone logs out. Only the browser reads it: a comment that was sent without a session comes
+  // back from the server instead (web/comments.rs).
+  function drafts() {
+    // Posting leads to the comment. Anywhere else, it was refused.
+    const [from, posted] = (sessionStorage.sent ?? '').split(' ');
+    delete sessionStorage.sent;
+    if (posted && from !== location.href && location.hash.startsWith('#comment-')) delete localStorage[posted];
+
+    document.addEventListener('submit', ({ target }) => {
+      if (target.getAttribute('action') !== '/logout') return;
+      for (const key of Object.keys(localStorage)) if (key.startsWith('draft:')) delete localStorage[key];
+    });
+
+    const form = document.querySelector('.comment-form');
+    const author = form?.elements.author.value;
+    if (!author) return;
+    // The answer to logging in is this page itself, when it brings a comment back.
+    if (location.pathname === '/login') history.replaceState(null, '', form.action);
+    const field = form.elements.body;
+    const key = `draft:${author}:${form.getAttribute('action')}`;
+    const notice = form.querySelector('.notice');
+    // It starts with the version of the comment that it corrects, and does not come back over a newer one.
+    const version = `${form.dataset.edited ?? ''}\n`;
+    if (!localStorage[key]?.startsWith(version)) delete localStorage[key];
+    const draft = localStorage[key]?.slice(version.length);
+    if (notice.hidden && draft && draft !== field.value) {
+      field.value = draft;
+      notice.hidden = false;
+      // Straight back from the login page, or in another language: go on where they were.
+      const came = document.referrer.replace(location.origin, '').split('?')[0];
+      if (came === '/login' || came === location.pathname) field.focus();
+    }
+    field.addEventListener('input', () => {
+      if (field.value) localStorage[key] = version + field.value;
+      else {
+        delete localStorage[key];
+        notice.hidden = true;
+      }
+    });
+    // Cancel, when correcting a comment.
+    form.querySelector('a')?.addEventListener('click', () => { delete localStorage[key]; });
+    form.addEventListener('submit', () => { sessionStorage.sent = `${location.href} ${key}`; });
+  }
+  try { drafts(); } catch { /* A browser that stores nothing. */ }
 
   // ---- Keyboard ----
 

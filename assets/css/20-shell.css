@@ -52,6 +52,7 @@
 }
 .menu a:hover, .shell nav a:hover { background: var(--hover); }
 .menu a[aria-current] { font-weight: 600; }
+.menu .apart { border-top: 1px solid var(--line); }
 .shell nav { display: grid; gap: 1px; }
 .shell nav a { color: var(--muted); }
 .shell nav a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
@@ -79,6 +80,9 @@
 :root:not([data-stream="on"]) .live .on, :root:not([data-stream="off"]) .live .off { display: none; }
 
 .single { display: grid; place-items: center; min-height: 100dvh; padding: 16px; }
+.suspended { width: min(100%, 440px); }
+.suspended > * + * { margin-top: 10px; }
+.suspended blockquote { padding: 8px 10px; border-left: 3px solid var(--edge); background: var(--surface); overflow-wrap: anywhere; }
 .picker { width: min(100%, 320px); }
 .picker ul { margin: 12px 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .picker li + li { border-top: 1px solid var(--line); }
@@ -107,7 +111,7 @@
   .app > .shell nav {
     position: fixed;
     inset: auto 0 0;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
     background: var(--bg);

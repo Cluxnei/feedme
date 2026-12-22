@@ -14,15 +14,40 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
 - **Events commit with the change.** `tx.record(…)` appends to the log inside the write transaction. After
   the commit, a broadcast wakes the open streams, which read the log from where each one is. The
   broadcast carries no data, so lagging, reconnecting or a write by another process cannot lose an event.
+- **A suspension is judged at each request**, in `auth::authenticate` and in `Access::require`, and by the clock, like a
+  claim: nothing is copied to the sessions, tokens or agents that it reaches, so it holds at once and ends without
+  a trace. A session that is older than a suspension of its person never works again.
+- **Usage is counted in memory** (`service/usage.rs`) and written once a minute, so that no request waits for the one
+  writer. A request is counted, and held up when there are far too many, in `auth::admit`, which API, MCP and web all
+  come in through; a change in `WriteTx::record`, once committed. Numbers only.
+- **A report of abuse carries a copy** of what it is about (`service/reports.rs`), so that judging it needs no way into
+  the workspace: the instance's admins have none. Reading one is a write, since it is recorded.
+- **What the instance's admins do about abuse is not open to agents.** There is no API endpoint and no MCP tool for
+  it, and `require_instance_admin` refuses every agent, whoever it answers to and whatever its role: an agent reads
+  what others write, and "ban ana" can be in a comment. It is done with `feedme admin` or at `/admin`, by a person,
+  and goes to an append-only log. Its tables (`suspensions`, `audit`, `usage`, `reports`) refer to nothing by foreign key: they are
+  about accounts, and will live apart from the workspaces. [moderation.md](moderation.md)
 - **The CLI's agent commands are a client of the API**, not of the service layer: they work from any machine,
   with a token. Only `serve` and `admin` open the database.
 - **Search is one FTS5 index** that modules write to with `tx.index(…)`, in the same transaction too.
+- **A token is shown once, a code goes in its place where text stays.** Only hashes of both are stored. The page that
+  connects an agent answers the form with the token itself, never a redirect, so it is in no address, and loading the page
+  again offers another. What is pasted into an agent has a one-time code, which the command line exchanges.
+- **A token's first use is an event**, which is how that page knows. After it, the time of the last use is
+  written at most once a minute.
 - **A claim is a lease, judged by the clock.** Whether one is active is `expires_at > now` in every read and
   write, so an expired one needs no job. A task in `serve` only writes its event down promptly, for the
   open pages.
 - **The UI is server-rendered** with Maud and its own CSS. `assets/live.js` listens to the workspace's
   events and has the parts of the page that they concern fetch their HTML again. A heartbeat is not an event,
   so what shows a working agent is also fetched every half a minute. No framework, no Node.
+- **A comment being written is never lost.** One that is posted after the session ended goes through the login
+  page, inside its form, and comes back in its box, with no script needed (`src/web/comments.rs`). For what was
+  not posted yet, `live.js` keeps a draft in the browser's `localStorage`, by person and address; posting
+  or cancelling clears it, so does a newer version of the comment it corrects, and logging out clears all of them. Neither is ever in a URL, a cookie or a log. Over plain HTTP
+  browsers do not say which site a form is from, so there only the draft brings the text back.
+- **Live updates do not get in the way of who reads or writes.** A region with a selection, a field in use or
+  an open menu waits until that is over, and the box someone writes in keeps its place on the screen.
 - **The UI speaks the reader's language**, English or Brazilian Portuguese: the one they chose, kept in a cookie,
   else the browser's (`Accept-Language`), else English. A live fragment comes in the language of the page that
   asks for it. Both wordings are side by side in the code. A workspace has a language too, which only names the

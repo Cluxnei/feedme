@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 
+use crate::service::Actor;
 use crate::{Error, Result, os, time::Timestamp};
 
 /// Every `migrations/*.sql`, by name (see build.rs).
@@ -27,6 +28,14 @@ pub struct Db {
 pub struct WriteTx<'c> {
     tx: Transaction<'c>,
     pub(crate) touched: RefCell<Vec<String>>,
+    /// Who changed something, and in which workspace: one for each event recorded.
+    pub(crate) changes: RefCell<Vec<(Actor, String)>>,
+}
+
+/// What a write transaction did that is told of once it is committed.
+pub(crate) struct Committed {
+    pub touched: Vec<String>,
+    pub changes: Vec<(Actor, String)>,
 }
 
 impl Deref for WriteTx<'_> {
@@ -78,19 +87,21 @@ impl Db {
     }
 
     /// Runs `f` in a write transaction: committed if it returns Ok, rolled back otherwise.
-    /// Returns the workspaces that got events along with the result.
-    pub(crate) fn write<T>(
-        &self,
-        f: impl FnOnce(&WriteTx) -> Result<T>,
-    ) -> Result<(T, Vec<String>)> {
+    /// Returns what it did along with the result.
+    pub(crate) fn write<T>(&self, f: impl FnOnce(&WriteTx) -> Result<T>) -> Result<(T, Committed)> {
         let mut writer = lock(&self.writer);
         let tx = WriteTx {
             tx: writer.transaction_with_behavior(TransactionBehavior::Immediate)?,
             touched: RefCell::default(),
+            changes: RefCell::default(),
         };
         let value = f(&tx)?;
         tx.tx.commit()?;
-        Ok((value, tx.touched.into_inner()))
+        let committed = Committed {
+            touched: tx.touched.into_inner(),
+            changes: tx.changes.into_inner(),
+        };
+        Ok((value, committed))
     }
 }
 

@@ -9,11 +9,18 @@ pub enum Nav {
     Board,
     Wiki,
     Activity,
+    Agents,
     Search,
 }
 
 impl Nav {
-    const ALL: [Self; 4] = [Self::Board, Self::Wiki, Self::Activity, Self::Search];
+    const ALL: [Self; 5] = [
+        Self::Board,
+        Self::Wiki,
+        Self::Activity,
+        Self::Agents,
+        Self::Search,
+    ];
 
     /// The label, the path under the workspace, and the icon's outline on a 16-unit grid.
     fn parts(self, lang: Language) -> (&'static str, &'static str, &'static str) {
@@ -33,6 +40,11 @@ impl Nav {
                 "activity",
                 "M1.5 8.5h3l2-5 3 9 2-4h3",
             ),
+            Self::Agents => (
+                lang.pick("Agents", "Agentes"),
+                "agents",
+                "M3 5.5h10v8H3zM8 5.5v-3M6 8.5v2M10 8.5v2",
+            ),
             Self::Search => (
                 lang.pick("Search", "Buscar"),
                 "search",
@@ -48,6 +60,8 @@ pub struct Shell<'a> {
     /// Every workspace the person can switch to, as (slug, name).
     pub workspaces: &'a [(String, String)],
     pub user: &'a str,
+    /// Instance admins get the way to /admin.
+    pub is_admin: bool,
     /// All that the person did here.
     pub user_href: &'a str,
     pub csrf: &'a str,
@@ -73,6 +87,7 @@ pub fn navigation(shell: &Shell) -> Html {
                         (name)
                     }
                 }
+                @if shell.is_admin { a.apart href="/admin" { (lang.pick("Administration", "Administração")) } }
             }
             nav aria-label=(lang.pick("Main", "Principal")) {
                 @for item in Nav::ALL {
@@ -145,6 +160,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         workspace: ("casa", lang.pick("Home", "Casa")),
         workspaces: &workspaces,
         user: "Ana Lima",
+        is_admin: false,
         user_href: "#",
         csrf: "",
         current: Nav::Board,

@@ -25,8 +25,8 @@ use http::Client;
 use output::{Output, lines, text};
 
 pub const HELP: &str = "\
-For agents: set FEEDME_URL and FEEDME_TOKEN, or run `feedme login` once. The token says which
-workspace. Then:
+For agents: set FEEDME_URL and FEEDME_TOKEN, or run `feedme login` once, with a token or with the
+one-time `--code` you were given. The token says which workspace. Then:
 
   feedme card claim --next --wait       take the next card that is ready, waiting for one
   feedme card show FM-12                read it; `feedme card comments FM-12` for the discussion
@@ -95,13 +95,20 @@ pub struct Verb<A: clap::Args> {
 #[derive(clap::Args)]
 pub struct Nothing {}
 
+#[derive(clap::Args)]
+pub struct Login {
+    /// A one-time code, to exchange for a token. Unlike one, it can be an argument: used, it is worth nothing
+    #[arg(long)]
+    code: Option<String>,
+}
+
 #[derive(Subcommand)]
 pub enum Command {
     /// Save a server's address and a token, read from stdin or prompted for
     ///
     /// The token is checked first, and kept in ~/.config/feedme/config.json (or FEEDME_CONFIG),
     /// which only you can read.
-    Login(Verb<Nothing>),
+    Login(Verb<Login>),
     /// Say which agent the token is for, its role and its workspace
     Whoami(Verb<Nothing>),
     /// Cards: list, read, change, claim and work on them
@@ -114,6 +121,8 @@ pub enum Command {
     Column(Noun<board::ColumnCommand>),
     /// Search cards, pages and the rest. Every word must match
     Search(Verb<activity::Search>),
+    /// Report a card, comment, page or the workspace as abuse to whoever runs the server
+    Report(Verb<activity::Report>),
     /// What happened, newest first, or as it happens with --follow
     Activity(Verb<activity::Activity>),
     /// Agents of the workspace. Changing them takes an admin
@@ -141,19 +150,21 @@ pub fn refuse(error: &clap::Error) -> ExitCode {
 
 pub fn run(command: Command) -> ExitCode {
     let options = match &command {
-        Command::Login(verb) | Command::Whoami(verb) => &verb.options,
+        Command::Login(verb) => &verb.options,
+        Command::Whoami(verb) => &verb.options,
         Command::Card(noun) => &noun.options,
         Command::Page(noun) => &noun.options,
         Command::Board(noun) => &noun.options,
         Command::Column(noun) => &noun.options,
         Command::Search(verb) => &verb.options,
         Command::Activity(verb) => &verb.options,
+        Command::Report(verb) => &verb.options,
         Command::Agent(noun) => &noun.options,
         Command::Token(noun) => &noun.options,
     };
     let output = Output::new(options.json);
-    let result = if matches!(command, Command::Login(_)) {
-        config::login(&options.connection, output)
+    let result = if let Command::Login(Verb { args, .. }) = &command {
+        config::login(&options.connection, args.code.as_deref(), output)
     } else {
         config::client(&options.connection).and_then(|client| dispatch(command, client, output))
     };
@@ -187,6 +198,7 @@ fn dispatch(command: Command, client: Client, output: Output) -> Result<()> {
         Command::Board(noun) => board::run(noun.command, &client, output),
         Command::Column(noun) => board::run_column(noun.command, &client, output),
         Command::Search(verb) => activity::search(verb.args, &client, output),
+        Command::Report(verb) => activity::report(verb.args, &client, output),
         Command::Activity(verb) => activity::run(verb.args, &client, output),
         Command::Agent(noun) => agents::run(noun.command, &client, output),
         Command::Token(noun) => agents::run_token(noun.command, &client, output),

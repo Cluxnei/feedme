@@ -7,7 +7,7 @@ use std::process::Stdio;
 
 use axum::http::StatusCode;
 use common::{TestAgent, World, text as body_text};
-use feedme::service::board::{boards, cards, claims};
+use feedme::service::board::{boards, cards, claims, comments};
 use feedme::service::{Role, agents, tokens, wiki};
 use rmcp::model::{CallToolRequestParams, ProtocolVersion};
 use rmcp::service::{RoleClient, RunningService};
@@ -124,7 +124,7 @@ async fn serves_both_transports_and_both_generations_of_the_protocol() {
     ] {
         let info = serde_json::to_value(client.0.peer_info()).unwrap();
         has(&info.to_string(), &["Working loop", "feedme"]);
-        assert_eq!(client.0.list_all_tools().await.unwrap().len(), 16);
+        assert_eq!(client.0.list_all_tools().await.unwrap().len(), 17);
         let overview = client.ok("overview", json!({})).await;
         has(
             &overview,
@@ -833,6 +833,20 @@ async fn long_answers_are_cut_and_can_be_read_to_the_end() {
 }
 
 #[tokio::test]
+async fn an_edited_comment_says_so() {
+    let s = serve().await;
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    bot.ok("create_card", json!({ "title": "Card" })).await;
+    let (app, ana) = (&s.w.app, &s.w.ana);
+    let comment = comments::create(app, ana, "casa", "CAS-1", "wrong".into()).unwrap();
+    comments::create(app, ana, "casa", "CAS-1", "left alone".into()).unwrap();
+    comments::edit(app, ana, "casa", "CAS-1", &comment.id, "right".into()).unwrap();
+    let card = bot.ok("get_card", json!({ "card": "CAS-1" })).await;
+    has(&card, &[", edited:\n  right", "left alone"]);
+    assert_eq!(card.matches(", edited:").count(), 1, "{card}");
+}
+
+#[tokio::test]
 async fn definitions_are_strict_annotated_and_small() {
     let s = serve().await;
     let (_, bot) = s.agent("bot", Role::Viewer).await;
@@ -856,7 +870,7 @@ async fn definitions_are_strict_annotated_and_small() {
     }
     // Every session of every agent pays for this: some 4 characters a token.
     let size = tools.to_string().len();
-    assert!(size < 13_000, "tools/list has {size} bytes");
+    assert!(size < 13_600, "tools/list has {size} bytes");
 }
 
 /// Follows the cursors to the end, and returns the lines of every answer.

@@ -89,12 +89,7 @@ fn removing_a_person_stops_their_agents() {
         removed,
         json!({ "agents": [{ "name": "bot", "released": [key] }] })
     );
-    let log_in = |token: &str| auth::authenticate(&w.app, &Credential::Token(token.into()));
-    assert_eq!(code(log_in(&token)), "unauthenticated");
-    assert_eq!(code(log_in(&other.token)), "ok");
-    assert_eq!(code(workspaces::get(&w.app, &actor, "casa")), "not_found");
-    let card = cards::get(&w.app, &w.root, "casa", &key).unwrap();
-    assert!(card.claim.is_none() && card.expired_claim.is_none());
+    // Before any token is used below: the first use of one is an event too.
     let events = events::list(
         &w.app,
         &w.root,
@@ -108,6 +103,12 @@ fn removing_a_person_stops_their_agents() {
         ("removed", "released")
     );
     assert_eq!(events[0].payload["agents"], json!(["bot"]));
+    let log_in = |token: &str| auth::authenticate(&w.app, &Credential::Token(token.into()));
+    assert_eq!(code(log_in(&token)), "unauthenticated");
+    assert_eq!(code(log_in(&other.token)), "ok");
+    assert_eq!(code(workspaces::get(&w.app, &actor, "casa")), "not_found");
+    let card = cards::get(&w.app, &w.root, "casa", &key).unwrap();
+    assert!(card.claim.is_none() && card.expired_claim.is_none());
 
     // Who gives it a new token answers for it from then on.
     let again = tokens::create(&w.app, &w.root, "casa", "bot", "again").unwrap();

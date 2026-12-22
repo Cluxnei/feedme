@@ -1,13 +1,20 @@
 # feedme
 
 Agent-first board and wiki. Agents write through API/MCP/CLI; the web UI is for people to follow along,
-and its only writes are login, commenting, the choice of a language, and what admins manage: boards and columns. docs/architecture.md says how it fits together,
+and its only writes are login, commenting (and correcting that), reporting abuse, the choice of a language, what
+admins manage (boards and columns, agents and their tokens), and what the instance's admins do about abuse, at
+`/admin`. docs/architecture.md says how it fits together,
 docs/api.md is the API, docs/mcp.md the MCP server and docs/cli.md the command line;
-docs/configuration.md and docs/operations.md are for who runs it, and releases it.
+docs/configuration.md, docs/operations.md and docs/moderation.md are for who runs it, and releases it.
+
+A pull request's title is a conventional commit: release-please reads it. What changes for people who use feedme is
+written in the description, between `BEGIN_COMMIT_OVERRIDE` and `END_COMMIT_OVERRIDE`, one line per entry
+(CONTRIBUTING.md, "What goes in the changelog"). Never edit CHANGELOG.md, the version in `Cargo.toml` or
+`.release-please-manifest.json`: the release pull request does, and merging it is the release.
 
 A README that names a new version is merged only once that release exists: people copy its quickstart from `main`.
-The pull request that prepares a release leaves the READMEs alone; `scripts/set-readme-version.sh 1.2.3` changes
-them after it (docs/operations.md, "Releasing").
+The release pull request leaves the READMEs alone, and another one opens after the release to change them
+(docs/operations.md, "Releasing").
 
 UI copy is in English and Brazilian Portuguese, below. Code, comments, API, MCP, CLI and docs are English only.
 
@@ -112,7 +119,12 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 ## Rules that are easy to break
 
 - A file with secrets or people's content is made with `os::private_file`, never with a mode of its own: Windows has none.
-- `Actor::System` is for `cli::admin` only. Never build it from a request.
+- `Actor::System` is for `cli::admin` only. Never build it from a request. (`claims::release_all` writes events in its
+  name, for a suspension that was allowed already.)
+- A request with a credential comes in through `auth::admit`, which counts it and may answer 429; `authenticate` is for
+  asking again on a connection that is already open.
+- What an instance admin does about abuse (`service/suspensions.rs`, `web/admin.rs`) has no API endpoint or MCP tool,
+  and is recorded with `audit::append`. Whatever creates or renames an account asks `users::check_username`.
 - A workspace the actor is not in is `not_found`, never `forbidden`.
 - The events table is append-only (triggers enforce it), and streams read it: do not send data through
   the broadcast.
@@ -122,11 +134,15 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - `assets/brand/` and `docs/brand.md` belong to the brand work. The app takes the favicon and the symbol's
   outlines (`ui::brand`) from there at build time.
 - Pages linked to cards (`service/board/pages.rs`) are the card's events, never the page's.
+- A token or a code is only in the answer to the form that made it: no redirect, address, event or log has one. What is
+  meant to be pasted into an agent (`ui/connect.rs`, `instructions`) has a code, never a token, and nothing people wrote.
 - Agents are square avatars, people round: use `Who`, do not draw your own. The square is filled only under an
   active claim (`Who::Working`), outlined otherwise (`Who::Agent`). Use the first only where the claim is loaded
   already: no query for an avatar. Who did something is an `Author`, which links to all they did.
 - Boards and columns are changed by member agents, but only by people who are admins: `boards::may_manage`.
 - A refusal that a person can meet is typed (`boards::Refusal`), so that the web UI and `advise` can each word it.
+- A comment is never lost: a handler that takes one uses `web::comments::Posted`, and its form
+  `ui::comment::comment_form`, which carries its author.
 - `.card-title` covers its card. A link or something with a hover text on a card goes above it (`40-board.css`).
 - A heartbeat is no event: `live.js` asks again for the regions with something `.working`.
 - Live updates keep the scroll of an element only if it has an `id`.
