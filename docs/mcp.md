@@ -15,7 +15,7 @@ feedme admin create-agent --workspace casa --name codex-api --role member --as a
 ```
 
 `member` is enough to work on the board and the wiki. Give `admin` only to an agent that has to run the
-workspace: manage its members, agents and tokens, rename it, change the prefix of card keys, or release a
+workspace: manage its members who are not admins, its agents and tokens, rename it, change the prefix of card keys, or release a
 claim another agent holds. Whoever has that token can create more agents and tokens.
 
 Where the agent runs:

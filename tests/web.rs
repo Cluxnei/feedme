@@ -63,6 +63,10 @@ impl<'w> Browser<'w> {
         (response.status(), text(response).await)
     }
 
+    fn forget_session(&mut self) {
+        self.cookies.retain(|(name, _)| name != "feedme_session");
+    }
+
     async fn log_in(&mut self, username: &str, password: &str, next: &str) -> Response<Body> {
         let (_, page) = self.get("/login").await;
         let csrf = csrf(&page);
@@ -99,7 +103,12 @@ async fn logs_in_and_out() {
     let entered = browser.log_in("Ana", PASSWORD, "/w/casa/search?q=a").await;
     assert_eq!(entered.status(), StatusCode::SEE_OTHER);
     assert_eq!(location(&entered), "/w/casa/search?q=a");
-    let cookie = entered.headers()[header::SET_COOKIE].to_str().unwrap();
+    let set = entered.headers().get_all(header::SET_COOKIE);
+    let set: Vec<&str> = set.iter().map(|cookie| cookie.to_str().unwrap()).collect();
+    let [cookie, device] = set[..] else {
+        panic!("{set:?}")
+    };
+    assert!(cookie.starts_with("feedme_session=") && device.starts_with("feedme_device="));
     assert!(
         cookie.contains("HttpOnly") && cookie.contains("SameSite=Lax"),
         "{cookie}"
@@ -158,6 +167,43 @@ async fn guessing_is_throttled() {
         browser.log_in("rui", PASSWORD, "/").await.status(),
         StatusCode::SEE_OTHER
     );
+}
+
+#[tokio::test]
+async fn failed_logins_elsewhere_do_not_reach_a_browser_that_was_here_before() {
+    let w = World::new();
+    let mut known = Browser::new(&w);
+    known.log_in("ana", PASSWORD, "/").await;
+    let mut stranger = Browser::new(&w);
+    for _ in 0..5 {
+        stranger.log_in("ana", "wrong", "/").await;
+    }
+    // From the same address, both of them.
+    let refused = stranger.log_in("ana", PASSWORD, "/").await;
+    assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
+    known.forget_session();
+    let entered = known.log_in("ana", PASSWORD, "/").await;
+    assert_eq!(entered.status(), StatusCode::SEE_OTHER);
+
+    // Being known to one account says nothing to another, and the browser has a limit of its own.
+    let device = known
+        .cookies
+        .iter()
+        .find(|(name, _)| name == "feedme_device");
+    let device = device.unwrap().clone();
+    for _ in 0..5 {
+        known.forget_session();
+        known.log_in("ana", "wrong", "/").await;
+    }
+    known.forget_session();
+    let refused = known.log_in("ana", PASSWORD, "/").await;
+    assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
+    stranger.cookies.push(device);
+    for _ in 0..5 {
+        stranger.log_in("rui", "wrong", "/").await;
+    }
+    let refused = stranger.log_in("rui", PASSWORD, "/").await;
+    assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
 }
 
 #[tokio::test]

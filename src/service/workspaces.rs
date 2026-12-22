@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use serde::Serialize;
 use serde_json::json;
 
-use super::access::{Access, Actor, Role, require_instance_admin};
+use super::access::{Access, Actor, Role, require_instance_admin, role_in};
 use super::events::{NewEvent, append};
 use super::{check_handle, check_text, new_id, query_all};
 use crate::page::{Page, PageRequest};
@@ -124,6 +124,17 @@ pub fn rename(app: &App, actor: &Actor, slug: &str, name: &str) -> Result<Worksp
 /// The workspaces the actor is in: a user's memberships, or an agent's own.
 pub fn list(app: &App, actor: &Actor, page: &PageRequest) -> Result<Page<Workspace>> {
     app.read(|connection| {
+        // An agent whose person left is in none, as `Access` says too.
+        if let Actor::Agent { id } = actor {
+            let home: Option<String> = connection
+                .prepare_cached("SELECT workspace_id FROM agents WHERE id = ?1")?
+                .query_row([id], |row| row.get(0))
+                .optional()?;
+            let role = home.map(|home| role_in(connection, actor, &home));
+            if role.transpose()?.flatten().is_none() {
+                return Ok(Page::build(Vec::new(), page, |_: &Workspace| ()));
+            }
+        }
         let rows = query_all(
             connection,
             "SELECT w.id, w.slug, w.name, w.language, w.created_at FROM workspaces w
