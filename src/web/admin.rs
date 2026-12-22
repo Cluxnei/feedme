@@ -21,7 +21,7 @@ use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::form::{Form, field, form, panel, refusal, select, submit, text_input};
 use crate::ui::layout::{Document, document};
 use crate::ui::shell::{language_switch, page_header_with};
-use crate::ui::{Who, avatar, empty_state, relative_time, tag};
+use crate::ui::{Author, Who, avatar, empty_state, relative_time, tag};
 use crate::{App, Error, Language};
 
 pub fn router() -> Router<App> {
@@ -699,7 +699,9 @@ fn entries(lang: Language, list: &Page<Entry>) -> Html {
     activity_list(html! {
         @for entry in &list.items {
             @let who = if entry.actor_id.is_some() { Who::Human(&entry.actor) } else { Who::System };
-            (activity_item(lang, entry.id, who, describe(lang, entry), entry.created_at))
+            // No link: what somebody did is in one workspace's activity, and this log is of none.
+            @let by = Author { who, href: None };
+            (activity_item(lang, entry.id, &by, describe(lang, entry), None, entry.created_at))
         }
     })
 }

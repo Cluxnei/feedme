@@ -50,6 +50,8 @@ pub struct Shell<'a> {
     pub user: &'a str,
     /// Instance admins get the way to /admin.
     pub is_admin: bool,
+    /// All that the person did here.
+    pub user_href: &'a str,
     pub csrf: &'a str,
     pub current: Nav,
     /// The page's own address, to come back to in another language.
@@ -86,8 +88,10 @@ pub fn navigation(shell: &Shell) -> Html {
                 }
             }
             div.me {
-                (avatar(lang, Who::Human(shell.user)))
-                span.name { (shell.user) }
+                a.who href=(shell.user_href) {
+                    (avatar(lang, Who::Human(shell.user)))
+                    span.name { (shell.user) }
+                }
                 (language_switch(lang, shell.csrf, shell.here))
                 form.logout method="post" action="/logout" {
                     (csrf_field(shell.csrf))
@@ -145,6 +149,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         workspaces: &workspaces,
         user: "Ana Lima",
         is_admin: false,
+        user_href: "#",
         csrf: "",
         current: Nav::Board,
         here: "/design",

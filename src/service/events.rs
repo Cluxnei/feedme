@@ -1,6 +1,6 @@
 //! The append-only event log: what the activity feed, live updates and history are made of.
 
-use rusqlite::Row;
+use rusqlite::{OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -148,6 +148,33 @@ pub fn list(
             from_row,
         )?;
         Ok(Page::build(rows, page, |event| event.id))
+    })
+}
+
+/// Who a listing by `actor` is about. None for an id that says nothing in this workspace: neither its
+/// agent, nor one of its people, nor someone who did something in it.
+pub fn find_actor(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<Option<EventActor>> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        let sought = (&access.workspace.id, id);
+        let name = |sql: &str| {
+            let row = connection.query_row(sql, sought, |row| row.get::<_, String>(0));
+            row.optional()
+        };
+        let found = |kind: &str, name| EventActor {
+            kind: kind.into(),
+            id: Some(id.to_owned()),
+            name,
+        };
+        if let Some(name) = name("SELECT name FROM agents WHERE workspace_id = ?1 AND id = ?2")? {
+            return Ok(Some(found("agent", name)));
+        }
+        let user = name(
+            "SELECT display_name FROM users WHERE id = ?2 AND (
+                 EXISTS (SELECT 1 FROM memberships WHERE workspace_id = ?1 AND user_id = ?2)
+                 OR EXISTS (SELECT 1 FROM events WHERE workspace_id = ?1 AND actor_id = ?2))",
+        )?;
+        Ok(user.map(|name| found("user", name)))
     })
 }
 

@@ -22,8 +22,10 @@ pub mod suspension;
 pub mod tree;
 pub mod wiki;
 
-pub use avatar::{Who, avatar};
-pub use basics::{CardLink, Status, card_link, empty_state, page_link, relative_time, status, tag};
+pub use avatar::{Author, Who, avatar};
+pub use basics::{
+    CardLink, Status, card_link, empty_state, page_link, relative_time, sign_of_life, status, tag,
+};
 pub use live::live_region;
 pub use markdown::markdown;
 
