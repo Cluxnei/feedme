@@ -7,6 +7,7 @@ use tracing_subscriber::EnvFilter;
 
 use crate::os::Stops;
 use crate::service::board::claims;
+use crate::service::reports;
 use crate::service::usage::{self, Limits};
 use crate::{App, Config, http};
 
@@ -109,6 +110,9 @@ async fn keep_usage(app: App) {
             measured = Some(Instant::now());
             if let Err(error) = app.call(usage::measure).await {
                 tracing::warn!("cannot measure the workspaces: {error}");
+            }
+            if let Err(error) = app.call(reports::forget).await {
+                tracing::warn!("cannot drop the copies of old reports: {error}");
             }
         }
     }

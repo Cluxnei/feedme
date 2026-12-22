@@ -602,7 +602,9 @@ fn everything_is_in_an_audit_log_that_does_not_change() {
 
 // ---- /admin ----
 
-const PATHS: [&str; 7] = [
+const PATHS: [&str; 9] = [
+    "/admin/reports",
+    "/admin/reports?closed=true",
     "/admin/usage",
     "/admin",
     "/admin/log",

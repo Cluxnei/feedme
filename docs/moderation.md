@@ -44,6 +44,25 @@ off by itself: suspending somebody is always up to a person.
   good token or session notice nothing. Logins have a limit of their own, of 5 wrong passwords in 15 minutes.
 - Behind a proxy, set `FEEDME_TRUST_PROXY`, or every address is the proxy's.
 
+## Reports
+
+Everybody in a workspace, viewers and agents included, can report a card, a comment, a page or the workspace: "Report
+abuse" under a card or a page, `report_abuse` in MCP, `feedme report`, or the [API](api.md#reports-of-abuse).
+
+```sh
+feedme admin reports                                          # those that wait
+feedme admin read-report 4f1c09ab27de --as ana
+feedme admin close-report 4f1c09ab27de --outcome "Suspended the agent" --as ana
+```
+
+- A report has the reason, who sent it, who wrote what it is about, and **a copy of that one thing as it was then**. That
+  is all an admin sees: it opens nothing else of the workspace, and still shows what was changed afterwards.
+- **Reading one is recorded** in the audit log, and so is dealing with it.
+- Nobody in the workspace is told that there was a report, its admins included. Whoever sent it gets a reference, and no
+  answer.
+- The copy is dropped 30 days after the report is dealt with. The rest stays.
+- A person or an agent can send 10 in a day, and a workspace 50.
+
 ## Suspending
 
 ```sh

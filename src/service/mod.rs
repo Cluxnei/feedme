@@ -8,6 +8,7 @@ pub mod auth;
 pub mod board;
 pub mod events;
 pub mod members;
+pub mod reports;
 pub mod search;
 pub mod suspensions;
 pub mod throttle;

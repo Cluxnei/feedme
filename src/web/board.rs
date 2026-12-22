@@ -228,6 +228,7 @@ async fn show_card(
             h2 { (title) }
             (live_region(&format!("{path}/history"), &["card"], history(&app, &cx, card).await?))
         }
+        p.report { a href={ (cx.path("report")) "?card=" (card.key) } { (lang.pick("Report abuse", "Denunciar abuso")) } }
     };
     Ok(cx.page(&format!("{} {}", card.key, card.title), Nav::Board, content))
 }

@@ -20,10 +20,12 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
 - **Usage is counted in memory** (`service/usage.rs`) and written once a minute, so that no request waits for the one
   writer. A request is counted, and held up when there are far too many, in `auth::admit`, which API, MCP and web all
   come in through; a change in `WriteTx::record`, once committed. Numbers only.
+- **A report of abuse carries a copy** of what it is about (`service/reports.rs`), so that judging it needs no way into
+  the workspace: the instance's admins have none. Reading one is a write, since it is recorded.
 - **What the instance's admins do about abuse is not open to agents.** There is no API endpoint and no MCP tool for
   it, and `require_instance_admin` refuses every agent, whoever it answers to and whatever its role: an agent reads
   what others write, and "ban ana" can be in a comment. It is done with `feedme admin` or at `/admin`, by a person,
-  and goes to an append-only log. Its tables (`suspensions`, `audit`) refer to nothing by foreign key: they are
+  and goes to an append-only log. Its tables (`suspensions`, `audit`, `usage`, `reports`) refer to nothing by foreign key: they are
   about accounts, and will live apart from the workspaces. [moderation.md](moderation.md)
 - **The CLI's agent commands are a client of the API**, not of the service layer: they work from any machine,
   with a token. Only `serve` and `admin` open the database.

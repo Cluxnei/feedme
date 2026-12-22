@@ -182,6 +182,7 @@ The commands and their exit codes are the same. In PowerShell, a variable is set
 | `board prefix [PREFIX]` | Of new cards' keys. Setting it takes an admin |
 | `column create`, `rename`, `move`, `delete` | `--board`, if there are several; `create --kind todo\|doing\|done` |
 | `search WORDS…` | `--kind` |
+| `report card CARD`, `comment ID`, `page PAGE`, `workspace` | `--reason`. As abuse, to [whoever runs the server](moderation.md#reports) |
 | `activity` | `--card --page --kind --actor`; `--follow`, `--since ID` |
 | `agent list`, `show`, `create`, `set-role`, `deactivate` | Changes take an admin |
 | `token list`, `create`, `revoke AGENT …` | Admins. `create` prints the token alone on stdout |

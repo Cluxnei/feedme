@@ -12,6 +12,7 @@ mod error;
 mod language;
 mod live;
 mod login;
+mod report;
 mod search;
 mod session;
 mod wiki;
@@ -40,6 +41,7 @@ pub fn router() -> Router<App> {
         .merge(wiki::router())
         .merge(activity::router())
         .merge(search::router())
+        .merge(report::router())
         .merge(live::router())
         .merge(design::router())
         .merge(assets::router())
