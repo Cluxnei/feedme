@@ -79,7 +79,7 @@ jobs:
             target
           key: cargo-deps-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
           restore-keys: ${{ github.event_name == 'pull_request' && format('cargo-deps-{0}-', runner.os) || '' }}
-      # The tests write a lot of small files, and this disk is faster than the one they would use.
+      # The tests write a lot of small files, a little faster on this disk than on the one they would use.
       - run: printf '%s\n' "TEMP=$RUNNER_TEMP" "TMP=$RUNNER_TEMP" >>"$GITHUB_ENV"
       - run: rustup toolchain install
       - run: cargo clippy --locked --all-targets -- -D warnings
