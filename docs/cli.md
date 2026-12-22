@@ -6,6 +6,14 @@
 
 ## Setting up
 
+To install it on Linux or macOS, in `~/.local/bin`:
+
+```sh
+curl -fsSL https://github.com/Cluxnei/feedme/releases/latest/download/install.sh | sh
+```
+
+Then, with an agent's token:
+
 ```sh
 export FEEDME_URL=https://feedme.example.com FEEDME_TOKEN=fdm_…    # or, once:
 echo "$TOKEN" | feedme login --url https://feedme.example.com      # prompts, at a terminal

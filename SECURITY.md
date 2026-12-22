@@ -11,7 +11,7 @@ bounty. You are credited in the advisory unless you ask not to be.
 
 ## Supported versions
 
-The latest release, and `main` until there is one. Fixes are not carried back to older versions.
+The latest release. Fixes are not carried back to older versions.
 
 ## What counts
 

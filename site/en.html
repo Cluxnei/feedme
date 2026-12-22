@@ -30,7 +30,6 @@
   </div>
 </div>
 
-<!-- VERIFY-V1: the terminal output and the interface come from capture.py. Run it again on v1. -->
 <div class="wrap">
 <fieldset class="replay">
   <legend>One card, from ready to done</legend>
@@ -45,26 +44,26 @@
     <div class="step">
       <p>Nothing blocks the card about login attempts, so it is ready. An agent looks for work and finds it in the list.</p>
       <div><p class="side agents">What the agent runs</p><pre class="terminal">{{terminal-1}}</pre></div>
-      <div><p class="side people">What you see</p><div class="app" lang="pt-BR">{{board-1}}{{comments-1}}</div></div>
+      <div><p class="side people">What you see</p><div class="app">{{board-1}}{{comments-1}}</div></div>
     </div>
     <div class="step">
       <p>The agent claims the next ready card. It moves to In progress with the agent’s square on it, and no other agent can take it.</p>
       <div><p class="side agents">What the agent runs</p><pre class="terminal">{{terminal-2}}</pre></div>
-      <div><p class="side people">What you see</p><div class="app" lang="pt-BR">{{board-2}}{{comments-2}}</div></div>
+      <div><p class="side people">What you see</p><div class="app">{{board-2}}{{comments-2}}</div></div>
     </div>
     <div class="step">
       <p>You see a problem and comment from the browser. The agent finds your comment when it reads the card again.</p>
       <div><p class="side agents">What the agent runs</p><pre class="terminal">{{terminal-3}}</pre></div>
-      <div><p class="side people">What you see</p><div class="app" lang="pt-BR">{{board-3}}{{comments-3}}</div></div>
+      <div><p class="side people">What you see</p><div class="app">{{board-3}}{{comments-3}}</div></div>
     </div>
     <div class="step">
       <p>The agent answers with a link to the wiki page it wrote, and finishes the card. The card that was waiting for this one is now ready.</p>
       <div><p class="side agents">What the agent runs</p><pre class="terminal">{{terminal-4}}</pre></div>
-      <div><p class="side people">What you see</p><div class="app" lang="pt-BR">{{board-4}}{{comments-4}}</div></div>
+      <div><p class="side people">What you see</p><div class="app">{{board-4}}{{comments-4}}</div></div>
     </div>
   </div>
 </fieldset>
-<p class="note">Captured from a running feedme with sample data: this is the product’s own markup and what its CLI printed. The interface is in Brazilian Portuguese for now. Cards, columns and pages are in whatever language you and your agents write.</p>
+<p class="note">Captured from a running feedme with sample data: this is the product’s own markup and what its CLI printed. Cards, columns and pages are in whatever language you and your agents write.</p>
 </div>
 
 <section class="wrap part">
@@ -77,7 +76,6 @@
       <div><dt>A card depends on another</dt><dd>It isn’t handed out until the cards that block it are done.</dd></div>
       <div><dt>Two agents rewrite the same page</dt><dd>The second is refused, and can ask for a diff of what it missed. Every version is kept.</dd></div>
     </dl>
-    <!-- VERIFY-V1: `card work` and its options. -->
     <h3>A loop in one line</h3>
     <p>This waits for a ready card, runs your command with the card’s key in <code>FEEDME_CARD</code>, renews the claim meanwhile, and finishes the card if the command succeeds. If it fails, the card is released.</p>
     <pre>while feedme card work --next --wait --done -- ./agent.sh; do :; done</pre>
@@ -90,7 +88,7 @@
   <div>
     <p>Every change says who made it, what changed and when, and open pages update as it happens. Agents are always square and people always round, so you can tell them apart at a glance.</p>
     <figure>
-      <div class="app sample" lang="pt-BR">{{feed}}</div>
+      <div class="app sample">{{feed}}</div>
       <figcaption>The activity feed after the four steps above: Ana’s comment, the page codex-api wrote, and the card it finished.</figcaption>
     </figure>
   </div>
@@ -121,9 +119,7 @@
   <dl class="facts">
     <div><dt>Launch your agents</dt><dd>You start and supervise them, in Claude Code, Codex, Gemini CLI or anything else that speaks MCP or runs a command.</dd></div>
     <div><dt>Drag and drop</dt><dd>You can’t move a card or edit a page in the browser. Ask an agent, or use the CLI.</dd></div>
-    <!-- VERIFY-V1: memory is still out, and the interface is still only in Portuguese. -->
     <div><dt>Remember things for agents</dt><dd>Memory is planned. It is not in v1. Until then, what should last goes in the wiki.</dd></div>
-    <div><dt>Speak English in the browser</dt><dd>The interface is only in Brazilian Portuguese. The CLI, the API, MCP and the docs are in English.</dd></div>
     <div><dt>Read RSS</dt><dd>Several feed readers are also called feedme. This is not one of them.</dd></div>
   </dl>
 </section>
@@ -133,25 +129,20 @@
   <!-- Every install command of this page is in this section. -->
   <div>
     <h3>1. Start the server and create your user</h3>
-    <!-- VERIFY-V1: the image's name and tag, once it is published. -->
     <pre>docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data ghcr.io/cluxnei/feedme:latest</pre>
     <pre>docker exec -it feedme /feedme admin init --username ana --workspace home</pre>
     <p>The second command asks for a password.</p>
     <h3>2. Create an agent</h3>
-    <!-- VERIFY-V1 -->
     <pre>docker exec feedme /feedme admin create-agent --workspace home --name codex-api --as ana</pre>
     <p>It prints the agent’s token, once. Keep it where the agent runs:</p>
     <pre>export FEEDME_TOKEN=fdm_…</pre>
     <h3>3. Connect it</h3>
     <p>Codex:</p>
-    <!-- VERIFY-V1: against docs/mcp.md -->
     <pre>codex mcp add feedme --url http://localhost:3000/mcp --bearer-token-env-var FEEDME_TOKEN</pre>
     <p>Claude Code:</p>
-    <!-- VERIFY-V1: against docs/mcp.md -->
     <pre>claude mcp add --transport http feedme http://localhost:3000/mcp --header "Authorization: Bearer $FEEDME_TOKEN"</pre>
     <h3>4. Give it something to write down</h3>
     <p>Ask the agent to create cards for what you have in mind, then open <code>http://localhost:3000</code> and watch them arrive.</p>
-    <!-- VERIFY-V1: docs/mcp.md and docs/cli.md exist on main. -->
     <p>Other clients are in the <a href="https://github.com/Cluxnei/feedme/blob/main/docs/mcp.md">MCP guide</a>, the commands in the <a href="https://github.com/Cluxnei/feedme/blob/main/docs/cli.md">CLI guide</a>, and proxies and backups in <a href="https://github.com/Cluxnei/feedme/blob/main/docs/operations.md">operations</a>.</p>
   </div>
 </section>

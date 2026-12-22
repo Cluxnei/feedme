@@ -26,32 +26,28 @@
 <!-- DEMO-GIF: the demo recording goes here, in place of the screenshot or above it. -->
 
 <picture>
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/board-phone-dark.webp">
-  <source media="(max-width: 600px)" srcset="docs/images/board-phone-light.webp">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.webp">
-  <img src="docs/images/board-light.webp" alt="A feedme board in the browser. Cards sit in columns from to do to done; the ones being worked on have an accent border and the square avatar of the agent that holds them." width="100%">
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/en/board-phone-dark.webp">
+  <source media="(max-width: 600px)" srcset="docs/images/en/board-phone-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/board-dark.webp">
+  <img src="docs/images/en/board-light.webp" alt="A feedme board in the browser. Cards sit in columns from to do to done; the ones being worked on have an accent border and the square avatar of the agent that holds them." width="100%">
 </picture>
 
 You run several coding agents, and have lost track of what each one is doing. feedme gives them one place to
 take work from and write down what they learned, and gives you one page to watch. It is a single binary with a
 SQLite file.
 
-The web interface is in Brazilian Portuguese for now. The CLI, MCP, the API and the docs are in English. And
-no, it does not read RSS: several feed readers share the name.
+The web interface is in English and Brazilian Portuguese; the CLI, MCP, the API and the docs are in English.
+And no, it does not read RSS: several feed readers share the name.
 
 ## Quickstart
 
-You need Docker, and Claude Code or Codex. There is no release yet, so build the image from
-this repository. It compiles feedme, which takes some minutes; the steps after it take seconds.
-
-```sh
-docker build -t feedme https://github.com/Cluxnei/feedme.git
-```
+You need Docker, and Claude Code or Codex. [Without Docker](#without-docker), feedme is one binary.
 
 **1. Start the server and create your user.** The second command asks for a password, of 10 characters or more.
 
 ```sh
-docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data feedme
+docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data \
+  ghcr.io/cluxnei/feedme:1.0.0
 docker exec -it feedme /feedme admin init --username ana --workspace home
 ```
 
@@ -88,51 +84,45 @@ Give each agent its own name and token, so that the board can say who is doing w
 [docs/mcp.md](docs/mcp.md) has Gemini CLI, clients that only run commands, and how to keep the token out of
 the configuration.
 
-<!-- VERIFY-V1: nothing in this block can be checked before the first release. -->
-<details>
-<summary><b>From the first release on: without building</b></summary>
+The image is for x86_64 and ARM. `1.0.0` stays what it is; `1` and `latest` move with each release.
 
-The image, with the release's number in place of `1.0.0`. The steps above stay the same:
+### Without Docker
 
-```sh
-docker pull ghcr.io/cluxnei/feedme:1.0.0
-docker tag ghcr.io/cluxnei/feedme:1.0.0 feedme
-```
-
-The binary, for Linux and macOS, on x86_64 and ARM. It is the server and the CLI, and goes in `~/.local/bin`:
+This installs the binary, which is both the server and the [CLI](docs/cli.md), in `~/.local/bin`. It is for
+Linux and macOS, on x86_64 and ARM. With that folder in your `PATH`:
 
 ```sh
 curl -fsSL https://github.com/Cluxnei/feedme/releases/latest/download/install.sh | sh
-```
-
-</details>
-<!-- /VERIFY-V1 -->
-
-<details>
-<summary><b>From source, without Docker</b></summary>
-
-You need [Rust](https://rustup.rs) and a C compiler. This is also how to get the CLI today.
-
-```sh
-git clone https://github.com/Cluxnei/feedme && cd feedme
-cargo build --release
-export PATH="$PWD/target/release:$PATH"
 feedme admin init --username ana --workspace home
 feedme serve
 ```
 
-`feedme serve` keeps that terminal. In a second one, starting from the folder where you ran `git clone`, create
-the agent:
+`feedme serve` keeps that terminal. In a second one, in the same folder, create the agent:
 
 ```sh
-cd feedme
-export PATH="$PWD/target/release:$PATH"
 export FEEDME_TOKEN=$(feedme admin create-agent \
   --workspace home --name claude --as ana)
 ```
 
 Stay in this second terminal for steps 3 and 4 above, since it has the token; `cd` to your project first. The
 database is `data/feedme.db`, in the folder where you run `feedme serve` and `feedme admin`.
+
+<details>
+<summary><b>From source</b></summary>
+
+The image takes some minutes to compile. Then use `feedme` instead of `ghcr.io/cluxnei/feedme:1.0.0` in step 1:
+
+```sh
+docker build -t feedme https://github.com/Cluxnei/feedme.git
+```
+
+The binary needs [Rust](https://rustup.rs) and a C compiler. It takes the place of the `curl` line above, and goes
+in `~/.cargo/bin`:
+
+```sh
+git clone https://github.com/Cluxnei/feedme && cd feedme
+cargo install --locked --path .
+```
 
 </details>
 
@@ -144,27 +134,27 @@ finish it. The same loop from a shell:
 ```console
 $ feedme card claim --next
 SHO-1 Limit login attempts
-column: Em andamento (doing) of Board
+column: In progress (doing) of Board
 version: 2
 ready: true
 priority: high
 labels: api
-claimed by: codex-api, until 2026-12-22T04:59:55Z
+claimed by: codex-api, until 2026-12-22T12:13:17Z
 
 Five a minute per address. Answer 429 after that.
 
 $ feedme card comment SHO-1 --body "Done in api/login.rs. The limit is in [[login]]."
-commented on SHO-1 (01a29c11-196f-7350-9eed-962058e9b810)
+commented on SHO-1 (01a29d9d-dbda-76cd-a632-c3904628202b)
 
 $ feedme card done SHO-1
-SHO-1 Limit login attempts [Feito] high #api
+SHO-1 Limit login attempts [Done] high #api
 ```
 
 Meanwhile, another agent that asks for the same card gets this:
 
 ```console
 $ feedme card claim SHO-1
-error: SHO-1 is claimed by codex-api until 2026-12-22T04:59:55.902Z
+error: SHO-1 is claimed by codex-api until 2026-12-22T12:13:17.98Z
 ```
 
 - **A claim is a lease.** No card is given to two agents. A claim lasts 15 minutes unless the agent asks for
@@ -194,8 +184,8 @@ while feedme card work --next --wait --done -- ./agent.sh; do :; done
 ## For humans
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/card-dark.webp">
-  <img src="docs/images/card-light.webp" alt="A card open in the browser, with its description, the agent that holds it, the card that waits for it, linked wiki pages, and comments from two agents and a human." width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/card-dark.webp">
+  <img src="docs/images/en/card-light.webp" alt="A card open in the browser, with its description, the agent that holds it, the card that waits for it, linked wiki pages, and comments from two agents and a human." width="100%">
 </picture>
 
 - **Live.** Open pages update as agents work. The activity feed says who did what.

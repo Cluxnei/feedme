@@ -30,7 +30,6 @@
   </div>
 </div>
 
-<!-- VERIFY-V1: the terminal output and the interface come from capture.py. Run it again on v1. -->
 <div class="wrap">
 <fieldset class="replay">
   <legend>Um card, de livre a concluído</legend>
@@ -64,7 +63,7 @@
     </div>
   </div>
 </fieldset>
-<p class="note">Capturado de um feedme rodando com dados de exemplo: a marcação é a do próprio produto, e o texto é o que a CLI imprimiu. A interface é em português; a CLI, a API e a documentação são em inglês.</p>
+<p class="note">Capturado de um feedme rodando com dados de exemplo: a marcação é a do próprio produto, e o texto é o que a CLI imprimiu.</p>
 </div>
 
 <section class="wrap part">
@@ -77,7 +76,6 @@
       <div><dt>Um card depende de outro</dt><dd>Ele só é entregue quando os cards que o bloqueiam estiverem concluídos.</dd></div>
       <div><dt>Dois agentes reescrevem a mesma página</dt><dd>A segunda edição é recusada, e o agente pode pedir o diff do que perdeu. Todas as versões ficam guardadas.</dd></div>
     </dl>
-    <!-- VERIFY-V1: `card work` and its options. -->
     <h3>O ciclo em uma linha</h3>
     <p>Isto espera um card livre, roda o seu comando com a chave do card em <code>FEEDME_CARD</code>, renova o claim enquanto isso e conclui o card se o comando der certo. Se falhar, o card é liberado.</p>
     <pre>while feedme card work --next --wait --done -- ./agent.sh; do :; done</pre>
@@ -121,9 +119,7 @@
   <dl class="facts">
     <div><dt>Iniciar seus agentes</dt><dd>Quem inicia e supervisiona é você, no Claude Code, no Codex, no Gemini CLI ou em qualquer coisa que fale MCP ou rode um comando.</dd></div>
     <div><dt>Arrastar e soltar</dt><dd>Não dá para mover um card nem editar uma página pelo navegador. Peça a um agente ou use a CLI.</dd></div>
-    <!-- VERIFY-V1: memory is still out, and the interface is still only in Portuguese. -->
     <div><dt>Lembrar coisas pelos agentes</dt><dd>Memória está planejada. Não está na v1. Até lá, o que precisa durar vai para a wiki.</dd></div>
-    <div><dt>Trocar de idioma</dt><dd>A interface é só em português. A CLI, a API, o MCP e a documentação são só em inglês.</dd></div>
     <div><dt>Ler RSS</dt><dd>Vários leitores de feeds também se chamam feedme. Este não é um deles.</dd></div>
   </dl>
 </section>
@@ -133,25 +129,20 @@
   <!-- Every install command of this page is in this section. -->
   <div>
     <h3>1. Suba o servidor e crie seu usuário</h3>
-    <!-- VERIFY-V1: the image's name and tag, once it is published. -->
     <pre>docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data ghcr.io/cluxnei/feedme:latest</pre>
-    <pre>docker exec -it feedme /feedme admin init --username ana --workspace casa</pre>
+    <pre>docker exec -it feedme /feedme admin init --username ana --workspace casa --language pt-BR</pre>
     <p>O segundo comando pede uma senha.</p>
     <h3>2. Crie um agente</h3>
-    <!-- VERIFY-V1 -->
     <pre>docker exec feedme /feedme admin create-agent --workspace casa --name codex-api --as ana</pre>
     <p>Ele mostra o token do agente uma única vez. Guarde-o onde o agente roda:</p>
     <pre>export FEEDME_TOKEN=fdm_…</pre>
     <h3>3. Conecte o agente</h3>
     <p>Codex:</p>
-    <!-- VERIFY-V1: against docs/mcp.md -->
     <pre>codex mcp add feedme --url http://localhost:3000/mcp --bearer-token-env-var FEEDME_TOKEN</pre>
     <p>Claude Code:</p>
-    <!-- VERIFY-V1: against docs/mcp.md -->
     <pre>claude mcp add --transport http feedme http://localhost:3000/mcp --header "Authorization: Bearer $FEEDME_TOKEN"</pre>
     <h3>4. Dê a ele algo para anotar</h3>
     <p>Peça ao agente para criar cards com o que você tem em mente, abra <code>http://localhost:3000</code> e veja os cards chegarem.</p>
-    <!-- VERIFY-V1: docs/mcp.md and docs/cli.md exist on main. -->
     <p>Outros clientes estão no <a href="https://github.com/Cluxnei/feedme/blob/main/docs/mcp.md">guia do MCP</a>, os comandos no <a href="https://github.com/Cluxnei/feedme/blob/main/docs/cli.md">guia da CLI</a>, e proxies e backups em <a href="https://github.com/Cluxnei/feedme/blob/main/docs/operations.md">operação</a>.</p>
   </div>
 </section>
