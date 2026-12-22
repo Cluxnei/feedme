@@ -21,8 +21,8 @@ use crate::time::Timestamp;
 use crate::{App, Error, Result, files};
 
 pub const MINUTES: i64 = 10;
-/// More than any agent needs at once; the oldest goes first.
-const MOST: usize = 1000;
+/// In a workspace at once. The oldest makes room for a new one, and none of another workspace does.
+const MOST: usize = 100;
 
 #[derive(Clone)]
 pub struct Address {
@@ -32,8 +32,11 @@ pub struct Address {
     pub owner: Owner,
 }
 
+/// By workspace, and then by the secret in each.
+type Given = HashMap<String, HashMap<String, (Timestamp, Address)>>;
+
 #[derive(Default)]
-pub struct Addresses(Mutex<HashMap<String, (Timestamp, Address)>>);
+pub struct Addresses(Mutex<Given>);
 
 impl Addresses {
     /// The path of a new address, which ends in `/` for curl to put the file's name after it.
@@ -41,21 +44,25 @@ impl Addresses {
         let secret = auth::new_secret()?;
         let now = Timestamp::now();
         let mut given = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        given.retain(|_, (expires_at, _)| *expires_at > now);
-        if given.len() >= MOST {
-            let oldest = given.iter().min_by_key(|(_, (expires_at, _))| *expires_at);
+        given.retain(|_, own| {
+            own.retain(|_, (expires_at, _)| *expires_at > now);
+            !own.is_empty()
+        });
+        let own = given.entry(address.ws.clone()).or_default();
+        if own.len() >= MOST {
+            let oldest = own.iter().min_by_key(|(_, (expires_at, _))| *expires_at);
             if let Some(oldest) = oldest.map(|(secret, _)| secret.clone()) {
-                given.remove(&oldest);
+                own.remove(&oldest);
             }
         }
         let path = format!("/upload/{secret}/");
-        given.insert(secret, (now.plus_seconds(MINUTES * 60), address));
+        own.insert(secret, (now.plus_seconds(MINUTES * 60), address));
         Ok(path)
     }
 
     fn find(&self, secret: &str) -> Option<Address> {
         let given = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let (expires_at, address) = given.get(secret)?;
+        let (expires_at, address) = given.values().find_map(|own| own.get(secret))?;
         (*expires_at > Timestamp::now()).then(|| address.clone())
     }
 }
@@ -97,5 +104,31 @@ async fn receive(
             };
             (status, format!("error: {error}{next}\n")).into_response()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_workspace_only_pushes_out_its_own_addresses() {
+        let addresses = Addresses::default();
+        let give = |ws: &str| {
+            let path = addresses.give(Address {
+                credential: Credential::Token("t".into()),
+                ws: ws.into(),
+                owner: Owner::Card("A-1".into()),
+            });
+            path.unwrap().split('/').nth(2).unwrap().to_owned()
+        };
+        let there = give("loja");
+        let here: Vec<String> = (0..MOST + 5).map(|_| give("casa")).collect();
+        let left = here
+            .iter()
+            .filter(|secret| addresses.find(secret).is_some());
+        assert_eq!(left.count(), MOST);
+        assert!(addresses.find(here.last().unwrap()).is_some());
+        assert_eq!(addresses.find(&there).unwrap().ws, "loja");
     }
 }

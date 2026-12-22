@@ -277,7 +277,7 @@ fn check_room(connection: &Connection, app: &App, access: &Access, size: u64) ->
         let sum: i64 = connection.query_row(&sql, [&access.workspace.id], |row| row.get(0))?;
         Ok(sum as u64)
     };
-    let (used, removed) = (sum("attachments")?, sum("removed_files")?);
+    let (used, removed) = (sum("attachments")?, sum("unattached_files")?);
     let limit = app.config().max_files_total;
     if used + size > limit {
         return Err(Error::Full(format!(
@@ -334,30 +334,33 @@ pub(super) struct Stored<'a> {
 }
 
 /// Puts the bytes in the store, under a new id. The caller then writes the row, and calls `settle`.
+///
+/// The database knows of the id before the store does: whatever happens next, and whichever backup is
+/// restored, what has no row in the end is deleted when a removed file would be.
 pub(super) fn store<'a>(
     app: &App,
     actor: &Actor,
     slug: &str,
     upload: &'a Upload,
 ) -> Result<Stored<'a>> {
-    let workspace_id = app.read(|connection| {
-        Ok(Access::require(connection, actor, slug, Role::Member)?
-            .workspace
-            .id)
+    let id = new_id();
+    let workspace_id = app.write(|tx| {
+        let access = Access::require(tx, actor, slug, Role::Member)?;
+        let size = upload.bytes.len();
+        check_room(tx, app, &access, size as u64)?;
+        cleaning::queue(tx, app, &access.workspace.id, &id, size as i64)?;
+        Ok(access.workspace.id)
     })?;
     let stored = Stored {
-        id: new_id(),
+        id,
         workspace_id,
         upload,
     };
     let put = || {
         let (workspace, id) = (&stored.workspace_id, &stored.id);
         app.store().put(&key(workspace, id), &upload.bytes)?;
-        let thumbnail = upload
-            .image
-            .as_ref()
-            .and_then(|image| image.thumbnail.as_ref());
-        match thumbnail {
+        let image = upload.image.as_ref();
+        match image.and_then(|image| image.thumbnail.as_ref()) {
             Some((_, bytes)) => app.store().put(&thumbnail_key(workspace, id), bytes),
             None => Ok(()),
         }
@@ -369,14 +372,10 @@ pub(super) fn store<'a>(
     Ok(stored)
 }
 
-/// Takes back what no row was written for. Nothing ever referred to it, so it can go at once; if it
-/// does not, `cleaning` finds it.
-fn discard(app: &App, stored: &Stored) {
-    let (workspace, id) = (&stored.workspace_id, &stored.id);
-    for key in [key(workspace, id), thumbnail_key(workspace, id)] {
-        if let Err(error) = app.store().delete(&key) {
-            tracing::warn!("a file that was not attached stays for now: {error}");
-        }
+/// Takes back what no row was written for, at once, since nothing ever referred to it.
+pub(super) fn discard(app: &App, stored: &Stored) {
+    if let Err(error) = cleaning::delete_now(app, &stored.workspace_id, &stored.id) {
+        tracing::warn!("a file that was not attached stays for now: {error}");
     }
 }
 
@@ -475,6 +474,8 @@ fn attach_in(
         return find(tx, access, &id);
     }
     let (card, page) = target.ids();
+    // It is no longer one of those that wait, which `check_room` counts.
+    tx.execute("DELETE FROM unattached_files WHERE id = ?1", [&stored.id])?;
     check_room(tx, app, access, upload.bytes.len() as u64)?;
     let there: i64 = tx.query_row(
         "SELECT count(*) FROM attachments WHERE card_id = ?1 OR page_id = ?2",

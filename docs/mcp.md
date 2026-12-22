@@ -110,7 +110,7 @@ is refused.
 | `organize_page` | Moves it, archives it, or changes its slug or labels |
 | `attach_file` | An address for `curl` to send files to, for a card or a page |
 | `view_file` | An image, as an image of up to 1568 pixels a side; a text file, as text |
-| `remove_file` | For good |
+| `remove_file` | Gone for everyone at once. [What was in it](api.md#files) is deleted from the server later |
 
 The rules are the API's: [claims](api.md#claims), [pages](api.md#pages), and roles, where a viewer only
 reads. A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does not do it. Members, agents, tokens, boards and columns are managed elsewhere.

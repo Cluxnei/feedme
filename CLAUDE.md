@@ -21,6 +21,7 @@ cargo test --test service                                 # one of tests/*.rs; -
 scripts/seed-demo.py                                      # a realistic workspace, in either language; see its header
 uv run scripts/video/record.py                            # the demo videos and the README's; see its README.md
 scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 10 KB, gzipped
+scripts/test-s3.sh                                        # the tests of files again, on a real S3 service
 docker build -t feedme . && scripts/smoke-test-image.sh feedme
 ```
 
@@ -38,6 +39,7 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 | `src/cli/` | `serve`, `admin` on the database file, and `mcp`, a stdio bridge to a server's `/mcp` |
 | `src/cli/remote/` | The commands for agents, over the API: `http.rs` is the client. Prints the API's JSON as it is |
 | `src/ui/` | Design system: functions from data to markup, no database |
+| `src/store/` | Where the bytes of attached files are: a directory or S3, behind one trait. Only `service/attachments` uses it |
 | `src/language.rs`, `src/web/language.rs` | The two languages; how a request gets one, and the switcher |
 | `src/http.rs` | Joins the surfaces; the SSE stream both `api` and `web` serve |
 | `src/db.rs`, `src/app.rs` | Transactions; `App`, which every service function takes |
@@ -117,6 +119,8 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - `assets/brand/` and `docs/brand.md` belong to the brand work. The app takes the favicon and the symbol's
   outlines (`ui::brand`) from there at build time.
 - Pages linked to cards (`service/board/pages.rs`) are the card's events, never the page's.
+- No call to `app.store()` inside `app.read` or `app.write`: it may be a network away. The object goes in before its
+  row and out long after it (`attachments::cleaning`); delete one in no other way.
 - A file's bytes leave only through `files::serve`, which has the headers that keep them from running. Its type
   comes from `attachments::content`, never from who sent it.
 - An `<img>` in a text is only ever one of the workspace's own files (`ui::markdown::markdown_of_workspace`).

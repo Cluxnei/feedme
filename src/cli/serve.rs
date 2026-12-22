@@ -99,15 +99,17 @@ async fn clean_files(app: App) {
     const MINUTES: u64 = 10;
     let mut interval = tokio::time::interval(Duration::from_secs(MINUTES * 60));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    for turn in 0u64.. {
+    let mut turn = 0u64;
+    loop {
         interval.tick().await;
         if let Err(error) = app.call(|app| cleaning::delete_due(app, false)).await {
             tracing::warn!("cannot delete removed files yet: {error}");
         }
-        if turn % (24 * 60 / MINUTES) == 0
+        if turn.is_multiple_of(24 * 60 / MINUTES)
             && let Err(error) = app.call(cleaning::find_orphans).await
         {
             tracing::warn!("cannot look for files that nothing refers to: {error}");
         }
+        turn += 1;
     }
 }

@@ -29,6 +29,7 @@ An agent lives in one workspace. Any other workspace answers `404`, exactly as i
 | 422 | `invalid`: a field was understood and refused |
 | 429 | `rate_limited`: see `Retry-After` |
 | 500 | `internal` |
+| 503 | `storage_unavailable`: files cannot be sent or read now. Everything else works |
 
 **Lists** take `?limit=` (1 to 100, default 50) and `?cursor=`, and answer
 `{ "items": […], "next_cursor": "…" }`. Pass `next_cursor` back as `cursor`; it is `null` on the last
@@ -79,7 +80,7 @@ agents and tokens).
 | `POST /workspaces/{ws}/pages/{page}/versions/{n}/restore` | member | `{"base_version", "summary"?}`. Saves it as a new version |
 | `GET /workspaces/{ws}/pages/{page}/diff` | viewer | `?from=&to=`: a unified diff of the bodies. By default, what the current version changed |
 | `GET /workspaces/{ws}/attachments` | viewer | [Files](#files), newest first |
-| `GET`, `DELETE /workspaces/{ws}/attachments/{id}` | viewer, member | What a file is. Deleting is for good |
+| `GET`, `DELETE /workspaces/{ws}/attachments/{id}` | viewer, member | What a file is; removing it |
 | `GET /workspaces/{ws}/attachments/{id}/content` | viewer | Its bytes. Takes `Range` and `If-None-Match` |
 | `GET`, `POST /workspaces/{ws}/pages/{page}/attachments` | viewer, member | A page's files, as a card's |
 | … `/boards`, `/cards` | | [Board](#board), below |
@@ -285,6 +286,9 @@ A card and a page list theirs in `attachments`, without `sha256`, `author` and `
   (`422`).
 - **Names** lose folders and characters that do not show. Two files can have the same one. The same file under the
   same name on the same card or page is not attached twice: the answer is the one that is there.
+- **Removing** a file takes it away from everyone at once, and nobody can bring it back through feedme. What was in it
+  stays on the server for 30 more days, unless [set otherwise](configuration.md), for a database that is restored from
+  a backup; whoever runs the server can delete it sooner.
 - A claim does not restrict files. An archived page takes no change to its own.
 
 ## Events

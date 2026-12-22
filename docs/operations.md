@@ -45,7 +45,8 @@ too (`created_by` in the agent list says whose each one is).
 A new version applies its migrations when it starts. They only go forward, so back up first; the deploy
 below does. Run one server per database: throttling and live updates live in its memory.
 
-Without the deploy below, back up with `sqlite3 feedme.db ".backup copy.db"`, never by copying the file
+Without the deploy below, back up the database first and then the directory `files` beside it. For the database,
+use `sqlite3 feedme.db ".backup copy.db"`, never by copying the file
 while the server runs.
 
 ## Releasing
@@ -304,7 +305,7 @@ docker run --rm --volume feedme_data:/data busybox:1.37 sh -c 'rm -f /data/repla
 before each deploy; `replaced-…`, a database that a restore or a rollback took out; and `undo-…`, from
 `resolve keep`. Each name has the time in
 UTC and the version that wrote it. Each is a whole SQLite database, gzipped, whose integrity was checked. They
-hold password hashes and everything people wrote, and they are **on the same disk as the database**: copy them to
+hold password hashes and everything people wrote, but not the [files](#files) that are attached, and they are **on the same disk as the database**: copy them to
 another machine, too.
 
 ```sh
@@ -319,22 +320,36 @@ A restore checks the file before it touches anything, stops feedme, swaps the da
 file it names. Everything written since the backup is gone from feedme, and what was revoked since is valid again:
 check tokens, members and passwords.
 
-#### Files and disk
+#### Files
 
-Attached files are in the database, so a backup has them and a restore brings them back, with nothing else to copy.
-It also means that **each backup kept is one more copy of them all**: images and archives do not compress. With 1 GB
-of files, a week of daily backups is 7 GB, the backups from before the last 7 deploys are up to 7 more, and making one
-needs another 2 GB free for a moment. Backups and deploys stop, saying so, when the disk is short. On a small disk,
-lower `FEEDME_KEEP_BACKUPS` in `.env`, or the limit for each workspace, `FEEDME_MAX_FILES_TOTAL_MB`, which goes under
-`environment` in `compose.yaml`. This tells what files take now:
+Attached files are not in the database, nor in its backups. They are in the directory `files` of the same volume.
+A file never changes, so `feedme-ctl backup` copies each one **once**, to `backups/files`, however many backups of the
+database there are: plan disk for twice the files, and up to twice that again for the removed ones that wait. When the
+disk is short the backup stops, and says so. Copy `backups/` to another machine with everything in it.
+
+- **A restore** puts back the files that the backup's database knows and the volume does not have. **A rollback**
+  touches no file and needs none: whichever database is in place finds its own.
+- **What is in a removed file is deleted 30 days later** (`FEEDME_KEEP_REMOVED_FILES_DAYS`), and leaves `backups/files`
+  30 days after that. A database restored within that time finds all of its files; one from before may show a file that
+  answers `404`.
+- Files that no database entry refers to, such as those that came after the backup you restored, are deleted 30 days
+  after they are first noticed: undo the restore before that, and they are there.
+- To delete what is in removed files now, for one that should never have been attached or to have room:
+  `docker compose exec feedme /feedme admin delete-removed-files`. Its copy in `backups/files` or
+  `backups/files-removed` has the same name, which is the file's id: delete that too.
+
+**With files in S3**, `feedme-ctl` backs up the database alone, and says on a restore how many files it did not find in
+the volume. The 30 days still hold, so a restored database finds its files in the bucket. What no command here covers is
+losing the bucket: turn on versioning or replication in the service, or copy it elsewhere with
+`feedme admin copy-files --from s3 --to dir --files-dir …`. Never let two instances share a bucket and prefix if one
+has a copy of the other's database, a rehearsal say: each would delete files that only the other knows.
+
+What files take now, by workspace:
 
 ```sql
 SELECT w.slug, count(*), sum(a.size) / 1048576 AS mb
 FROM attachments a JOIN workspaces w ON w.id = a.workspace_id GROUP BY w.slug;
 ```
-
-A removed file is overwritten with zeros. The database file does not shrink, but uses that room for what comes next,
-and in a compressed backup it takes next to nothing. Backups made before still have the file.
 
 On a new server: steps 3 and 4 with the version in the backup's name, or a later one; then restore.
 

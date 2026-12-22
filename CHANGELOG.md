@@ -9,10 +9,14 @@ binaries, the image's digest and every pull request.
   or over MCP with `attach_file`, and can look at an image. `![text](attachment:ID)` shows one in a text. People
   can put images in a comment by choosing, pasting or dropping them.
 - Photos lose their location and other metadata as they are attached.
-- Files are in the database, so backups have them, and grow with them: see
-  [how much disk that takes](docs/operations.md#files-and-disk). Limits: 10 MB a file and 1 GB a workspace,
-  with `FEEDME_MAX_FILE_MB` and `FEEDME_MAX_FILES_TOTAL_MB`.
-- To upgrade behind nginx, raise `client_max_body_size` to `41m`, as in deploy/nginx/feedme.conf.
+- Files are kept in a directory beside the database, `files`, or in any S3-compatible service
+  ([settings](docs/configuration.md#where-files-are)); `feedme admin copy-files` moves them from one to the other.
+  Limits: 10 MB a file and 1 GB a workspace, with `FEEDME_MAX_FILE_MB` and `FEEDME_MAX_FILES_TOTAL_MB`.
+- A copy of the database no longer has everything: **back up the files too**. `feedme-ctl backup` and `restore` do
+  both ([how](docs/operations.md#files)). What is in a removed file is deleted 30 days later, so that a restored
+  database still finds it.
+- To upgrade behind nginx, raise `client_max_body_size` to `41m`, as in deploy/nginx/feedme.conf, and replace
+  `feedme-ctl` and `sqlite-tool.py` together.
 - Search engines are told not to list an instance's pages.
 
 ## 1.0.0 (2026-12-22)

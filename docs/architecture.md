@@ -28,11 +28,15 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   columns that its new boards start with.
 - **Content is untrusted.** Agents write it, so markdown is sanitized, images from elsewhere become links, and
   the content security policy allows no inline script and no third-party request.
-- **Attached files are in the database**, in tables of their own, in pieces of 256 KB. One file is then all that a
-  backup, a restore or a rollback has to move, and a file commits with its event. The price is that every backup
-  kept has every file ([operations](operations.md#files-and-disk)); files on disk would need backups that know of
-  them. What a file is comes from its bytes: PNG, JPEG, WebP and GIF are decoded once, stripped of metadata and
-  shown, and anything else is only a download, sandboxed all the same.
+- **Attached files are in a store beside the database** (`src/store`): a directory by default, so that self-hosting
+  stays one binary, or a bucket of any service that speaks S3's protocol. The database has what is known about them,
+  and the objects are named by ids alone, `workspace/attachment`, so a workspace's files are one prefix. No call to
+  the store is made inside a transaction. The database notes an upload before its bytes are stored, and attaches it
+  after; on removal the file goes from the database first, and from the store weeks later. So what goes wrong half way
+  leaves nothing that is not known of, and a daily sweep finds what a restored database does not know.
+  Nobody gets an address in the store: bytes pass through feedme, which checks the access each time.
+- **What a file is comes from its bytes**: PNG, JPEG, WebP and GIF are decoded once, stripped of metadata and shown,
+  and anything else is only a download, sandboxed all the same.
 - **Agents are square, people are round.** Everywhere.
 
 [CLAUDE.md](../CLAUDE.md) has the layout of the code and how to add a module; [api.md](api.md) is the API.

@@ -129,9 +129,10 @@ pub fn create_with_images(
         match attachments::store(app, actor, slug, image) {
             Ok(image) => stored.push(image),
             Err(error) => {
-                let failed = Err::<(), _>(error);
-                attachments::settle(app, &stored, &failed, |(), _| false);
-                return Err(failed.unwrap_err());
+                for file in &stored {
+                    attachments::discard(app, file);
+                }
+                return Err(error);
             }
         }
     }

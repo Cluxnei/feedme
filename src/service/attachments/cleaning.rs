@@ -20,14 +20,14 @@ use crate::time::Timestamp;
 use crate::{App, Error, Result};
 
 const HOUR: i64 = 60 * 60;
-/// An object without a row that is younger than this may be about to get it.
+/// One that is younger than this may only be newer than what was read of the database.
 const SETTLED: i64 = 24 * HOUR;
 
-/// Has the bytes of a removed file deleted, when it is time.
+/// Has the bytes under this id deleted when it is time, unless they are attached by then.
 pub(super) fn queue(tx: &WriteTx, app: &App, workspace: &str, id: &str, size: i64) -> Result<()> {
     let wait = i64::from(app.config().keep_removed_days) * 24 * HOUR;
     tx.execute(
-        "INSERT OR IGNORE INTO removed_files (id, workspace_id, size, delete_after)
+        "INSERT OR IGNORE INTO unattached_files (id, workspace_id, size, delete_after)
          VALUES (?1, ?2, ?3, ?4)",
         (id, workspace, size, Timestamp::now().plus_seconds(wait)),
     )?;
@@ -49,7 +49,7 @@ pub fn delete_due(app: &App, now: bool) -> Result<usize> {
         let due = app.read(|connection| {
             query_all(
                 connection,
-                "SELECT id, workspace_id FROM removed_files
+                "SELECT id, workspace_id FROM unattached_files
                  WHERE id > ?1 AND (?2 OR delete_after <= ?3) ORDER BY id LIMIT 100",
                 (&last, now, Timestamp::now()),
                 |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
@@ -59,41 +59,40 @@ pub fn delete_due(app: &App, now: bool) -> Result<usize> {
             break;
         }
         for (id, workspace) in due {
-            // Ids are not used again, so this cannot change before the bytes are deleted.
-            let attached = app.read(|connection| is_attached(connection, &id))?;
-            let gone = if attached {
-                Ok(())
-            } else {
-                let store = app.store();
-                let small = store.delete(&thumbnail_key(&workspace, &id));
-                small.and_then(|()| store.delete(&key(&workspace, &id)))
-            };
-            match gone {
-                Ok(()) => {
-                    app.write(|tx| {
-                        tx.execute("DELETE FROM removed_files WHERE id = ?1", [&id])?;
-                        Ok(())
-                    })?;
-                    deleted += usize::from(!attached);
-                }
-                Err(error) => {
-                    let later = Timestamp::now().plus_seconds(HOUR);
-                    app.write(|tx| {
-                        let sql = "UPDATE removed_files SET delete_after = ?2 WHERE id = ?1";
-                        tx.execute(sql, (&id, later))?;
-                        Ok(())
-                    })?;
-                    failed = Some(error);
-                }
+            match delete_now(app, &workspace, &id) {
+                Ok(()) => deleted += 1,
+                Err(error) => failed = Some(error),
             }
             last = id;
         }
     }
-    failed.map_or(Ok(deleted), |error| Err(store_error(error)))
+    failed.map_or(Ok(deleted), Err)
 }
 
-/// Finds what is in the store but in no table, and has it deleted when a removed file would be: what a
-/// crash left between the store and the database, and what a restored database never knew. Only looks
+/// Deletes the bytes under an id that is not attached, or has it tried again in an hour.
+pub(super) fn delete_now(app: &App, workspace: &str, id: &str) -> Result<()> {
+    // Ids are not used again, so this cannot change before the bytes are deleted.
+    let gone = if app.read(|connection| is_attached(connection, id))? {
+        Ok(())
+    } else {
+        let small = app.store().delete(&thumbnail_key(workspace, id));
+        small.and_then(|()| app.store().delete(&key(workspace, id)))
+    };
+    app.write(|tx| {
+        match gone {
+            Ok(()) => tx.execute("DELETE FROM unattached_files WHERE id = ?1", [id])?,
+            Err(_) => {
+                let sql = "UPDATE unattached_files SET delete_after = ?2 WHERE id = ?1";
+                tx.execute(sql, (id, Timestamp::now().plus_seconds(HOUR)))?
+            }
+        };
+        Ok(())
+    })?;
+    gone.map_err(store_error)
+}
+
+/// Finds what is in the store but in no table, and has it deleted when a removed file would be: what
+/// a restored database never knew. Only looks
 /// under the workspaces that are here, so what else is in a bucket is safe. Returns how many it found.
 pub fn find_orphans(app: &App) -> Result<usize> {
     let workspaces = app.read(|connection| {
@@ -137,7 +136,7 @@ pub fn find_orphans(app: &App) -> Result<usize> {
 
 /// Whether a file with this id is attached, or waits to be deleted.
 fn is_known(connection: &Connection, id: &str) -> Result<bool> {
-    let sql = "SELECT EXISTS (SELECT 1 FROM removed_files WHERE id = ?1)";
+    let sql = "SELECT EXISTS (SELECT 1 FROM unattached_files WHERE id = ?1)";
     let waits: bool = connection.query_row(sql, [id], |row| row.get(0))?;
     Ok(waits || is_attached(connection, id)?)
 }
@@ -171,7 +170,7 @@ pub fn copy(
                 connection,
                 "SELECT id, workspace_id, sha256, thumbnail IS NOT NULL FROM attachments WHERE id > ?1
                  UNION ALL
-                 SELECT id, workspace_id, NULL, 1 FROM removed_files WHERE id > ?1
+                 SELECT id, workspace_id, NULL, 1 FROM unattached_files WHERE id > ?1
                  ORDER BY id LIMIT 100",
                 [&last],
                 |row| {

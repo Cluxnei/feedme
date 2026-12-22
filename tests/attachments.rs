@@ -230,7 +230,7 @@ fn objects(app: &App, workspace: &str) -> Vec<String> {
 }
 
 fn age_removed_files(w: &World, days: i64) {
-    let sql = "UPDATE removed_files SET delete_after = delete_after - ?1";
+    let sql = "UPDATE unattached_files SET delete_after = delete_after - ?1";
     w.raw().execute(sql, [days * 24 * 60 * 60 * 1000]).unwrap();
 }
 
@@ -258,7 +258,7 @@ fn the_bytes_of_a_removed_file_go_a_month_later() {
     age_removed_files(&w, 1);
     assert_eq!(cleaning::delete_due(app, false).unwrap(), 1);
     assert!(objects(app, "casa").is_empty());
-    assert_eq!(w.count("SELECT count(*) FROM removed_files"), 0);
+    assert_eq!(w.count("SELECT count(*) FROM unattached_files"), 0);
 
     // Or at once, if whoever runs the server says so.
     let file = attach(app, &w.ana, &owner, "a.txt", b"x").unwrap().file;
@@ -286,7 +286,7 @@ fn what_nothing_refers_to_is_deleted_only_after_as_long() {
     raw.execute("DELETE FROM attachments WHERE id = ?1", [&unknown])
         .unwrap();
     raw.execute(
-        "INSERT INTO removed_files SELECT id, workspace_id, size, 1 FROM attachments WHERE id = ?1",
+        "INSERT INTO unattached_files SELECT id, workspace_id, size, 1 FROM attachments WHERE id = ?1",
         [&kept.file.id],
     )
     .unwrap();
@@ -323,7 +323,7 @@ fn what_nothing_refers_to_is_deleted_only_after_as_long() {
             .len() as i64,
         kept.file.size
     );
-    assert_eq!(w.count("SELECT count(*) FROM removed_files"), 0);
+    assert_eq!(w.count("SELECT count(*) FROM unattached_files"), 0);
 }
 
 #[test]
@@ -356,9 +356,36 @@ fn what_is_refused_leaves_nothing_in_the_store() {
         "forbidden"
     );
     assert!(objects(app, "casa").is_empty());
+    assert_eq!(w.count("SELECT count(*) FROM unattached_files"), 0);
     // The same image twice in a comment is one file.
     assert_eq!(comment("a", &[upload(&png()), upload(&png())]), "ok");
     assert_eq!(objects(app, "casa").len(), 1);
+    assert_eq!(w.count("SELECT count(*) FROM unattached_files"), 0);
+}
+
+#[test]
+fn an_upload_is_known_before_its_bytes_are_stored() {
+    let w = World::new();
+    let app = &w.app;
+    // The row cannot be written, as if feedme had been killed there.
+    w.raw()
+        .execute_batch(
+            "CREATE TRIGGER cut BEFORE INSERT ON attachments BEGIN SELECT RAISE(ABORT, 'cut'); END",
+        )
+        .unwrap();
+    let owner = card(&w, "casa");
+    assert_eq!(
+        code(attach(app, &w.ana, &owner, "a.txt", b"abc")),
+        "internal"
+    );
+    let stored = objects(app, "casa");
+    assert_eq!(stored.len(), 1);
+    let sql = "SELECT id FROM unattached_files WHERE size = 3 AND delete_after > unixepoch() * 1000 + 29 * 86400000";
+    let known: String = w.raw().query_row(sql, [], |row| row.get(0)).unwrap();
+    assert_eq!(stored, [known]);
+    age_removed_files(&w, 30);
+    assert_eq!(cleaning::delete_due(app, false).unwrap(), 1);
+    assert!(objects(app, "casa").is_empty());
 }
 
 /// A service that nobody listens at.
@@ -414,8 +441,9 @@ async fn without_the_store_only_the_files_stop() {
         code(cleaning::delete_due(&app, true)),
         "storage_unavailable"
     );
-    assert_eq!(w.count("SELECT count(*) FROM removed_files"), 1);
-    assert_eq!(cleaning::delete_due(&w.app, true).unwrap(), 1);
+    // With the two that were refused, whose bytes may have arrived for all one knows.
+    assert_eq!(w.count("SELECT count(*) FROM unattached_files"), 3);
+    assert_eq!(cleaning::delete_due(&w.app, true).unwrap(), 3);
     assert!(objects(&w.app, "casa").is_empty());
 }
 

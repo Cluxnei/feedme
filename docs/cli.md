@@ -150,7 +150,7 @@ Each call gives up after 30 seconds, 10 of them to connect. Sending or getting a
 | `card attach CARD FILE…`, `page attach PAGE FILE…` | [Files](api.md#files). `-` is stdin, with `--name` |
 | `attachment list` | `--card --page` |
 | `attachment get ID` | Into the current folder, and never over another file. `--output FILE`, or `-` for stdout |
-| `attachment remove ID…` | For good |
+| `attachment remove ID…` | Gone for everyone at once. [What was in it](api.md#files) is deleted from the server later |
 | `board list`, `show`, `create`, `rename` | |
 | `board prefix [PREFIX]` | Of new cards' keys. Setting it takes an admin |
 | `column create`, `rename`, `move`, `delete` | `--board`, if there are several; `create --kind todo\|doing\|done` |

@@ -27,13 +27,14 @@ CREATE INDEX attachments_by_workspace ON attachments (workspace_id, id, size);
 CREATE INDEX attachments_by_card ON attachments (card_id, id) WHERE card_id IS NOT NULL;
 CREATE INDEX attachments_by_page ON attachments (page_id, id) WHERE page_id IS NOT NULL;
 
--- What is still in the store but no longer attached, by the attachment's id, and when to delete it. That is
--- some weeks later, so that a database restored from a backup still finds the files it knows.
-CREATE TABLE removed_files (
+-- What may be in the store without being attached, by the attachment's id, and when to delete it: an upload,
+-- from before its bytes are sent until its row is written, and a removed file. Both wait for some weeks, so that a
+-- database restored from a backup, and the one it took the place of, still find the files that they know.
+CREATE TABLE unattached_files (
     id           TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL REFERENCES workspaces (id),
     size         INTEGER NOT NULL,
     delete_after INTEGER NOT NULL
 ) STRICT;
-CREATE INDEX removed_files_by_time ON removed_files (delete_after);
-CREATE INDEX removed_files_by_workspace ON removed_files (workspace_id, size);
+CREATE INDEX unattached_files_by_time ON unattached_files (delete_after);
+CREATE INDEX unattached_files_by_workspace ON unattached_files (workspace_id, size);

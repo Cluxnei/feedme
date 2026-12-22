@@ -35,6 +35,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      # The files again, in a real S3 service in a container.
+      - run: scripts/test-s3.sh
 
   image:
     runs-on: ubuntu-latest
