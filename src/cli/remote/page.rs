@@ -79,6 +79,9 @@ pub enum Command {
         /// Its place among its siblings, from 0 [default: the last]
         #[arg(long, value_name = "N")]
         position: Option<u32>,
+        /// Link it to this card, such as the one it reports on
+        #[arg(long)]
+        card: Option<String>,
     },
     /// Replace a page's whole text, its title, or both
     ///
@@ -229,6 +232,7 @@ pub fn run(command: Command, client: &Client, output: Output) -> Result<()> {
             parent,
             loose,
             position,
+            card,
         } => {
             let new = json!({
                 "title": title,
@@ -238,6 +242,7 @@ pub fn run(command: Command, client: &Client, output: Output) -> Result<()> {
                 "place": if loose { "loose" } else { "wiki" },
                 "parent": parent,
                 "position": position,
+                "card": card,
             });
             client.send(Method::POST, &["pages"], new)?
         }
@@ -524,7 +529,24 @@ fn describe(page: &Value) -> String {
         (_, parent) => format!("under {parent}"),
     };
     let archived = when(page, "/archived_at");
-    for (name, value) in [("labels", labels), ("place", place), ("archived", archived)] {
+    let cards = page["cards"].as_array().into_iter().flatten();
+    let cards = cards.map(|card| {
+        let mut said = text(card, "/key").to_owned();
+        if card["done"] == true {
+            said += " (done)";
+        }
+        if card["archived"] == true {
+            said += " (archived)";
+        }
+        said
+    });
+    let cards = cards.collect::<Vec<_>>().join(", ");
+    for (name, value) in [
+        ("labels", labels),
+        ("place", place),
+        ("cards", cards),
+        ("archived", archived),
+    ] {
         if !value.is_empty() {
             head += &format!("{name}: {value}\n");
         }

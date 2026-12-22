@@ -666,6 +666,51 @@ fn pages_from_files_and_back() {
 }
 
 #[test]
+fn pages_are_linked_to_cards() {
+    let s = Server::new();
+    let cli = s.agent("bot", Role::Member);
+    cli.ok(&["card", "create", "Load test"]);
+    cli.ok(&[
+        "page", "create", "Report", "--body", "Fine", "--card", "CAS-1",
+    ]);
+    cli.ok(&["page", "create", "Spec", "--body", "What"]);
+
+    let linked = cli.ok(&["card", "link", "CAS-1", "--page", "spec"]);
+    assert!(linked.contains("pages: report, spec"), "{linked}");
+    cli.ok(&["page", "archive", "spec"]);
+    let card = cli.ok(&["card", "show", "CAS-1"]);
+    assert!(card.contains("pages: report, spec (archived)\n"), "{card}");
+    let page = cli.ok(&["page", "show", "report"]);
+    assert!(page.contains("cards: CAS-1\n"), "{page}");
+
+    let unlinked = cli.ok(&["card", "unlink", "CAS-1", "--page", "spec"]);
+    assert!(unlinked.contains("pages: report\n"), "{unlinked}");
+    cli.run(&["card", "unlink", "CAS-1", "--page", "spec"])
+        .exits(3);
+    cli.run(&["card", "link", "CAS-1", "--page", "spec"])
+        .exits(4)
+        .says("archived");
+    let last = cli.ok(&["card", "unlink", "CAS-1", "--page", "report"]);
+    assert!(last.contains("no pages"), "{last}");
+
+    // Another workspace's page or card is no page or card.
+    let other = Cli {
+        url: cli.url.clone(),
+        token: Some(s.w.agent("loja", "other", Role::Member).token),
+        home: s.w.dir.path().join("other"),
+    };
+    other.ok(&["page", "create", "Theirs", "--body", "x"]);
+    cli.run(&["card", "link", "CAS-1", "--page", "theirs"])
+        .exits(3);
+    cli.run(&["card", "unlink", "CAS-1", "--page", "theirs"])
+        .exits(3);
+    other
+        .run(&["page", "create", "Mine", "--body", "x", "--card", "CAS-1"])
+        .exits(2)
+        .says("no such card");
+}
+
+#[test]
 fn boards_columns_agents_and_tokens() {
     let s = Server::new();
     let cli = s.agent("boss", Role::Admin);

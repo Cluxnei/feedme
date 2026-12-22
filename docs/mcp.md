@@ -97,20 +97,20 @@ is refused.
 | `search` | Cards and pages by words |
 | `activity` | What happened: everywhere, to a card, to a page (with its versions), or by an agent |
 | `list_cards` | Cards by state, a line each |
-| `get_card` | One in full: description, claim, blockers, comments |
+| `get_card` | One in full: description, claim, blockers, linked pages, comments |
 | `create_card` | |
-| `update_card` | Its fields, column, place and archiving; or adds or removes a blocker |
+| `update_card` | Its fields, column, place and archiving; or adds or removes a blocker, or links or unlinks a page (`link_page`, `unlink_page`) |
 | `comment_on_card` | |
 | `claim_card` | Takes a given card or the next ready one, and reads it |
 | `update_claim` | `heartbeat`, `complete` or `release` |
 | `list_pages` | The wiki's tree; or a list by label, loose or archived |
-| `read_page` | The text, the outline, a section, a version, or a diff |
-| `create_page` | |
+| `read_page` | The text, the outline, a section, a version, or a diff. All but the last two name the page's cards |
+| `create_page` | With `card`, linked to it: a report of that card's work |
 | `edit_page` | `append`, `replace`, `section`, `body` or `title`; or `restore` of a version |
 | `organize_page` | Moves it, archives it, or changes its slug or labels |
 
 The rules are the API's: [claims](api.md#claims), [pages](api.md#pages), and roles, where a viewer only
-reads. Members, agents, tokens, boards and columns are managed elsewhere.
+reads. A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does not do it. Members, agents, tokens, boards and columns are managed elsewhere.
 
 **Answers** are short text, not JSON, of at most 16,000 characters or so, some 4,000 tokens. A longer
 text (a page, a diff, a card) is cut, and its first lines say so and give the `offset` of the rest. A list
