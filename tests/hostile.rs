@@ -49,6 +49,10 @@ fn rounds(usual: usize) -> usize {
 }
 
 const MARKDOWN: &[&str] = &[
+    "\n\n# Title\n\n",
+    "\n\n## Part\n",
+    "\n\n### Part\n",
+    "\nTitle\n===\n",
     "\n",
     "\n\n",
     "    ",
@@ -178,6 +182,17 @@ const ALLOWED: &[&str] = &[
     "ul",
 ];
 
+/// The scheme that a browser sees in an address, if it is not a relative one: it skips what cannot be seen.
+fn scheme(address: &str) -> Option<String> {
+    let seen: String = address.chars().filter(|c| *c > ' ').collect();
+    let (scheme, _) = seen.split_once(':')?;
+    let named = scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c));
+    named.then(|| scheme.to_owned())
+}
+
 /// Why this is not safe to show, if it is not.
 fn unsafe_html(html: &str) -> Option<String> {
     let mut open = Vec::new();
@@ -194,13 +209,8 @@ fn unsafe_html(html: &str) -> Option<String> {
         for (attribute, value) in &attributes {
             let value = value.replace("&amp;", "&").to_lowercase();
             let fine = match (name.as_str(), attribute.as_str()) {
-                ("a", "href") => {
-                    let scheme = value.split(['/', '?', '#']).next().unwrap();
-                    !scheme.contains(':')
-                        || ["http:", "https:", "mailto:"]
-                            .iter()
-                            .any(|s| scheme.starts_with(s))
-                }
+                ("a", "href") => scheme(&value)
+                    .is_none_or(|scheme| matches!(scheme.as_str(), "http" | "https" | "mailto")),
                 // Another address would tell its server who reads this.
                 ("img", "src") => value.starts_with("/w/casa/files/"),
                 ("input", "type") => value == "checkbox",
@@ -241,6 +251,7 @@ fn render(source: &str) -> String {
 fn no_markdown_becomes_markup_that_does_something() {
     // The check itself finds what it is for.
     for bad in [
+        "<a href=\"java\tscript:x\"></a>",
         "<script>",
         "<p onclick=\"x\"></p>",
         "<img src=\"https://x\">",
