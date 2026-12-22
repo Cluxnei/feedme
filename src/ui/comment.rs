@@ -1,6 +1,6 @@
 use maud::{Html, html};
 
-use super::{Sample, Who, avatar, markdown, relative_time, shell::csrf_field};
+use super::{Author, Sample, Who, markdown, relative_time, shell::csrf_field};
 use crate::Language;
 use crate::time::Timestamp;
 
@@ -8,16 +8,16 @@ use crate::time::Timestamp;
 pub fn comment(
     lang: Language,
     id: &str,
-    who: Who,
+    by: &Author,
     body: Html,
     at: Timestamp,
     edited: bool,
 ) -> Html {
     html! {
         article.comment id={ "comment-" (id) } {
-            (avatar(lang, who))
+            (by.avatar(lang))
             div {
-                header { strong { (who.name()) } " " (relative_time(lang, at)) @if edited { span.muted { (lang.pick(" · edited", " · editado")) } } }
+                header { strong { (by.name()) } " " (relative_time(lang, at)) @if edited { span.muted { (lang.pick(" · edited", " · editado")) } } }
                 (body)
             }
         }
@@ -54,11 +54,15 @@ pub fn comment_form(lang: Language, action: &str, csrf: &str, max_file: u64) -> 
 
 pub fn samples(lang: Language) -> Vec<Sample> {
     let ago = |minutes: i64| Timestamp::now().plus_seconds(-60 * minutes);
+    let by = |who| Author {
+        who,
+        href: Some("#".into()),
+    };
     vec![(
         lang.pick("Comment", "Comentário"),
         html! {
-            (comment(lang, "1", Who::Human("Ana Lima"), markdown(lang.pick("Can it count per address **and** per user?", "Dá para contar por endereço **e** por usuário?")), ago(12), false))
-            (comment(lang, "2", Who::Agent("codex-api"), markdown(lang.pick(
+            (comment(lang, "1", &by(Who::Human("Ana Lima")), markdown(lang.pick("Can it count per address **and** per user?", "Dá para contar por endereço **e** por usuário?")), ago(12), false))
+            (comment(lang, "2", &by(Who::Agent("codex-api")), markdown(lang.pick(
                 "Yes. This is how `throttle.rs` does it:\n\n- 5 per user and address\n- 30 per address",
                 "Sim. Ficou assim em `throttle.rs`:\n\n- 5 por usuário e endereço\n- 30 por endereço",
             )), ago(4), true))

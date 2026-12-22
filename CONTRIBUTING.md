@@ -35,11 +35,35 @@ docker build -t feedme . && scripts/smoke-test-image.sh feedme
 While you work, `cargo test --test board` runs one file of `tests/`.
 
 - Keep a pull request to one change, and title it as a [conventional commit](https://www.conventionalcommits.org):
-  `feat: …`, `fix: …`, `docs: …`. The title becomes the line in the history.
+  `feat: …`, `fix: …`, `docs: …`. The title becomes the line in the history, and CI checks it.
+- If it changes something for people who use feedme, write its [changelog entry](#what-goes-in-the-changelog).
 - Test what you changed. For a service function, that is at least who may call it, that another workspace
   cannot see it, and the event it records.
 - For a change people can see, add a screenshot, in light and dark.
 - Never edit a migration that has been merged. Add a new one.
+
+Workflows, the Dockerfile, `deploy/` and what else makes a release need the maintainer's approval
+([CODEOWNERS](.github/CODEOWNERS)). [docs/operations.md](docs/operations.md#releasing) says how a release is made.
+
+## What goes in the changelog
+
+[CHANGELOG.md](CHANGELOG.md) is for people who use feedme. Do not edit it: write the entry in the pull request's
+description, in the block that the template has, and the next release collects it.
+
+```text
+BEGIN_COMMIT_OVERRIDE
+feat: `feedme card list` takes `--label`, more than once for cards that have them all.
+fix: A claim renewed in its last second is no longer lost.
+END_COMMIT_OVERRIDE
+```
+
+- Say what people can do now, or what no longer goes wrong, not what the code does. Whole sentences, as many as it
+  takes, all on one line: a line is an entry.
+- `feat:` is listed under *New*, `fix:` under *Fixed*, `perf:` under *Faster*. The other types are not listed.
+- When somebody must do something to upgrade, add a line `BREAKING CHANGE: …` that says what.
+- With the block empty, the title is the entry. So a change that nobody who uses feedme would notice, such as the
+  site, CI or a refactoring, is titled `docs:`, `ci:`, `refactor:` or `chore:`, never `feat:` or `fix:`.
+- An entry can still be corrected after the merge, in the same description, until its release.
 
 [docs/architecture.md](docs/architecture.md) says how the parts fit together. [CLAUDE.md](CLAUDE.md) has the
 code layout, how to add a module and the rules that are easy to break. It is written for coding agents, and

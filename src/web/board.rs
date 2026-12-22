@@ -12,6 +12,7 @@ use crate::page::{Page, PageRequest};
 use crate::service::Role;
 use crate::service::board::boards::{self, Board};
 use crate::service::board::cards::{self, Card, Link};
+use crate::service::board::claims::Claim;
 use crate::service::board::comments::{self, Comment};
 use crate::service::board::{Kind, Person, Priority};
 use crate::service::events::{self, Event, Filter};
@@ -21,7 +22,7 @@ use crate::ui::board::{self as view, priority};
 use crate::ui::comment::{comment, comment_form};
 use crate::ui::shell::{Nav, page_header, page_header_with};
 use crate::ui::{
-    CardLink, Status, Who, avatar, card_link, live_region, page_link, relative_time, status, tag,
+    Author, CardLink, Status, Who, card_link, live_region, page_link, relative_time, status, tag,
 };
 use crate::{App, Language, Result};
 
@@ -117,10 +118,29 @@ async fn load_board(app: &App, cx: &Cx, board: Option<String>) -> WebResult<(Boa
     Ok((board, columns))
 }
 
-fn person(person: &Person) -> Who<'_> {
-    match person.kind.as_str() {
-        "agent" => Who::Agent(&person.name),
-        _ => Who::Human(&person.name),
+/// `claim` is the active one of the card at hand, if any: all that is known of who is at work.
+fn person<'a>(ws: &str, person: &'a Person, claim: Option<&Claim>) -> Author<'a> {
+    let works = claim.is_some_and(|claim| claim.agent.id == person.id);
+    Author {
+        who: match person.kind.as_str() {
+            "agent" if works => Who::Working(&person.name),
+            "agent" => Who::Agent(&person.name),
+            _ => Who::Human(&person.name),
+        },
+        href: Some(activity::path_of(ws, &person.id)),
+    }
+}
+
+/// Whose claim it is, or was.
+fn holder<'a>(ws: &str, claim: &'a Claim, active: bool) -> Author<'a> {
+    let name = &claim.agent.name;
+    Author {
+        who: if active {
+            Who::Working(name)
+        } else {
+            Who::Agent(name)
+        },
+        href: Some(activity::path_of(ws, &claim.agent.id)),
     }
 }
 
@@ -146,6 +166,12 @@ fn priority_words(lang: Language, value: Priority) -> Option<&'static str> {
     }
 }
 
+/// The card's board, at the card's column.
+fn column_path(ws: &str, card: &Card) -> String {
+    let (board, column) = (&card.board.id, &card.column.id);
+    format!("/w/{ws}/board?board={board}#column-{column}")
+}
+
 pub(super) fn card_path(ws: &str, reference: &str) -> String {
     format!("/w/{ws}/cards/{reference}")
 }
@@ -169,10 +195,12 @@ pub(super) fn card_links(lang: Language, ws: &str, links: &[Link]) -> Html {
 
 fn board_card(lang: Language, ws: &str, card: &Card) -> Html {
     let labels: Vec<&str> = card.labels.iter().map(String::as_str).collect();
-    let holder = card
-        .claim
+    // Someone else may have finished the card since: then who went silent on it is no news.
+    let silent = card
+        .expired_claim
         .as_ref()
-        .map(|claim| Who::Agent(&claim.agent.name));
+        .filter(|_| card.column.kind != Kind::Done);
+    let claim = card.claim.as_ref().or(silent);
     view::card(
         lang,
         &view::Card {
@@ -184,10 +212,19 @@ fn board_card(lang: Language, ws: &str, card: &Card) -> Html {
             priority: priority_words(lang, card.priority)
                 .filter(|_| card.priority >= Priority::High),
             status: state(card),
-            expired: card.expired_claim.is_some(),
-            assignee: holder.or(card.assignee.as_ref().map(person)),
+            silent: silent.is_some(),
+            by: claim
+                .map(|claim| holder(ws, claim, silent.is_none()))
+                .or_else(|| {
+                    card.assignee
+                        .as_ref()
+                        .map(|assignee| person(ws, assignee, None))
+                }),
             comments: card.comments as usize,
-            updated_at: card.updated_at,
+            at: match state(card) {
+                Status::Working => claim.map_or(card.updated_at, Claim::last_sign),
+                _ => card.updated_at,
+            },
         },
     )
 }
@@ -324,7 +361,7 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
             h2.card-heading { (card.title) }
             div.row {
                 (status(lang, state(card)))
-                span.muted { (card.board.name) " › " (card.column.name) }
+                a.muted href=(column_path(cx.slug(), card)) { (card.board.name) " › " (card.column.name) }
                 @if card.archived_at.is_some() { (tag(lang.pick("archived", "arquivado"))) }
                 @if card.board_archived { (tag(lang.pick("archived board", "board arquivado"))) }
                 @if let Some(words) = priority_words(lang, card.priority) {
@@ -333,33 +370,37 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
                 @for label in &card.labels { (tag(label)) }
             }
             @if let Some(assignee) = &card.assignee {
-                div.row {
-                    span.muted { (lang.pick("Assignee", "Responsável")) } (avatar(lang, person(assignee))) span { (assignee.name) }
+                @let by = person(cx.slug(), assignee, card.claim.as_ref());
+                div.row #assignee {
+                    span.muted { (lang.pick("Assignee", "Responsável")) } (by.avatar(lang)) span { (by.name()) }
                 }
             }
             @if let Some(claim) = &card.claim {
-                div.row.claim {
-                    (avatar(lang, Who::Agent(&claim.agent.name)))
-                    @let agent = html! { strong { (claim.agent.name) } };
+                div.row.claim #claim {
+                    @let by = holder(cx.slug(), claim, true);
+                    (by.avatar(lang))
+                    @let agent = html! { strong { (by.name()) } };
+                    @let sign = relative_time(lang, claim.last_sign());
                     @let since = relative_time(lang, claim.claimed_at);
                     @let lease = duration(claim.lease_seconds);
                     span {
                         (lang.pick(
                             html! {
-                                "Claimed by " (agent) ", " (since) ". The claim expires after "
-                                (lease) " without a sign of life."
+                                "Claimed by " (agent) ", " (since) ". Last sign of life " (sign)
+                                ". The claim expires after " (lease) " without one."
                             },
                             html! {
                                 (agent) " está trabalhando neste card, começou " (since)
+                                ". Último sinal de vida " (sign)
                                 ". O claim expira se ficar " (lease) " sem sinal."
                             },
                         ))
                     }
                 }
             } @else if let Some(claim) = &card.expired_claim {
-                @let agent = html! { strong { (claim.agent.name) } };
+                @let agent = html! { strong { (holder(cx.slug(), claim, false).name()) } };
                 @let when = relative_time(lang, claim.expires_at);
-                p.claim {
+                p.claim #claim {
                     (lang.pick(
                         html! { "The claim of " (agent) " expired " (when) ". The card is free for another agent." },
                         html! { "O claim de " (agent) " expirou " (when) ". O card está livre para outro agente." },
@@ -399,7 +440,7 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
                 p { a href={ (card_path(cx.slug(), &card.key)) "?" (query) } { (lang.pick("Earlier comments", "Comentários anteriores")) } }
             }
             @for (item, body) in comments.items.iter().zip(bodies).rev() {
-                (comment(lang, &item.id, person(&item.author), body.clone(), item.created_at, item.edited_at.is_some()))
+                (comment(lang, &item.id, &person(cx.slug(), &item.author, card.claim.as_ref()), body.clone(), item.created_at, item.edited_at.is_some()))
             }
             @if comments.items.is_empty() { p.muted { (lang.pick("No comments yet.", "Nenhum comentário ainda.")) } }
         }
@@ -436,11 +477,11 @@ async fn history(app: &App, cx: &Cx, card: &Card) -> WebResult<Html> {
     Ok(html! {
         (activity_list(html! {
             @if let Some(claim) = pending {
-                (activity_item(lang, 0, Who::Agent(&claim.agent.name), expired(lang, &this), claim.expires_at))
+                (activity_item(lang, 0, &holder(cx.slug(), claim, false), expired(lang, &this), None, claim.expires_at))
             }
             @for event in &list.items {
                 @let what = describe_card(lang, cx.slug(), event, &this);
-                (activity_item(lang, event.id, activity::who(event), what.unwrap_or_default(), event.created_at))
+                (activity_item(lang, event.id, &activity::by(cx.slug(), event), what.unwrap_or_default(), None, event.created_at))
             }
         }))
         @if list.next_cursor.is_some() {
@@ -566,6 +607,7 @@ fn describe_card(lang: Language, ws: &str, event: &Event, card: &Named) -> Optio
     let text = |key: &str| payload[key].as_str().unwrap_or("?");
     let em = |key: &str| html! { em { (text(key)) } };
     let (from, to, column) = (em("from"), em("to"), em("column"));
+    let agent = activity::named(ws, text("agent"), payload["agent_id"].as_str());
     Some(match event.verb.as_str() {
         "created" => lang.pick(
             html! { "created " (card.the) " in " (column) },
@@ -600,8 +642,8 @@ fn describe_card(lang: Language, ws: &str, event: &Event, card: &Named) -> Optio
             html! { "começou a trabalhar " (card.em) },
         ),
         "released" if event.actor.id.as_deref() != payload["agent_id"].as_str() => lang.pick(
-            html! { "released " (card.the) ", which was claimed by " (em("agent")) },
-            html! { "liberou " (card.o) ", que estava com " (em("agent")) },
+            html! { "released " (card.the) ", which was claimed by " (agent) },
+            html! { "liberou " (card.o) ", que estava com " (agent) },
         ),
         "released" => lang.pick(
             html! { "released " (card.the) },

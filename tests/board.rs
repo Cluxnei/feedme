@@ -1691,7 +1691,7 @@ async fn every_event_of_the_board_is_described() {
     }
     for words in [
         "o título, a prioridade (nenhuma → média) e o responsável (ninguém → bot)",
-        ", que estava com <em>bot</em>",
+        ", que estava com <em><a class=\"who\"",
         "href=\"/w/casa/cards/CAS-1\">CAS-1 Outro título</a>",
     ] {
         assert!(feed.contains(words), "{words} in {feed}");
@@ -1723,4 +1723,176 @@ async fn texts_link_to_wiki_pages() {
         assert!(page.contains(text), "{text} in {page}");
     }
     assert!(page.contains("nao-existe</span>"));
+}
+
+/// The markup of a card on the board.
+fn on_the_board<'a>(board: &'a str, card: &Card) -> &'a str {
+    let (_, rest) = board
+        .split_once(&format!("id=\"card-{}\"", card.id))
+        .unwrap();
+    rest.split_once("</article>").unwrap().0
+}
+
+#[tokio::test]
+async fn a_card_says_who_works_on_it_and_who_went_silent() {
+    let w = World::new();
+    let bot = w.agent("casa", "bot", Role::Member);
+    let card = add(&w, "Card");
+    let ana = Browser::new(&w, "ana");
+    let assign = CardPatch {
+        assignee: Some(Some("bot".into())),
+        ..CardPatch::default()
+    };
+    update(&w, &w.ana, "CAS-1", assign).unwrap();
+    let board = ana.get("/w/casa/board").await;
+    let shown = on_the_board(&board, &card);
+    // Assigned is not at work.
+    assert!(shown.contains("avatar agent\"") && shown.contains(">aberto<"));
+
+    claim(&w, &bot.actor, this("CAS-1")).unwrap();
+    comments::create(&w.app, &bot.actor, "casa", "CAS-1", "oi".into()).unwrap();
+    let link = format!(
+        "href=\"/w/casa/activity?actor={}\"",
+        bot.actor.id().unwrap()
+    );
+    let board = ana.get("/w/casa/board").await;
+    let shown = on_the_board(&board, &card);
+    assert!(
+        shown.contains("<span class=\"status working\">bot</span>"),
+        "{shown}"
+    );
+    assert!(shown.contains("aria-label=\"bot (agente), em andamento\""));
+    assert!(shown.contains("avatar agent at-work") && shown.contains(&link));
+    let page = ana.get("/w/casa/cards/CAS-1/content").await;
+    // Its claim, its assignee and the author of its comment.
+    assert_eq!(page.matches("avatar agent at-work").count(), 3);
+
+    run_out(&w);
+    let board = ana.get("/w/casa/board").await;
+    let shown = on_the_board(&board, &card);
+    assert!(shown.contains("bot ficou sem sinal") && shown.contains(&link));
+    assert!(!board.contains("at-work"));
+    assert!(
+        !ana.get("/w/casa/cards/CAS-1/content")
+            .await
+            .contains("at-work")
+    );
+
+    // Once somebody finishes the card, who went silent on it is no news.
+    update(&w, &w.ana, "CAS-1", move_to("Feito")).unwrap();
+    let board = ana.get("/w/casa/board").await;
+    assert!(!on_the_board(&board, &card).contains("sem sinal"));
+}
+
+#[tokio::test]
+async fn the_last_sign_of_life_survives_another_lease() {
+    let w = World::new();
+    let bot = w.agent("casa", "bot", Role::Member).actor;
+    let card = add(&w, "Card");
+    let ana = Browser::new(&w, "ana");
+    claim(&w, &bot, this("CAS-1")).unwrap();
+    // As if claimed ten minutes ago.
+    let past =
+        "UPDATE card_claims SET claimed_at = claimed_at - 600000, expires_at = expires_at - 600000";
+    w.raw().execute(past, []).unwrap();
+    let board = ana.get("/w/casa/board").await;
+    let shown = on_the_board(&board, &card);
+    assert!(
+        shown.contains("Último sinal de vida") && shown.contains(">há 10 min<"),
+        "{shown}"
+    );
+    let page = ana.get("/w/casa/cards/CAS-1/content").await;
+    assert_eq!(page.matches(">há 10 min<").count(), 2, "{page}");
+
+    for lease in [Some(4 * 60 * 60), Some(60), None] {
+        w.raw()
+            .execute("UPDATE card_claims SET expires_at = expires_at - 1000", [])
+            .unwrap();
+        let before = feedme::time::Timestamp::now();
+        let sign = claims::heartbeat(&w.app, &bot, "casa", "CAS-1", lease)
+            .unwrap()
+            .last_sign();
+        assert!(
+            before <= sign && sign <= feedme::time::Timestamp::now(),
+            "{lease:?}"
+        );
+        let board = ana.get("/w/casa/board").await;
+        assert!(on_the_board(&board, &card).contains(">agora<"));
+        // The claim is still ten minutes old.
+        let page = ana.get("/w/casa/cards/CAS-1/content").await;
+        assert_eq!(page.matches(">há 10 min<").count(), 1, "{page}");
+    }
+}
+
+#[tokio::test]
+async fn the_feed_shows_how_comments_begin() {
+    let w = World::new();
+    add(&w, "Card");
+    let ana = Browser::new(&w, "ana");
+    let long = format!("## Pronto <b>\n\n{}", "resto ".repeat(50));
+    let id = comments::create(&w.app, &w.ana, "casa", "CAS-1", long)
+        .unwrap()
+        .id;
+    let feed = ana.get("/w/casa/activity").await;
+    assert!(
+        feed.contains("<p class=\"quote\">Pronto") && !feed.contains("resto"),
+        "{feed}"
+    );
+    assert!(
+        ana.get("/w/casa/activity/feed")
+            .await
+            .contains("class=\"quote\"")
+    );
+    // Looked up, so it follows an edit, and the event has no copy.
+    comments::edit(&w.app, &w.ana, "casa", "CAS-1", &id, "**Mudou**".into()).unwrap();
+    let feed = ana.get("/w/casa/activity").await;
+    assert_eq!(feed.matches("<p class=\"quote\">Mudou</p>").count(), 2);
+    assert_eq!(
+        w.count("SELECT count(*) FROM events WHERE payload LIKE '%Pronto%'"),
+        0
+    );
+
+    // Not from another workspace, even by its id.
+    members::set(&w.app, &w.root, "loja", "ana", Role::Viewer).unwrap();
+    let found = comments::openings(&w.app, &w.ana, "loja", &[&id]).unwrap();
+    assert!(found.is_empty());
+    let refused = comments::openings(&w.app, &w.outsider, "casa", &[&id]);
+    assert_eq!(code(refused), "not_found");
+}
+
+#[tokio::test]
+async fn a_page_tells_whose_activity_it_is() {
+    let w = World::new();
+    let bot = w.agent("casa", "bot", Role::Member).actor;
+    let hidden = w.agent("loja", "hidden", Role::Member).actor;
+    let ana = Browser::new(&w, "ana");
+    let url = |actor: &Actor| format!("/w/casa/activity?actor={}", actor.id().unwrap());
+    for (actor, title) in [(&bot, "Atividade de bot<"), (&w.ana, "Atividade de ")] {
+        let page = ana.get(&url(actor)).await;
+        assert!(page.contains(&format!("<h1>{title}")), "{title} in {page}");
+        assert!(page.contains("href=\"/w/casa/activity\">Toda a atividade</a>"));
+    }
+    assert!(
+        !ana.get("/w/casa/activity")
+            .await
+            .contains("Toda a atividade")
+    );
+    // Neither an agent nor a person of another workspace is named.
+    for stranger in [&hidden, &w.outsider] {
+        let page = ana.get(&url(stranger)).await;
+        assert!(page.contains("<h1>Atividade</h1>"), "{page}");
+    }
+}
+
+#[tokio::test]
+async fn a_card_leads_to_its_column() {
+    let w = World::new();
+    let card = add(&w, "Card");
+    let ana = Browser::new(&w, "ana");
+    let page = ana.get("/w/casa/cards/CAS-1").await;
+    let (board, column) = (&card.board.id, &card.column.id);
+    let href = format!("/w/casa/board?board={board}#column-{column}");
+    assert!(page.contains(&format!("href=\"{href}\"")));
+    let board = ana.get(href.split('#').next().unwrap()).await;
+    assert!(board.contains(&format!("id=\"column-{column}\"")));
 }

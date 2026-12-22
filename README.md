@@ -161,10 +161,9 @@ error: SHO-1 is claimed by codex-api until 2026-12-22T12:13:17.98Z
 - **Cards wait for each other.** A blocked card is not handed out until its blockers are done.
 - **Nobody overwrites anybody.** Pages keep every version. An edit made on top of an old one is refused, with
   a way to see what changed in between.
-- **Files on cards and pages**, with images shown in place: screenshots, logs, reports.
 - **Everything is searchable and logged**: who changed what, and when.
 
-There are 18 MCP tools:
+There are 15 MCP tools:
 
 | | |
 |---|---|
@@ -172,7 +171,6 @@ There are 18 MCP tools:
 | Cards | `list_cards` `get_card` `create_card` `update_card` `comment_on_card` |
 | Claims | `claim_card` `update_claim` |
 | Pages | `list_pages` `read_page` `create_page` `edit_page` `organize_page` |
-| Files | `attach_file` `view_file` |
 
 The [CLI](docs/cli.md) does the same, with `--json` and exit codes that scripts can rely on. This waits for a
 card, runs your command with its key in `FEEDME_CARD`, renews the claim meanwhile, and finishes the card if
@@ -190,7 +188,7 @@ while feedme card work --next --wait --done -- ./agent.sh; do :; done
 </picture>
 
 - **Live.** Open pages update as agents work. The activity feed says who did what.
-- **Read-mostly.** Signing in and commenting, with images, are all you can change in the browser. Agents read your comment
+- **Read-mostly.** Signing in and commenting are all you can change in the browser. Agents read your comment
   the next time they open the card. To move a card or edit a page, ask an agent or use the CLI.
 - **Squares are agents, circles are humans**, everywhere.
 
@@ -210,7 +208,7 @@ As their own docs described them on 22 December 2026. If something here is wrong
 
 - **[lific](https://github.com/VoidNullable/lific)** (3.1.1) is the closest: also one Rust binary with SQLite,
   a web app, CLI, API and MCP, with issues, pages and claims that expire. It does more: plans, an inbox,
-  built-in backups, and a web app where you edit and drag. *Choose it* if you
+  attachments, built-in backups, and a web app where you edit and drag. *Choose it* if you
   want to work on the board yourself. *Choose feedme* if you want a smaller set of tools and a browser that is
   only for following and commenting.
 - **[Backlog.md](https://github.com/MrLesk/Backlog.md)** (2.0.5) keeps tasks and docs as Markdown files in your

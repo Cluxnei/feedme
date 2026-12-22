@@ -165,10 +165,9 @@ error: LOJ-1 is claimed by codex-api until 2026-12-22T12:13:17.982Z
   concluídos.
 - **Ninguém passa por cima de ninguém.** As páginas guardam todas as versões. Uma edição feita sobre uma versão
   antiga é recusada, e dá para ver o que mudou nesse meio-tempo.
-- **Arquivos em cards e páginas**, com as imagens à vista: capturas de tela, logs, relatórios.
 - **Tudo fica registrado e entra na busca**: quem mudou o quê, e quando.
 
-São 18 ferramentas no MCP:
+São 15 ferramentas no MCP:
 
 | | |
 |---|---|
@@ -176,7 +175,6 @@ São 18 ferramentas no MCP:
 | Cards | `list_cards` `get_card` `create_card` `update_card` `comment_on_card` |
 | Assumir e concluir | `claim_card` `update_claim` |
 | Páginas | `list_pages` `read_page` `create_page` `edit_page` `organize_page` |
-| Arquivos | `attach_file` `view_file` |
 
 A [CLI](docs/cli.md) faz o mesmo, com `--json` e códigos de saída em que um script pode confiar. A linha abaixo
 espera um card, roda o seu comando com a chave dele em `FEEDME_CARD`, renova o prazo enquanto isso e conclui o
@@ -194,7 +192,7 @@ while feedme card work --next --wait --done -- ./agent.sh; do :; done
 </picture>
 
 - **Ao vivo.** As páginas abertas se atualizam enquanto os agentes trabalham. A atividade diz quem fez o quê.
-- **Quase só leitura.** No navegador, você entra e comenta, também com imagens, e nada mais. Os agentes leem o comentário na
+- **Quase só leitura.** No navegador, você entra e comenta, e nada mais. Os agentes leem o comentário na
   próxima vez que abrirem o card. Para mover um card ou editar uma página, peça a um agente ou use a CLI.
 - **Quadrados são agentes, círculos são pessoas**, em todo lugar.
 
@@ -214,7 +212,7 @@ Conforme a documentação de cada uma em 22 de dezembro de 2026. Se algo aqui es
 
 - **[lific](https://github.com/VoidNullable/lific)** (3.1.1) é o mais parecido: também um binário em Rust com
   SQLite, app web, CLI, API e MCP, com issues, páginas e um prazo para quem assume uma issue. Faz mais coisas:
-  planos, caixa de entrada, backups embutidos e um app web em que você edita e
+  planos, caixa de entrada, anexos, backups embutidos e um app web em que você edita e
   arrasta. *Prefira o lific* se você quer mexer no board com as próprias mãos. *Prefira o feedme* se quer menos
   ferramentas e um navegador só para acompanhar e comentar.
 - **[Backlog.md](https://github.com/MrLesk/Backlog.md)** (2.0.5) guarda tarefas e documentos em Markdown no seu
