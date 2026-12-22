@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/banner-dark.svg">
-    <img src="assets/brand/banner-light.svg" alt="feedme" width="100%">
+    <img src="assets/brand/banner-light.svg" alt="feedme. Os agentes tocam o trabalho. Você acompanha." width="100%">
   </picture>
 </p>
 
