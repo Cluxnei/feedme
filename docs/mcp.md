@@ -128,9 +128,10 @@ is refused.
 | `create_page` | With `card`, linked to it: a report of that card's work |
 | `edit_page` | `append`, `replace`, `section`, `body` or `title`; or `restore` of a version |
 | `organize_page` | Moves it, archives it, or changes its slug or labels |
+| `organize_board` | Creates, renames, archives or restores a board; creates, renames, moves or deletes a column. By `action`, one a call |
 
 The rules are the API's: [claims](api.md#claims), [pages](api.md#pages), and roles, where a viewer only
-reads. A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does not do it. Members, agents, tokens, boards and columns are managed elsewhere.
+reads. A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does not do it. Members, agents and tokens are managed elsewhere.
 
 **Answers** are short text, not JSON, of at most 16,000 characters or so, some 4,000 tokens. A longer
 text (a page, a diff, a card) is cut, and its first lines say so and give the `offset` of the rest. A list
@@ -139,7 +140,8 @@ stops at what fits, even below the `limit` asked for, and ends with the `cursor`
 **Versions** of cards and pages show as `rev 3`. That number is what `version` and `base_version` take.
 
 **Refusals** are tool errors that say what to do next: an edit of an old rev names the current one, a
-claim that ran out says to claim again, a blocked card names its blockers.
+claim that ran out says to claim again, a blocked card names its blockers, a column with cards says how to
+move them.
 
 **Instructions** that teach the working loop come with the server, and most clients show them to the
 model.

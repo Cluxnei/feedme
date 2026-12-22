@@ -117,10 +117,16 @@ pub fn csrf_field(token: &str) -> Html {
 
 /// The page's heading row. With `live`, it shows whether the page is following events.
 pub fn page_header(lang: Language, title: &str, live: bool) -> Html {
+    page_header_with(lang, title, live, html! {})
+}
+
+/// `page_header`, with links to what else can be done here at its end.
+pub fn page_header_with(lang: Language, title: &str, live: bool, links: Html) -> Html {
     html! {
         div.page-header {
             h1 { (title) }
             @if live { span.live role="status" { span.on { (lang.pick("live", "ao vivo")) } span.off { (lang.pick("reconnecting", "reconectando")) } } }
+            (links)
         }
     }
 }

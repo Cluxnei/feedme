@@ -1,10 +1,14 @@
 //! Boards, their columns, and the prefix of the workspace's card keys.
+//!
+//! Boards and columns are changed by agents that are members, whose daily work it is, and by people
+//! who are admins (`may_manage`). Every surface gets this rule from here.
 
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{Kind, Place, Siblings, open};
+use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
 use crate::service::events::NewEvent;
@@ -12,16 +16,57 @@ use crate::service::{check_text, new_id, query_all};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 
-const NAME_MAX: usize = 60;
+pub const NAME_MAX: usize = 60;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Board {
     pub id: String,
     pub name: String,
     pub columns: Vec<Column>,
+    /// Set while it is archived: out of the lists, and none of its cards is ready.
+    pub archived_at: Option<Timestamp>,
     pub created_at: Timestamp,
     #[serde(skip)]
     position: i64,
+}
+
+/// Why a board or a column stays as it is. Typed, so that each surface can say in its own words what
+/// to do about it.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Refusal {
+    #[error("this workspace has a board with this name, or an archived one")]
+    BoardNameTaken,
+    #[error("this board has a column with this name")]
+    ColumnNameTaken,
+    #[error("the column has {cards} cards and {archived} archived ones: move them first")]
+    ColumnHasCards { cards: i64, archived: i64 },
+    #[error("a board needs a column of each kind, and this is the last {} one", .0.as_str())]
+    LastOfKind(Kind),
+    #[error("a workspace needs a board, and this is the only one that is not archived")]
+    OnlyBoard,
+    /// The keys of the cards.
+    #[error("agents are working on {}", .0.join(", "))]
+    CardsClaimed(Vec<String>),
+    #[error("the board is archived")]
+    BoardArchived,
+}
+
+/// Whether the actor of `access` may change boards and columns.
+pub fn may_manage(access: &Access) -> bool {
+    access.role >= needed(&access.actor)
+}
+
+fn needed(actor: &Actor) -> Role {
+    match actor {
+        Actor::User { .. } => Role::Admin,
+        Actor::Agent { .. } | Actor::System => Role::Member,
+    }
+}
+
+/// `open`, for the changes to boards and columns.
+fn open_layout(tx: &WriteTx, actor: &Actor, slug: &str) -> Result<Access> {
+    Access::require(tx, actor, slug, needed(actor))?;
+    open(tx, actor, slug)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -62,7 +107,7 @@ fn load(
     let mut boards = query_all(
         connection,
         &format!(
-            "SELECT id, name, position, created_at FROM boards
+            "SELECT id, name, position, created_at, archived_at FROM boards
              WHERE workspace_id = ?1 AND {condition}
                AND (?3 IS NULL OR position > ?3)
              ORDER BY id = ?2 DESC, position LIMIT ?4"
@@ -74,6 +119,7 @@ fn load(
                 name: row.get(1)?,
                 position: row.get(2)?,
                 created_at: row.get(3)?,
+                archived_at: row.get(4)?,
                 columns: Vec::new(),
             })
         },
@@ -89,16 +135,30 @@ fn load(
     Ok(boards)
 }
 
-/// Finds a board by id or name; None is the workspace's first.
+/// Finds a board by id or name; None is the workspace's first. An archived one
+/// has to be asked for.
 pub(super) fn find(
     connection: &Connection,
     access: &Access,
     reference: Option<&str>,
 ) -> Result<Board> {
-    let condition = "(?2 IS NULL OR id = ?2 OR name = ?2)";
+    let condition = "iif(?2 IS NULL, archived_at IS NULL, id = ?2 OR name = ?2)";
     load(connection, access, condition, (reference, None, 1))?
         .pop()
         .ok_or(Error::NotFound("board"))
+}
+
+/// `find`, for what an archived board does not take.
+pub(super) fn find_open(
+    connection: &Connection,
+    access: &Access,
+    reference: Option<&str>,
+) -> Result<Board> {
+    let board = find(connection, access, reference)?;
+    match board.archived_at {
+        None => Ok(board),
+        Some(_) => Err(Refusal::BoardArchived.into()),
+    }
 }
 
 /// Finds a column by name on this board, or by id anywhere in the workspace.
@@ -133,14 +193,25 @@ pub(super) fn first_column(connection: &Connection, board_id: &str, kind: Kind) 
     )?)
 }
 
-/// Oldest first, which is also the order that `cards::list` goes through them.
-pub fn list(app: &App, actor: &Actor, slug: &str, page: &PageRequest) -> Result<Page<Board>> {
+/// Oldest first, which is also the order that `cards::list` goes through them. With `archived`, the
+/// archived ones instead.
+pub fn list(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    archived: bool,
+    page: &PageRequest,
+) -> Result<Page<Board>> {
     app.read(|connection| {
         let access = Access::require(connection, actor, slug, Role::Viewer)?;
         let rows = load(
             connection,
             &access,
-            "true",
+            if archived {
+                "archived_at IS NOT NULL"
+            } else {
+                "archived_at IS NULL"
+            },
             (None, page.after()?, page.fetch()),
         )?;
         Ok(Page::build(rows, page, |board| board.position))
@@ -157,7 +228,7 @@ pub fn get(app: &App, actor: &Actor, slug: &str, board: Option<&str>) -> Result<
 /// Creates a board with the three columns that a workspace's first one has, in its language.
 pub fn create(app: &App, actor: &Actor, slug: &str, name: &str) -> Result<Board> {
     app.write(|tx| {
-        let access = open(tx, actor, slug)?;
+        let access = open_layout(tx, actor, slug)?;
         let name = check_text("name", name, NAME_MAX)?;
         let (id, now) = (new_id(), Timestamp::now());
         tx.execute(
@@ -166,7 +237,7 @@ pub fn create(app: &App, actor: &Actor, slug: &str, name: &str) -> Result<Board>
              FROM boards WHERE workspace_id = ?2",
             (&id, &access.workspace.id, &name, now),
         )
-        .map_err(|error| Error::on_duplicate(error, "this workspace has a board with this name"))?;
+        .map_err(|error| taken(error, Refusal::BoardNameTaken))?;
         let columns: Vec<(i64, String, Kind)> = query_all(
             tx,
             "SELECT position, name, kind FROM default_columns WHERE language = ?1",
@@ -193,10 +264,79 @@ pub fn create(app: &App, actor: &Actor, slug: &str, name: &str) -> Result<Board>
     })
 }
 
+/// Turns a UNIQUE violation into `refusal`; leaves other errors alone.
+fn taken(error: rusqlite::Error, refusal: Refusal) -> Error {
+    match error.sqlite_error_code() {
+        Some(rusqlite::ErrorCode::ConstraintViolation) => refusal.into(),
+        _ => error.into(),
+    }
+}
+
+/// Archives a board, or brings it back. It keeps its columns and cards, which can still be read,
+/// commented on and moved to another board, but takes no new ones, and none of them is ready.
+///
+/// Refused while an agent holds one of its cards, and for the only board there is.
+pub fn set_archived(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    board: &str,
+    archived: bool,
+) -> Result<Board> {
+    app.write(|tx| {
+        let access = open_layout(tx, actor, slug)?;
+        let board = find(tx, &access, Some(board))?;
+        if archived == board.archived_at.is_some() {
+            return Ok(board);
+        }
+        let now = Timestamp::now();
+        if archived {
+            let others: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM boards
+                 WHERE workspace_id = ?1 AND id <> ?2 AND archived_at IS NULL)",
+                (&access.workspace.id, &board.id),
+                |row| row.get(0),
+            )?;
+            if !others {
+                return Err(Refusal::OnlyBoard.into());
+            }
+            let claimed = query_all(
+                tx,
+                "SELECT c.key FROM card_claims cl JOIN cards c ON c.id = cl.card_id
+                 JOIN board_columns col ON col.id = c.column_id
+                 WHERE col.board_id = ?1 AND cl.expires_at > ?2 ORDER BY col.position, c.position",
+                (&board.id, now),
+                |row| row.get(0),
+            )?;
+            if !claimed.is_empty() {
+                return Err(Refusal::CardsClaimed(claimed).into());
+            }
+        }
+        let archived_at = archived.then_some(now);
+        tx.execute(
+            "UPDATE boards SET archived_at = ?1 WHERE id = ?2",
+            (archived_at, &board.id),
+        )?;
+        tx.record(
+            &access,
+            NewEvent {
+                verb: if archived { "archived" } else { "restored" },
+                subject_type: "board",
+                subject_id: &board.id,
+                payload: json!({ "name": board.name }),
+            },
+        )?;
+        Ok(Board {
+            archived_at,
+            ..board
+        })
+    })
+}
+
 pub fn rename(app: &App, actor: &Actor, slug: &str, board: &str, name: &str) -> Result<Board> {
     app.write(|tx| {
-        let access = open(tx, actor, slug)?;
-        let board = find(tx, &access, Some(board))?;
+        let access = open_layout(tx, actor, slug)?;
+        let board = find_open(tx, &access, Some(board))?;
         let name = check_text("name", name, NAME_MAX)?;
         if name == board.name {
             return Ok(board);
@@ -205,7 +345,7 @@ pub fn rename(app: &App, actor: &Actor, slug: &str, board: &str, name: &str) -> 
             "UPDATE boards SET name = ?1 WHERE id = ?2",
             (&name, &board.id),
         )
-        .map_err(|error| Error::on_duplicate(error, "this workspace has a board with this name"))?;
+        .map_err(|error| taken(error, Refusal::BoardNameTaken))?;
         tx.record(
             &access,
             NewEvent {
@@ -227,8 +367,6 @@ fn column_event<'a>(verb: &'a str, column: &'a Column, payload: Value) -> NewEve
         payload,
     }
 }
-
-const COLUMN_TAKEN: &str = "this board has a column with this name";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -262,8 +400,8 @@ pub fn create_column(
     new: NewColumn,
 ) -> Result<Column> {
     app.write(|tx| {
-        let access = open(tx, actor, slug)?;
-        let board = find(tx, &access, Some(board))?;
+        let access = open_layout(tx, actor, slug)?;
+        let board = find_open(tx, &access, Some(board))?;
         let place = new.place.unwrap_or(Place::Bottom);
         let anchor = anchor(tx, &access, &board, &place)?;
         let column = Column {
@@ -288,7 +426,7 @@ pub fn create_column(
                 Timestamp::now(),
             ),
         )
-        .map_err(|error| Error::on_duplicate(error, COLUMN_TAKEN))?;
+        .map_err(|error| taken(error, Refusal::ColumnNameTaken))?;
         let payload = json!({ "name": column.name, "kind": column.kind, "board": board.name });
         tx.record(&access, column_event("created", &column, payload))?;
         Ok(column)
@@ -312,8 +450,8 @@ pub fn update_column(
     patch: ColumnPatch,
 ) -> Result<Column> {
     app.write(|tx| {
-        let access = open(tx, actor, slug)?;
-        let board = find(tx, &access, Some(board))?;
+        let access = open_layout(tx, actor, slug)?;
+        let board = find_open(tx, &access, Some(board))?;
         let mut column = column_of(tx, &access, &board, column)?;
         if let Some(name) = patch.name {
             let name = check_text("name", &name, NAME_MAX)?;
@@ -322,7 +460,7 @@ pub fn update_column(
                     "UPDATE board_columns SET name = ?1 WHERE id = ?2",
                     (&name, &column.id),
                 )
-                .map_err(|error| Error::on_duplicate(error, COLUMN_TAKEN))?;
+                .map_err(|error| taken(error, Refusal::ColumnNameTaken))?;
                 let payload = json!({ "from": column.name, "name": name, "board": board.name });
                 tx.record(&access, column_event("renamed", &column, payload))?;
                 column.name = name;
@@ -373,28 +511,27 @@ pub fn delete_column(
     column: &str,
 ) -> Result<()> {
     app.write(|tx| {
-        let access = open(tx, actor, slug)?;
-        let board = find(tx, &access, Some(board))?;
+        let access = open_layout(tx, actor, slug)?;
+        let board = find_open(tx, &access, Some(board))?;
         let column = column_of(tx, &access, &board, column)?;
-        let used: bool = tx.query_row(
-            "SELECT EXISTS (SELECT 1 FROM cards WHERE column_id = ?1)",
+        let all: i64 = tx.query_row(
+            "SELECT count(*) FROM cards WHERE column_id = ?1",
             [&column.id],
             |row| row.get(0),
         )?;
-        if used {
-            return Err(Error::Conflict(
-                "the column has cards, or archived ones: move them first".into(),
-            ));
+        if all > 0 {
+            return Err(Refusal::ColumnHasCards {
+                cards: column.cards,
+                archived: all - column.cards,
+            }
+            .into());
         }
         if !board
             .columns
             .iter()
             .any(|other| other.kind == column.kind && other.id != column.id)
         {
-            return Err(Error::Conflict(format!(
-                "a board needs a column of each kind, and this is the last {} one",
-                column.kind.as_str()
-            )));
+            return Err(Refusal::LastOfKind(column.kind).into());
         }
         tx.execute("DELETE FROM board_columns WHERE id = ?1", [&column.id])?;
         let payload = json!({ "name": column.name, "board": board.name });

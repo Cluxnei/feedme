@@ -1,6 +1,8 @@
 //! The one error type of the service layer. Each surface turns it into its own shape: JSON in
 //! `api`, a page in `web`, a line on stderr in `cli`.
 
+use crate::service::board::boards::Refusal;
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// Also what a workspace you cannot see answers, so that its existence does not leak.
@@ -27,6 +29,9 @@ pub enum Error {
     },
     #[error("{0}")]
     Conflict(String),
+    /// A rule of boards and columns.
+    #[error(transparent)]
+    Board(#[from] Refusal),
     /// An edit made on a version that is no longer the current one.
     #[error("based on version {base}, but the current version is {current}")]
     Stale { base: i64, current: i64 },
@@ -58,7 +63,7 @@ impl Error {
             Self::Forbidden(_) => "forbidden",
             Self::BadRequest(_) => "bad_request",
             Self::Invalid { .. } => "invalid",
-            Self::Conflict(_) | Self::Stale { .. } => "conflict",
+            Self::Conflict(_) | Self::Board(_) | Self::Stale { .. } => "conflict",
             Self::RateLimited { .. } => "rate_limited",
             Self::Internal(_) => "internal",
         }
@@ -71,7 +76,7 @@ impl Error {
             Self::Forbidden(_) => 403,
             Self::BadRequest(_) => 400,
             Self::Invalid { .. } => 422,
-            Self::Conflict(_) | Self::Stale { .. } => 409,
+            Self::Conflict(_) | Self::Board(_) | Self::Stale { .. } => 409,
             Self::RateLimited { .. } => 429,
             Self::Internal(_) => 500,
         }

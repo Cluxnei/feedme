@@ -19,7 +19,7 @@ time { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-n
 /* These fill, or sit at the edge of, something that scrolls and would cut the outline. */
 :is(.board, .tabs a, .tree a, .tree summary, .wiki-places a, .markdown pre, .markdown table):focus-visible { outline-offset: -2px; }
 
-input:not([type="checkbox"], [type="hidden"]), textarea {
+input:not([type="checkbox"], [type="hidden"]), textarea, select {
   width: 100%;
   padding: 6px 8px;
   border: 1px solid var(--edge);
@@ -37,11 +37,12 @@ button {
   font: inherit;
   cursor: pointer;
 }
-button:hover { background: linear-gradient(var(--hover), var(--hover)) var(--surface); }
+button:disabled { opacity: .4; cursor: default; }
+button:not(:disabled):hover { background: linear-gradient(var(--hover), var(--hover)) var(--surface); }
 button.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
-button.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+button.primary:not(:disabled):hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
 button.quiet { padding: 4px 6px; white-space: nowrap; border-color: transparent; background: none; color: var(--muted); }
-button.quiet:hover { background: var(--hover); color: var(--text); }
+button.quiet:not(:disabled):hover { background: var(--hover); color: var(--text); }
 
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .row.top { align-items: flex-start; gap: 16px; }
@@ -53,7 +54,7 @@ button.quiet:hover { background: var(--hover); color: var(--text); }
 
 /* Fields under 16px make iOS zoom in; fingers need more room than a pointer. */
 @media (pointer: coarse) {
-  input:not([type="checkbox"], [type="hidden"]), textarea { font-size: 16px; }
+  input:not([type="checkbox"], [type="hidden"]), textarea, select { font-size: 16px; }
   button { min-height: 40px; }
 }
 @media (prefers-reduced-motion: no-preference) {
