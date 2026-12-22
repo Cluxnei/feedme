@@ -62,6 +62,14 @@ passed "ACME, redirect and http2"
 
 # --- Only the app -------------------------------------------------------------------------------------
 
+# all <function> <arguments...>: the function on each argument, side by side, as every request is a `docker exec`.
+all() {
+    local each=$1 argument pids=() pid failed=
+    shift
+    for argument in "$@"; do "$each" "$argument" & pids+=("$!"); done
+    for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+    [ -z "$failed" ] || exit 1
+}
 # get <path> [curl options...]: the answer's headers, in lowercase and without \r, then its body.
 get() {
     from 127.0.0.2 -i -H 'CF-Connecting-IP: 198.51.100.9' "${@:2}" "https://$domain$1" | sed '1,/^\r$/{s/\r$//; /^[^ ]*:/s/^[^:]*:/\L&/}'
@@ -83,8 +91,9 @@ printf '%s\n' "FEEDME_SITE_DIR='$work/www/feedme'" "FEEDME_SITE_SOURCE='file://$
 "$work/ctl/bin/feedme-ctl" site 1.2.3 "sha256:$(sha256sum "$work/source/v1.2.3/feedme-site.tar.gz" | cut -d ' ' -f 1)"
 site=$work/www/feedme/site
 
-pages=0
-while read -r url; do
+mapfile -t urls < <(grep -o '<loc>[^<]*' "$site/sitemap.xml" | sed 's/<loc>//')
+check_page() {
+    local url=$1 path answer
     path=${url#https://*/}
     answer=$(get "/$path")
     [[ $answer == 'HTTP/2 200'* ]] || fail "/$path is not there"
@@ -96,10 +105,10 @@ while read -r url; do
         [ "$(from 127.0.0.2 -o /dev/null -w '%{http_code} %{redirect_url}' "https://$domain/${path%/}?a=b")" = \
             "301 https://$domain/$path?a=b" ] || fail "/${path%/} does not lead to /$path"
     fi
-    pages=$((pages + 1))
-done < <(grep -o '<loc>[^<]*' "$site/sitemap.xml" | sed 's/<loc>//')
-[ "$pages" -ge 14 ] || fail "only $pages pages in the sitemap"
-passed "$pages pages of the sitemap, with their own policy and caching, and without the app's noindex"
+}
+all check_page "${urls[@]}"
+[ "${#urls[@]}" -ge 14 ] || fail "only ${#urls[@]} pages in the sitemap"
+passed "${#urls[@]} pages of the sitemap, with their own policy and caching, and without the app's noindex"
 
 for expected in '/robots.txt text/plain; charset=utf-8' '/sitemap.xml text/xml; charset=utf-8' '/llms.txt text/plain; charset=utf-8' \
     '/favicon.svg image/svg+xml' '/heading.woff2 font/woff2' '/press/feedme-press.zip application/zip'; do
@@ -125,15 +134,18 @@ PYTHON
 )
 for known in api assets healthz login mcp w; do [[ " $addresses " == *" $known "* ]] || fail "$known not found in src/"; done
 release=$(readlink -f "$site")
-for name in $addresses; do
-    mkdir "$release/$name"
-    echo planted | tee "$release/$name/index.html" >"$release/$name/page"
-    for path in "/$name" "/$name/" "/$name/page" "/$name/?a=b" "/pt-br/../$name/page" "//$name/page"; do
+check_address() {
+    local segment=$1 path answer
+    mkdir "$release/$segment"
+    echo planted | tee "$release/$segment/index.html" >"$release/$segment/page"
+    for path in "/$segment" "/$segment/" "/$segment/page" "/$segment/?a=b" "/pt-br/../$segment/page" "//$segment/page"; do
         answer=$(get "$path" --path-as-is)
-        if [[ $answer == *planted* ]] || ! is_app "$answer"; then fail "the site takes $path from the app: add $name to the list in feedme.conf"; fi
+        if [[ $answer == *planted* ]] || ! is_app "$answer"; then fail "the site takes $path from the app: add $segment to the list in feedme.conf"; fi
     done
-    rm -r "${release:?}/$name"
-done
+    rm -r "${release:?}/$segment"
+}
+# shellcheck disable=SC2086 # one word each
+all check_address $addresses
 passed "a file of the site cannot take the place of: $addresses"
 if python3 -Bc '
 import pathlib, sys
