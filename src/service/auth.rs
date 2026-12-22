@@ -2,9 +2,11 @@
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rusqlite::OptionalExtension;
+use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use super::access::Actor;
+use super::access::{Access, Actor, Role};
+use super::events::NewEvent;
 use super::users;
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -22,7 +24,12 @@ pub enum Credential {
 
 /// 256 random bits, as 43 URL-safe characters.
 pub fn new_secret() -> Result<String> {
-    let mut bytes = [0u8; 32];
+    random_text::<32>()
+}
+
+/// So many random bytes, as URL-safe characters.
+pub(super) fn random_text<const BYTES: usize>() -> Result<String> {
+    let mut bytes = [0u8; BYTES];
     getrandom::fill(&mut bytes)
         .map_err(|error| Error::internal(anyhow::anyhow!("no randomness: {error}")))?;
     Ok(URL_SAFE_NO_PAD.encode(bytes))
@@ -32,18 +39,35 @@ pub(super) fn hash_secret(secret: &str) -> Vec<u8> {
     Sha256::digest(secret.as_bytes()).to_vec()
 }
 
+/// How long the time of a token's last use may be out of date: a busy agent need not write it on
+/// every call.
+const USE_KEPT_FOR: i64 = 60;
+
 /// Who a credential belongs to, right now. Long-lived connections ask again as they go.
 pub fn authenticate(app: &App, credential: &Credential) -> Result<Actor> {
-    app.read(|connection| {
+    let mut stale = None;
+    let actor = app.read(|connection| {
         let actor = match credential {
-            Credential::Token(token) => connection
-                .prepare_cached(
-                    "SELECT t.agent_id FROM agent_tokens t JOIN agents a ON a.id = t.agent_id
-                     WHERE t.token_hash = ?1 AND t.revoked_at IS NULL AND a.deactivated_at IS NULL",
-                )?
-                .query_row([hash_secret(token)], |row| row.get(0))
-                .optional()?
-                .map(|id| Actor::Agent { id }),
+            Credential::Token(token) => {
+                let found: Option<(String, String, Option<Timestamp>)> = connection
+                    .prepare_cached(
+                        "SELECT t.agent_id, t.id, t.last_used_at
+                         FROM agent_tokens t JOIN agents a ON a.id = t.agent_id
+                         WHERE t.token_hash = ?1 AND t.revoked_at IS NULL
+                           AND a.deactivated_at IS NULL",
+                    )?
+                    .query_row([hash_secret(token)], |row| {
+                        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                    })
+                    .optional()?;
+                found.map(|(agent, token, last_used)| {
+                    let now = Timestamp::now();
+                    if last_used.is_none_or(|at| at.plus_seconds(USE_KEPT_FOR) <= now) {
+                        stale = Some(token);
+                    }
+                    Actor::agent(agent)
+                })
+            }
             Credential::Session(secret) => connection
                 .prepare_cached(
                     "SELECT user_id FROM sessions WHERE token_hash = ?1 AND expires_at > ?2",
@@ -53,6 +77,49 @@ pub fn authenticate(app: &App, credential: &Credential) -> Result<Actor> {
                 .map(|id| Actor::User { id }),
         };
         actor.ok_or(Error::Unauthenticated)
+    })?;
+    if let Some(token) = stale
+        && let Err(error) = record_use(app, &actor, &token)
+    {
+        // Not a reason to refuse the call. The next one tries again.
+        tracing::warn!("cannot record the use of a token: {error}");
+    }
+    Ok(actor)
+}
+
+/// Keeps when a token was used. The first time is an event: its agent has connected.
+fn record_use(app: &App, agent: &Actor, token: &str) -> Result<()> {
+    app.write(|tx| {
+        let now = Timestamp::now();
+        let first = tx.execute(
+            "UPDATE agent_tokens SET last_used_at = ?1 WHERE id = ?2 AND last_used_at IS NULL",
+            (now, token),
+        )? == 1;
+        if !first {
+            tx.execute(
+                "UPDATE agent_tokens SET last_used_at = ?1 WHERE id = ?2",
+                (now, token),
+            )?;
+            return Ok(());
+        }
+        let (slug, id, name, label): (String, String, String, String) = tx.query_row(
+            "SELECT w.slug, a.id, a.name, t.label
+             FROM agent_tokens t JOIN agents a ON a.id = t.agent_id
+             JOIN workspaces w ON w.id = a.workspace_id WHERE t.id = ?1",
+            [token],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )?;
+        let access = Access::require(tx, agent, &slug, Role::Viewer)?;
+        tx.record(
+            &access,
+            NewEvent {
+                verb: "connected",
+                subject_type: "agent",
+                subject_id: &id,
+                payload: json!({ "name": name, "label": label }),
+            },
+        )?;
+        Ok(())
     })
 }
 

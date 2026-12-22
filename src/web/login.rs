@@ -11,6 +11,7 @@ use tokio::sync::Semaphore;
 
 use super::comments::{self, Unsent};
 use super::session::{COOKIE, csrf_token, parse_form};
+use super::workspaces::after_login;
 use super::{CsrfForm, Session, WebResult};
 use crate::http::client_address;
 use crate::service::auth;
@@ -172,13 +173,18 @@ async fn log_in(
     let permit = PASSWORD_CHECKS.acquire().await;
     let opened = {
         let username = username.clone();
-        app.call(move |app| auth::log_in(app, &username, &password, &client))
-            .await
+        let next = local_path(&next).to_owned();
+        app.call(move |app| {
+            let secret = auth::log_in(app, &username, &password, &client)?;
+            let actor = auth::authenticate(app, &auth::Credential::Session(secret.clone()))?;
+            Ok((secret, after_login(app, &actor, &next)?))
+        })
+        .await
     };
     drop(permit);
 
     let (status, error, retry_after) = match opened {
-        Ok(session) => {
+        Ok((session, to)) => {
             let written = match &unsent {
                 Some(unsent) => {
                     comments::resume(&app, lang, session.clone(), local_path(&next), unsent).await
@@ -190,7 +196,7 @@ async fn log_in(
             let jar = jar.add(session);
             return Ok(match written {
                 Some(page) => (jar, page).into_response(),
-                None => (jar, Redirect::to(local_path(&next))).into_response(),
+                None => (jar, Redirect::to(&to)).into_response(),
             });
         }
         Err(Error::Unauthenticated) => {

@@ -1,14 +1,15 @@
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::response::Redirect;
 use maud::{Html, html};
+use serde::Deserialize;
 
 use super::{Session, WebResult};
 use crate::page::PageRequest;
-use crate::service::workspaces;
+use crate::service::{Actor, connect, workspaces};
 use crate::ui::layout::{Document, document};
 use crate::ui::shell::{csrf_field, language_switch};
 use crate::ui::{PRODUCT, empty_state};
-use crate::{App, Language};
+use crate::{App, Error, Language};
 
 /// Straight into the only workspace, or to the picker.
 pub async fn home(State(app): State<App>, session: Session) -> WebResult<Redirect> {
@@ -21,19 +22,68 @@ pub async fn home(State(app): State<App>, session: Session) -> WebResult<Redirec
     })
 }
 
+/// Where to go from the login. Whoever was on the way to a workspace's front page and has no agent
+/// connected there gets to connect one instead, this once. A link to anything else is followed.
+pub fn after_login(app: &App, actor: &Actor, next: &str) -> Result<String, Error> {
+    let list = workspaces::list(app, actor, &all())?.items;
+    let wanted = next
+        .strip_prefix("/w/")
+        .map(|rest| rest.strip_suffix("/board").unwrap_or(rest));
+    let front = match (next, wanted, list.as_slice()) {
+        ("/", _, [only]) => only,
+        ("/", _, [_, _, ..]) => return Ok("/workspaces?new=true".into()),
+        (_, Some(slug), list) => match list.iter().find(|workspace| workspace.slug == slug) {
+            Some(workspace) => workspace,
+            None => return Ok(next.into()),
+        },
+        _ => return Ok(next.into()),
+    };
+    let offers = connect::to_offer(app, actor, std::slice::from_ref(front))?;
+    Ok(match offers.as_slice() {
+        [] => next.into(),
+        [slug, ..] => format!("/w/{slug}/connect"),
+    })
+}
+
+fn all() -> PageRequest {
+    PageRequest {
+        limit: Some(100),
+        cursor: None,
+    }
+}
+
+#[derive(Deserialize)]
+pub struct Arriving {
+    /// Straight from the login.
+    #[serde(default)]
+    new: bool,
+}
+
 pub async fn open(Path(ws): Path<String>, _: super::Cx) -> Redirect {
     Redirect::to(&format!("/w/{ws}/board"))
 }
 
-pub async fn picker(lang: Language, State(app): State<App>, session: Session) -> WebResult<Html> {
-    let all = PageRequest {
-        limit: Some(100),
-        cursor: None,
-    };
+pub async fn picker(
+    lang: Language,
+    State(app): State<App>,
+    session: Session,
+    Query(arriving): Query<Arriving>,
+) -> WebResult<Html> {
     let actor = session.actor.clone();
-    let list = app
-        .call(move |app| workspaces::list(app, &actor, &all))
+    let (list, offers) = app
+        .call(move |app| {
+            let list = workspaces::list(app, &actor, &all())?;
+            let offers = match arriving.new {
+                true => connect::to_offer(app, &actor, &list.items)?,
+                false => Vec::new(),
+            };
+            Ok((list, offers))
+        })
         .await?;
+    let front = |slug: &String| match offers.contains(slug) {
+        true => format!("/w/{slug}/connect"),
+        false => format!("/w/{slug}/board"),
+    };
     Ok(document(
         Document::new(lang, "Workspaces"),
         html! {
@@ -55,7 +105,7 @@ pub async fn picker(lang: Language, State(app): State<App>, session: Session) ->
                         ul {
                             @for workspace in &list.items {
                                 li {
-                                    a href={ "/w/" (workspace.slug) "/board" } {
+                                    a href=(front(&workspace.slug)) {
                                         strong { (workspace.name) }
                                         span.muted { (workspace.slug) }
                                     }

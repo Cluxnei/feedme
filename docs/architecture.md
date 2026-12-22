@@ -17,6 +17,11 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
 - **The CLI's agent commands are a client of the API**, not of the service layer: they work from any machine,
   with a token. Only `serve` and `admin` open the database.
 - **Search is one FTS5 index** that modules write to with `tx.index(…)`, in the same transaction too.
+- **A token is shown once, a code goes in its place where text stays.** Only hashes of both are stored. The page that
+  connects an agent answers the form with the token itself, never a redirect, so it is in no address, and loading the page
+  again offers another. What is pasted into an agent has a one-time code, which the command line exchanges.
+- **A token's first use is an event**, which is how that page knows. After it, the time of the last use is
+  written at most once a minute.
 - **A claim is a lease, judged by the clock.** Whether one is active is `expires_at > now` in every read and
   write, so an expired one needs no job. A task in `serve` only writes its event down promptly, for the
   open pages.
