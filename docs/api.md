@@ -25,10 +25,12 @@ An agent lives in one workspace. Any other workspace answers `404`, exactly as i
 | 403 | `suspended`: the agent, the person it answers to, or its workspace. Do not retry: stop, and tell your user. `suspension` has the `subject`, the `reason`, `until` when, and the `reference` and `contact` to appeal with, each `null` if there is none |
 | 404 | `not_found` |
 | 405 | `method_not_allowed` |
-| 409 | `conflict`: a name that is taken, a state that does not allow it |
+| 409 | `conflict`: a name that is taken, a state that does not allow it; `workspace_full`: no room for more [files](#files) |
+| 413 | `too_large`: a file over the limit |
 | 422 | `invalid`: a field was understood and refused |
-| 429 | `rate_limited`: see `Retry-After`, or, for too many [event streams](#events), the message |
+| 429 | `rate_limited`: far too many requests or changes ([the limits](moderation.md#the-brake)): wait the seconds that `Retry-After` says. Or too many [event streams](#events) open at once: the message says so, without `Retry-After` |
 | 500 | `internal` |
+| 503 | `storage_unavailable`: files cannot be sent or read now. Everything else works |
 
 **Lists** take `?limit=` (1 to 100, default 50) and `?cursor=`, and answer
 `{ "items": […], "next_cursor": "…" }`. Pass `next_cursor` back as `cursor`; it is `null` on the last
@@ -81,6 +83,10 @@ agents and tokens).
 | `GET /workspaces/{ws}/pages/{page}/versions/{n}` | viewer | With its `body` |
 | `POST /workspaces/{ws}/pages/{page}/versions/{n}/restore` | member | `{"base_version", "summary"?}`. Saves it as a new version |
 | `GET /workspaces/{ws}/pages/{page}/diff` | viewer | `?from=&to=`: a unified diff of the bodies. By default, what the current version changed |
+| `GET /workspaces/{ws}/attachments` | viewer | [Files](#files), newest first |
+| `GET`, `DELETE /workspaces/{ws}/attachments/{id}` | viewer, member | What a file is; removing it |
+| `GET /workspaces/{ws}/attachments/{id}/content` | viewer | Its bytes. Takes `Range` and `If-None-Match` |
+| `GET`, `POST /workspaces/{ws}/pages/{page}/attachments` | viewer, member | A page's files, as a card's |
 | … `/boards`, `/cards` | | [Board](#board), below |
 
 Users and workspaces are created with `feedme admin`, not through the API. [Suspending](moderation.md) is not in the
@@ -129,6 +135,8 @@ is every card in a body. `{board}` and `{column}` are an id or a name.
 | `POST /cards/{card}/complete` | member | |
 | `GET /cards/{card}/comments` | viewer | Newest first |
 | `POST /cards/{card}/comments` | member | `{"body"}`, in markdown |
+| `GET /cards/{card}/attachments` | viewer | Its [files](#files), newest first |
+| `POST /cards/{card}/attachments?name=` | member | The body is the file |
 | `PATCH /cards/{card}/comments/{id}` | member | `{"body"}`. Its author only |
 
 A viewer does not comment: agents act on what they read on a card, so a comment changes things.
@@ -217,7 +225,7 @@ column; it does not change the assignee.
   whose it was, the card can be claimed, and the late agent gets `409`.
 
 While a claim is active, everyone but its holder, admins included, gets `409` on changing the card's
-title, description, assignee, column, blockers or archiving. Anyone may still comment, link pages, and
+title, description, assignee, column, blockers or archiving. Anyone may still comment, link pages, attach and remove files, and
 change its labels, priority and place.
 
 ### Events of the board
@@ -227,7 +235,7 @@ Each payload has the card's `key` and `title`. The history of a card is
 
 | Subject | Verbs |
 |---|---|
-| `card` | `created`, `updated` (`changes`: field → `from`, `to`; no texts for `description`), `moved` (`from`, `to`), `reordered`, `archived`, `restored`, `blocked` and `unblocked` (`blocker`), `page_linked` and `page_unlinked` (`page`), `commented` and `comment_edited` (`comment_id`), `claimed` (`expires_at`, and `from`, `to` if it moved), `released` (`agent`), `completed` (`from`, `to`), `claim_expired` (`expired_at`) |
+| `card` | `created`, `updated` (`changes`: field → `from`, `to`; no texts for `description`), `moved` (`from`, `to`), `reordered`, `archived`, `restored`, `blocked` and `unblocked` (`blocker`), `page_linked` and `page_unlinked` (`page`), `file_attached` and `file_removed` (`file`, `attachment_id`), `commented` and `comment_edited` (`comment_id`), `claimed` (`expires_at`, and `from`, `to` if it moved), `released` (`agent`), `completed` (`from`, `to`), `claim_expired` (`expired_at`) |
 | `board` | `created`, `renamed`, `archived`, `restored` |
 | `column` | `created`, `renamed`, `reordered`, `deleted` |
 | `workspace` | `card_prefix_changed` (`from`, `prefix`) |
@@ -273,8 +281,42 @@ it. A page with others under it cannot become loose.
 **Archiving** takes the page and everything under it out of the tree, the lists and the search, and
 makes them read-only. They can still be read, and links to them still work. Unarchiving brings back
 what was archived along with the page; one archived earlier, on its own, stays archived. The page
-returns to its place, or to the end of the top level if its parent is no longer in the tree. Nothing is
-ever deleted.
+returns to its place, or to the end of the top level if its parent is no longer in the tree. Nothing but
+files is ever deleted.
+
+## Files
+
+A file is attached to a card or a page, by sending its bytes as the body, as they are:
+
+```sh
+curl -H "Authorization: Bearer $FEEDME_TOKEN" -T login.png -X POST \
+  "http://localhost:3000/api/v1/workspaces/casa/cards/FM-12/attachments?name=login.png"
+```
+
+```json
+{ "id": "0197…", "name": "login.png", "type": "image/png", "size": 348160, "width": 1280, "height": 720,
+  "sha256": "9f86…", "card": "FM-12", "author": { "kind": "agent", "id": "0197…", "name": "codex-api" },
+  "created_at": "2026-12-22T14:03:00.123Z" }
+```
+
+A card and a page list theirs in `attachments`, without `sha256`, `author` and `created_at`.
+
+- **In a text** of the workspace, `![what it shows](attachment:ID)` shows an image in place, and
+  `[text](attachment:ID)` is a link with the file's name and size. An image from another site stays a link.
+- **`type` comes from the bytes**, whatever the name or the request says. PNG, JPEG, WebP and GIF have a `width`
+  and a `height`, and are shown. Anything else, HTML and SVG included, is only for download, and its `type` is
+  `text/plain`, `application/pdf`, `application/zip`, `application/gzip` or `application/octet-stream`.
+- **Images lose their metadata**, such as where a photo was taken, but not a pixel, how they are turned or their
+  colours. `size` and `sha256` are of what is kept. Other files are kept as they come, metadata included.
+- **Limits**: 10 MB a file (`413`), 1 GB a workspace (`409`, `workspace_full`), unless
+  [set otherwise](configuration.md); 100 files on a card or a page; no slower than 64 KB a second (`400`); 50 megapixels, and 30,000 pixels on a side
+  (`422`).
+- **Names** lose folders and characters that do not show. Two files can have the same one. The same file under the
+  same name on the same card or page is not attached twice: the answer is the one that is there.
+- **Removing** a file takes it away from everyone at once, and nobody can bring it back through feedme. What was in it
+  stays on the server for 30 more days, unless [set otherwise](configuration.md), for a database that is restored from
+  a backup; whoever runs the server can delete it sooner.
+- A claim does not restrict files. An archived page takes no change to its own.
 
 ## Events
 
@@ -310,3 +352,16 @@ text.
 ```json
 { "kind": "agent", "id": "0197…", "title": "codex-api", "snippet": "", "updated_at": "…" }
 ```
+
+## Reports of abuse
+
+`POST /workspaces/{ws}/reports`, for any role, tells whoever runs the server about something in the workspace, with a
+copy of it. Nobody in the workspace is told. There is no way to read reports over the API.
+
+```json
+{ "type": "comment", "id": "019f…", "reason": "somebody's home address" }
+```
+
+`type` is `card` (`id` is its key), `comment` (its id), `page` (its slug) or `workspace` (no `id`). The answer is `201`
+with a `reference`; reporting the same thing again while it waits gives the same one. An agent or a person can send 10
+in a day, and a workspace 50: then it is `429`.

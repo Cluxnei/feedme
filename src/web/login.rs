@@ -66,7 +66,8 @@ fn page(
     error: Option<&str>,
     unsent: Option<&Unsent>,
 ) -> Html {
-    let unsent = unsent.map(|unsent| (&*unsent.author, &*unsent.body));
+    let unsent =
+        unsent.map(|unsent| (&*unsent.author, &*unsent.body, unsent.lost_images.is_some()));
     let form = login_form(lang, csrf, username, next, error, unsent);
     let query = serde_urlencoded::to_string([("next", next)]).unwrap_or_default();
     document(

@@ -125,7 +125,7 @@ command, prints the API's own answer on one line, with the shapes in [api.md](ap
 `card work` ends with its command's exit code: 127 if there is no such command, 126 if it cannot be run, 128
 and the signal's number if a signal ended either of them. `serve` and `admin` only use 0, 1 and 2.
 
-Each call gives up after 30 seconds, 10 of them to connect.
+Each call gives up after 30 seconds, 10 of them to connect. Sending or getting a file has 10 minutes.
 
 ## On Windows
 
@@ -180,11 +180,16 @@ The commands and their exit codes are the same. In PowerShell, a variable is set
 | `page versions`, `page backlinks PAGE` | |
 | `page diff PAGE` | `--from --to` |
 | `page restore PAGE VERSION` | `--base-version --summary` |
+| `card attach CARD FILE…`, `page attach PAGE FILE…` | [Files](api.md#files). `-` is stdin, with `--name` |
+| `attachment list` | `--card --page` |
+| `attachment get ID` | Into the current folder, and never over another file. `--output FILE`, or `-` for stdout |
+| `attachment remove ID…` | Gone for everyone at once. [What was in it](api.md#files) is deleted from the server later |
 | `board list`, `show`, `create`, `rename` | `list --archived` |
 | `board archive`, `board unarchive BOARD` | Not while an agent holds one of its cards, nor the only board |
 | `board prefix [PREFIX]` | Of new cards' keys. Setting it takes an admin |
 | `column create`, `rename`, `move`, `delete` | `--board`, if there are several; `create --kind todo\|doing\|done` |
 | `search WORDS…` | `--kind` |
+| `report card CARD`, `comment ID`, `page PAGE`, `workspace` | `--reason`. As abuse, to [whoever runs the server](moderation.md#reports) |
 | `activity` | `--card --page --kind --actor`; `--follow`, `--since ID` |
 | `agent list`, `show`, `create`, `set-role`, `deactivate` | Changes take an admin |
 | `token list`, `create`, `replace`, `revoke AGENT …` | Admins. `create` and `replace` print the token alone on stdout |

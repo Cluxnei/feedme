@@ -16,7 +16,7 @@ titles, words that do not break, wide tables and code, empty columns. One claim 
 after the script ends, and the others last four hours. The API gives everything the current time.
 
 `--small` is a calm board instead, for recordings (scripts/video/): a few cards in the default columns,
-three agents named after what they do, and nobody working yet.
+three agents named after what they do, no files, and nobody working yet.
 """
 
 import argparse
@@ -40,12 +40,17 @@ class Client:
         self.token = token
         self.workspace = workspace
 
-    def __call__(self, method, path, body=None):
+    def attach(self, path, name, content):
+        """Sends a file to a card or a page, and returns how a text names it."""
+        path = f"{path}/attachments?name={urllib.parse.quote(name)}"
+        return f"attachment:{self('POST', path, content=content)['id']}"
+
+    def __call__(self, method, path, body=None, content=None):
         prefix = f"/workspaces/{self.workspace}" if self.workspace else ""
         request = urllib.request.Request(
-            URL + prefix + urllib.parse.quote(path, safe="/?=&"),
+            URL + prefix + urllib.parse.quote(path, safe="/?=&%"),
             method=method,
-            data=None if body is None else json.dumps(body).encode(),
+            data=content if body is None else json.dumps(body).encode(),
             headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"},
         )
         try:
@@ -123,6 +128,39 @@ CARDS = {
     "metricas": {"second_board": True},
     "certificado": {"assignee": "api", "second_board": True},
 }
+
+# ---- Files ----
+#
+# The images are in demo_content/images/, and the log is made up.
+IMAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo_content", "images")
+
+
+def image(name):
+    with open(os.path.join(IMAGES, name), "rb") as file:
+        return file.read()
+
+
+def log():
+    lines = [
+        f"2026-12-21T09:{n // 60:02}:{n % 60:02}Z INFO search q={n % 17} rows={n * 7 % 90} ms={60 + n * 13 % 48}"
+        for n in range(900)
+    ]
+    return "\n".join(lines).encode()
+
+
+def attach_files(clients, text, keys, slugs):
+    web, api, qa = clients["web"], clients["api"], clients["qa"]
+    pix, indice, carga = f"/cards/{keys['pix']}", f"/cards/{keys['indice']}", f"/pages/{slugs['carga']}"
+    shot = web.attach(pix, text.FILES["checkout"], image(text.CHECKOUT))
+    web("POST", f"{pix}/comments", {"body": f"{text.FILES['checkout_comment']}\n\n![{text.FILES['checkout_alt']}]({shot})"})
+    api.attach(indice, text.FILES["chart"], image("load.png"))
+    api.attach(indice, "search.log", log())
+    chart = qa.attach(carga, text.FILES["chart"], image("load.png"))
+    qa.attach(carga, "search.log", log())
+    version = qa("GET", carga)["version"]
+    shown = f"![{text.FILES['chart_alt']}]({chart})"
+    qa("PATCH", carga, {"base_version": version, "append": shown, "summary": text.FILES["chart_summary"]})
+
 
 # With --small.
 SMALL_AGENTS = {"api": "api-agent", "web": "web-agent", "qa": "docs-agent"}
@@ -239,6 +277,7 @@ def main():
     ]:
         client("PATCH", f"/pages/{slugs[key]}", {"base_version": base, **text.EDITS[change]})
     api("POST", "/pages", {**text.REPORT, "place": "loose", "card": keys["estoque"]})
+    attach_files(clients, text, keys, slugs)
     admin("POST", f"/pages/{slugs['antigo']}/archive")
 
     print(f"{workspace}: {len(CARDS)} cards on 2 boards, {len(PAGES) + 1} pages, {len(text.AGENTS)} agents")

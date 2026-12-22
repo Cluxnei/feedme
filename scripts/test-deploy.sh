@@ -397,6 +397,36 @@ runs 1.7.0
 succeeds "healthy" ctl status
 passed "restore, keeping the database it replaced"
 
+# --- Attached files ----------------------------------------------------------------------------------
+
+token=$(feedme admin create-agent --workspace casa --name filer --as ana 2>/dev/null)
+agent() {
+    docker exec -i -e FEEDME_URL=http://127.0.0.1:3000 -e FEEDME_TOKEN="$token" "$name-feedme-1" /feedme "$@"
+}
+card=$(agent card create Files --json | grep -o '"key":"[^"]*"' | head -n 1 | cut -d '"' -f 4)
+# attach <name>: prints the file's id. Its author has one too, in the same answer.
+attach() {
+    printf 'content of %s' "$1" | agent card attach "$card" - --name "$1" --json |
+        python3 -c 'import json, sys; print(json.load(sys.stdin)["items"][0]["id"])'
+}
+one=$(attach one.txt)
+succeeds 'files: 1 new' ctl backup
+two=$(attach two.txt)
+succeeds 'files: 1 new' ctl backup
+succeeds 'files: 0 new' ctl backup
+backup=$(host 'ls backups/daily-* | tail -n 1')
+agent attachment remove "$one" >/dev/null
+feedme admin delete-removed-files >/dev/null
+[ -z "$(in_volume find /data/files -name "$one")" ] || fail "the file is still in the volume"
+# It leaves the copy later than the volume, and comes back with a database that knows it.
+succeeds 'files: 0 new' ctl backup
+host "ls backups/files-removed/*/$one" >/dev/null || fail "the copy of the removed file is gone"
+succeeds "restored" ctl restore "$backup"
+for file in "$one:one.txt" "$two:two.txt"; do
+    [ "$(agent attachment get "${file%%:*}" -o -)" = "content of ${file#*:}" ] || fail "${file#*:} did not come back"
+done
+passed "backups copy each file once, and a restore brings back the ones that are gone"
+
 # --- A person's downgrade, and a dropped connection --------------------------------------------------
 
 succeeds 'running 1.0.0' ctl deploy --allow-downgrade 1.0.0 "${releases[1.0.0]}"

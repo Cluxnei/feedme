@@ -2,8 +2,10 @@
 //! Documented in docs/api.md.
 
 mod agents;
+mod attachments;
 mod board;
 mod events;
+mod reports;
 mod search;
 mod wiki;
 mod workspaces;
@@ -15,6 +17,7 @@ use axum::{Json, Router, routing::get};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use crate::http::client_address;
 use crate::service::{Actor, auth, auth::Credential};
 use crate::{App, Error};
 
@@ -25,8 +28,10 @@ pub fn router() -> Router<App> {
         .merge(agents::router())
         .merge(events::router())
         .merge(search::router())
+        .merge(reports::router())
         .merge(board::router())
         .merge(wiki::router())
+        .merge(attachments::router())
         .fallback(async || ApiError(Error::NotFound("endpoint")))
         .method_not_allowed_fallback(async || {
             error_response(
@@ -100,6 +105,7 @@ impl FromRequestParts<App> for Caller {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, app: &App) -> ApiResult<Self> {
+        let client = client_address(app, &parts.headers, &parts.extensions);
         let token = parts
             .headers
             .get(header::AUTHORIZATION)
@@ -108,11 +114,11 @@ impl FromRequestParts<App> for Caller {
             .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
             .map(|(_, token)| token.trim().to_owned())
             .filter(|token| !token.is_empty())
-            .ok_or(Error::NoToken)?;
+            .ok_or_else(|| auth::refuse_without_credential(app, &client))?;
         let credential = Credential::Token(token);
         let actor = {
             let credential = credential.clone();
-            app.call(move |app| auth::authenticate(app, &credential))
+            app.call(move |app| auth::admit(app, &credential, &client))
                 .await
                 .map_err(|error| match error {
                     Error::Unauthenticated => Error::TokenRefused,

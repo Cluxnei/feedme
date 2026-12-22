@@ -42,11 +42,20 @@ impl IntoResponse for WebError {
             tracing::error!("{cause:#}");
         }
         let status = StatusCode::from_u16(error.status()).expect("a valid status");
+        let retry_after = match error {
+            Error::RateLimited { retry_after } => Some(retry_after),
+            _ => None,
+        };
         let notice = match error {
             Error::Suspended(notice) => Some(notice),
             _ => None,
         };
-        (status, Extension(Failure(notice))).into_response()
+        let mut response = (status, Extension(Failure(notice))).into_response();
+        if let Some(seconds) = retry_after {
+            let headers = response.headers_mut();
+            headers.insert(header::RETRY_AFTER, seconds.into());
+        }
+        response
     }
 }
 
@@ -105,6 +114,42 @@ fn page(lang: Language, status: StatusCode) -> Html {
             lang.pick(
                 "You do not have permission to do this. If you sent a form, reload the page and try again.",
                 "Você não tem permissão para isso. Se enviou um formulário, recarregue a página e tente de novo.",
+            ),
+        ),
+        StatusCode::PAYLOAD_TOO_LARGE => (
+            lang.pick("Too large", "Grande demais"),
+            lang.pick(
+                "The comment was not posted. Go back, and choose smaller images or fewer of them.",
+                "O comentário não foi publicado. Volte e escolha imagens menores, ou menos imagens.",
+            ),
+        ),
+        // Of what people can do here, only an image can find no room.
+        StatusCode::CONFLICT => (
+            lang.pick("No room for more files", "Não cabem mais arquivos"),
+            lang.pick(
+                "The comment was not posted: the card or the workspace has all the files it can. Go back, and post it without images.",
+                "O comentário não foi publicado: o card ou o workspace já tem todos os arquivos que pode. Volte e publique sem imagens.",
+            ),
+        ),
+        StatusCode::UNPROCESSABLE_ENTITY => (
+            lang.pick("Not accepted", "Não foi aceito"),
+            lang.pick(
+                "A comment takes text, and up to 10 PNG, JPEG, WebP or GIF images. Go back and check them.",
+                "Um comentário aceita texto e até 10 imagens PNG, JPEG, WebP ou GIF. Volte e confira.",
+            ),
+        ),
+        StatusCode::SERVICE_UNAVAILABLE => (
+            lang.pick("Files are not available now", "Os arquivos estão fora do ar"),
+            lang.pick(
+                "Everything else works. A comment with images was not posted: go back and try again in a while, or post it without them.",
+                "O resto funciona. Um comentário com imagens não foi publicado: volte e tente de novo daqui a pouco, ou publique sem elas.",
+            ),
+        ),
+        StatusCode::TOO_MANY_REQUESTS => (
+            lang.pick("Too many requests", "Pedidos demais"),
+            lang.pick(
+                "Your account is asking for far more than usual. Wait a minute and reload the page.",
+                "Sua conta está fazendo muito mais pedidos do que o normal. Espere um minuto e recarregue a página.",
             ),
         ),
         StatusCode::INTERNAL_SERVER_ERROR => (

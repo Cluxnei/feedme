@@ -3,6 +3,8 @@ use std::io::{BufRead, IsTerminal};
 use anyhow::{Context, bail};
 use clap::Subcommand;
 
+use super::storage::{Backend, Storage};
+use crate::service::attachments::cleaning;
 use crate::service::{Actor, Role, agents, members, tokens, users, workspaces};
 use crate::{App, Config, Language};
 
@@ -79,6 +81,27 @@ enum Command {
         #[arg(long)]
         role: Role,
     },
+    /// Copy every attached file from one storage to another, and check each
+    ///
+    /// Both are set as for `serve`. Copy while feedme runs, stop it, copy again for what came meanwhile,
+    /// and start it with the new FEEDME_STORAGE. It can be stopped and run again: what was copied is
+    /// checked, and not sent twice. Nothing is deleted from where the files come from.
+    CopyFiles {
+        #[arg(long, value_enum)]
+        from: Backend,
+        #[arg(long, value_enum)]
+        to: Backend,
+        #[command(flatten)]
+        storage: Storage,
+    },
+    /// Delete the bytes of removed files now, instead of some weeks after
+    ///
+    /// For a file that should never have been attached, or to have room. A database restored from a backup
+    /// will not find them.
+    DeleteRemovedFiles {
+        #[command(flatten)]
+        storage: Storage,
+    },
     /// Create an agent and print its first API token, once
     CreateAgent {
         #[arg(long)]
@@ -96,7 +119,12 @@ enum Command {
 }
 
 pub fn run(args: Args) -> anyhow::Result<()> {
-    let app = App::open(Config::new(args.database.prepared()?)).map_err(super::explain)?;
+    let database = args.database.prepared()?;
+    let mut config = Config::new(database.clone());
+    if let Command::DeleteRemovedFiles { storage } = &args.command {
+        config.storage = storage.config(storage.storage, &database)?;
+    }
+    let app = App::open(config).map_err(super::explain)?;
     let actor = Actor::System;
     match args.command {
         Command::Init {
@@ -166,6 +194,35 @@ pub fn run(args: Args) -> anyhow::Result<()> {
         } => {
             members::set(&app, &actor, &workspace, &username, role).map_err(super::explain)?;
             println!("{username} is a {} of {workspace}", role.as_str());
+        }
+        Command::CopyFiles { from, to, storage } => {
+            if from == to {
+                bail!("--from and --to are the same");
+            }
+            let open = |backend| storage.config(backend, &database)?.open();
+            let (from, to) = (open(from)?, open(to)?);
+            let mut shown = std::time::Instant::now();
+            let done = cleaning::copy(&app, &*from, &*to, |done| {
+                if shown.elapsed().as_secs() >= 5 {
+                    shown = std::time::Instant::now();
+                    eprintln!("{} copied, {} there already", done.copied, done.there);
+                }
+            });
+            let done = done
+                .map_err(super::explain)
+                .context("stopped: run it again to go on")?;
+            println!(
+                "{} copied, {} there already, all checked",
+                done.copied, done.there
+            );
+            if !done.bad.is_empty() {
+                let bad = done.bad.join("\n  ");
+                bail!("missing or damaged where they come from, by id:\n  {bad}");
+            }
+        }
+        Command::DeleteRemovedFiles { .. } => {
+            let deleted = cleaning::delete_due(&app, true).map_err(super::explain)?;
+            println!("deleted {deleted} files");
         }
         Command::CreateAgent {
             workspace,

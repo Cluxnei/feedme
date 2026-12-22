@@ -93,11 +93,24 @@
 .items > li + li { border-top: 1px solid var(--line); }
 .items .end { margin-left: auto; flex-wrap: nowrap; }
 .items a { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.report { margin-top: 24px; font-size: 12px; }
+.report a { color: var(--muted); }
+.reported { max-height: 420px; padding: 8px 10px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .facts { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; }
 .admin { max-width: 672px; margin: 0 auto; padding: 20px 16px 48px; }
 .admin h1 { margin-right: auto; overflow-wrap: anywhere; }
 .admin .items p { overflow-wrap: anywhere; }
+/* Wider than the rest of its page, and scrolls by itself on a narrow screen. */
+.usage { overflow-x: auto; }
+.usage table { width: 100%; border-collapse: collapse; }
+.usage tr { border-bottom: 1px solid var(--line); }
+.usage th, .usage td { padding: 7px 8px; text-align: left; vertical-align: top; }
+.usage th:first-child { position: sticky; left: 0; min-width: 150px; padding-left: 0; background: var(--bg); overflow-wrap: anywhere; }
+.usage thead th { color: var(--muted); font-size: 12px; font-weight: 400; vertical-align: bottom; }
+.usage .number { font-variant-numeric: tabular-nums; text-align: right; }
+.usage .unusual { max-width: 260px; color: var(--accent); font-size: 12px; font-weight: 400; }
+.admin.wide { max-width: 960px; }
 
 /* The agents of a workspace: web/agents.rs */
 .agents { max-width: 760px; }

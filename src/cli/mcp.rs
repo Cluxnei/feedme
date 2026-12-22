@@ -150,6 +150,15 @@ impl Bridge {
                 let said = said.unwrap_or_else(|| "authentication required".into());
                 bail!("feedme refused the token: {said}. Ask your user for another")
             }
+            answer if status == 429 => {
+                let said = answer
+                    .ok()
+                    .and_then(|answer| answer["error"]["message"].as_str().map(str::to_owned));
+                bail!(
+                    "{}",
+                    said.unwrap_or_else(|| "too many requests: wait a minute".into())
+                )
+            }
             _ => bail!(
                 "{} answered {status}, not as an MCP server: check the URL",
                 self.endpoint

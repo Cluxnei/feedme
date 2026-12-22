@@ -5,6 +5,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode, header};
 use feedme::service::{Actor, Role, agents, members, tokens, users, workspaces};
+use feedme::store::{S3, StorageConfig};
 use feedme::{App, Config, Language, http};
 use http_body_util::BodyExt;
 use serde_json::Value;
@@ -26,10 +27,33 @@ pub struct World {
     pub outsider: Actor,
 }
 
+/// Of a database in this folder. Its files are beside it or, with FEEDME_TEST_S3_ENDPOINT, in the bucket
+/// `feedme-test` of that service, under a prefix of their own: the same tests run on both.
+pub fn config(dir: &TempDir) -> Config {
+    let mut config = Config::new(dir.path().join("test.db"));
+    if let Ok(endpoint) = std::env::var("FEEDME_TEST_S3_ENDPOINT") {
+        let name = dir.path().file_name().unwrap().to_string_lossy();
+        let of = |name: &str| std::env::var(name).expect(name);
+        config.storage = StorageConfig::S3(S3 {
+            endpoint,
+            region: "us-east-1".into(),
+            bucket: "feedme-test".into(),
+            prefix: format!(
+                "run-{}",
+                name.replace(|c: char| !c.is_ascii_alphanumeric(), "")
+            ),
+            path_style: true,
+            access_key: of("FEEDME_TEST_S3_KEY"),
+            secret_key: of("FEEDME_TEST_S3_SECRET"),
+        });
+    }
+    config
+}
+
 impl World {
     pub fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let app = App::open(Config::new(dir.path().join("test.db"))).unwrap();
+        let app = App::open(config(&dir)).unwrap();
         let user = |name: &str, is_admin| {
             let new = users::NewUser {
                 username: name.into(),

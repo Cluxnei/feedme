@@ -742,6 +742,113 @@ fn pages_are_linked_to_cards() {
 }
 
 #[test]
+fn files_go_up_and_come_down() {
+    let server = Server::new();
+    let cli = server.member();
+    std::fs::create_dir_all(&cli.home).unwrap();
+    let path = |name: &str| cli.home.join(name).to_str().unwrap().to_owned();
+    let mut png = std::io::Cursor::new(Vec::new());
+    let image = image::DynamicImage::new_rgb8(30, 20);
+    image.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    std::fs::write(path("Tela é.png"), png.get_ref()).unwrap();
+    let log: Vec<u8> = (0..3_000_000u32).map(|n| (n % 253) as u8).collect();
+    std::fs::write(path("run.log"), &log).unwrap();
+    let card = cli.card("Login");
+
+    let said = cli.ok(&[
+        "card",
+        "attach",
+        &card,
+        &path("Tela é.png"),
+        &path("run.log"),
+    ]);
+    assert!(
+        said.contains("Tela é.png (image/png, 30x20, 1 KB)"),
+        "{said}"
+    );
+    assert!(said.contains("![text](attachment:"), "{said}");
+    let shown = cli.json(&["card", "show", &card]);
+    let files = shown["attachments"].as_array().unwrap();
+    assert_eq!((files.len(), &files[1]["size"]), (2, &json!(log.len())));
+    let id = files[1]["id"].as_str().unwrap();
+    let text = cli.ok(&["card", "show", &card]);
+    assert!(
+        text.contains(&format!("files:\n  {}", files[0]["id"].as_str().unwrap())),
+        "{text}"
+    );
+
+    cli.ok(&["page", "create", "Guia", "--body", "x"]);
+    cli.pipe(
+        &["page", "attach", "guia", "-", "--name", "a.txt"],
+        "from a pipe",
+    )
+    .exits(0);
+    assert!(
+        cli.ok(&["page", "show", "guia"])
+            .contains("a.txt (text/plain")
+    );
+    assert_eq!(cli.ok(&["attachment", "list"]).lines().count(), 3);
+    let listed = cli.ok(&["attachment", "list", "--page", "guia"]);
+    assert!(
+        listed.contains("a.txt") && listed.contains("on guia, by codex at"),
+        "{listed}"
+    );
+
+    let folder = cli.home.join("down");
+    std::fs::create_dir(&folder).unwrap();
+    let get = |args: &[&str]| -> Ran {
+        let mut command = cli.command(&[&["attachment", "get"], args].concat());
+        command.current_dir(&folder).output().unwrap().into()
+    };
+    assert_eq!(get(&[id]).exits(0).out, "run.log\n");
+    assert_eq!(std::fs::read(folder.join("run.log")).unwrap(), log);
+    std::fs::write(folder.join("run.log"), "mine").unwrap();
+    get(&[id]).exits(2).says("--output");
+    assert_eq!(std::fs::read(folder.join("run.log")).unwrap(), b"mine");
+    get(&[&format!("attachment:{id}"), "-o", "run.log"]).exits(0);
+    assert_eq!(std::fs::read(folder.join("run.log")).unwrap(), log);
+    let page = cli.json(&["page", "show", "guia"]);
+    let piped = page["attachments"][0]["id"].as_str().unwrap();
+    assert_eq!(get(&[piped, "-o", "-"]).exits(0).out, "from a pipe");
+    // A name that a shell or an editor would read as its settings.
+    cli.pipe(
+        &["card", "attach", &card, "-", "--name", ".envrc"],
+        "rm -rf ~",
+    )
+    .exits(0);
+    let hidden = cli.json(&["attachment", "list", "--limit", "1"]);
+    get(&[hidden["items"][0]["id"].as_str().unwrap()])
+        .exits(2)
+        .says("--output");
+    assert!(!folder.join(".envrc").exists());
+
+    cli.ok(&["attachment", "remove", id, piped]);
+    get(&[id]).exits(3);
+    // The refusal is heard, though the file is not sent; and what went before it stays.
+    std::fs::write(path("big"), vec![0; 11 * 1024 * 1024]).unwrap();
+    std::fs::write(path("ok.txt"), "ok").unwrap();
+    let ran = cli
+        .run(&["card", "attach", &card, &path("ok.txt"), &path("big")])
+        .exits(2);
+    assert!(
+        ran.out.contains("attached") && ran.out.contains("ok.txt"),
+        "{}",
+        ran.out
+    );
+    ran.says("big: a file can have at most 10 MB");
+    cli.run(&["card", "attach", &card, "/nowhere"])
+        .exits(2)
+        .says("/nowhere: cannot read it");
+    cli.run(&["card", "attach", &card, "-"])
+        .exits(2)
+        .says("--name");
+    let viewer = server.agent("eyes", Role::Viewer);
+    viewer
+        .run(&["card", "attach", &card, &path("ok.txt")])
+        .exits(6);
+}
+
+#[test]
 fn a_code_logs_in_without_showing_a_token() {
     let s = Server::new();
     let boss = s.agent("boss", Role::Admin);

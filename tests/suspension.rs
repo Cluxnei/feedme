@@ -657,7 +657,10 @@ fn everything_is_in_an_audit_log_that_does_not_change() {
 
 // ---- /admin ----
 
-const PATHS: [&str; 6] = [
+const PATHS: [&str; 9] = [
+    "/admin/reports",
+    "/admin/reports?closed=true",
+    "/admin/usage",
     "/admin",
     "/admin/log",
     "/admin/find?kind=user&name=ana",

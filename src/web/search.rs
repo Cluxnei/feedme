@@ -70,6 +70,10 @@ fn result(lang: Language, ws: &str, hit: &Hit) -> Html {
     let (kind, href) = board::link(lang, ws, &hit.kind, &hit.id)
         .or_else(|| wiki::link(lang, ws, &hit.kind, &hit.id))
         .unwrap_or_else(|| match hit.kind.as_str() {
+            "attachment" => (
+                lang.pick("file", "arquivo"),
+                format!("/w/{ws}/files/{}/place", hit.id),
+            ),
             "agent" => (
                 lang.pick("agent", "agente"),
                 format!("/w/{ws}/activity?actor={}", hit.id),

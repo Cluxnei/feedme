@@ -142,3 +142,29 @@ fn line(event: &Value) -> String {
     }
     line
 }
+
+#[derive(clap::Args)]
+pub struct Report {
+    #[arg(value_parser = ["card", "comment", "page", "workspace"])]
+    what: String,
+    /// A card's key, a comment's id, or a page's slug. Nothing for the workspace
+    id: Option<String>,
+    /// What is wrong with it
+    #[arg(long)]
+    reason: String,
+}
+
+pub fn report(args: Report, client: &Client, output: Output) -> Result<()> {
+    let mut new = serde_json::json!({ "type": args.what, "reason": args.reason });
+    if let Some(id) = args.id {
+        new["id"] = id.into();
+    }
+    let receipt = client.send(ureq::http::Method::POST, &["reports"], new)?;
+    output.show(&receipt, |receipt| {
+        format!(
+            "reported, with the reference {}",
+            text(receipt, "/reference")
+        )
+    });
+    Ok(())
+}

@@ -5,9 +5,15 @@ mod common;
 use std::collections::BTreeSet;
 use std::process::Stdio;
 
-use axum::http::StatusCode;
+use axum::body::Body;
+use axum::http::{Request, Response, StatusCode, header};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use common::{TestAgent, World, text as body_text};
+use feedme::App;
+use feedme::service::audit::Via;
 use feedme::service::board::{boards, cards, claims, comments};
+use feedme::service::suspensions::{self, NewSuspension};
+use feedme::service::usage::{self, Limits, Window};
 use feedme::service::{Role, agents, tokens, wiki};
 use rmcp::model::{CallToolRequestParams, ProtocolVersion};
 use rmcp::service::{RoleClient, RunningService};
@@ -24,7 +30,10 @@ struct Server {
 }
 
 async fn serve() -> Server {
-    let w = World::new();
+    serve_world(World::new()).await
+}
+
+async fn serve_world(w: World) -> Server {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let router = w.router();
@@ -124,7 +133,7 @@ async fn serves_both_transports_and_both_generations_of_the_protocol() {
     ] {
         let info = serde_json::to_value(client.0.peer_info()).unwrap();
         has(&info.to_string(), &["Working loop", "feedme"]);
-        assert_eq!(client.0.list_all_tools().await.unwrap().len(), 16);
+        assert_eq!(client.0.list_all_tools().await.unwrap().len(), 19);
         let overview = client.ok("overview", json!({})).await;
         has(
             &overview,
@@ -653,6 +662,322 @@ async fn pages_are_linked_to_cards() {
         .await;
 }
 
+fn picture(width: u32, height: u32) -> Vec<u8> {
+    let image = image::RgbImage::from_fn(width, height, |x, y| {
+        image::Rgb([(x * 7) as u8, (y * 13) as u8, (x * y) as u8])
+    });
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    let image = image::DynamicImage::from(image);
+    image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+    bytes.into_inner()
+}
+
+/// Runs the command that `attach_file` gives, for a file with this name and content.
+async fn run_upload(s: &Server, given: &str, name: &str, content: &[u8]) -> String {
+    let file = s.w.dir.path().join(name);
+    std::fs::write(&file, content).unwrap();
+    let command = given
+        .lines()
+        .find(|line| line.starts_with("curl "))
+        .unwrap();
+    let command = command.replace("FILE", file.to_str().unwrap());
+    let ran = Command::new("sh")
+        .args(["-c", &command])
+        .output()
+        .await
+        .unwrap();
+    assert!(ran.status.success(), "{command}: {ran:?}");
+    String::from_utf8(ran.stdout).unwrap()
+}
+
+#[tokio::test]
+async fn files_are_sent_from_a_shell_and_seen_as_images() {
+    let s = serve().await;
+    let (agent, bot) = s.agent("bot", Role::Member).await;
+    let (_, viewer) = s.agent("eyes", Role::Viewer).await;
+    bot.ok("create_card", json!({ "title": "Login" })).await;
+    bot.ok("create_page", json!({ "title": "Guia", "body": "x" }))
+        .await;
+
+    let given = bot.ok("attach_file", json!({ "card": "CAS-1" })).await;
+    has(&given, &["10 MB", "10 minutes", &s.url]);
+    assert!(!given.contains(&agent.token));
+    let large = picture(2000, 500);
+    let sent = run_upload(&s, &given, "tela de login.png", &large).await;
+    has(
+        &sent,
+        &[
+            "image/png 2000x500",
+            "tela de login.png",
+            "![text](attachment:",
+        ],
+    );
+    let id = sent
+        .split_once("attachment:")
+        .unwrap()
+        .1
+        .split(')')
+        .next()
+        .unwrap()
+        .to_owned();
+    // One address takes several.
+    let log = run_upload(&s, &given, "server.log", b"line one\nline two").await;
+    has(&log, &["text/plain", ": [text](attachment:"]);
+    let log_id = log
+        .split_once("attachment:")
+        .unwrap()
+        .1
+        .split(')')
+        .next()
+        .unwrap()
+        .to_owned();
+    let small = picture(30, 20);
+    let on_page = bot.ok("attach_file", json!({ "page": "guia" })).await;
+    let sent = run_upload(&s, &on_page, "b.png", &small).await;
+    let small_id = sent
+        .split_once("attachment:")
+        .unwrap()
+        .1
+        .split(')')
+        .next()
+        .unwrap();
+
+    let card = viewer.ok("get_card", json!({ "card": "CAS-1" })).await;
+    has(
+        &card,
+        &["files (view_file", &id, "tela de login.png", "server.log"],
+    );
+    let page = viewer.ok("read_page", json!({ "page": "guia" })).await;
+    has(&page, &["files (view_file", "b.png"]);
+    let found = viewer
+        .ok("search", json!({ "query": "tela", "kind": "attachment" }))
+        .await;
+    has(
+        &found,
+        &[&format!("attachment {id} on CAS-1 — tela de login.png")],
+    );
+    has(
+        &bot.ok("activity", json!({ "card": "CAS-1" })).await,
+        &["file_attached", "server.log"],
+    );
+
+    let view = async |id: &str| {
+        let Value::Object(arguments) = json!({ "file": id }) else {
+            unreachable!()
+        };
+        let request = CallToolRequestParams::new("view_file").with_arguments(arguments);
+        let result = viewer.0.call_tool(request).await.unwrap();
+        let result = serde_json::to_value(result).unwrap();
+        let (text, image) = (&result["content"][0], &result["content"][1]);
+        has(text["text"].as_str().unwrap(), &["image/png", ", bot "]);
+        assert_eq!(image["type"], "image");
+        let data = STANDARD.decode(image["data"].as_str().unwrap()).unwrap();
+        (image["mimeType"].as_str().unwrap().to_owned(), data)
+    };
+    // A large one is made smaller, and a small one is as it was sent.
+    let (kind, seen) = view(&format!("attachment:{id}")).await;
+    assert_eq!(kind, "image/jpeg");
+    assert_eq!(image::load_from_memory(&seen).unwrap().width(), 1568);
+    assert_eq!(view(small_id).await, ("image/png".into(), small));
+    let text = viewer.ok("view_file", json!({ "file": log_id })).await;
+    has(&text, &["on CAS-1", "line one\nline two"]);
+
+    viewer
+        .refused("attach_file", json!({ "card": "CAS-1" }), &["member role"])
+        .await;
+    viewer
+        .refused("attach_file", json!({ "remove": id }), &["member role"])
+        .await;
+    bot.refused(
+        "attach_file",
+        json!({}),
+        &["give one of card, page and remove"],
+    )
+    .await;
+    bot.refused(
+        "attach_file",
+        json!({ "card": "CAS-9" }),
+        &["card not found"],
+    )
+    .await;
+    bot.refused(
+        "view_file",
+        json!({ "file": "x" }),
+        &["attachment not found", "get_card"],
+    )
+    .await;
+    bot.ok("attach_file", json!({ "remove": log_id })).await;
+    bot.refused(
+        "view_file",
+        json!({ "file": log_id }),
+        &["attachment not found"],
+    )
+    .await;
+
+    // Too large, a wrong address, and one of an agent that lost its token.
+    let refused = run_upload(&s, &given, "big.bin", &vec![1; 10 * 1024 * 1024 + 1]).await;
+    has(&refused, &["at most 10 MB"]);
+    let wrong = given.replace("/upload/", "/upload/x");
+    has(
+        &run_upload(&s, &wrong, "a.txt", b"x").await,
+        &["not found", "attach_file gives another"],
+    );
+    tokens::revoke(&s.w.app, &s.w.root, "casa", "bot", &agent.token_id).unwrap();
+    let revoked = run_upload(&s, &given, "a.txt", b"x").await;
+    has(&revoked, &["authentication required"]);
+    assert_eq!(s.w.count("SELECT count(*) FROM attachments"), 2);
+}
+
+/// A server whose brake has these limits.
+async fn serve_limited(limits: Limits) -> Server {
+    let mut w = World::new();
+    let mut config = common::config(&w.dir);
+    config.limits = limits;
+    w.app = App::open(config).unwrap();
+    serve_world(w).await
+}
+
+/// Sends a file to the address that `attach_file` gave, or to one like it.
+async fn send_to(s: &Server, secret: &str) -> Response<Body> {
+    send_as(s, secret, "a.txt").await
+}
+
+async fn send_as(s: &Server, secret: &str, name: &str) -> Response<Body> {
+    let request = Request::builder()
+        .method("PUT")
+        .uri(format!("/upload/{secret}/{name}"))
+        .body(Body::from("hello"))
+        .unwrap();
+    s.w.send(request).await
+}
+
+/// The secret in the address that `attach_file` gives on a new card.
+async fn secret_for_a_card(bot: &Client) -> String {
+    bot.ok("create_card", json!({ "title": "Login" })).await;
+    let given = bot.ok("attach_file", json!({ "card": "CAS-1" })).await;
+    let after = given.split_once("/upload/").unwrap().1;
+    after.split('/').next().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn an_upload_is_a_request_of_its_agent_and_the_brake_stops_it() {
+    let limits = Limits {
+        requests: 10,
+        ..Limits::default()
+    };
+    let s = serve_limited(limits).await;
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    let secret = secret_for_a_card(&bot).await;
+    let requests = || {
+        usage::flush(&s.w.app).unwrap();
+        let rows = usage::report(&s.w.app, &s.w.root, Window::Hour, None).unwrap();
+        let row = rows.into_iter().find(|row| row.name == "casa/bot");
+        row.unwrap().requests
+    };
+    let before = requests();
+    assert_eq!(send_to(&s, &secret).await.status(), StatusCode::CREATED);
+    assert_eq!(requests(), before + 1);
+
+    let mut sent = 1;
+    let refused = loop {
+        let response = send_as(&s, &secret, &format!("{sent}.txt")).await;
+        if response.status() != StatusCode::CREATED {
+            break response;
+        }
+        sent += 1;
+        assert!(sent <= 20, "the brake never came");
+    };
+    assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(refused.headers().contains_key(header::RETRY_AFTER));
+    has(&body_text(refused).await, &["error: too many requests"]);
+    assert_eq!(s.w.count("SELECT count(*) FROM attachments"), sent);
+}
+
+#[tokio::test]
+async fn guessing_upload_addresses_is_held_up() {
+    let limits = Limits {
+        refused: 3,
+        ..Limits::default()
+    };
+    let s = serve_limited(limits).await;
+    // Twice the limit can come at once.
+    for n in 0..6 {
+        let response = send_to(&s, &format!("guess{n}")).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+    let response = send_to(&s, "another").await;
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(response.headers().contains_key(header::RETRY_AFTER));
+}
+
+#[tokio::test]
+async fn the_upload_address_of_a_suspended_agent_attaches_nothing() {
+    let s = serve().await;
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    let secret = secret_for_a_card(&bot).await;
+    let new = NewSuspension {
+        reason: "spam".into(),
+        ..NewSuspension::default()
+    };
+    let kind = suspensions::Kind::Agent;
+    suspensions::suspend(&s.w.app, &s.w.root, Via::Web, kind, "casa/bot", new).unwrap();
+    let response = send_to(&s, &secret).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    has(
+        &body_text(response).await,
+        &["error: this agent is suspended", "spam"],
+    );
+    assert_eq!(s.w.count("SELECT count(*) FROM attachments"), 0);
+}
+
+#[tokio::test]
+async fn looking_at_a_file_waits_for_room_as_an_upload_does() {
+    let s = serve().await;
+    let (agent, bot) = s.agent("bot", Role::Member).await;
+    let (_, other) = s.agent("other", Role::Member).await;
+    bot.ok("create_card", json!({ "title": "Login" })).await;
+    let given = bot.ok("attach_file", json!({ "card": "CAS-1" })).await;
+    let sent = run_upload(&s, &given, "a.log", b"hello").await;
+    let id = sent
+        .split_once("attachment:")
+        .unwrap()
+        .1
+        .split(')')
+        .next()
+        .unwrap();
+
+    // Uploads that say they are large and then send nothing: together they take all the room that one
+    // agent can have.
+    let address = s.url.strip_prefix("http://").unwrap();
+    let mut stalled = Vec::new();
+    for n in 0..9 {
+        let mut upload = tokio::net::TcpStream::connect(address).await.unwrap();
+        let head = format!(
+            "POST /api/v1/workspaces/casa/cards/CAS-1/attachments?name={n} HTTP/1.1\r\nhost: a\r\n\
+             authorization: Bearer {}\r\ncontent-length: 10485760\r\n\r\nx",
+            agent.token
+        );
+        upload.write_all(head.as_bytes()).await.unwrap();
+        stalled.push(upload);
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
+    let view = bot.ok("view_file", json!({ "file": id }));
+    tokio::pin!(view);
+    let soon = std::time::Duration::from_millis(500);
+    assert!(tokio::time::timeout(soon, &mut view).await.is_err());
+    // Everything else goes on, and so do the others: what one holds is never all there is.
+    has(
+        &other.ok("view_file", json!({ "file": id })).await,
+        &["hello"],
+    );
+    has(
+        &bot.ok("get_card", json!({ "card": "CAS-1" })).await,
+        &["a.log"],
+    );
+    drop(stalled);
+    has(&view.await, &["hello"]);
+}
+
 #[tokio::test]
 async fn another_workspace_does_not_exist() {
     let s = serve().await;
@@ -869,7 +1194,7 @@ async fn definitions_are_strict_annotated_and_small() {
     }
     // Every session of every agent pays for this: some 4 characters a token.
     let size = tools.to_string().len();
-    assert!(size < 13_000, "tools/list has {size} bytes");
+    assert!(size < 13_600, "tools/list has {size} bytes");
 }
 
 /// Follows the cursors to the end, and returns the lines of every answer.

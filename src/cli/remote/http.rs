@@ -1,13 +1,15 @@
 //! The one HTTP client: a server's JSON API, and its stream of events.
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use ureq::config::ConfigBuilder;
 use ureq::http::{Method, Request, Response, Uri, header};
 use ureq::tls::TlsConfig;
-use ureq::{Agent, Body};
+use ureq::typestate::AgentScope;
+use ureq::{Agent, Body, SendBody};
 
 use super::failure::{Failure, OTHER, Result, USAGE};
 use super::output::Output;
@@ -18,7 +20,21 @@ const CONNECT: Duration = Duration::from_secs(10);
 const CALL: Duration = Duration::from_secs(30);
 /// The stream says something every 15 seconds. This long without a word, it is dead.
 const SILENCE: Duration = Duration::from_secs(40);
+/// For a whole file, which a slow connection takes long to send.
+const FILE: Duration = Duration::from_secs(10 * 60);
 const MAX_ANSWER: u64 = 64 * 1024 * 1024;
+
+/// What every HTTP client here starts from: TLS, and answers of failure that can be read.
+pub fn agent() -> ConfigBuilder<AgentScope> {
+    // Deprecated for having no post-quantum key exchange. aws-lc has it, but is a heavier build,
+    // and what is protected here is a token that can be revoked.
+    #[allow(deprecated)]
+    let crypto = Arc::new(rustls::crypto::ring::default_provider());
+    let tls = TlsConfig::builder().unversioned_rustls_crypto_provider(crypto);
+    Agent::config_builder()
+        .tls_config(tls.build())
+        .http_status_as_error(false)
+}
 
 /// An address that may be sent a token.
 #[derive(Clone)]
@@ -88,15 +104,8 @@ impl Server {
 
     /// The one set-up of the HTTP client, whose calls take at most `timeout`.
     pub fn agent(&self, timeout: Duration) -> Agent {
-        // Deprecated for having no post-quantum key exchange. aws-lc has it, but is a heavier build,
-        // and what is protected here is a token that can be revoked.
-        #[allow(deprecated)]
-        let crypto = Arc::new(rustls::crypto::ring::default_provider());
-        let tls = TlsConfig::builder().unversioned_rustls_crypto_provider(crypto);
-        let mut config = Agent::config_builder()
-            .tls_config(tls.build())
+        let mut config = agent()
             .user_agent(concat!("feedme-cli/", env!("CARGO_PKG_VERSION")))
-            .http_status_as_error(false)
             // The token goes to the server it is for, and nowhere that one points to.
             .max_redirects(0)
             .max_redirects_will_error(false)
@@ -253,6 +262,56 @@ impl Client {
                 return Ok(json!({ "items": items, "next_cursor": null }));
             }
         }
+    }
+
+    /// Sends `size` bytes as they are.
+    pub fn upload(
+        &self,
+        path: &[&str],
+        query: &Query,
+        content: impl Read,
+        size: u64,
+    ) -> Result<Value> {
+        let path = [&["workspaces", self.workspace()?], path].concat();
+        let mut content = content;
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri(self.url(&path, query))
+            .header(header::AUTHORIZATION, &self.authorization)
+            .header(header::CONTENT_TYPE, "application/octet-stream")
+            .header(header::CONTENT_LENGTH, size)
+            // So that a refusal comes before the file is sent, and is read.
+            .header(header::EXPECT, "100-continue")
+            .body(SendBody::from_reader(&mut content))
+            .map_err(|error| Failure::usage(error.to_string()))?;
+        let request = self.agent.configure_request(request);
+        let request = request.timeout_global(Some(FILE)).build();
+        let answer = self.agent.run(request);
+        read(
+            &self.base,
+            answer.map_err(|error| self.unreachable(&error))?,
+        )
+    }
+
+    /// The bytes at a path under the workspace.
+    pub fn download(&self, path: &[&str]) -> Result<impl Read + use<>> {
+        let path = [&["workspaces", self.workspace()?], path].concat();
+        let request = Request::builder()
+            .uri(self.url(&path, &[]))
+            .header(header::AUTHORIZATION, &self.authorization)
+            .body(())
+            .map_err(|error| Failure::usage(error.to_string()))?;
+        let request = self.agent.configure_request(request);
+        let request = request.timeout_global(Some(FILE)).build();
+        let answer = self.agent.run(request);
+        let answer = answer.map_err(|error| self.unreachable(&error))?;
+        if answer.status() != 200 {
+            return Err(match read(&self.base, answer) {
+                Ok(_) => Failure::from_api(200, None),
+                Err(failure) => failure,
+            });
+        }
+        Ok(answer.into_body().into_reader())
     }
 
     /// The id of the latest event, 0 if there is none.

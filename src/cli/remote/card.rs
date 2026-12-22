@@ -12,7 +12,7 @@ use super::http::{Client, Follow, Paging, backoff};
 use super::input::{Body, duration, labels};
 use super::output::{Output, text, when, words};
 use super::page::ATTEMPTS;
-use super::{show_list, work};
+use super::{attachment, show_list, work};
 use crate::os::Stop;
 
 const PRIORITIES: [&str; 5] = ["none", "low", "medium", "high", "urgent"];
@@ -52,6 +52,12 @@ pub enum Command {
         /// Replace this comment of yours instead of adding one
         #[arg(long, value_name = "COMMENT_ID")]
         edit: Option<String>,
+    },
+    /// Attach files to a card: screenshots, logs
+    Attach {
+        card: String,
+        #[command(flatten)]
+        files: attachment::Files,
     },
     /// Make a card wait for another
     Block {
@@ -287,6 +293,9 @@ pub fn run(command: Command, client: Client, output: Output) -> Result<()> {
                 format!("{card} is yours until {}", when(claim, "/expires_at"))
             });
             return Ok(());
+        }
+        Command::Attach { card, files } => {
+            return attachment::attach(&client, output, ["cards", &card], files);
         }
         Command::Work(args) => return work::run(args, &client, output),
         Command::Show { card } => {
@@ -623,7 +632,14 @@ fn listen(client: Arc<Client>, output: Output, since: i64, sender: Sender<Signal
                     let verb = text(&event, "/verb");
                     let of_card = text(&event, "/subject/type") == "card";
                     // Claims, comments and order make nothing ready, and claims come in numbers.
-                    let idle = ["claimed", "commented", "comment_edited", "reordered"];
+                    let idle = [
+                        "claimed",
+                        "commented",
+                        "comment_edited",
+                        "reordered",
+                        "file_attached",
+                        "file_removed",
+                    ];
                     if of_card && idle.contains(&verb) {
                         continue;
                     }
@@ -733,6 +749,7 @@ pub fn describe(card: &Value) -> String {
             said += &format!("{name}: {value}\n");
         }
     }
+    said += &attachment::lines(card);
     match text(card, "/description") {
         "" => said,
         description => format!("{said}\n{description}"),

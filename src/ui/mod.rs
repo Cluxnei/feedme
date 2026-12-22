@@ -12,6 +12,7 @@ pub mod brand;
 pub mod comment;
 pub mod connect;
 pub mod diff;
+pub mod files;
 pub mod form;
 pub mod layout;
 pub mod live;
@@ -21,6 +22,7 @@ pub mod search;
 pub mod shell;
 pub mod suspension;
 pub mod tree;
+pub mod usage;
 pub mod wiki;
 
 pub use avatar::{Author, Who, avatar};
@@ -54,11 +56,13 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         wiki::samples(lang),
         activity::samples(lang),
         comment::samples(lang),
+        files::samples(lang),
         search::samples(lang),
         form::samples(lang),
         connect::samples(lang),
         login::samples(lang),
         suspension::samples(lang),
+        usage::samples(lang),
     ]
     .into_iter()
     .flatten()

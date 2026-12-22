@@ -95,7 +95,10 @@ pub(super) fn end_of_suspended(tx: &WriteTx, kind: suspensions::Kind, id: &str) 
 /// allows is what whoever made it still may do. A wrong, a used and an expired one get one answer.
 /// `client` is the address it came from, which attempts are counted against.
 pub fn exchange(app: &App, code: &str, client: &str) -> Result<CreatedToken> {
-    app.code_throttle().count(client, ATTEMPTS)?;
+    // A failure counts as a refused login of the address. It holds nothing up: the throttle does that.
+    app.code_throttle()
+        .count(client, ATTEMPTS)
+        .inspect_err(|_| app.usage().failed_login(None, client, true))?;
     let token = app.write(|tx| {
         let found: Option<(String, String, String, String)> = tx
             .query_row(
@@ -123,6 +126,11 @@ pub fn exchange(app: &App, code: &str, client: &str) -> Result<CreatedToken> {
         // It came with a token, for the other way to connect. That was not the way taken.
         connect::end_unused(tx, &access, &agent)?;
         tokens::insert(tx, &access, &agent, LABEL)
+    });
+    let token = token.inspect_err(|error| {
+        if !matches!(error, Error::Internal(_)) {
+            app.usage().failed_login(None, client, false);
+        }
     })?;
     app.code_throttle().forgive(client);
     Ok(token)
