@@ -254,7 +254,7 @@ import sqlite3
 database = sqlite3.connect('/data/feedme.db', timeout=30)
 database.execute('INSERT INTO schema_migrations VALUES (?, 0)', ('9000_$1',))
 database.commit()"
-    add_agent "written-on-$1"
+    add_agent "written-on-${1//./-}"
 }
 volume_has() { docker run --rm -v "${name}_data:/data:ro" "$python_image" test -s "/data/$1"; }
 
@@ -266,7 +266,7 @@ for _ in $(seq 100); do [ "$(docker inspect -f '{{.RestartCount}}' "$name-feedme
 [ "$(docker inspect -f '{{.RestartCount}}' "$name-feedme-1")" != 0 ] || fail "it did not restart"
 succeeds 'running 1.5.0' deploy 1.5.0
 runs 1.5.0
-[[ $(agents) == *written-on-1.4.0* ]] || fail "finishing an interrupted deploy lost writes"
+[[ $(agents) == *written-on-1-4-0* ]] || fail "finishing an interrupted deploy lost writes"
 passed "an interrupted deploy that served, and restarted, keeps its writes"
 
 interrupt 1.6.0
@@ -277,19 +277,19 @@ refuses 'a person has to choose' deploy 1.7.0
 if ! volume_has undo.db || ! volume_has feedme.db || ! host '[ -e deploying ]'; then
     fail "it did not keep both databases"
 fi
-[[ $(agents) == *written-on-1.6.0* ]] || fail "it changed the database"
+[[ $(agents) == *written-on-1-6-0* ]] || fail "it changed the database"
 succeeds 'rolled back to 1.5.0' ctl resolve back
 runs 1.5.0
-[[ $(agents) != *written-on-1.6.0* && $(agents) == *written-on-1.4.0* ]] || fail "back is not the database from before"
-[[ $(agents "$(host 'ls backups/replaced-* | tail -n 1')") == *written-on-1.6.0* ]] || fail "back lost the writes"
+[[ $(agents) != *written-on-1-6-0* && $(agents) == *written-on-1-4-0* ]] || fail "back is not the database from before"
+[[ $(agents "$(host 'ls backups/replaced-* | tail -n 1')") == *written-on-1-6-0* ]] || fail "back lost the writes"
 
 interrupt 1.6.0
 docker stop "$name-feedme-1" >/dev/null
 refuses 'a person has to choose' deploy 1.7.0
 succeeds 'kept 1.6.0, which is healthy' ctl resolve keep
 runs 1.6.0
-[[ $(agents) == *written-on-1.6.0* ]] || fail "keep lost the writes"
-[[ $(agents "$(host 'ls backups/undo-* | tail -n 1')") != *written-on-1.6.0* ]] || fail "keep lost the database from before"
+[[ $(agents) == *written-on-1-6-0* ]] || fail "keep lost the writes"
+[[ $(agents "$(host 'ls backups/undo-* | tail -n 1')") != *written-on-1-6-0* ]] || fail "keep lost the database from before"
 refuses 'nothing to choose' ctl resolve keep
 succeeds 'running 1.7.0' deploy 1.7.0
 passed "an interrupted deploy that does not answer is left to a person, who can keep it or go back"
