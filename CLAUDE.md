@@ -84,3 +84,5 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - Agents are square avatars, people round: use `Who`, do not draw your own.
 - An accent border means a card is being worked on; do not use it for anything else on a card.
 - `relative_time`'s wording is in `ui/basics.rs` and in `assets/live.js`: change both.
+- `[[slug]]` links pages only where `ui::markdown::markdown_with_pages` renders the text, with
+  `wiki::linked_pages` to resolve them. `wiki::text::OPTIONS` is how both sides parse markdown.

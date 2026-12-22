@@ -21,6 +21,9 @@ pub enum Error {
     },
     #[error("{0}")]
     Conflict(String),
+    /// An edit made on a version that is no longer the current one.
+    #[error("based on version {base}, but the current version is {current}")]
+    Stale { base: i64, current: i64 },
     #[error("too many attempts, try again in {retry_after} seconds")]
     RateLimited { retry_after: u64 },
     #[error("internal error")]
@@ -49,7 +52,7 @@ impl Error {
             Self::Forbidden(_) => "forbidden",
             Self::BadRequest(_) => "bad_request",
             Self::Invalid { .. } => "invalid",
-            Self::Conflict(_) => "conflict",
+            Self::Conflict(_) | Self::Stale { .. } => "conflict",
             Self::RateLimited { .. } => "rate_limited",
             Self::Internal(_) => "internal",
         }
@@ -62,7 +65,7 @@ impl Error {
             Self::Forbidden(_) => 403,
             Self::BadRequest(_) => 400,
             Self::Invalid { .. } => 422,
-            Self::Conflict(_) => 409,
+            Self::Conflict(_) | Self::Stale { .. } => 409,
             Self::RateLimited { .. } => 429,
             Self::Internal(_) => 500,
         }

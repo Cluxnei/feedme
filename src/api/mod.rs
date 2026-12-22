@@ -13,7 +13,7 @@ use axum::http::{HeaderValue, StatusCode, header, request::Parts};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router, routing::get};
 use serde::de::DeserializeOwned;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::service::{Actor, auth, auth::Credential};
 use crate::{App, Error};
@@ -40,7 +40,7 @@ pub fn router() -> Router<App> {
 
 pub type ApiResult<T> = Result<T, ApiError>;
 
-/// `{"error": {"code", "message", "field"?}}` with the matching status.
+/// `{"error": {"code", "message", "field"?, "current_version"?}}` with the matching status.
 pub struct ApiError(pub Error);
 
 impl From<Error> for ApiError {
@@ -49,10 +49,15 @@ impl From<Error> for ApiError {
     }
 }
 
-fn error_response(status: StatusCode, code: &str, message: &str, field: Option<&str>) -> Response {
+fn error_response(
+    status: StatusCode,
+    code: &str,
+    message: &str,
+    detail: Option<(&str, Value)>,
+) -> Response {
     let mut error = json!({ "code": code, "message": message });
-    if let Some(field) = field {
-        error["field"] = field.into();
+    if let Some((name, value)) = detail {
+        error[name] = value;
     }
     (status, Json(json!({ "error": error }))).into_response()
 }
@@ -64,11 +69,12 @@ impl IntoResponse for ApiError {
             tracing::error!("{cause:#}");
         }
         let status = StatusCode::from_u16(error.status()).expect("a valid status");
-        let field = match &error {
-            Error::Invalid { field, .. } => Some(*field),
+        let detail = match &error {
+            Error::Invalid { field, .. } => Some(("field", json!(field))),
+            Error::Stale { current, .. } => Some(("current_version", json!(current))),
             _ => None,
         };
-        let mut response = error_response(status, error.code(), &error.to_string(), field);
+        let mut response = error_response(status, error.code(), &error.to_string(), detail);
         let headers = response.headers_mut();
         match error {
             Error::Unauthenticated => {
