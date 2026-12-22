@@ -135,6 +135,8 @@ fn check_claimable(card: &Card) -> Result<()> {
         format!("{key} is archived")
     } else if card.column.kind == Kind::Done {
         format!("{key} is done")
+    } else if card.board_archived {
+        return Err(boards::Refusal::BoardArchived.into());
     } else if !card.ready {
         let blockers: Vec<&str> = card
             .pending_blockers()

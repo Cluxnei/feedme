@@ -11,21 +11,35 @@ use super::show_list;
 #[derive(clap::Subcommand)]
 pub enum Command {
     /// List the boards, with their columns and how many cards each has
-    List(Paging),
+    List {
+        /// The archived boards instead
+        #[arg(long)]
+        archived: bool,
+        #[command(flatten)]
+        paging: Paging,
+    },
     /// Show one, by name or id
     Show { board: String },
     /// Create a board. It starts with a column of each kind
     Create { name: String },
     /// Rename a board
     Rename { board: String, name: String },
+    /// Archive a board. Its cards stay readable, and none is ready. Not while an agent holds one
+    Archive { board: String },
+    /// Bring back an archived board
+    Unarchive { board: String },
     /// Show the prefix of new cards' keys, or set it (admins)
     Prefix { prefix: Option<String> },
 }
 
 pub fn run(command: Command, client: &Client, output: Output) -> Result<()> {
     let board = match command {
-        Command::List(paging) => {
-            let list = client.list(&["boards"], &[], &paging)?;
+        Command::List { archived, paging } => {
+            let query: Vec<_> = archived
+                .then(|| ("archived", "true".into()))
+                .into_iter()
+                .collect();
+            let list = client.list(&["boards"], &query, &paging)?;
             show_list(output, &list, "no boards", describe);
             return Ok(());
         }
@@ -45,18 +59,29 @@ pub fn run(command: Command, client: &Client, output: Output) -> Result<()> {
         Command::Rename { board, name } => {
             client.send(Method::PATCH, &["boards", &board], json!({ "name": name }))?
         }
+        Command::Archive { board } => archive(client, &board, true)?,
+        Command::Unarchive { board } => archive(client, &board, false)?,
     };
     output.show(&board, describe);
     Ok(())
 }
 
+fn archive(client: &Client, board: &str, archived: bool) -> Result<Value> {
+    let patch = json!({ "archived": archived });
+    client.send(Method::PATCH, &["boards", board], patch)
+}
+
 fn describe(board: &Value) -> String {
+    let archived = match board["archived_at"].is_string() {
+        true => " (archived)",
+        false => "",
+    };
     let columns = board["columns"].as_array().map(Vec::as_slice);
     let columns = columns.unwrap_or_default().iter();
     let columns: String = columns
         .map(|column| format!("\n  {}", describe_column(column)))
         .collect();
-    format!("{}{columns}", text(board, "/name"))
+    format!("{}{archived}{columns}", text(board, "/name"))
 }
 
 fn describe_column(column: &Value) -> String {

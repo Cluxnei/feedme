@@ -105,6 +105,22 @@ Windows, x86_64 and ARM64, with `install.ps1` and, on x86_64, the tests. A failu
 said in the notes. They link to MinGW-w64's libraries, and what CI tests on every pull request to Microsoft's: only
 the release's own job tries the very files that people get. They are not signed ([what that means](cli.md#on-windows)).
 
+## Security checks
+
+[security.yml](../.github/workflows/security.yml) runs every day, by hand, and on a pull request that changes
+dependencies, the Dockerfile, `deploy/` or a workflow. It checks the crates (advisories, licences that let feedme stay
+MIT, crates.io only) of `main` and of the last release; the published image and the ones the Dockerfile and `deploy/`
+use (high or critical, with a fix); the whole history for secrets; and the workflows. A red run says in its summary
+what to do.
+
+An exception says why and `until YYYY-MM-DD`, and the run fails after that day: `deny.toml`, `.grype.yaml`,
+`.gitleaks.toml`, `.github/zizmor.yml`. The scanners' versions and checksums are in
+[security-tools.sh](../scripts/security-tools.sh), and nothing updates them by itself. GitHub stops a schedule after 60
+days without activity in the repository, and says so by email to whoever last changed it.
+
+A vulnerability in feedme itself is reported as [SECURITY.md](../SECURITY.md) says, never in a public issue or pull
+request.
+
 ## Deploying to a server
 
 For a host shared with other sites, with Docker, Compose, nginx, certbot and Cloudflare already there.

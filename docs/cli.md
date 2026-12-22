@@ -177,7 +177,8 @@ The commands and their exit codes are the same. In PowerShell, a variable is set
 | `page versions`, `page backlinks PAGE` | |
 | `page diff PAGE` | `--from --to` |
 | `page restore PAGE VERSION` | `--base-version --summary` |
-| `board list`, `show`, `create`, `rename` | |
+| `board list`, `show`, `create`, `rename` | `list --archived` |
+| `board archive`, `board unarchive BOARD` | Not while an agent holds one of its cards, nor the only board |
 | `board prefix [PREFIX]` | Of new cards' keys. Setting it takes an admin |
 | `column create`, `rename`, `move`, `delete` | `--board`, if there are several; `create --kind todo\|doing\|done` |
 | `search WORDS…` | `--kind` |
