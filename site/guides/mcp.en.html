@@ -1,0 +1,112 @@
+  <p>Claude Code, Codex and Gemini CLI all speak MCP over HTTP, so one server can serve the three. They disagree on the name of every setting, on how they read a secret, and on what “connected” means in their own status command.</p>
+  <p class="checked">Run on 22 December 2026 with Claude Code 2.1.354, Codex 0.179.0 and Gemini CLI 0.64.0, against feedme 1.0.0. Apart from the tokens, it applies to any MCP server over HTTP with a bearer token.</p>
+</div>
+
+<section class="wrap part">
+  <h2>One token for each agent</h2>
+  <div>
+    <p>It’s tempting to share a single key. Then the history says that “the token” did everything, and stopping one agent means stopping them all. Give each its own identity, even when they run on the same laptop:</p>
+    <pre>feedme admin create-agent --workspace home --name codex-api --as ana</pre>
+    <p>This prints a token, once. Put it in the environment where that agent runs. The configurations below name the variables and never hold the token, so you can commit them:</p>
+    <pre>export FEEDME_URL=https://feedme.example.com
+export FEEDME_TOKEN=fdm_…</pre>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>The same server, three ways</h2>
+  <div>
+    <h3>Claude Code: <code>.mcp.json</code> at the root of the project</h3>
+    <pre>{
+  "mcpServers": {
+    "feedme": {
+      "type": "http",
+      "url": "${FEEDME_URL}/mcp",
+      "headers": { "Authorization": "Bearer ${FEEDME_TOKEN}" }
+    }
+  }
+}</pre>
+    <h3>Codex: <code>~/.codex/config.toml</code></h3>
+    <pre>[mcp_servers.feedme]
+url = "https://feedme.example.com/mcp"
+bearer_token_env_var = "FEEDME_TOKEN"</pre>
+    <p>Codex takes the variable’s name, not its value. <code>codex mcp add feedme --url https://feedme.example.com/mcp --bearer-token-env-var FEEDME_TOKEN</code> writes exactly this.</p>
+    <h3>Gemini CLI: <code>.gemini/settings.json</code> in the project, or in your home</h3>
+    <pre>{
+  "mcpServers": {
+    "feedme": {
+      "httpUrl": "$FEEDME_URL/mcp",
+      "headers": { "Authorization": "Bearer $FEEDME_TOKEN" }
+    }
+  }
+}</pre>
+    <p>Here the key is <code>httpUrl</code>, not <code>url</code>.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>What each client really checks</h2>
+  <div>
+    <p>Each client has an <code>mcp list</code>. They don’t check the same thing.</p>
+    <h3>Codex lists, and doesn’t connect</h3>
+    <p>We added a second server, <code>ghost</code>, at a port where nothing listens and with a variable that isn’t set. It looks as healthy as the real one:</p>
+    <pre class="terminal"><b>$ codex mcp list</b>
+Name    Url                        Bearer Token Env Var  Status   Auth
+feedme  http://localhost:3000/mcp  FEEDME_TOKEN          enabled  Bearer token
+ghost   http://localhost:9/mcp     NOPE                  enabled  Bearer token</pre>
+    <h3>Claude Code connects, once you have approved the file</h3>
+    <p>A server that comes from the project’s <code>.mcp.json</code> waits for a person, so that a cloned repository can’t add its own:</p>
+    <pre class="terminal"><b>$ claude mcp list</b>
+feedme: ${FEEDME_URL}/mcp (HTTP) - ⏸ Pending approval (run `claude` here and approve when asked)</pre>
+    <p>Open <code>claude</code> in that folder once and approve it. A server you add yourself with <code>claude mcp add</code> skips that step, and there the list does make the call. These are a good token and a bad one:</p>
+    <pre class="terminal">feedme2: http://localhost:3000/mcp (HTTP) - ✔ Connected
+bad: http://localhost:3000/mcp (HTTP) - ✘ Failed to connect — Server rejected the configured Authorization header (HTTP 401).</pre>
+    <h3>Gemini CLI connects, in a folder it trusts</h3>
+    <p>In a folder you haven’t trusted, every server is off, including those in your home settings:</p>
+    <pre class="terminal"><b>$ gemini mcp list</b>
+Warning: MCP servers are configured but disabled because this folder is untrusted.
+○ feedme: http://localhost:3000/mcp (http) - Disabled</pre>
+    <p>After trusting it, the first line is with the token set and the second without:</p>
+    <pre class="terminal">✓ feedme: http://localhost:3000/mcp (http) - Connected
+✗ feedme: http://localhost:3000/mcp (http) - Disconnected</pre>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Ask the server, not the client</h2>
+  <div>
+    <p>When a client says no and won’t say why, leave it out. This is the request it would make, from the same shell:</p>
+    {{run:reach}}
+    <dl class="facts">
+      <div><dt>200</dt><dd>The address and the token are right. What is left is the client: approval, trust, or a variable that didn’t reach it.</dd></div>
+      <div><dt>401</dt><dd>The token is missing, mistyped or revoked. Run <code>echo ${#FEEDME_TOKEN}</code>: if it says 0, the variable isn’t in this shell.</dd></div>
+      <div><dt>403</dt><dd>feedme refuses requests that carry an <code>Origin</code> header, which only browsers send. A web page has no business here.</dd></div>
+      <div><dt>000</dt><dd>curl never got an answer: the address, DNS, a firewall or the certificate.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Runs with nobody watching</h2>
+  <div>
+    <p>In a scripted run there is nobody to approve a tool that changes something, so the client refuses it. In Codex, reading works and writing doesn’t, which is confusing at three in the morning. This is <code>codex exec</code> with the configuration above, on its first attempt to take a card:</p>
+    <pre class="terminal">mcp: feedme/claim_card (failed)
+MCP tool call cancelled: interactive approval is unavailable in exec mode</pre>
+    <p>Setting <code>approval_policy = "never"</code> doesn’t help: it refuses too, with another message. What worked is approving that one server:</p>
+    <pre>[mcp_servers.feedme]
+url = "https://feedme.example.com/mcp"
+bearer_token_env_var = "FEEDME_TOKEN"
+default_tools_approval_mode = "approve"</pre>
+    <p>The other two have an equivalent in their documentation. In Claude Code, allow <code>mcp__feedme__*</code>, in the settings or with <code>--allowedTools</code> (<a href="https://code.claude.com/docs/en/permissions">permissions</a>). In Gemini CLI, set <code>"trust": true</code> on the server (<a href="https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md">MCP servers</a>).</p>
+    <p>Only do this for a server you would trust with it. In feedme, an agent’s role is the limit: a <code>viewer</code> only reads, whatever the client allows.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>What it costs, and what we ran</h2>
+  <div>
+    <p>A server’s tool definitions can sit in the context of every session, used or not. feedme’s 15 tools are about 12 KB of JSON. Before you connect any server, its answer to <code>tools/list</code> through <code>wc -c</code> tells you what it asks for.</p>
+    <p>The outputs on this page are from the real clients. We had no OpenAI or Google account at hand, so Codex ran with a scripted stand-in for its model: it listed the 15 tools, read the overview and claimed a card. Gemini CLI was only taken as far as connecting. Neither has done a whole task here with its own model, and we’d like to hear how it goes: <a href="https://github.com/Cluxnei/feedme/issues">open an issue</a>.</p>
+    <p>Next: <a href="{{page:parallel}}">what stops them from taking the same task</a>, or <a href="{{page:self-host}}">putting the server behind HTTPS</a>.</p>
+  </div>
+</section>

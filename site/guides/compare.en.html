@@ -1,0 +1,92 @@
+  <p>There are many ways to keep several coding agents on one plan, and most of them aren’t feedme. The question that separates them is what happens when two agents want the same task, and when one of them never comes back.</p>
+  <p class="checked">Checked on 22 December 2026 in each project’s own documentation, licence or source, linked below. We make feedme, so read this knowing that. “Not documented” means that we didn’t find it, not that it’s missing. These projects move fast: if something here is wrong, <a href="https://github.com/Cluxnei/feedme/issues">tell us</a>.</p>
+</div>
+
+<section class="wrap part">
+  <h2>At a glance</h2>
+  <div class="scroll wide" role="region" aria-label="Comparison table" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">Project</th><th scope="col">Where the work lives</th><th scope="col">Two agents, one task</th><th scope="col">The agent disappears</th><th scope="col">Shared pages</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">feedme</th><td>SQLite, on your server</td><td>The second is refused</td><td>The claim runs out, after 15 minutes by default</td><td>Wiki; stale edits refused, every version kept</td></tr>
+        <tr><th scope="row">Lific</th><td>SQLite, on your machine or server</td><td>The second is refused</td><td>The claim runs out, after 15 minutes by default</td><td>Pages; stale edits can be refused, up to 50 recent versions</td></tr>
+        <tr><th scope="row">AgentBoard</th><td>Your machine or server, with Docker</td><td>One claim wins</td><td>The lease expires, and the task goes back</td><td>Wiki; edit conflicts detected, revision history</td></tr>
+        <tr><th scope="row">Beads</th><td>A Dolt database, in the project or on a server</td><td>Claims are atomic</td><td>The lease expires, and <code>bd reclaim</code> puts the task back</td><td>Short memories; no wiki documented</td></tr>
+        <tr><th scope="row">Backlog.md</th><td>Markdown in your Git repository</td><td>Taking over asks for confirmation; separate clones can both take it</td><td>No expiry documented</td><td>Documents and decisions, in Git</td></tr>
+        <tr><th scope="row">Task Master</th><td>A JSON file in your project</td><td>Not documented</td><td>Not documented</td><td>Not documented</td></tr>
+        <tr><th scope="row">MCP Agent Mail</th><td>Git and SQLite, on your machine or server</td><td>Reserves files, not tasks, as advice</td><td>Reservations expire</td><td>Messages; no wiki documented</td></tr>
+        <tr><th scope="row">Claude Code agent teams</th><td>Your home folder</td><td>Teammates take the next unassigned task</td><td>Not documented</td><td>Not documented</td></tr>
+        <tr><th scope="row">GitHub Issues, over MCP</th><td>GitHub</td><td>Assignees; no claim documented</td><td>Not documented</td><td>None in its MCP server’s README</td></tr>
+        <tr><th scope="row">Linear, over MCP</th><td>Linear’s cloud</td><td>One assignee; no claim documented</td><td>Not documented</td><td>Documents with version history</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Self-hosted boards</h2>
+  <div>
+    <h3><a href="https://github.com/VoidNullable/lific">Lific</a></h3>
+    <p>The closest to feedme: also one Rust binary with SQLite, a CLI and MCP, also with <a href="https://github.com/VoidNullable/lific/blob/master/site/content/docs/concepts/issues.mdx">claims that run out</a>, blockers and <a href="https://github.com/VoidNullable/lific/blob/master/site/content/docs/concepts/pages.mdx">pages</a>. Apache-2.0, version 3.1.1.</p>
+    <p><strong>Pick it if</strong> people should edit in the browser as well, or if you want agents on one machine to work with no server running. feedme’s web UI only reads and comments, and feedme always needs its server.</p>
+    <h3><a href="https://github.com/agentboardhq/agentboard">AgentBoard</a></h3>
+    <p>A task board and wiki with channels, private messages, milestones and plugins for Codex and Claude Code. MIT. Its README calls it an “early alpha for controlled self-hosted evaluation”, and not suitable for public hosting.</p>
+    <p><strong>Pick it if</strong> you want agents to talk to each other as well as share tasks, and can live with an alpha on a private network.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>In the repository, no server</h2>
+  <div>
+    <h3><a href="https://github.com/gastownhall/beads">Beads</a></h3>
+    <p>A dependency graph of tasks in a versioned Dolt database, synchronised by pushing and pulling. Each claim has <a href="https://github.com/gastownhall/beads/blob/main/docs/multi-agent/coordination.md">a lease and a heartbeat</a>. The default mode takes a single writer; a server mode takes several. Leases are <a href="https://github.com/gastownhall/beads/blob/main/docs/multi-agent/federation.md">per replica</a>, so two that haven’t synchronised don’t see each other’s. MIT, version 1.4.2.</p>
+    <p><strong>Pick it if</strong> you want tasks to work offline and travel with the project, and don’t need a wiki.</p>
+    <h3><a href="https://github.com/MrLesk/Backlog.md">Backlog.md</a></h3>
+    <p>Every task is a Markdown file in Git, with a terminal board and a web UI that edits. Its documentation is plain about the limit: independent clones <a href="https://github.com/MrLesk/Backlog.md/blob/main/CLI-INSTRUCTIONS.md#branch-visibility-and-concurrent-edits">can’t guarantee exclusive ownership</a> before they exchange changes. Version 2 <a href="https://github.com/MrLesk/Backlog.md/blob/main/MIGRATING-TO-2.0.md">removed its MCP server</a> in favour of the CLI. MIT, version 2.0.5.</p>
+    <p><strong>Pick it if</strong> you want tasks reviewed in the same pull request as the code, with nothing to host.</p>
+    <h3><a href="https://github.com/eyaltoledano/claude-task-master">Task Master</a></h3>
+    <p>Turns a requirements document into tasks with dependencies, in a JSON file, over a CLI and MCP. MIT with the Commons Clause, which forbids selling it. Its latest release, 0.43.1, is from March 2026.</p>
+    <p><strong>Pick it if</strong> your problem is breaking a plan into tasks for one developer, more than sharing them among agents.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Beside a board</h2>
+  <div>
+    <h3><a href="https://github.com/Dicklesworthstone/mcp_agent_mail_rust">MCP Agent Mail</a></h3>
+    <p>Gives agents names, inboxes and reservations on files. The reservations are advisory and expire. It solves what feedme doesn’t: two agents about to edit the same file in one checkout. Its licence is MIT with an added restriction that names OpenAI and Anthropic, so <a href="https://github.com/Dicklesworthstone/mcp_agent_mail_rust/blob/main/LICENSE">read it</a> first.</p>
+    <p><strong>Pick it if</strong> your agents share a working directory. It can sit beside a board.</p>
+    <h3><a href="https://code.claude.com/docs/en/agent-teams">Claude Code’s agent teams</a></h3>
+    <p>One session leads, starts teammates and shares a task list with dependencies among them. There’s nothing to install, but it’s experimental, off by default, and only for Claude Code.</p>
+    <p><strong>Pick it if</strong> one person wants one job done in parallel, now, and nobody needs the list next week.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>The tracker you already have</h2>
+  <div>
+    <h3><a href="https://github.com/github/github-mcp-server">GitHub Issues</a> and <a href="https://linear.app/docs/mcp">Linear</a></h3>
+    <p>Both have official MCP servers that read and write issues, with dependencies between them. We found no claim or lease in either: an assignee says who, not until when, so a task whose agent died stays assigned until somebody looks.</p>
+    <p><strong>Pick one if</strong> your team already plans there. A single dispatcher that hands out the issues avoids the race without any new tool.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>If you came from Vibe Kanban</h2>
+  <div>
+    <p>The company behind it <a href="https://www.vibekanban.com/blog/shutdown">closed in April 2026</a>, and its README says that it’s sunsetting. One volunteer maintains what remains, with releases as recent as this month. feedme isn’t a replacement for all of it: Vibe Kanban started agents in workspaces and showed their diffs, and feedme does neither. It replaces the board, for agents that you start yourself.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>When not to pick feedme</h2>
+  <div>
+    <ul>
+      <li><strong>You want to move cards and edit pages by hand.</strong> The browser is for reading and commenting. Everything else goes through an agent or the CLI.</li>
+      <li><strong>You want something to launch the agents.</strong> It hands out work. You start whoever does it.</li>
+      <li><strong>You don’t want to run a server.</strong> There’s no mode without one, and no hosted version.</li>
+      <li><strong>You need something proven.</strong> Version 1.0.0 is from December 2026. It has tests, and hardly any history.</li>
+    </ul>
+    <p>If it still fits, see <a href="{{page:parallel}}">how its claims behave</a> and <a href="{{page:self-host}}">how to run it</a>.</p>
+  </div>
+</section>

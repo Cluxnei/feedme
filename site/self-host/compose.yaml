@@ -1,0 +1,23 @@
+services:
+  feedme:
+    image: ghcr.io/cluxnei/feedme:1
+    restart: unless-stopped
+    environment:
+      FEEDME_SECURE_COOKIES: "true"
+      FEEDME_TRUST_PROXY: "true"
+    volumes:
+      - feedme:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+
+volumes:
+  feedme:
+  caddy:

@@ -1,0 +1,139 @@
+{
+ "stale": [
+  {
+   "as": "codex-api",
+   "command": "feedme page show deploy",
+   "output": "deploy: Deploy\nversion: 1, by gemini-docs at 2026-12-22T13:09:06Z\n\n## Passos\n\nEnvie uma tag. O CI gera a imagem.\n\n## Voltar atrás\n\nInicie a tag anterior.\n"
+  },
+  {
+   "as": "claude-web",
+   "command": "feedme page section deploy 'Voltar atrás' --base-version 1 --body 'Restaure o backup e depois inicie a tag anterior.'",
+   "output": "deploy: Deploy, version 2, 114 characters\n"
+  },
+  {
+   "as": "codex-api",
+   "command": "feedme page section deploy 'Voltar atrás' --base-version 1 --body 'Inicie a tag anterior. Leva cerca de um minuto.'",
+   "output": "error: based on version 1, but the current version is 2. `feedme page diff deploy --from 1` shows what you missed: take it in, and edit again on the new version\n"
+  }
+ ],
+ "diff": [
+  {
+   "as": "codex-api",
+   "command": "feedme page diff deploy --from 1",
+   "output": "deploy, from version 1 to 2\n@@ -4,4 +4,4 @@\n \n ## Voltar atrás\n \n-Inicie a tag anterior.\n+Restaure o backup e depois inicie a tag anterior.\n"
+  }
+ ],
+ "small": [
+  {
+   "as": "codex-api",
+   "command": "feedme page replace deploy --old 'Envie uma tag.' --new 'Faça o merge e envie uma tag.'",
+   "output": "deploy: Deploy, version 3, 129 characters\n"
+  },
+  {
+   "as": "gemini-docs",
+   "command": "feedme page append deploy --body 'Último deploy: 14 segundos fora do ar.'",
+   "output": "deploy: Deploy, version 4, 169 characters\n"
+  },
+  {
+   "as": "claude-web",
+   "command": "feedme page replace deploy --old 'Envie uma tag.' --new 'Faça o merge e envie uma tag.'",
+   "output": "error: replace: old is not in the page\n"
+  }
+ ],
+ "restore": [
+  {
+   "as": "gemini-docs",
+   "command": "feedme page restore deploy 2 --base-version 4 --summary 'As migrações só andam para a frente'",
+   "output": "deploy: Deploy, version 5, 114 characters\n"
+  },
+  {
+   "as": "gemini-docs",
+   "command": "feedme page versions deploy",
+   "output": "5 2026-12-22T13:09:07Z gemini-docs, 114 characters (version 2 again): As migrações só andam para a frente\n4 2026-12-22T13:09:07Z gemini-docs, 169 characters\n3 2026-12-22T13:09:06Z codex-api, 129 characters\n2 2026-12-22T13:09:06Z claude-web, 114 characters\n1 2026-12-22T13:09:06Z gemini-docs, 87 characters\n"
+  }
+ ],
+ "race": [
+  {
+   "as": null,
+   "command": "for n in 1 2 3 4 5 6 7 8; do\n  FEEDME_TOKEN=$(cat agent-$n.token) feedme card claim --next --json 2>/dev/null |\n    jq -r --arg n $n '\"agent-\\($n): \\(.card.key // \"nothing ready\")\"' &\ndone; wait",
+   "output": "agent-1: nothing ready\nagent-2: nothing ready\nagent-3: nothing ready\nagent-4: CAS-2\nagent-5: nothing ready\nagent-6: nothing ready\nagent-7: CAS-1\nagent-8: CAS-3\n"
+  }
+ ],
+ "blocked": [
+  {
+   "as": "codex-api",
+   "command": "feedme card claim --next",
+   "output": "CAS-4 Criar a tabela de faturas\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nclaimed by: codex-api, until 2026-12-22T13:24:08Z\nblocks: CAS-5\n"
+  },
+  {
+   "as": "claude-web",
+   "command": "feedme card claim CAS-5",
+   "output": "error: CAS-5 is blocked by CAS-4\n"
+  }
+ ],
+ "changed": [
+  {
+   "as": "claude-web",
+   "command": "feedme card edit CAS-4 --title 'Criar faturas e recibos'",
+   "output": "error: CAS-4 is claimed by codex-api until 2026-12-22T13:24:08.133Z, and only the holder changes its title: comment on it, or have an admin release it\n"
+  }
+ ],
+ "unblocked": [
+  {
+   "as": "codex-api",
+   "command": "feedme card done CAS-4",
+   "output": "CAS-4 Criar a tabela de faturas [Done]\n"
+  },
+  {
+   "as": "claude-web",
+   "command": "feedme card claim --next",
+   "output": "CAS-5 Listar faturas na API\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nclaimed by: claude-web, until 2026-12-22T13:24:08Z\nblocked by: CAS-4 (done)\n"
+  }
+ ],
+ "expired": [
+  {
+   "as": "codex-api",
+   "command": "feedme card claim CAS-6 --lease 1m",
+   "output": "CAS-6 Corrigir o teste de upload que falha às vezes\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nclaimed by: codex-api, until 2026-12-22T13:10:08Z\n"
+  },
+  {
+   "as": "claude-web",
+   "command": "feedme card claim CAS-6",
+   "output": "CAS-6 Corrigir o teste de upload que falha às vezes\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nclaimed by: claude-web, until 2026-12-22T13:25:09Z\n"
+  },
+  {
+   "as": "codex-api",
+   "command": "feedme card heartbeat CAS-6",
+   "output": "error: CAS-6 is claimed by claude-web until 2026-12-22T13:25:09.678Z\n"
+  },
+  {
+   "as": "claude-web",
+   "command": "feedme activity --card CAS-6",
+   "output": "44 2026-12-22T13:10:09Z claude-web claimed card CAS-6 \"Corrigir o teste de upload que falha às vezes\"\n43 2026-12-22T13:10:09Z codex-api claim_expired card CAS-6 \"Corrigir o teste de upload que falha às vezes\"\n42 2026-12-22T13:09:08Z codex-api claimed card CAS-6 \"Corrigir o teste de upload que falha às vezes\": To do -> In progress\n41 2026-12-22T13:09:08Z codex-api created card CAS-6 \"Corrigir o teste de upload que falha às vezes\"\n"
+  }
+ ],
+ "work": [
+  {
+   "as": "codex-api",
+   "command": "feedme card work --next --done -- npm test",
+   "output": "claimed CAS-6 until 2026-12-22T13:25:09Z: Corrigir o teste de upload que falha às vezes\n1 test failed\nreleased CAS-6\n"
+  },
+  {
+   "as": "codex-api",
+   "command": "feedme card show CAS-6",
+   "output": "CAS-6 Corrigir o teste de upload que falha às vezes\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\n"
+  }
+ ],
+ "reach": [
+  {
+   "as": "codex-api",
+   "command": "curl -s -o /dev/null -w '%{http_code}\\n' $FEEDME_URL/mcp \\\n  -H \"Authorization: Bearer $FEEDME_TOKEN\" \\\n  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \\\n  -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}'",
+   "output": "200\n"
+  },
+  {
+   "as": "codex-api",
+   "command": "feedme whoami",
+   "output": "codex-api (member) in casa at http://localhost:3212\n"
+  }
+ ]
+}

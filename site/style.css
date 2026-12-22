@@ -131,6 +131,13 @@ figcaption { margin-top: 10px; color: var(--muted); font-size: 14.5px; }
   ::view-transition-group(followed) { animation-duration: .5s; animation-timing-function: cubic-bezier(.3, 0, .1, 1); }
 }
 
+/* The list of guides, on the home page and at the end of each guide. */
+.guides { padding: 0; }
+.guides li { padding: 14px 0; border-top: 1px solid var(--line); }
+.guides li:first-child { padding-top: 0; border-top: 0; }
+.guides a { font-weight: 650; }
+.guides p { margin-top: 4px; }
+
 /* What the product's base styles give its parts. Its own components follow, from captured/app.css. */
 .app {
   font-size: 13px;

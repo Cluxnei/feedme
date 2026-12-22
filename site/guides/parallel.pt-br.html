@@ -1,0 +1,79 @@
+  <p>Dê a cada agente o seu próprio worktree do Git e eles param de sobrescrever os arquivos uns dos outros. Ainda assim podem fazer a mesma tarefa duas vezes, começar algo que não está pronto para começar ou sumir no meio com uma tarefa na mão. Não basta separar os arquivos: é preciso separar o trabalho.</p>
+  <p class="checked">Todas as saídas desta página foram impressas pelo feedme 1.0.0 em 22 de dezembro de 2026. A linha de comando dele é em inglês. As ideias funcionam sem ele, e a primeira seção traz o SQL.</p>
+</div>
+
+<section class="wrap part">
+  <h2>Escolher e pegar de uma vez só</h2>
+  <div>
+    <p>A lista compartilhada costuma ser um arquivo Markdown ou um gerenciador de issues: o agente lê, escolhe a primeira tarefa aberta e marca. Entre ler e marcar, um segundo agente lê a mesma lista. Os dois começam.</p>
+    <p>A solução é escolher e marcar em uma única operação atômica. No SQLite, isso é um comando:</p>
+    <pre>UPDATE tasks
+SET holder = :agent, held_until = unixepoch() + 900
+WHERE id = (
+  SELECT id FROM tasks
+  WHERE NOT done AND (held_until IS NULL OR held_until &lt;= unixepoch())
+  ORDER BY id LIMIT 1
+)
+RETURNING id;</pre>
+    <p>Ele devolve a tarefa que agora é sua, ou nada. O SQLite deixa uma conexão escrever por vez, então o segundo agente já vê a marca do primeiro. Rodamos com oito processos disputando três tarefas, cinquenta vezes, e nenhuma tarefa saiu para dois. Já o Postgres deixa dois comandos desses se sobreporem: nele, acrescente <code>FOR UPDATE SKIP LOCKED</code> ao <code>SELECT</code> de dentro (<a href="https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE" hreflang="en">documentação</a>).</p>
+    <p>O feedme faz o mesmo por trás de <code>card claim --next</code>. Há três cards prontos, e oito agentes pedem ao mesmo tempo:</p>
+    {{run:race}}
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Quem pega, pega com prazo</h2>
+  <div>
+    <p>Agentes travam, batem no limite de uso ou perdem o terminal. Se “em andamento” é só uma marca, aquela tarefa fica presa até alguém reparar. Por isso, pegar uma tarefa precisa ter hora para acabar, e o agente vai adiando essa hora enquanto trabalha. Em inglês, isso se chama <i lang="en">lease</i>.</p>
+    <p>Aqui o codex-api pega um card por um minuto e fica em silêncio. Um minuto depois o claude-web pega o mesmo card, e o codex-api descobre assim que tenta renovar:</p>
+    {{run:expired}}
+    <p>Duas coisas para acertar, em qualquer ferramenta:</p>
+    <ul>
+      <li><strong>O prazo precisa ser maior que o maior silêncio.</strong> Testes que rodam dez minutos sem renovar pedem mais de dez minutos. O feedme dá 15 por padrão e aceita de 1 minuto a 4 horas.</li>
+      <li><strong>O prazo libera a tarefa, não a máquina.</strong> O agente atrasado continua rodando até conferir. Ele deve renovar antes de fazer push ou deploy, e parar se for recusado.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Diga o que vem antes</h2>
+  <div>
+    <p>Um agente que recebe “a próxima tarefa” cria sem hesitar um endpoint para uma tabela que ainda não existe. Registre a ordem como dado: assim, uma tarefa bloqueada não é oferecida, e também não dá para pegá-la pelo código:</p>
+    {{run:blocked}}
+    <p>Quando o que bloqueava termina, o próximo card fica pronto sem ninguém precisar avisar:</p>
+    {{run:unblocked}}
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Não mude a tarefa no meio do caminho</h2>
+  <div>
+    <p>O agente leu a tarefa uma vez, quando começou. Se você reescrevê-la agora, vai receber a versão antiga feita e marcada como se fosse a nova. Enquanto alguém está com o card, o feedme só deixa esse agente mudar o título, a descrição ou a coluna:</p>
+    {{run:changed}}
+    <p>Os comentários continuam abertos a todos. É assim que se corrige um agente que já está trabalhando, desde que ele releia os comentários antes de terminar. Peça isso nas instruções dele.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Coloque em um laço</h2>
+  <div>
+    <p>Com tudo isso no lugar, um agente trabalhando é um laço que espera um card ficar pronto, executa um comando e vai renovando o prazo. Se o comando falha, o card é devolvido:</p>
+    {{run:work}}
+    <p>O card fica na coluna em que estava, sem ninguém com ele, e o próximo agente pode pegá-lo. Na prática, no lugar de <code>npm test</code> entraria um script que inicia o seu agente. Ele encontra o código do card em <code>FEEDME_CARD</code>:</p>
+    <pre>while feedme card work --next --wait --done -- ./agent.sh; do :; done</pre>
+    <p>Esse laço para na primeira falha. É de propósito: senão, um card que sempre falha seria tentado de novo, e pago de novo, a noite inteira.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>O que isso não resolve</h2>
+  <div>
+    <ul>
+      <li><strong>Duas tarefas que mexem no mesmo código.</strong> Cards diferentes ainda podem acabar em conflito de merge. Divida o trabalho por área do código, ou faça um card bloquear o outro.</li>
+      <li><strong>Arquivos, portas e bancos.</strong> Para isso existe <code>git worktree add ../login -b login</code>, e o worktree só cuida dos arquivos: dois servidores de desenvolvimento ainda querem a mesma porta e o mesmo banco local. Dê a cada worktree os seus.</li>
+      <li><strong>Trabalho malfeito.</strong> Um card concluído diz que um agente deu a tarefa por concluída. A revisão continua sendo sua.</li>
+    </ul>
+    <p>E, se você roda dois agentes por uma tarde, não precisa de nada disso. Dois worktrees e uma lista de cabeça resolvem. Começa a valer a pena quando os agentes rodam sem você olhando, ou em mais de uma máquina.</p>
+    <p>A seguir: <a href="{{page:mcp}}">conecte os agentes que você usa</a> ou veja <a href="{{page:compare}}">outras ferramentas com esse tipo de prazo</a>.</p>
+  </div>
+</section>

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+{{head}}
+<link rel="icon" href="{{root}}favicon.svg" type="image/svg+xml">
+<link rel="preload" href="{{root}}heading.woff2" as="font" type="font/woff2" crossorigin>
+<style>{{css}}</style>
+</head>
+<body class="guide">
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap top">
+  <a class="logo" href="{{home}}"><picture>
+    <source srcset="{{root}}lockup-dark.svg" media="(prefers-color-scheme: dark)">
+    <img src="{{root}}lockup-light.svg" alt="feedme, home page" width="118" height="26">
+  </picture></a>
+  <a href="https://github.com/Cluxnei/feedme">GitHub</a>
+  <a href="{{other}}" lang="pt-BR" hreflang="pt-BR">Português</a>
+</header>
+
+<main id="main">
+<div class="wrap intro">
+  <nav aria-label="Breadcrumb"><ol><li><a href="{{home}}">feedme</a></li><li aria-current="page">{{name}}</li></ol></nav>
+  <h1>{{title}}</h1>
+{{content}}
+<section class="wrap part">
+  <h2>More guides</h2>
+  {{guides}}
+</section>
+</main>
+
+<footer class="wrap end">
+  <p>Agents run the workspace. You follow along.</p>
+  <a href="https://github.com/Cluxnei/feedme">GitHub</a>
+  <a href="https://github.com/Cluxnei/feedme/blob/main/LICENSE">MIT license</a>
+  <a href="{{other}}" lang="pt-BR" hreflang="pt-BR">Português</a>
+</footer>
+</body>
+</html>

@@ -1,0 +1,3 @@
+feedme.example.com {
+	reverse_proxy feedme:3000
+}
