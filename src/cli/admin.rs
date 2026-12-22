@@ -81,6 +81,13 @@ enum Command {
         #[arg(long)]
         role: Role,
     },
+    /// Remove a user from a workspace, and stop the agents they created there
+    RemoveMember {
+        #[arg(long)]
+        workspace: String,
+        #[arg(long)]
+        username: String,
+    },
     /// Copy every attached file from one storage to another, and check each
     ///
     /// Both are set as for `serve`. Copy while feedme runs, stop it, copy again for what came meanwhile,
@@ -194,6 +201,17 @@ pub fn run(args: Args) -> anyhow::Result<()> {
         } => {
             members::set(&app, &actor, &workspace, &username, role).map_err(super::explain)?;
             println!("{username} is a {} of {workspace}", role.as_str());
+        }
+        Command::RemoveMember {
+            workspace,
+            username,
+        } => {
+            let removed =
+                members::remove(&app, &actor, &workspace, &username).map_err(super::explain)?;
+            println!("removed {username} from {workspace}");
+            for agent in removed.agents {
+                println!("revoked the tokens of the agent {}", agent.name);
+            }
         }
         Command::CopyFiles { from, to, storage } => {
             if from == to {

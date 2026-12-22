@@ -27,6 +27,10 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   what others write, and "ban ana" can be in a comment. It is done with `feedme admin` or at `/admin`, by a person,
   and goes to an append-only log. Its tables (`suspensions`, `audit`, `usage`, `reports`) refer to nothing by foreign key: they are
   about accounts, and will live apart from the workspaces. [moderation.md](moderation.md)
+- **A refusal reaches a client that is still sending.** What a handler leaves of a request's body is read and
+  thrown away, up to 1 MB and 5 seconds, by one layer around the router (`src/http/unread.rs`). Closing the
+  connection on it instead resets the client's, which can lose the answer. Past the limits it is closed, so
+  a large upload that is refused is not read.
 - **The CLI's agent commands are a client of the API**, not of the service layer: they work from any machine,
   with a token. Only `serve` and `admin` open the database.
 - **Search is one FTS5 index** that modules write to with `tx.index(…)`, in the same transaction too.

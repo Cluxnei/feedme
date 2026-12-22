@@ -33,6 +33,8 @@ pub use versions::{
 
 /// In bytes. Every version keeps the whole body.
 const MAX_BODY: usize = 512 * 1024;
+/// The most pages that one can link to. Each is a row, written while nobody else can write.
+const MAX_LINKS: usize = 1000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -373,6 +375,11 @@ fn save(tx: &WriteTx, access: &Access, id: &str, number: i64, draft: &Draft) -> 
         let message = format!("a page holds at most {} KB", MAX_BODY / 1024);
         return Err(Error::invalid("body", message));
     }
+    let links = text::links(&draft.body);
+    if links.len() > MAX_LINKS {
+        let message = format!("a page links to at most {MAX_LINKS} others");
+        return Err(Error::invalid("body", message));
+    }
     tx.execute(
         "INSERT INTO page_versions (page_id, number, title, size, summary, restored_from,
                                     author_kind, author_id, created_at, body)
@@ -394,7 +401,7 @@ fn save(tx: &WriteTx, access: &Access, id: &str, number: i64, draft: &Draft) -> 
     tx.execute("DELETE FROM page_links WHERE source_id = ?1", [id])?;
     tx.execute(
         "INSERT INTO page_links (source_id, target) SELECT ?1, value FROM json_each(?2)",
-        (id, json!(text::links(&draft.body)).to_string()),
+        (id, json!(links).to_string()),
     )?;
     index(tx, access, id, &draft.title, &draft.body)
 }
