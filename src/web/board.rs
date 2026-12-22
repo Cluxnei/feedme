@@ -364,12 +364,12 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
             }
             @if let Some(assignee) = &card.assignee {
                 @let by = person(cx.slug(), assignee, card.claim.as_ref());
-                div.row {
+                div.row #assignee {
                     span.muted { (lang.pick("Assignee", "Responsável")) } (by.avatar(lang)) span { (by.name()) }
                 }
             }
             @if let Some(claim) = &card.claim {
-                div.row.claim {
+                div.row.claim #claim {
                     @let by = holder(cx.slug(), claim, true);
                     (by.avatar(lang))
                     @let agent = html! { strong { (by.name()) } };
@@ -393,7 +393,7 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
             } @else if let Some(claim) = &card.expired_claim {
                 @let agent = html! { strong { (holder(cx.slug(), claim, false).name()) } };
                 @let when = relative_time(lang, claim.expires_at);
-                p.claim {
+                p.claim #claim {
                     (lang.pick(
                         html! { "The claim of " (agent) " expired " (when) ". The card is free for another agent." },
                         html! { "O claim de " (agent) " expirou " (when) ". O card está livre para outro agente." },

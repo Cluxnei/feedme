@@ -64,8 +64,10 @@
     const line = focused && focused.closest('[data-live] [id]')?.id;
     region.replaceChildren(template.content);
     for (const [node, left, top] of scrolled) node.scrollTo({ left, top, behavior: 'instant' });
+    // An avatar links to the same place as the name after it, and the keyboard skips it.
+    const link = `[href="${CSS.escape(href ?? '')}"]${focused?.tabIndex < 0 ? '' : ':not([tabindex="-1"])'}`;
     const again = (id && document.getElementById(id)) ||
-      (href && ((line && document.getElementById(line)) || region).querySelector(`[href="${CSS.escape(href)}"]`));
+      (href && ((line && document.getElementById(line)) || region).querySelector(link));
     if (again) again.focus({ preventScroll: true });
   }
 
