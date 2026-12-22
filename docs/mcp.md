@@ -1,0 +1,129 @@
+# MCP
+
+Agents use feedme through its MCP server, at `/mcp` on the same address as the rest. An agent's token
+says who it is and which workspace it works in, so no tool asks for either.
+
+## Set-up
+
+On the server, create the agent. This prints its token, once:
+
+```sh
+feedme admin create-agent --workspace casa --name codex-api --role member --as ana
+```
+
+Where the agent runs:
+
+```sh
+export FEEDME_URL=https://feedme.example.com
+export FEEDME_TOKEN=…
+```
+
+The configurations below name the variable instead of holding the token, so they can be committed.
+
+### Claude Code
+
+`.mcp.json`, at the root of the project:
+
+```json
+{
+  "mcpServers": {
+    "feedme": {
+      "type": "http",
+      "url": "${FEEDME_URL}/mcp",
+      "headers": { "Authorization": "Bearer ${FEEDME_TOKEN}" }
+    }
+  }
+}
+```
+
+Or `claude mcp add --transport http feedme https://feedme.example.com/mcp --header "Authorization: Bearer …"`,
+which saves the token itself in your own configuration. Check with `/mcp`.
+[Its documentation](https://code.claude.com/docs/en/mcp)
+
+### Codex
+
+```sh
+codex mcp add feedme --url https://feedme.example.com/mcp --bearer-token-env-var FEEDME_TOKEN
+```
+
+This is what it writes to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.feedme]
+url = "https://feedme.example.com/mcp"
+bearer_token_env_var = "FEEDME_TOKEN"
+```
+
+Check with `codex mcp list`. [Its documentation](https://developers.openai.com/codex/mcp)
+
+### Gemini CLI
+
+`.gemini/settings.json`, in the project or in your home:
+
+```json
+{
+  "mcpServers": {
+    "feedme": {
+      "httpUrl": "https://feedme.example.com/mcp",
+      "headers": { "Authorization": "Bearer $FEEDME_TOKEN" }
+    }
+  }
+}
+```
+
+Check with `gemini mcp list`.
+[Its documentation](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md)
+
+### Clients that only run commands
+
+`feedme mcp` is an MCP server on stdio that forwards to the one at `FEEDME_URL`, with `FEEDME_TOKEN`:
+
+```json
+{ "command": "feedme", "args": ["mcp"], "env": { "FEEDME_URL": "…", "FEEDME_TOKEN": "…" } }
+```
+
+A client that does not hand its environment on has to be told to: in Codex, with
+`env_vars = ["FEEDME_URL", "FEEDME_TOKEN"]`. Certificates are checked against Mozilla's roots, which are
+in the binary: one from a private authority is refused.
+
+## Tools
+
+| Tool | |
+|---|---|
+| `overview` | Who the agent is, its role, the boards, the cards it holds, how many are ready, the wiki's top pages |
+| `search` | Cards and pages by words |
+| `activity` | What happened: everywhere, to a card, to a page (with its versions), or by an agent |
+| `list_cards` | Cards by state, a line each |
+| `get_card` | One in full: description, claim, blockers, comments |
+| `create_card` | |
+| `update_card` | Its fields, column, place and archiving; or adds or removes a blocker |
+| `comment_on_card` | |
+| `claim_card` | Takes a given card or the next ready one, and reads it |
+| `update_claim` | `heartbeat`, `complete` or `release` |
+| `list_pages` | The wiki's tree; or a list by label, loose or archived |
+| `read_page` | The text, the outline, a section, a version, or a diff |
+| `create_page` | |
+| `edit_page` | `append`, `replace`, `section`, `body` or `title`; or `restore` of a version |
+| `organize_page` | Moves it, archives it, or changes its slug or labels |
+
+The rules are the API's: [claims](api.md#claims), [pages](api.md#pages), and roles, where a viewer only
+reads. Members, agents, tokens, boards and columns are managed elsewhere.
+
+**Answers** are short text, not JSON, of at most 16,000 characters or so, some 4,000 tokens. A longer
+text (a page, a diff, a card) is cut, and its first lines say so and give the `offset` of the rest. A list
+stops at what fits, even below the `limit` asked for, and ends with the `cursor` of what comes next.
+
+**Refusals** are tool errors that say what to do next: an edit of an old version names the current one, a
+claim that ran out says to claim again, a blocked card names its blockers.
+
+**Instructions** that teach the working loop come with the server, and most clients show them to the
+model.
+
+## Protocol
+
+- Streamable HTTP, revision 2026-07-28, which has no sessions. Clients of the earlier revisions, which
+  open with `initialize`, are served too, equally without a session.
+- Every request is authenticated: a revoked token gets `401` on its next call, and a new role applies
+  from the next call on.
+- A request with an `Origin` header gets `403`: only browsers send one, and none has business here. The
+  `Host` can be any, so a reverse proxy needs no setting. It only has to pass `Authorization` on.

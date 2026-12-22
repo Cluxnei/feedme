@@ -2,6 +2,7 @@
 //! Commands for agents will talk to a server's API instead, in modules of their own.
 
 mod admin;
+mod mcp;
 mod serve;
 
 use std::fs::OpenOptions;
@@ -21,6 +22,8 @@ struct Cli {
 enum Command {
     /// Run the server
     Serve(serve::Args),
+    /// Bridge an MCP client on stdio to a server's /mcp
+    Mcp(mcp::Args),
     /// Set up and administer an instance, directly on its database
     Admin(admin::Args),
 }
@@ -53,6 +56,7 @@ impl Database {
 pub fn run() -> anyhow::Result<()> {
     match Cli::parse().command {
         Command::Serve(args) => serve::run(args),
+        Command::Mcp(args) => mcp::run(args),
         Command::Admin(args) => admin::run(args),
     }
 }

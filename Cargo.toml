@@ -22,8 +22,10 @@ getrandom = "0.4"
 jiff = "0.2"
 maud = { version = "0.28", features = ["axum"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+rmcp = { version = "3.16", default-features = false, features = ["server", "transport-streamable-http-server"] }
 rpassword = "7"
 rusqlite = { version = "0.44", features = ["bundled"] }
+schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_urlencoded = "0.7"
@@ -35,10 +37,12 @@ tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal
 tower-http = { version = "0.6", features = ["trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 uuid = { version = "1", features = ["v7"] }
 
 [dev-dependencies]
 http-body-util = "0.1"
+rmcp = { version = "3.16", default-features = false, features = ["client", "transport-child-process", "transport-streamable-http-client-reqwest"] }
 tempfile = "3"
 tower = { version = "0.5", features = ["util"] }
 
