@@ -80,6 +80,7 @@
 .panel > h2 { margin-bottom: 4px; }
 .panel > h2 ~ * { margin-top: 10px; }
 .panel > .hint { margin-top: 0; }
+.panel > .row + .hint { margin-top: 6px; }
 .hint, .notice { color: var(--muted); text-wrap: pretty; }
 .notice { max-width: 640px; margin-bottom: 12px; }
 .form { display: grid; justify-items: start; gap: 10px; }
@@ -110,6 +111,54 @@
 .usage .number { font-variant-numeric: tabular-nums; text-align: right; }
 .usage .unusual { max-width: 260px; color: var(--accent); font-size: 12px; font-weight: 400; }
 .admin.wide { max-width: 960px; }
+
+/* The agents of a workspace: web/agents.rs */
+.agents { max-width: 760px; }
+.agents .form { margin-top: 6px; padding-left: 26px; }
+.agents code, .hint code, .wait + details code { overflow-wrap: anywhere; }
+.hint .whole { white-space: nowrap; }
+
+/* Connecting an agent: ui/connect.rs */
+.copy { position: relative; }
+.copy pre {
+  max-height: 580px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font: 12px/1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.copy button { margin-top: 6px; }
+:root:not([data-script]) .copy button { display: none; }
+.choice legend { padding: 0; font-weight: 600; }
+.picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
+.picks label { position: relative; padding: 5px 10px; border: 1px solid var(--edge); border-radius: 4px; background: var(--surface); cursor: pointer; }
+.picks label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.picks label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.picks input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ways > div { display: grid; gap: 8px; }
+.ways > div > * { min-width: 0; }
+@supports selector(:has(a)) {
+  .choice:has(> .picks > :nth-child(1) > :checked) > .ways > :not(:nth-child(1)),
+  .choice:has(> .picks > :nth-child(2) > :checked) > .ways > :not(:nth-child(2)),
+  .choice:has(> .picks > :nth-child(3) > :checked) > .ways > :not(:nth-child(3)),
+  .choice:has(> .picks > :nth-child(4) > :checked) > .ways > :not(:nth-child(4)) { display: none; }
+}
+@media (pointer: coarse) { .picks label { padding: 10px 12px; } }
+.first { display: grid; gap: 8px; max-width: 640px; margin-bottom: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.first > * { min-width: 0; }
+.first .copy pre { background: var(--bg); }
+.wait { min-height: 30px; }
+.wait.done { color: var(--ok); }
+.wait + details { margin-top: 6px; color: var(--muted); }
+.wait + details ul { display: grid; gap: 6px; margin-top: 6px; padding-left: 16px; list-style: disc; }
+.wait + p { margin-top: 10px; }
+.button { display: inline-block; padding: 6px 12px; border-radius: 4px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
 
 .design { max-width: 960px; margin: 0 auto; padding: 20px 16px 48px; }
 .design > section { padding: 14px 0 18px; border-top: 1px solid var(--line); }

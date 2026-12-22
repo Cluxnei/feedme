@@ -7,7 +7,7 @@ use axum::http::{Request, Response, header};
 use common::{PASSWORD, TestAgent, World, text};
 use feedme::service::suspensions::{self, NewSuspension};
 use feedme::service::usage::{self, Flag, Kind, Limits, Row, Window};
-use feedme::service::{Actor, Role, audit, auth, workspaces};
+use feedme::service::{Actor, Role, audit, auth, codes, workspaces};
 use feedme::{App, Config, Error};
 use serde_json::json;
 
@@ -116,13 +116,15 @@ async fn counts_every_surface_and_only_counts() {
     assert!(auth::log_in(&w.app, "ana", "a wrong password", "10.0.0.7").is_err());
 
     let bot = row(&w, Kind::Agent, "casa/bot");
+    // Two changes: the card, and that the agent connected, which its first call records.
     assert_eq!(
         (bot.requests, bot.writes, bot.refused, bot.limited),
-        (4, 1, 0, 0)
+        (4, 2, 0, 0)
     );
     let casa = row(&w, Kind::Workspace, "casa");
-    // The agent's, and the person's page. The agent and its token were made before, by root.
-    assert_eq!((casa.requests, casa.writes), (5, 3));
+    // The agent's, and the person's page. The agent and its token were made before, by root. The
+    // fourth change is the agent's connecting.
+    assert_eq!((casa.requests, casa.writes), (5, 4));
     let ana = row(&w, Kind::User, "ana");
     assert_eq!((ana.requests, ana.refused), (1, 1));
     let address = row(&w, Kind::Address, "10.0.0.7");
@@ -190,7 +192,8 @@ async fn too_many_changes_hold_up_what_comes_next() {
             .as_u16()
     };
     // Making the three agents and their tokens was 6 changes in casa, by root, of 8.
-    assert_eq!([write(&one).await, write(&one).await], [201, 201]);
+    // The other 2 are its card and, with its first call, that it connected.
+    assert_eq!(write(&one).await, 201);
     // The workspace has none left, though the agents do.
     assert_eq!([write(&two).await, write(&three).await], [429, 429]);
     assert_eq!(api(&w, &elsewhere.token).await.status(), 200);
@@ -380,4 +383,17 @@ fn only_an_instance_admin_sees_it() {
 /// Something of ana's to count.
 fn api_once(w: &World) {
     let _ = auth::log_in(&w.app, "ana", "a wrong password", "x");
+}
+
+#[test]
+fn codes_that_do_not_work_are_refused_logins_of_the_address() {
+    let w = world(Limits::default());
+    for _ in 0..12 {
+        assert!(codes::exchange(&w.app, "fdc_nope", "10.0.0.9").is_err());
+    }
+    let address = row(&w, Kind::Address, "10.0.0.9");
+    assert_eq!(
+        (address.requests, address.refused, address.limited),
+        (0, 12, 2)
+    );
 }

@@ -107,3 +107,6 @@
 @media (pointer: coarse) {
   .tree a, .wiki-places a { padding-block: 7px; }
 }
+
+/* Why a text is back in its box, or why to log in again: a line above it, not a box of its own. */
+:is(.comment-form, .login) .notice { margin: 0; padding: 0; border: 0; background: none; color: var(--text); }

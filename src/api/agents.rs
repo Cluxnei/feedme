@@ -1,14 +1,16 @@
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
-use axum::routing::{delete, get};
+use axum::http::{Extensions, HeaderMap, StatusCode};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 
 use super::{ApiResult, Body, Caller, Params};
 use crate::App;
+use crate::http::client_address;
 use crate::page::{Page, PageRequest};
 use crate::service::Role;
 use crate::service::agents::{self, Agent};
+use crate::service::codes::{self, Code};
 use crate::service::tokens::{self, CreatedToken, Token};
 
 pub fn router() -> Router<App> {
@@ -26,6 +28,12 @@ pub fn router() -> Router<App> {
             "/workspaces/{ws}/agents/{agent}/tokens/{token}",
             delete(revoke_token),
         )
+        .route(
+            "/workspaces/{ws}/agents/{agent}/tokens/{token}/replace",
+            post(replace_token),
+        )
+        .route("/workspaces/{ws}/agents/{agent}/codes", post(create_code))
+        .route("/codes/exchange", post(exchange_code))
 }
 
 async fn list(
@@ -122,4 +130,39 @@ async fn revoke_token(
     app.call(move |app| tokens::revoke(app, &caller.actor, &ws, &agent, &token))
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn replace_token(
+    State(app): State<App>,
+    caller: Caller,
+    Path((ws, agent, token)): Path<(String, String, String)>,
+) -> ApiResult<(StatusCode, Json<CreatedToken>)> {
+    let created = app.call(move |app| tokens::replace(app, &caller.actor, &ws, &agent, &token));
+    Ok((StatusCode::CREATED, Json(created.await?)))
+}
+
+async fn create_code(
+    State(app): State<App>,
+    caller: Caller,
+    Path((ws, agent)): Path<(String, String)>,
+) -> ApiResult<(StatusCode, Json<Code>)> {
+    let created = app.call(move |app| codes::create(app, &caller.actor, &ws, &agent));
+    Ok((StatusCode::CREATED, Json(created.await?)))
+}
+
+#[derive(Deserialize)]
+struct Exchange {
+    code: String,
+}
+
+/// The one call without a token: it is how to get one.
+async fn exchange_code(
+    State(app): State<App>,
+    headers: HeaderMap,
+    extensions: Extensions,
+    Body(body): Body<Exchange>,
+) -> ApiResult<(StatusCode, Json<CreatedToken>)> {
+    let client = client_address(&app, &headers, &extensions);
+    let created = app.call(move |app| codes::exchange(app, &body.code, &client));
+    Ok((StatusCode::CREATED, Json(created.await?)))
 }

@@ -80,6 +80,8 @@ feedme admin audit-log
 - **It holds from the next request on**, on every surface: pages, API, MCP and event streams, which get nothing
   more. An open stream closes at once if it was done at `/admin`, and within 15 seconds if at the command line,
   which is another process.
+- **One-time codes** that connect an agent end for good: those that whoever is suspended made, and those for an agent
+  that stops.
 - **`--reason` is what they are told**, so write it for them, in their language. `--note` is for the instance's
   admins only. Set [`FEEDME_CONTACT`](configuration.md) to say where to appeal: they are shown it with a
   reference, which `suspensions` lists too.
