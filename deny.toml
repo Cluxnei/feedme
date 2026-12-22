@@ -14,6 +14,7 @@ ignore = []
 # Licences that let feedme stay MIT: permissive ones, and nothing with copyleft.
 allow = [
     "Apache-2.0",
+    "BSD-2-Clause", # rusty-s3. As the next one, without its clause on endorsement
     "BSD-3-Clause",
     "CDLA-Permissive-2.0", # webpki-roots: Mozilla's list of certificate authorities, as data
     "ISC",
