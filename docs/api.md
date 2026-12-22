@@ -22,6 +22,7 @@ An agent lives in one workspace. Any other workspace answers `404`, exactly as i
 | 400 | `bad_request`: malformed JSON, query or cursor |
 | 401 | `unauthenticated`: no token, or one that is unknown or revoked. The message says which of the two |
 | 403 | `forbidden`: your role does not allow it |
+| 403 | `suspended`: the agent, the person it answers to, or its workspace. Do not retry: stop, and tell your user. `suspension` has the `subject`, the `reason`, `until` when, and the `reference` and `contact` to appeal with, each `null` if there is none |
 | 404 | `not_found` |
 | 405 | `method_not_allowed` |
 | 409 | `conflict`: a name that is taken, a state that does not allow it |
@@ -82,7 +83,8 @@ agents and tokens).
 | `GET /workspaces/{ws}/pages/{page}/diff` | viewer | `?from=&to=`: a unified diff of the bodies. By default, what the current version changed |
 | … `/boards`, `/cards` | | [Board](#board), below |
 
-Users and workspaces are created with `feedme admin`, not through the API.
+Users and workspaces are created with `feedme admin`, not through the API. [Suspending](moderation.md) is not in the
+API either, for any role.
 
 An agent has a `last_seen_at` and a token a `last_used_at`: the last call, to within a minute, or `null` if there
 was none. A token's first call is an event, `connected`, of the agent.

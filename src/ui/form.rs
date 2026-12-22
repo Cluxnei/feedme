@@ -59,6 +59,13 @@ pub fn name_input(label: Option<&str>, value: &str, max: usize) -> Html {
     }
 }
 
+/// A line of text that is not a name.
+pub fn text_input(name: &str, value: &str, max: usize, required: bool) -> Html {
+    html! {
+        input name=(name) value=(value) required[required] maxlength=(max) autocomplete="off";
+    }
+}
+
 /// A native select. `options` are (value, words).
 pub fn select(name: &str, chosen: &str, options: &[(&str, &str)]) -> Html {
     html! {

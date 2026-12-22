@@ -94,6 +94,11 @@
 .items .end { margin-left: auto; flex-wrap: nowrap; }
 .items a { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
+.facts { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; }
+.admin { max-width: 672px; margin: 0 auto; padding: 20px 16px 48px; }
+.admin h1 { margin-right: auto; overflow-wrap: anywhere; }
+.admin .items p { overflow-wrap: anywhere; }
+
 /* The agents of a workspace: web/agents.rs */
 .agents { max-width: 760px; }
 .agents .form { margin-top: 6px; padding-left: 26px; }

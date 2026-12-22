@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 
 use super::access::{Access, Actor, Role};
 use super::events::NewEvent;
-use super::users;
+use super::{suspensions, users};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 
@@ -43,40 +43,43 @@ pub(super) fn hash_secret(secret: &str) -> Vec<u8> {
 /// every call.
 const USE_KEPT_FOR: i64 = 60;
 
-/// Who a credential belongs to, right now. Long-lived connections ask again as they go.
+/// Who a credential belongs to, right now, unless they are suspended. Long-lived connections ask again
+/// as they go. A refused call leaves no trace: the token's use is written only for one that gets in.
 pub fn authenticate(app: &App, credential: &Credential) -> Result<Actor> {
     let mut stale = None;
-    let actor = app.read(|connection| {
-        let actor = match credential {
-            Credential::Token(token) => {
-                let found: Option<(String, String, Option<Timestamp>)> = connection
-                    .prepare_cached(
-                        "SELECT t.agent_id, t.id, t.last_used_at
-                         FROM agent_tokens t JOIN agents a ON a.id = t.agent_id
-                         WHERE t.token_hash = ?1 AND t.revoked_at IS NULL
-                           AND a.deactivated_at IS NULL",
-                    )?
-                    .query_row([hash_secret(token)], |row| {
-                        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-                    })
-                    .optional()?;
-                found.map(|(agent, token, last_used)| {
-                    let now = Timestamp::now();
-                    if last_used.is_none_or(|at| at.plus_seconds(USE_KEPT_FOR) <= now) {
-                        stale = Some(token);
-                    }
-                    Actor::agent(agent)
-                })
-            }
-            Credential::Session(secret) => connection
+    let actor = app.read(|connection| match credential {
+        Credential::Token(token) => {
+            let (agent, token, last_used): (String, String, Option<Timestamp>) = connection
                 .prepare_cached(
-                    "SELECT user_id FROM sessions WHERE token_hash = ?1 AND expires_at > ?2",
+                    "SELECT t.agent_id, t.id, t.last_used_at
+                     FROM agent_tokens t JOIN agents a ON a.id = t.agent_id
+                     WHERE t.token_hash = ?1 AND t.revoked_at IS NULL AND a.deactivated_at IS NULL",
                 )?
-                .query_row((hash_secret(secret), Timestamp::now()), |row| row.get(0))
+                .query_row([hash_secret(token)], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                })
                 .optional()?
-                .map(|id| Actor::User { id }),
-        };
-        actor.ok_or(Error::Unauthenticated)
+                .ok_or(Error::Unauthenticated)?;
+            let actor = Actor::agent(agent);
+            suspensions::refuse_actor(connection, &actor)?;
+            if last_used.is_none_or(|at| at.plus_seconds(USE_KEPT_FOR) <= Timestamp::now()) {
+                stale = Some(token);
+            }
+            Ok(actor)
+        }
+        Credential::Session(secret) => {
+            let (id, opened_at): (String, Timestamp) = connection
+                .prepare_cached(
+                    "SELECT user_id, created_at FROM sessions WHERE token_hash = ?1 AND expires_at > ?2",
+                )?
+                .query_row((hash_secret(secret), Timestamp::now()), |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })
+                .optional()?
+                .ok_or(Error::Unauthenticated)?;
+            suspensions::check_session(connection, &id, opened_at)?;
+            Ok(Actor::user(id))
+        }
     })?;
     if let Some(token) = stale
         && let Err(error) = record_use(app, &actor, &token)
@@ -148,6 +151,8 @@ pub fn log_in(app: &App, username: &str, password: &str, client: &str) -> Result
     let secret = new_secret()?;
     let now = Timestamp::now();
     app.write(|tx| {
+        // Only who has the password is told of a suspension.
+        suspensions::refuse_actor(tx, &Actor::user(&user_id))?;
         tx.execute("DELETE FROM sessions WHERE expires_at <= ?1", [now])?;
         // The hash again: a password reset during the check above must win.
         let opened = tx.execute(
@@ -167,6 +172,27 @@ pub fn log_in(app: &App, username: &str, password: &str, client: &str) -> Result
         Ok(())
     })?;
     Ok(secret)
+}
+
+/// Asks a logged-in person for their password again, before something that a session left open on a
+/// shared screen must not be enough for. Wrong ones count as failed logins do.
+pub fn confirm_password(app: &App, actor: &Actor, password: &str, client: &str) -> Result<()> {
+    let (username, hash): (String, String) = app.read(|connection| {
+        connection
+            .query_row(
+                "SELECT username, password_hash FROM users WHERE id = ?1",
+                [actor.id()],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?
+            .ok_or(Error::Unauthenticated)
+    })?;
+    app.login_throttle().attempt(&username, client)?;
+    if !users::verify_password(password, Some(&hash)) {
+        return Err(Error::invalid("password", "is not your password"));
+    }
+    app.login_throttle().succeeded(&username, client);
+    Ok(())
 }
 
 pub fn log_out(app: &App, session: &str) -> Result<()> {

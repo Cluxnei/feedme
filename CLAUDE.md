@@ -1,10 +1,11 @@
 # feedme
 
 Agent-first board and wiki. Agents write through API/MCP/CLI; the web UI is for people to follow along,
-and its only writes are login, commenting (and correcting that), the choice of a language, and what admins manage: boards and columns,
-agents and their tokens. docs/architecture.md says how it fits together,
+and its only writes are login, commenting (and correcting that), the choice of a language, what admins manage
+(boards and columns, agents and their tokens), and what the instance's admins do about abuse, at `/admin`.
+docs/architecture.md says how it fits together,
 docs/api.md is the API, docs/mcp.md the MCP server and docs/cli.md the command line;
-docs/configuration.md and docs/operations.md are for who runs it, and releases it.
+docs/configuration.md, docs/operations.md and docs/moderation.md are for who runs it, and releases it.
 
 A pull request's title is a conventional commit: release-please reads it. What changes for people who use feedme is
 written in the description, between `BEGIN_COMMIT_OVERRIDE` and `END_COMMIT_OVERRIDE`, one line per entry
@@ -118,7 +119,10 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 ## Rules that are easy to break
 
 - A file with secrets or people's content is made with `os::private_file`, never with a mode of its own: Windows has none.
-- `Actor::System` is for `cli::admin` only. Never build it from a request.
+- `Actor::System` is for `cli::admin` only. Never build it from a request. (`claims::release_all` writes events in its
+  name, for a suspension that was allowed already.)
+- What an instance admin does about abuse (`service/suspensions.rs`, `web/admin.rs`) has no API endpoint or MCP tool,
+  and is recorded with `audit::append`. Whatever creates or renames an account asks `users::check_username`.
 - A workspace the actor is not in is `not_found`, never `forbidden`.
 - The events table is append-only (triggers enforce it), and streams read it: do not send data through
   the broadcast.
