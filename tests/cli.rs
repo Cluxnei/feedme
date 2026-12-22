@@ -372,6 +372,28 @@ fn exit_codes_and_errors() {
     far.run(&["whoami"]).exits(2).says("--allow-http");
     far.run(&["whoami", "--allow-http"]).exits(7);
 
+    // A refusal says what to do next, in this surface's own commands.
+    for (args, exit, next) in [
+        (
+            &["card", "show", "CARD-99"][..],
+            3,
+            "next: `feedme card list`",
+        ),
+        (&["page", "show", "lost"], 3, "next: `feedme page list`"),
+        (
+            &["card", "claim", "--next", "--label", "x"],
+            5,
+            "next: add --wait",
+        ),
+        (
+            &["card", "claim", "CARD-99", "--lease", "8h"],
+            2,
+            "from 1m to 4h",
+        ),
+    ] {
+        cli.run(args).exits(exit).says(next);
+    }
+
     // With --json, errors are JSON too, on stderr, and stdout has nothing but answers.
     let missing = cli.run(&["card", "show", "CARD-99", "--json"]).exits(3);
     let error: Value = serde_json::from_str(&missing.err).unwrap();

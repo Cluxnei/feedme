@@ -92,6 +92,39 @@ impl Failure {
         self.exit == CONFLICT && error.is_some_and(|error| error["current_version"].is_i64())
     }
 
+    /// What to do about a refusal of the server, whose words are the same for every surface and so name no
+    /// command. Only for the text: with --json, the error is the API's as it is.
+    pub fn next(&self) -> Option<&'static str> {
+        let message = self.message();
+        let ends = |what: &str| self.exit == NOT_FOUND && message == format!("{what} not found");
+        Some(match self.exit {
+            _ if ends("card") => "`feedme card list` or `feedme search WORDS` finds its key",
+            _ if ends("page") => "`feedme page list` or `feedme search WORDS` finds its slug",
+            _ if ends("board") => "`feedme board list` has them all",
+            _ if ends("column") => {
+                "`feedme board list` shows each board's columns; `feedme column create` adds one"
+            }
+            CONFLICT if message.starts_with("you have no claim on ") => {
+                "`feedme card claim CARD` takes it, if nobody else has it"
+            }
+            // An edit of a card that somebody holds says what to do by itself.
+            CONFLICT
+                if message.contains(" is blocked by ")
+                    || message.contains(" is claimed by ")
+                        && !message.contains("only the holder") =>
+            {
+                "`feedme card claim --next` takes one that is ready; `feedme card list --ready` shows them"
+            }
+            AUTH if message.starts_with("this code does not work") => {
+                "ask for a new one. `feedme whoami` says whether you are signed in already"
+            }
+            NOTHING_READY => {
+                "add --wait to wait for one; `feedme card list` shows what the others wait for"
+            }
+            _ => return None,
+        })
+    }
+
     /// Adds what to do about it.
     pub fn hint(mut self, hint: &str) -> Self {
         let message = format!("{}. {hint}", self.message());

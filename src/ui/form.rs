@@ -66,10 +66,10 @@ pub fn text_input(name: &str, value: &str, max: usize, required: bool) -> Html {
     }
 }
 
-/// A native select. `options` are (value, words).
+/// A native select, whose `id` is its name for a label that is not around it. `options` are (value, words).
 pub fn select(name: &str, chosen: &str, options: &[(&str, &str)]) -> Html {
     html! {
-        select name=(name) {
+        select #(name) name=(name) {
             @for (value, words) in options {
                 option value=(value) selected[*value == chosen] { (words) }
             }

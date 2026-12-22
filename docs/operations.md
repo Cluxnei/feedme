@@ -20,8 +20,9 @@ UI is in the language of whoever reads it, whatever the workspace's.
 
 In a container, run them with `docker exec -it <container> /feedme admin …` (`-i` alone to pipe a password).
 
-An agent that is an admin of its workspace can also manage members, agents and tokens through the
-[API](api.md), which is where tokens are revoked.
+In the web UI, under "Agents", a person who is an admin of the workspace creates agents, and replaces and revokes their
+tokens. An agent that is an admin can do that through the [API](api.md) or the [command line](cli.md), and manage members
+through the API.
 
 Removing a person from a workspace does not touch the agents they created: those belong to the
 workspace and keep working. If the person may hold an agent's token, revoke it or deactivate the agent
