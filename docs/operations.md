@@ -60,7 +60,7 @@ while the server runs.
 
 [release.yml](../.github/workflows/release.yml) runs CI's checks, builds static binaries for Linux
 and binaries for macOS, on x86_64 and aarch64 each, and publishes a GitHub Release with them, their
-`SHA256SUMS` and `install.sh`, and the image `ghcr.io/cluxnei/feedme:1.2.3`, which is also `1.2`, `1` and
+`SHA256SUMS` and `install.sh`, the public pages of `site/` as `feedme-site.tar.gz`, and the image `ghcr.io/cluxnei/feedme:1.2.3`, which is also `1.2`, `1` and
 `latest`. It refuses a tag that is not on `main` or not the version in `Cargo.toml`. A version with a suffix
 (`1.2.3-rc.1`) is a pre-release: it moves none of those three, and is never deployed by itself. They, and the
 latest release that `install.sh` installs, only move forward: a release of an older line leaves them.
@@ -95,7 +95,8 @@ service or touches another site.
 
 [deploy.yml](../.github/workflows/deploy.yml) checks that the release workflow built the image, then asks the
 server for it over SSH. The key it uses can do one thing: `feedme-ctl ssh`, which accepts
-`deploy <version> ghcr.io/cluxnei/feedme@sha256:<digest>` and refuses versions older than the one running. On
+`deploy <version> ghcr.io/cluxnei/feedme@sha256:<digest>` and `site <version> sha256:<digest>`
+([The site](#the-site)), and refuses versions older than the one there. For a deploy, on
 the server, [feedme-ctl](../deploy/bin/feedme-ctl):
 
 1. pulls the image and checks that it is the version asked for;
@@ -138,7 +139,7 @@ cp -r ~/feedme-source/deploy/bin ~/feedme-source/deploy/compose.yaml ~/apps/feed
 cp -n ~/feedme-source/deploy/env.example ~/apps/feedme/.env
 ```
 
-If the port is taken, change `FEEDME_PORT` in `~/apps/feedme/.env`, and both `proxy_pass` lines in step 7.
+If the port is taken, change `FEEDME_PORT` in `~/apps/feedme/.env`, and every `proxy_pass` line in step 7.
 *Undo:* `rm -r ~/feedme-source ~/apps/feedme`, before step 4. After it, that also deletes the backups.
 
 **4. Start feedme.** Pulls the image and a small Python one (for SQLite), and creates the container, its
@@ -184,7 +185,8 @@ Cloudflare is probably sending port 80 to https ("Always Use HTTPS"): make an ex
 `/.well-known/acme-challenge/*` on this host name.
 *Undo:* `sudo certbot delete --cert-name "$DOMAIN"`, after undoing step 7.
 
-**7. nginx, whole.** Replaces that file with the complete one. feedme is public from here on.
+**7. nginx, whole.** Replaces that file with the complete one. feedme is public from here on. The file also serves
+the project's own site, if you install one ([The site](#the-site)); without it, every address is feedme's.
 
 ```sh
 sed "s/FEEDME_DOMAIN/$DOMAIN/g" ~/feedme-source/deploy/nginx/feedme.conf |
@@ -237,6 +239,7 @@ not variables, because this repository's logs are public and only secrets are ma
 | `DEPLOY_SSH_KEY` | The whole private file `feedme-deploy`; then delete it from your computer |
 | `DEPLOY_HOST_KEY` | On the server: `cut -d ' ' -f 1,2 /etc/ssh/ssh_host_ed25519_key.pub`. Read it there, over a session you trust, not with `ssh-keyscan` |
 
+To install the site with each deploy too, once it is set up, its variable `DEPLOY_SITE` is `true`.
 And its variable `FEEDME_URL`, like `https://feedme.example.com`, for the link and a last check.
 To deploy each release by itself, also set the **repository** variable `DEPLOY_AFTER_RELEASE` to `true`
 (*Settings → Secrets and variables → Actions → Variables*). *Undo:* delete the environment.
@@ -257,6 +260,109 @@ To deploy each release by itself, also set the **repository** variable `DEPLOY_A
 - **Change `feedme-ctl`, the Compose file or nginx's**: a deploy never does, so that the key cannot. Copy them
   from the release's tag as in steps 3 and 7.
 - **The key leaked**: delete its line from `authorized_keys`, and do step 9 and its secret again.
+
+### The site
+
+The project's public pages (`site/`: the landing page, the guides, the press kit) can share feedme's address. Only
+the project itself needs this. nginx answers with a file of the site if there is one, and hands everything else to
+feedme. `/` is the site's for a visitor and the app's for a browser with a session, so **people who have no session
+sign in at `/login`**. The app's own addresses are a list in the nginx file, where no file is looked for.
+
+```
+/var/www/feedme/            yours, and readable by nginx
+  site -> releases/…        what is served; replaced by a rename
+  previous -> releases/…    the one before
+  releases/                 those two
+  media/                    the videos: not in git, not in a release, and never touched by feedme-ctl
+```
+
+`feedme-ctl site <version> sha256:<digest>` downloads `feedme-site.tar.gz` of that release from GitHub, checks its
+digest, unpacks it beside the current one, and switches. It refuses an older version, and an archive that is not of
+the version asked for. The digest is in the release's notes and in its `SHA256SUMS`.
+
+**To set it up** on a server that has gone through the steps above. Use a release that has the archive, 1.1.0 or later.
+In the shell you use there:
+
+```sh
+DOMAIN=feedme.example.com     # yours
+VERSION=1.1.0                 # the release to install
+```
+
+**S1. The new files.** Replaces `feedme-ctl` and its `sqlite-tool.py`, **always together**: a new `feedme-ctl` refuses
+to deploy with an old tool. The old ones stay beside them. feedme is not restarted.
+
+```sh
+git clone -c advice.detachedHead=false --depth 1 --branch "v$VERSION" https://github.com/Cluxnei/feedme ~/feedme-source
+cp -rp ~/apps/feedme/bin ~/apps/feedme/bin.before-site
+cp ~/feedme-source/deploy/bin/{feedme-ctl,sqlite-tool.py} ~/apps/feedme/bin/
+~/apps/feedme/bin/feedme-ctl status
+```
+
+*Undo:* `cp -p ~/apps/feedme/bin.before-site/* ~/apps/feedme/bin/`.
+
+**S2. The directory.** The only step besides nginx that needs root. Nobody sees any of it before S5.
+
+```sh
+sudo install -d -m 755 -o "$USER" -g "$(id -gn)" /var/www/feedme /var/www/feedme/media
+```
+
+*Undo*, which deletes the videos and the site: `sudo rm -r /var/www/feedme`, after undoing S5.
+
+**S3. The videos.** From the computer that has them, in their folder. Twelve files, about 17 MB:
+
+```sh
+scp feedme-{main,race,reply}-{en,pt-BR}{.mp4,-poster.png} <user>@<server>:/var/www/feedme/media/
+```
+
+Then on the server, `chmod 644 /var/www/feedme/media/* && ls -l /var/www/feedme/media`.
+*Undo:* `rm /var/www/feedme/media/feedme-*`.
+
+**S4. The site.** The digest is in the release's notes, after *Site*.
+
+```sh
+~/apps/feedme/bin/feedme-ctl site "$VERSION" sha256:…
+```
+
+*Undo:* `rm -rf /var/www/feedme/{site,previous,releases}`. After S5 that gives every address back to feedme at once.
+
+**S5. nginx.** The site is public from here on.
+
+```sh
+sudo cp -p /etc/nginx/sites-available/feedme ~/nginx-feedme.before-site
+sed "s/FEEDME_DOMAIN/$DOMAIN/g" ~/feedme-source/deploy/nginx/feedme.conf |
+    sudo tee /etc/nginx/sites-available/feedme >/dev/null
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+If `nginx -t` fails, nothing was reloaded: undo, and look at what it says. If `FEEDME_PORT` is not 8950, change
+every `proxy_pass` line first.
+*Undo:* `sudo cp ~/nginx-feedme.before-site /etc/nginx/sites-available/feedme && sudo nginx -t && sudo systemctl reload nginx`.
+
+**S6. Look.** Each line has what it must print:
+
+```sh
+curl -fsS "https://$DOMAIN/healthz"                                             # ok
+curl -fsS "https://$DOMAIN/" | grep -o '<link rel="canonical"[^>]*>'            # the site's address
+curl -fsSI "https://$DOMAIN/" | grep -ic 'x-robots-tag'                         # 0
+curl -fsSI "https://$DOMAIN/login" | grep -i 'x-robots-tag'                     # noindex
+curl -fsS "https://$DOMAIN/robots.txt" | grep Sitemap                           # the sitemap's address
+curl -fsS -o /dev/null -r 0-99 -w '%{http_code}\n' "https://$DOMAIN/media/feedme-main-en.mp4"   # 206
+```
+
+In a browser that is signed in, `/` still opens the board. Then `rm -rf ~/feedme-source`.
+
+**Afterwards**
+
+- **Update it**: S4 with the new version, or the variable `DEPLOY_SITE` of step 10, which lets the deploy workflow
+  do it. The app and the site are installed one after the other, and neither needs the other's version.
+- **Go back**: `~/apps/feedme/bin/feedme-ctl site back`. A second time goes forward again. The deploy key cannot.
+- **New videos** with the names of the old ones: browsers and Cloudflare keep a video for up to 30 days, so also
+  purge its address in Cloudflare (*Caching → Configuration → Custom purge*).
+- **Do not** make Cloudflare cache pages (a *Cache everything* rule) on this host: `/` depends on the cookie.
+- **From GitHub Pages**: the workflow *Redirects from GitHub Pages*, run once after S6, turns the old address into
+  redirects to the new one. *Undo:* run it from the commit before.
+
+`scripts/test-site.sh` tests the installation, and `scripts/test-nginx.sh <image>` nginx with the app and the site.
 
 ### An interrupted deploy
 

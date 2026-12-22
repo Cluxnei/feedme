@@ -1,5 +1,6 @@
 #!/bin/bash
-# Tests deploy/nginx/feedme.conf in front of feedme, in one network namespace of their own.
+# Tests deploy/nginx/feedme.conf in front of feedme, in one network namespace of their own: first with only the
+# app, then with the site, as a release has it and as feedme-ctl installs it. Needs python3 to build the site.
 # Usage: scripts/test-nginx.sh <feedme image>
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -11,9 +12,9 @@ trap 'docker rm -f "$name-nginx" "$name" >/dev/null 2>&1 || true; rm -rf "$work"
 passed() { echo "ok: $*"; }
 fail() { echo "FAILED: $*" >&2; exit 1; }
 
-mkdir -p "$work"/{conf.d,snippets,acme/.well-known/acme-challenge}
+mkdir -p "$work"/{conf.d,snippets,www/certbot/.well-known/acme-challenge}
 chmod 755 "$work"
-echo challenge-answer >"$work/acme/.well-known/acme-challenge/token"
+echo challenge-answer >"$work/www/certbot/.well-known/acme-challenge/token"
 # The host's own snippet lists Cloudflare's ranges. Here 127.0.0.2 plays Cloudflare.
 echo 'set_real_ip_from 127.0.0.2; real_ip_header CF-Connecting-IP;' >"$work/snippets/cloudflare-realip.conf"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 -subj "/CN=$domain" \
@@ -28,7 +29,7 @@ nginx() {
     while [ "$1" != -- ]; do options+=("$1"); shift; done
     shift
     docker run "${options[@]}" --network "container:$name" -v "$work/conf.d:/etc/nginx/conf.d:ro" \
-        -v "$work/snippets:/etc/nginx/snippets:ro" -v "$work/acme:/var/www/certbot:ro" "${certificate[@]}" \
+        -v "$work/snippets:/etc/nginx/snippets:ro" -v "$work/www:/var/www:ro" "${certificate[@]}" \
         nginx:1.28 nginx "$@"
 }
 
@@ -59,6 +60,103 @@ for _ in $(seq 50); do [ "$(from 127.0.0.3 "https://$domain/healthz")" = ok ] &&
     fail "http2"
 passed "ACME, redirect and http2"
 
+# --- Only the app -------------------------------------------------------------------------------------
+
+# get <path> [curl options...]: the answer's headers, in lowercase and without \r, then its body.
+get() {
+    from 127.0.0.2 -i -H 'CF-Connecting-IP: 198.51.100.9' "${@:2}" "https://$domain$1" | sed '1,/^\r$/{s/\r$//; /^[^ ]*:/s/^[^:]*:/\L&/}'
+}
+# Whose answer it is: the app says noindex on all of its own, and the site on none.
+is_app() { grep -qx 'x-robots-tag: noindex' <<<"$1"; }
+[[ $(get /) == *'HTTP/2 303'*'location: /login'* ]] || fail "/ is not the app's when there is no site"
+for path in /pt-br/ /pt-br /robots.txt /media/x.mp4; do
+    [[ $(get "$path") == 'HTTP/2 404'* ]] || fail "$path, without the site"
+done
+passed "with no site installed, everything is the app's"
+
+# --- The site, installed as on the server ------------------------------------------------------------
+
+scripts/build-site.sh 1.2.3 "$work/source/v1.2.3" 2>/dev/null
+mkdir -p "$work/ctl" "$work/www/feedme/media"
+cp -r deploy/bin "$work/ctl/"
+printf '%s\n' "FEEDME_SITE_DIR='$work/www/feedme'" "FEEDME_SITE_SOURCE='file://$work/source'" >"$work/ctl/.env"
+"$work/ctl/bin/feedme-ctl" site 1.2.3 "sha256:$(sha256sum "$work/source/v1.2.3/feedme-site.tar.gz" | cut -d ' ' -f 1)"
+site=$work/www/feedme/site
+
+pages=0
+while read -r url; do
+    path=${url#https://*/}
+    answer=$(get "/$path")
+    [[ $answer == 'HTTP/2 200'* ]] || fail "/$path is not there"
+    if is_app "$answer"; then fail "/$path tells search engines not to list it"; fi
+    grep -qi "^content-security-policy: .*media-src 'self'.*frame-ancestors 'none'" <<<"$answer" || fail "/$path has no policy"
+    grep -qx 'cache-control: no-cache' <<<"$answer" || fail "/$path can go stale"
+    grep -qF "<link rel=\"canonical\" href=\"$url\">" <<<"$answer" || fail "/$path is not what the sitemap calls it"
+    if [ -n "$path" ]; then
+        [ "$(from 127.0.0.2 -o /dev/null -w '%{http_code} %{redirect_url}' "https://$domain/${path%/}?a=b")" = \
+            "301 https://$domain/$path?a=b" ] || fail "/${path%/} does not lead to /$path"
+    fi
+    pages=$((pages + 1))
+done < <(grep -o '<loc>[^<]*' "$site/sitemap.xml" | sed 's/<loc>//')
+[ "$pages" -ge 14 ] || fail "only $pages pages in the sitemap"
+passed "$pages pages of the sitemap, with their own policy and caching, and without the app's noindex"
+
+for expected in '/robots.txt text/plain; charset=utf-8' '/sitemap.xml text/xml; charset=utf-8' '/llms.txt text/plain; charset=utf-8' \
+    '/favicon.svg image/svg+xml' '/heading.woff2 font/woff2' '/press/feedme-press.zip application/zip'; do
+    answer=$(get "${expected%% *}" | tr -d '\0')
+    grep -qx "content-type: ${expected#* }" <<<"$answer" || fail "$expected: $(grep content-type <<<"$answer")"
+    if is_app "$answer"; then fail "${expected%% *} is the app's"; fi
+done
+[ "$(get /heading.woff2 -o /dev/null -D - | grep '^cache-control')" = 'cache-control: public, max-age=86400' ] ||
+    fail "the font is not kept"
+[[ $(get / -H 'Accept-Encoding: gzip' -o /dev/null -D -) == *'content-encoding: gzip'* ]] || fail "pages are not compressed"
+answer=$(get /no-such-page)
+if [[ $answer != 'HTTP/2 404'* ]] || ! is_app "$answer"; then fail "what the site does not have is not the app's"; fi
+passed "the site's other files, and the app for what it does not have"
+
+# Every first segment of an address in the app's source, which has to be in nginx's list. The site is given a file at
+# each, as if a page of that name had been added: the app must answer all the same.
+addresses=$(python3 - src/http.rs src/mcp src/web <<'PYTHON'
+import pathlib, re, sys
+files = [f for a in map(pathlib.Path, sys.argv[1:]) for f in ([a] if a.is_file() else a.rglob("*.rs"))]
+found = {p for f in files for p in re.findall(r'\.(?:route|nest)\(\s*"/([^/"]*)', f.read_text())}
+print(*sorted(found - {""}))
+PYTHON
+)
+for known in api assets healthz login mcp w; do [[ " $addresses " == *" $known "* ]] || fail "$known not found in src/"; done
+release=$(readlink -f "$site")
+for name in $addresses; do
+    mkdir "$release/$name"
+    echo planted | tee "$release/$name/index.html" >"$release/$name/page"
+    for path in "/$name" "/$name/" "/$name/page" "/$name/?a=b" "/pt-br/../$name/page" "//$name/page"; do
+        answer=$(get "$path" --path-as-is)
+        if [[ $answer == *planted* ]] || ! is_app "$answer"; then fail "the site takes $path from the app: add $name to the list in feedme.conf"; fi
+    done
+    rm -r "${release:?}/$name"
+done
+passed "a file of the site cannot take the place of: $addresses"
+if python3 -Bc '
+import pathlib, sys
+sys.path.insert(0, "site")
+import build
+build.DIST = pathlib.Path(sys.argv[1])
+build.PAGES["wiki"]["en"]["path"] = "workspaces/"
+build.main()' "$work/dist" >/dev/null 2>"$work/log"; then fail "a guide was built at /workspaces/"; fi
+grep -q "are the app's or the videos'" "$work/log" || fail "build.py failed for another reason: $(tail -n 1 "$work/log")"
+passed "nor is a guide with such a name built"
+
+head -c 300000 /dev/urandom >"$work/www/feedme/media/film.mp4"
+from 127.0.0.2 -D "/dev/stderr" -r 1000-1999 "https://$domain/media/film.mp4" 2>"$work/headers" >"$work/part"
+cmp "$work/part" <(tail -c +1001 "$work/www/feedme/media/film.mp4" | head -c 1000) || fail "not the range asked for"
+for line in 'HTTP/2 206' 'content-range: bytes 1000-1999/300000' 'content-type: video/mp4' 'cache-control: public, max-age=2592000'; do
+    grep -qi "^$line" "$work/headers" || fail "a range of a video, without '$line': $(cat "$work/headers")"
+done
+[[ $(get /media/film.mp4 -I) == *'accept-ranges: bytes'* ]] || fail "videos do not say that they take ranges"
+[[ $(get /media/none.mp4) == 'HTTP/2 404'* && $(get /media/) == 'HTTP/2 404'* ]] || fail "a video that is not there"
+passed "videos are served in ranges, and kept by browsers"
+
+# --- The app, behind both ----------------------------------------------------------------------------
+
 # attempt <address> <curl options...>: the status of one failed login.
 attempt() {
     local address=$1 page cookie csrf
@@ -86,9 +184,41 @@ passed "each visitor is throttled on their own, whatever address they claim"
 echo 'a test password' | docker exec -i "$name" /feedme admin init --username ana --workspace casa >/dev/null
 token=$(docker exec "$name" /feedme admin create-agent --workspace casa --name bot --as ana)
 stream=https://$domain/api/v1/workspaces/casa/events/stream
+from 127.0.0.2 -N -m 17 -H "Authorization: Bearer $token" "$stream" >"$work/stream" &
+long=$!
 begin=$(from 127.0.0.2 -N -m 2 -H "Authorization: Bearer $token" "$stream" || true)
 [[ $begin == *ping* ]] || fail "the stream is buffered"
-both=$(from 127.0.0.2 -N -m 17 -H "Authorization: Bearer $token" "$stream" || true)
-[ "$(grep -c ping <<<"$both")" -ge 2 ] || fail "no heartbeat in 17 seconds"
+wait "$long" || true
+[ "$(grep -c ping "$work/stream")" -ge 2 ] || fail "no heartbeat in 17 seconds"
 passed "a stream arrives as it is sent, with a heartbeat every 15 seconds"
+
 docker exec "$name-nginx" nginx -T 2>/dev/null | grep -q 'events/stream|mcp)' || fail "/mcp is not a stream location"
+answer=$(from 127.0.0.2 -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+    -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+        "protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}' "https://$domain/mcp")
+[[ $answer == *'"serverInfo"'* ]] || fail "MCP does not answer: $answer"
+passed "MCP answers"
+
+# A person signs in, and / is the app's for them alone.
+jar=(-b /tmp/jar -c /tmp/jar)
+csrf=$(from 127.0.0.2 "${jar[@]}" "https://$domain/login" | grep -o 'name="csrf"[^>]*value="[^"]*"' | sed -n '1{s/.*value="//; s/"$//; p}')
+from 127.0.0.2 "${jar[@]}" -o /dev/null -H 'CF-Connecting-IP: 198.51.100.3' --data-urlencode "csrf=$csrf" \
+    -d username=ana --data-urlencode 'password=a test password' "https://$domain/login"
+answer=$(get / "${jar[@]}")
+[[ $answer == 'HTTP/2 303'*'location: /w/casa/board'* ]] || fail "/ is not the app's for somebody signed in: $answer"
+answer=$(get /)
+[[ $answer == 'HTTP/2 200'*'<h1>'* ]] || fail "/ is not the site's for a visitor"
+etag=$(sed -n 's/^etag: //p' <<<"$answer")
+[[ $(get / -H "If-None-Match: $etag") == 'HTTP/2 304'* ]] || fail "a page that has not changed is sent again"
+[[ $(get / "${jar[@]}" -H "If-None-Match: $etag") == 'HTTP/2 303'* ]] || fail "a browser that kept the site's / never sees the app's"
+[[ $(get /w/casa/board "${jar[@]}") == 'HTTP/2 200'* ]] || fail "the board"
+[[ $(get /pt-br/ "${jar[@]}") == 'HTTP/2 200'* ]] || fail "the site's pages are not for somebody signed in"
+passed "login, and / is the app's with a session and the site's without"
+
+live=$(from 127.0.0.2 "${jar[@]}" -N -m 3 "https://$domain/w/casa/events" &
+    sleep 1
+    from 127.0.0.2 -o /dev/null -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+        -d '{"title":"seen live"}' "https://$domain/api/v1/workspaces/casa/cards"
+    wait) || true
+[[ $live == *$'\ndata:'* ]] || fail "a change does not reach an open page: $live"
+passed "a change reaches an open page while it is open"
