@@ -37,6 +37,9 @@ pub enum Error {
     Stale { base: i64, current: i64 },
     #[error("too many attempts, try again in {retry_after} seconds")]
     RateLimited { retry_after: u64 },
+    /// One agent or person has all the event streams open that it may.
+    #[error("you have {max} event streams open, the most at once: close one to open another")]
+    TooManyStreams { max: usize },
     #[error("internal error")]
     Internal(#[source] anyhow::Error),
 }
@@ -64,7 +67,7 @@ impl Error {
             Self::BadRequest(_) => "bad_request",
             Self::Invalid { .. } => "invalid",
             Self::Conflict(_) | Self::Board(_) | Self::Stale { .. } => "conflict",
-            Self::RateLimited { .. } => "rate_limited",
+            Self::RateLimited { .. } | Self::TooManyStreams { .. } => "rate_limited",
             Self::Internal(_) => "internal",
         }
     }
@@ -77,7 +80,7 @@ impl Error {
             Self::BadRequest(_) => 400,
             Self::Invalid { .. } => 422,
             Self::Conflict(_) | Self::Board(_) | Self::Stale { .. } => 409,
-            Self::RateLimited { .. } => 429,
+            Self::RateLimited { .. } | Self::TooManyStreams { .. } => 429,
             Self::Internal(_) => 500,
         }
     }
