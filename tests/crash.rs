@@ -86,7 +86,11 @@ impl Writer {
             let text = format!("line {n} of {name}");
             let edit = json!({"base_version": n, "append": text}).to_string();
             let edited = self.send("PATCH", &format!("/pages/{page}"), edit.as_bytes())?;
-            save(Saved::Version(page.clone(), edited["version"].as_i64().unwrap(), text));
+            save(Saved::Version(
+                page.clone(),
+                edited["version"].as_i64().unwrap(),
+                text,
+            ));
 
             let bytes = format!("file {n} of {name}\n").repeat(500).into_bytes();
             let path = format!("/cards/{card}/attachments?name={n}.txt");
@@ -97,7 +101,12 @@ impl Writer {
 }
 
 /// Lets `WRITERS` agents write to a server, and calls `then` in the middle of it, once they have saved something.
-fn while_writing<T>(address: &str, tokens: &[String], round: usize, then: impl FnOnce(&Mutex<Vec<Saved>>) -> T) -> (Vec<Saved>, T) {
+fn while_writing<T>(
+    address: &str,
+    tokens: &[String],
+    round: usize,
+    then: impl FnOnce(&Mutex<Vec<Saved>>) -> T,
+) -> (Vec<Saved>, T) {
     let saved = Mutex::new(Vec::new());
     let stop = AtomicBool::new(false);
     let result = std::thread::scope(|scope| {
@@ -136,11 +145,21 @@ fn assert_whole(folder: &Path, saved: &[Saved]) {
     // Opening it is what a new start does first.
     drop(App::open(Config::new(folder.join("test.db"))).unwrap());
     let db = Connection::open(folder.join("test.db")).unwrap();
-    let sound: String = db.query_row("PRAGMA integrity_check", [], |row| row.get(0)).unwrap();
-    assert_eq!(sound, "ok");
-    assert!(!db.prepare("PRAGMA foreign_key_check").unwrap().exists([]).unwrap());
-    db.execute("INSERT INTO search_fts (search_fts, rank) VALUES ('integrity-check', 1)", [])
+    let sound: String = db
+        .query_row("PRAGMA integrity_check", [], |row| row.get(0))
         .unwrap();
+    assert_eq!(sound, "ok");
+    assert!(
+        !db.prepare("PRAGMA foreign_key_check")
+            .unwrap()
+            .exists([])
+            .unwrap()
+    );
+    db.execute(
+        "INSERT INTO search_fts (search_fts, rank) VALUES ('integrity-check', 1)",
+        [],
+    )
+    .unwrap();
 
     let has = |sql: &str, id: &str| db.prepare(sql).unwrap().exists([id]).unwrap();
     for one in saved {
@@ -156,31 +175,60 @@ fn assert_whole(folder: &Path, saved: &[Saved]) {
                 let sql = "SELECT workspace_id FROM attachments WHERE id = ?1";
                 let workspace = db.query_row(sql, [id], |row| row.get::<_, String>(0));
                 workspace.is_ok_and(|workspace| {
-                    std::fs::read(folder.join("files").join(workspace).join(id)).ok().as_ref() == Some(bytes)
+                    std::fs::read(folder.join("files").join(workspace).join(id))
+                        .ok()
+                        .as_ref()
+                        == Some(bytes)
                 })
             }
         };
-        assert!(there, "the server said that this was saved, and it is lost: {one:?}");
+        assert!(
+            there,
+            "the server said that this was saved, and it is lost: {one:?}"
+        );
     }
 
     // A change and its event, and what the search knows, are one: also for what nobody was told of.
     for (what, of_it) in [
-        ("cards", "SELECT count(*) FROM events WHERE subject_type = 'card' AND verb = 'created'"),
-        ("cards", "SELECT count(*) FROM search_entries WHERE kind = 'card'"),
-        ("card_comments", "SELECT count(*) FROM events WHERE verb = 'commented'"),
-        ("pages", "SELECT count(*) FROM events WHERE subject_type = 'page' AND verb = 'created'"),
-        ("pages", "SELECT count(*) FROM pages p JOIN page_versions v ON v.page_id = p.id AND v.version = p.version"),
+        (
+            "cards",
+            "SELECT count(*) FROM events WHERE subject_type = 'card' AND verb = 'created'",
+        ),
+        (
+            "cards",
+            "SELECT count(*) FROM search_entries WHERE kind = 'card'",
+        ),
+        (
+            "card_comments",
+            "SELECT count(*) FROM events WHERE verb = 'commented'",
+        ),
+        (
+            "pages",
+            "SELECT count(*) FROM events WHERE subject_type = 'page' AND verb = 'created'",
+        ),
+        (
+            "pages",
+            "SELECT count(*) FROM pages p JOIN page_versions v ON v.page_id = p.id AND v.version = p.version",
+        ),
     ] {
         let rows = count(&db, &format!("SELECT count(*) FROM {what}"));
         assert_eq!(rows, count(&db, of_it), "{what}: {of_it}");
     }
     // The bytes were there before their row was.
-    let mut files = db.prepare("SELECT workspace_id, id, sha256 FROM attachments").unwrap();
+    let mut files = db
+        .prepare("SELECT workspace_id, id, sha256 FROM attachments")
+        .unwrap();
     let files = files.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)));
-    for (workspace, id, sha256) in files.unwrap().map(Result::<(String, String, String), _>::unwrap) {
+    for (workspace, id, sha256) in files
+        .unwrap()
+        .map(Result::<(String, String, String), _>::unwrap)
+    {
         let bytes = std::fs::read(folder.join("files").join(workspace).join(&id));
         let bytes = bytes.unwrap_or_else(|e| panic!("the file {id}: {e}"));
-        let found: String = Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect();
+        let found: String = Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
         assert_eq!(found, sha256, "{id}");
     }
 }
@@ -214,14 +262,18 @@ fn a_backup_made_while_agents_write_restores_whole() {
     let (_, before) = while_writing(&address, &tokens, 0, |saved| {
         let before: Vec<Saved> = std::mem::take(&mut *saved.lock().unwrap());
         let live = w.raw();
-        live.backup("main", restored.path().join("test.db"), None).unwrap();
+        live.backup("main", restored.path().join("test.db"), None)
+            .unwrap();
         // Agents go on writing between the two, and during them.
         std::thread::sleep(Duration::from_millis(50));
         for workspace in std::fs::read_dir(w.dir.path().join("files")).unwrap() {
             let workspace = workspace.unwrap();
             let to = restored.path().join("files").join(workspace.file_name());
             std::fs::create_dir_all(&to).unwrap();
-            for file in std::fs::read_dir(workspace.path()).unwrap().map(Result::unwrap) {
+            for file in std::fs::read_dir(workspace.path())
+                .unwrap()
+                .map(Result::unwrap)
+            {
                 std::fs::copy(file.path(), to.join(file.file_name())).unwrap();
             }
         }
@@ -248,7 +300,9 @@ fn an_upgrade_that_is_killed_goes_on_where_it_was() {
 
     let schema = |file: &Path| -> BTreeSet<String> {
         let db = Connection::open(file).unwrap();
-        let sound: String = db.query_row("PRAGMA integrity_check", [], |row| row.get(0)).unwrap();
+        let sound: String = db
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(sound, "ok");
         let sql = "SELECT name || coalesce(sql, '') FROM sqlite_master
             UNION ALL SELECT name FROM schema_migrations";
@@ -275,6 +329,11 @@ fn an_upgrade_that_is_killed_goes_on_where_it_was() {
         std::thread::sleep(time * moment / MOMENTS);
         kill(&mut child);
         drop(App::open(Config::new(&file)).unwrap());
-        assert_eq!(schema(&file), expected, "killed after {:?}", time * moment / MOMENTS);
+        assert_eq!(
+            schema(&file),
+            expected,
+            "killed after {:?}",
+            time * moment / MOMENTS
+        );
     }
 }

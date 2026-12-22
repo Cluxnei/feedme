@@ -73,4 +73,18 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   job object.
 - **Agents are square, people are round.** Everywhere. An agent's square is filled only under an active claim.
 
+## What the tests hold on to
+
+Most tests are of one module, beside the others in `tests/`. These are of promises to whoever runs feedme:
+
+- **An upgrade loses nothing** (`tests/released.rs`). `tests/released/` has a database made by the binary of each
+  release, and what that binary answered while it was made. Today's code opens the database, and every row and every
+  answer has to be there still. The release after next cannot be made until this one is recorded:
+  `scripts/record-release.py v1.0.0`.
+- **A client of the last release goes on working** (the same file). The same requests are made to a new instance, through
+  the API and MCP: a status, a field or a parameter that is gone fails, and more of them does not. What has to break is
+  declared in `tests/released/breaking.txt`, with its reason.
+- **What was answered is saved** (`tests/crash.rs`). The server is killed while agents write, and while it upgrades, and
+  a backup is made while they write.
+
 [CLAUDE.md](../CLAUDE.md) has the layout of the code and how to add a module; [api.md](api.md) is the API.

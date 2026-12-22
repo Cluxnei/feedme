@@ -35,6 +35,8 @@ fn folder() -> PathBuf {
 type Version = (u32, u32, u32);
 
 fn version(text: &str) -> Version {
+    // A pre-release counts as its release.
+    let text = text.split('-').next().unwrap();
     let numbers: Vec<u32> = text.split('.').map(|n| n.parse().unwrap()).collect();
     (numbers[0], numbers[1], numbers[2])
 }
@@ -158,7 +160,10 @@ fn a_database_of_every_release_is_upgraded_with_everything_in_it() {
             .map(|(table, mut columns)| {
                 columns.retain(|column| !CHANGED_ON_PURPOSE.contains(&(&table, column)));
                 let rows = rows(&old, &table, &columns);
-                assert!(!rows.is_empty(), "{name}: {table} is empty, and so proves nothing");
+                assert!(
+                    !rows.is_empty(),
+                    "{name}: {table} is empty, and so proves nothing"
+                );
                 (table, columns, rows)
             })
             .collect();
@@ -276,7 +281,11 @@ impl Comparison {
             (Value::Number(_), Value::Number(_)) if self.replay && field == "id" => {}
             _ if was == is => {}
             // Not the text itself, which may be long, unless it is what a program reads: a code, a kind.
-            _ => _ = self.differences.insert(format!("{at} is {is}, and was {was}")),
+            _ => {
+                _ = self
+                    .differences
+                    .insert(format!("{at} is {is}, and was {was}"))
+            }
         }
     }
 
@@ -295,7 +304,11 @@ impl Comparison {
             Value::Array(items) => items.iter().map(|item| self.translate(item)).collect(),
             Value::Object(fields) => {
                 let fields = fields.iter();
-                Value::Object(fields.map(|(k, v)| (k.clone(), self.translate(v))).collect())
+                Value::Object(
+                    fields
+                        .map(|(k, v)| (k.clone(), self.translate(v)))
+                        .collect(),
+                )
             }
             other => other.clone(),
         }
@@ -307,7 +320,10 @@ impl Comparison {
         let was = &entry["answer"];
         if entry["status"] != status.as_u16() {
             let status = status.as_u16();
-            let difference = format!("{request} answers {status}, and answered {}", entry["status"]);
+            let difference = format!(
+                "{request} answers {status}, and answered {}",
+                entry["status"]
+            );
             self.differences.insert(difference);
         } else if let Some(error) = was.get("error") {
             let mut error = error.as_object().unwrap().clone();
@@ -390,7 +406,10 @@ async fn every_release_s_agents_and_people_find_their_work_after_an_upgrade() {
 /// What a tool takes: all it took is taken still, and nothing new has to be given.
 fn compare_schema(at: &str, was: &Value, is: &Value, differences: &mut BTreeSet<String>) {
     let empty = Map::new();
-    let (was, is) = (was.as_object().unwrap_or(&empty), is.as_object().unwrap_or(&empty));
+    let (was, is) = (
+        was.as_object().unwrap_or(&empty),
+        is.as_object().unwrap_or(&empty),
+    );
     let strings = |schema: &Map<String, Value>, key: &str| -> BTreeSet<String> {
         let list = schema.get(key).and_then(Value::as_array);
         list.into_iter().flatten().map(Value::to_string).collect()
@@ -402,7 +421,9 @@ fn compare_schema(at: &str, was: &Value, is: &Value, differences: &mut BTreeSet<
             "properties" => {
                 for (name, schema) in before.and_then(Value::as_object).unwrap_or(&empty) {
                     match now.and_then(|now| now.get(name)) {
-                        Some(now) => compare_schema(&format!("{at}.{name}"), schema, now, differences),
+                        Some(now) => {
+                            compare_schema(&format!("{at}.{name}"), schema, now, differences)
+                        }
                         None => _ = differences.insert(format!("{at}.{name} is gone")),
                     }
                 }
@@ -425,7 +446,8 @@ fn compare_schema(at: &str, was: &Value, is: &Value, differences: &mut BTreeSet<
             // A limit that is no more.
             _ if now.is_none() && key != "type" => {}
             _ => {
-                let shown = |value: Option<&Value>| value.map_or("nothing".into(), Value::to_string);
+                let shown =
+                    |value: Option<&Value>| value.map_or("nothing".into(), Value::to_string);
                 let (before, now) = (shown(before), shown(now));
                 differences.insert(format!("{at}: {key} is {now}, and was {before}"));
             }
@@ -454,7 +476,9 @@ fn new_instance(dir: &TempDir, release: &Release) -> (App, HashMap<String, Strin
     let mut tokens = HashMap::new();
     for (slug, name) in [("casa", "maestro"), ("loja", "vendas")] {
         agents::create(&app, &ana, slug, name, Role::Admin).unwrap();
-        let token = tokens::create(&app, &ana, slug, name, "first").unwrap().secret;
+        let token = tokens::create(&app, &ana, slug, name, "first")
+            .unwrap()
+            .secret;
         tokens.insert(name.to_owned(), token);
     }
     // The others' tokens are in the answers.
@@ -504,7 +528,8 @@ async fn a_client_of_the_last_release_still_gets_what_it_got() {
             let answer = ask_mcp(&router, &token, "tools/call", params).await;
             // The text is for a model to read, and may change.
             if answer["isError"].as_bool().unwrap_or(false) != entry["refused"] {
-                let difference = format!("the MCP tool {tool} with {}: {answer}", entry["arguments"]);
+                let difference =
+                    format!("the MCP tool {tool} with {}: {answer}", entry["arguments"]);
                 comparison.differences.insert(difference);
             }
         } else if let Some(person) = entry.get("person") {
@@ -527,7 +552,10 @@ async fn a_client_of_the_last_release_still_gets_what_it_got() {
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .collect();
     let found = &comparison.differences;
-    let undeclared: Vec<_> = found.iter().filter(|d| !declared.contains(d.as_str())).collect();
+    let undeclared: Vec<_> = found
+        .iter()
+        .filter(|d| !declared.contains(d.as_str()))
+        .collect();
     assert!(
         undeclared.is_empty(),
         "\n\nThis would break a client of {}, which is what people run:\n\n  {}\n\n\
@@ -535,9 +563,16 @@ async fn a_client_of_the_last_release_still_gets_what_it_got() {
          tests/released/breaking.txt with the reason above them, and give the pull request a title with \
          a `!`, like `feat!: …`.\n",
         release.name,
-        undeclared.iter().map(|d| d.as_str()).collect::<Vec<_>>().join("\n  "),
+        undeclared
+            .iter()
+            .map(|d| d.as_str())
+            .collect::<Vec<_>>()
+            .join("\n  "),
     );
-    let stale: Vec<_> = declared.iter().filter(|line| !found.contains(**line)).collect();
+    let stale: Vec<_> = declared
+        .iter()
+        .filter(|line| !found.contains(**line))
+        .collect();
     assert!(
         stale.is_empty(),
         "tests/released/breaking.txt has lines that are not so, or not any more: {stale:#?}"

@@ -88,6 +88,9 @@ approve it ([below](#who-can-release)).
 5. Once the release is out, a pull request that makes the READMEs name it opens by itself. What else they say about
    the new version goes in that one. **Until then they stay on the version before**: they are read on `main`, and
    their quickstart must name an image that exists. By hand, it is `scripts/set-readme-version.sh 1.2.3`.
+6. Record what it makes and answers, for the tests of upgrades: its checksum goes in `scripts/record-release.py`, and
+   what `scripts/record-release.py v1.2.3` writes is committed. `tests/released/breaking.txt` starts again, empty. The
+   next release's checks fail without it.
 
 For a version of your choice, or a pre-release, the changelog block of a pull request has the line
 `Release-As: 1.3.0-rc.1` below an entry; alone, release-please ignores it. After a pre-release, say the next version
