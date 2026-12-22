@@ -3,23 +3,26 @@
 
     python3 site/build.py            # then: python3 -m http.server -d site/dist
     python3 site/build.py --check    # also fails if a page is over its budget
+    python3 site/build.py --moved    # only the redirects from where the site used to be, on GitHub Pages
 
 The home page's text is in en.html and pt-br.html, and the guides' in guides/. The parts of the product
-they show are in captured/, written by capture.py and capture_guides.py.
+they show are in captured/, written by capture.py and capture_guides.py, and the press kit's pictures in press/
+and posters/, written by press.py. The videos are not here: README.md.
 """
 
 import gzip
+import hashlib
 import json
 import re
 import shutil
 import sys
 import tomllib
+import zipfile
 from html import escape
 from pathlib import Path
-from urllib.parse import urlsplit
 
 # Where the site is served from. Canonical links, hreflang, Open Graph and the sitemap follow it.
-BASE_URL = "https://cluxnei.github.io/feedme/"
+BASE_URL = "https://feedme.cluxnei.dev/"
 REPO = "https://github.com/Cluxnei/feedme"
 
 LANGUAGES = {
@@ -142,8 +145,80 @@ PAGES = {
             "about": "Nove outras, conferidas na documentação de cada uma, e quando escolher cada uma em vez do feedme.",
         },
     },
+    "press": {
+        "changed": "2026-12-22",
+        "en": {
+            "path": "press/",
+            "title": "Press kit: logos, screenshots and videos",
+            "description": "What feedme is in one line and in one paragraph, its logos in SVG and PNG, screenshots, six "
+            "short videos, colours, and how to write the name. Free to use.",
+            "name": "Press kit",
+        },
+        "pt-br": {
+            "path": "pt-br/imprensa/",
+            "title": "Kit de imprensa: logos, telas e vídeos",
+            "description": "O que é o feedme em uma linha e em um parágrafo, logos em SVG e PNG, telas, seis vídeos "
+            "curtos, cores e como escrever o nome. Uso livre.",
+            "name": "Kit de imprensa",
+        },
+    },
 }
-GUIDES = [name for name in PAGES if name != "home"]
+GUIDES = [name for name in PAGES if name not in ("home", "press")]
+
+# Filmed by scripts/video/record.py, and served from media/ beside the site, never from git or from a release. When
+# they are filmed again: their lengths in seconds here, and `uv run site/press.py posters`.
+VIDEOS = {
+    "main": {
+        "size": (1920, 1080),
+        "uploaded": "2026-12-22T13:22:00Z",
+        "en": {
+            "seconds": 56,
+            "title": "From ready to done",
+            "about": "An agent claims a card, and the next agent gets a different one. The first writes what it decided "
+            "in the wiki, answers a comment from the browser, and completes the card. The card that was waiting for it "
+            "is ready.",
+        },
+        "pt-BR": {
+            "seconds": 57,
+            "title": "De pronto para começar a concluído",
+            "about": "Um agente assume um card, e o próximo agente recebe outro. O primeiro escreve na wiki o que decidiu, "
+            "responde a um comentário feito no navegador e conclui o card. O card que esperava por ele fica pronto para "
+            "começar.",
+        },
+    },
+    "race": {
+        "size": (1080, 1920),
+        "uploaded": "2026-12-22T13:22:00Z",
+        "en": {
+            "seconds": 17,
+            "title": "Two agents, one card",
+            "about": "Two agents ask for the same card at the same moment. One gets it. The other is told who has it, "
+            "and asks for the next one.",
+        },
+        "pt-BR": {
+            "seconds": 18,
+            "title": "Dois agentes, um card",
+            "about": "Dois agentes pedem o mesmo card ao mesmo tempo. Um fica com ele. O outro é avisado de quem pegou "
+            "e pede o próximo.",
+        },
+    },
+    "reply": {
+        "size": (1080, 1920),
+        "uploaded": "2026-12-22T13:22:00Z",
+        "en": {
+            "seconds": 23,
+            "title": "You comment, the agent answers",
+            "about": "An agent is working on a card. You comment from the browser, and it reads the comment and answers.",
+        },
+        "pt-BR": {
+            "seconds": 21,
+            "title": "Você comenta, o agente responde",
+            "about": "Um agente trabalha em um card. Você comenta pelo navegador, e ele lê o comentário e responde.",
+        },
+    },
+}
+
+LOGOS = [f"{kind}-{theme}" for kind in ("lockup", "wordmark", "symbol") for theme in ("light", "dark")] + ["symbol-mono"]
 
 HERE = Path(__file__).resolve().parent
 BRAND = HERE.parent / "assets/brand"
@@ -152,6 +227,7 @@ STEPS = 4
 FEED_LENGTH = 7
 PAGE_BUDGET = 30 * 1024  # HTML, CSS, JS and font of one page, gzipped
 JS_BUDGET = 3 * 1024
+POSTER_BUDGET = 32 * 1024  # The home page's, which is there before anyone asks for the video.
 # What fonts/heading.woff2 has. README.md says how to add to it.
 HEADING_CHARACTERS = set(
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789áàâãçéêíóôõúÀÁÉÊÓ .,:;?!’'-()"
@@ -202,7 +278,22 @@ def structured(name, lang):
                 for n, (text, path) in enumerate(crumbs, 1)
             ],
         }
-    return {
+    code = LANGUAGES[lang]["code"]
+    video = VIDEOS["main"]
+    film = {
+        "@context": "https://schema.org",
+        "@type": "VideoObject",
+        "name": f"feedme: {video[code]['title']}",
+        "description": video[code]["about"],
+        "thumbnailUrl": f"{BASE_URL}posters/feedme-main-{code}.webp",
+        "contentUrl": f"{BASE_URL}media/feedme-main-{code}.mp4",
+        "uploadDate": video["uploaded"],
+        "duration": f"PT{video[code]['seconds']}S",
+        "width": video["size"][0],
+        "height": video["size"][1],
+        "inLanguage": code,
+    }
+    software = {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
         "name": "feedme",
@@ -217,6 +308,7 @@ def structured(name, lang):
         "sameAs": REPO,
         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
     }
+    return [software, film]
 
 
 def version():
@@ -284,6 +376,138 @@ def guide_list(lang, root, but=None):
     return f'<ul class="guides">{items}</ul>'
 
 
+def film(lang, root):
+    """The main video. Nothing of it is fetched before somebody presses play, except its poster."""
+    code, video = LANGUAGES[lang]["code"], VIDEOS["main"]
+    width, height = video["size"]
+    file = f"{root}media/feedme-main-{code}.mp4"
+    instead = {"en": "Download the video", "pt-br": "Baixar o vídeo"}[lang]
+    return (
+        f'<video controls playsinline preload="none" width="{width}" height="{height}" '
+        f'poster="{root}posters/feedme-main-{code}.webp" aria-label="{escape(video[code]["title"])}" '
+        f'aria-describedby="film-text"><source src="{file}" type="video/mp4"><a href="{file}">{instead}</a></video>'
+    )
+
+
+def videos(lang, root):
+    """All six, as pictures that link to the files: six players would fetch six posters at once."""
+    play, get, silent = {
+        "en": ("Watch", "Download MP4", "no sound"),
+        "pt-br": ("Assistir", "Baixar MP4", "sem som"),
+    }[lang]
+    # The page's own language first.
+    codes = sorted((words["code"] for words in LANGUAGES.values()), key=lambda code: code != LANGUAGES[lang]["code"])
+    names = {"en": {"en": "English", "pt-BR": "Portuguese"}, "pt-br": {"en": "inglês", "pt-BR": "português"}}[lang]
+    items = []
+    for code in codes:
+        for name, video in VIDEOS.items():
+            file, (width, height) = f"{root}media/feedme-{name}-{code}.mp4", video["size"]
+            words, small = video[LANGUAGES[lang]["code"]], (1280, 720) if width > height else (540, 960)
+            what = f"{escape(words['title'])}, {names[code]}"
+            items.append(
+                f'<li class="{"tall" if height > width else "broad"}"><a href="{file}">'
+                f'<img src="{root}posters/feedme-{name}-{code}.webp" width="{small[0]}" height="{small[1]}" '
+                f'loading="lazy" alt="{play}: {what}"></a><h3>{what}</h3>'
+                f"<p>{escape(words['about'])}</p>"
+                f'<p class="files">{width} × {height}, {video[code]["seconds"]} s, {silent}. '
+                f'<a href="{file}" download aria-label="{get}: {what}">{get}</a></p></li>'
+            )
+    return f'<ul class="shots films">{"".join(items)}</ul>'
+
+
+def logos(lang, root):
+    """Each logo on the background it is made for."""
+    names = {
+        "lockup": {"en": "Symbol and name", "pt-br": "Símbolo e nome"},
+        "wordmark": {"en": "Name", "pt-br": "Nome"},
+        "symbol": {"en": "Symbol", "pt-br": "Símbolo"},
+    }
+    on = {
+        "light": {"en": "for light backgrounds", "pt-br": "para fundo claro"},
+        "dark": {"en": "for dark backgrounds", "pt-br": "para fundo escuro"},
+        "mono": {"en": "in one colour", "pt-br": "em uma cor"},
+    }
+    items = []
+    for file in LOGOS:
+        kind, _, theme = file.partition("-")
+        what = f"{names[kind][lang]}, {on[theme][lang]}"
+        links = " ".join(
+            f'<a href="{root}press/feedme-{file}.{form}" download aria-label="{form.upper()}: {what}">{form.upper()}</a>'
+            for form in ("svg", "png")
+        )
+        size = {"lockup": (175, 32), "wordmark": (132, 32), "symbol": (40, 40)}[kind]
+        items.append(
+            f'<li><span class="on {theme}"><img src="{root}press/feedme-{file}.svg" alt="" width="{size[0]}" '
+            f'height="{size[1]}"></span><p>{what}</p><p class="files">{links}</p></li>'
+        )
+    return f'<ul class="logos">{"".join(items)}</ul>'
+
+
+def screenshots(lang, root):
+    names = {
+        "board": {"en": "The board", "pt-br": "O board"},
+        "card": {"en": "A card and its comments", "pt-br": "Um card e seus comentários"},
+        "wiki": {"en": "A wiki page", "pt-br": "Uma página da wiki"},
+    }
+    on = {"light": {"en": "light", "pt-br": "claro"}, "dark": {"en": "dark", "pt-br": "escuro"}}
+    items = []
+    for shot, name in names.items():
+        for theme in on:
+            what = f"{name[lang]}, {on[theme][lang]}"
+            file, small = (f"{root}{folder}/feedme-{shot}-{theme}.{lang}" for folder in ("press", "posters"))
+            items.append(
+                f'<li><a href="{file}.png"><img src="{small}.webp" width="800" height="500" loading="lazy" alt="{what}"></a>'
+                f'<p class="files">{what}. <a href="{file}.png" download aria-label="PNG: {what}">PNG</a></p></li>'
+            )
+    return f'<ul class="shots">{"".join(items)}</ul>'
+
+
+def swatches(lang):
+    """docs/brand.md has them for people who work on feedme; this is where they are defined."""
+    source = (BRAND / "build.py").read_text()
+    names = {
+        "bg": {"en": "Background", "pt-br": "Fundo"},
+        "text": {"en": "Text, and the circle", "pt-br": "Texto e o círculo"},
+        "line": {"en": "Lines", "pt-br": "Linhas"},
+        "accent": {"en": "Accent, and the square", "pt-br": "Destaque e o quadrado"},
+    }
+    themes = [dict(re.findall(r'"(\w+)": "(#\w{6})"', re.search(rf"^{t} = (.*)", source, re.M)[1])) for t in ("LIGHT", "DARK")]
+    cell = '<td><span class="swatch" style="background:{0}"></span><code>{0}</code></td>'
+    rows = "".join(
+        f'<tr><th scope="row">{name[lang]}</th>{"".join(cell.format(theme[role]) for theme in themes)}</tr>'
+        for role, name in names.items()
+    )
+    head = {"en": ("Role", "Light", "Dark"), "pt-br": ("Uso", "Claro", "Escuro")}[lang]
+    columns = "".join(f'<th scope="col">{name}</th>' for name in head)
+    return f'<div class="scroll"><table><thead><tr>{columns}</tr></thead><tbody>{rows}</tbody></table></div>'
+
+
+def press_kit(folder):
+    """Everything of the press page but the videos, one by one and in a zip. The same files give the same zip."""
+    folder.mkdir(exist_ok=True)
+    files = {f"screenshots/{path.name}": path for path in sorted((HERE / "press").glob("*.??*.png"))}
+    for name in LOGOS:
+        files[f"logos/feedme-{name}.svg"] = BRAND / f"{name}.svg"
+        files[f"logos/feedme-{name}.png"] = HERE / f"press/feedme-{name}.png"
+    for name, path in files.items():
+        shutil.copyfile(path, folder / Path(name).name)
+    texts = {
+        "README.txt": f"feedme's press kit. The videos, the texts and the colours are at {BASE_URL}press/\n"
+        "\nWrite the name in lowercase, even at the start of a sentence: feedme.\n"
+        "Files named light are for light backgrounds, and dark for dark ones.\n"
+        "Everything here is under the MIT license, in LICENSE.txt.\n",
+        "LICENSE.txt": (HERE.parent / "LICENSE").read_text(),
+    }
+    contents = {name: path.read_bytes() for name, path in files.items()}
+    contents |= {name: text.encode() for name, text in texts.items()}
+    with zipfile.ZipFile(folder / "feedme-press.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in sorted(contents.items()):
+            entry = zipfile.ZipInfo(f"feedme-press/{name}", (2026, 1, 1, 0, 0, 0))
+            entry.external_attr = 0o644 << 16
+            entry.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(entry, data)
+
+
 def css(*sheets):
     sheet = "\n".join((HERE / name).read_text() for name in sheets)
     if "guide.css" not in sheets:
@@ -306,6 +530,7 @@ def render(name, lang):
     if name == "home":
         html = (HERE / f"{lang}.html").read_text()
         parts |= {"css": css("style.css"), "feed": feed(lang), "guides": guide_list(lang, root)}
+        parts |= {"film": film(lang, root), "film-text": escape(VIDEOS["main"][LANGUAGES[lang]["code"]]["about"])}
         for step in range(1, STEPS + 1):
             parts |= step_parts(lang, step)
     else:
@@ -313,10 +538,17 @@ def render(name, lang):
         html = html.replace("{{content}}", (HERE / f"guides/{name}.{lang}.html").read_text())
         parts |= {"css": css("style.css", "guide.css"), "name": escape(page["name"])}
         parts |= {"title": escape(page["title"]), "guides": guide_list(lang, root, but=name)}
+        if name == "press":
+            parts |= {"css": css("style.css", "guide.css", "press.css"), "logos": logos(lang, root)}
+            parts |= {"screenshots": screenshots(lang, root), "videos": videos(lang, root), "swatches": swatches(lang)}
+            zipped = (DIST / "press/feedme-press.zip").stat().st_size / 1e6
+            parts["zip-size"] = f"{zipped:.1f} MB".replace(".", "." if lang == "en" else ",")
+            # Nothing on it is a guide, so these are not "more" of them.
+            html = html.replace(f"<h2>{LANGUAGES[lang]['guide_list']}</h2>", {"en": "<h2>Guides</h2>", "pt-br": "<h2>Guias</h2>"}[lang])
 
     def fill(found):
         kind, _, key = found[1].partition(":")
-        if kind == "page":  # a link to another guide
+        if kind == "page":  # a link to another page
             return root + PAGES[key][lang]["path"]
         if kind == "run":
             return f'<pre class="terminal">{transcript(lang, key)}</pre>'
@@ -326,6 +558,9 @@ def render(name, lang):
         return parts[kind].replace("{{root}}", root)
 
     html = re.sub(r"<!--.*?-->\n?", "", html, flags=re.S)
+    # Browsers keep the script for a day, and a page must not run with that of another release.
+    stamp = hashlib.sha256((HERE / "replay.js").read_bytes()).hexdigest()[:8]
+    html = html.replace('replay.js"', f'replay.js?{stamp}"')
     html = re.sub(r"\{\{([\w:./-]+)\}\}", fill, html)
     flags = lambda pre: re.sub(r"(?<=\s)--?\w[\w-]*", r'<span class="flag">\g<0></span>', pre[0])
     html = re.sub(r"<pre.*?</pre>", flags, html, flags=re.S)
@@ -335,11 +570,36 @@ def render(name, lang):
     return html
 
 
-def not_found():
-    """GitHub Pages serves this for any address, however deep, so its links start at the host."""
-    html = (HERE / "404.html").read_text()
-    parts = {"css": css("style.css", "guide.css"), "root": urlsplit(BASE_URL).path}
-    return re.sub(r"\{\{(\w+)\}\}", lambda found: parts[found[1]].replace("{{root}}", parts["root"]), html)
+def check_addresses():
+    """The site shares its host with the app, which nginx asks first for the addresses in its list."""
+    conf = (HERE.parent / "deploy/nginx/feedme.conf").read_text()
+    apps = set(re.search(r"location ~ \^/\(([\w|]+)\)\(/\|\$\) \{", conf)[1].split("|")) | {"media"}
+    taken = {path.name for path in DIST.iterdir()} & apps
+    assert not taken, f"these addresses are the app's or the videos': {taken}"
+
+
+def moved():
+    """GitHub Pages cannot answer 301. A refresh after 0 seconds is what search engines take for one."""
+    for page in PAGES.values():
+        for lang, words in LANGUAGES.items():
+            url = BASE_URL + page[lang]["path"]
+            text = {"en": "This page is now at", "pt-br": "Esta página agora está em"}[lang]
+            folder = DIST / page[lang]["path"]
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "index.html").write_text(
+                f'<!DOCTYPE html>\n<html lang="{words["code"]}">\n<head>\n<meta charset="utf-8">\n'
+                '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+                f'<title>{escape(page[lang]["title"])}</title>\n'
+                f'<meta http-equiv="refresh" content="0; url={url}">\n<link rel="canonical" href="{url}">\n'
+                f'</head>\n<body><p>{text} <a href="{url}">{url}</a>.</p></body>\n</html>\n'
+            )
+    # For any other address. Not a redirect: which page it meant is not known.
+    (DIST / "404.html").write_text(
+        '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>feedme has moved</title>\n'
+        f'</head>\n<body><p>feedme is now at <a href="{BASE_URL}">{BASE_URL}</a>.</p>'
+        f'<p lang="pt-BR">O feedme agora está em <a href="{BASE_URL}pt-br/">{BASE_URL}pt-br/</a>.</p></body>\n</html>\n'
+    )
 
 
 def llms_txt():
@@ -371,6 +631,7 @@ def llms_txt():
             "## Optional",
             "",
             f"- [Source]({REPO}): Rust, MIT license",
+            f"- [Press kit]({BASE_URL}{PAGES['press']['en']['path']}): logos, screenshots, videos, colours",
             f"- [Em português]({BASE_URL}pt-br/): the same site in Brazilian Portuguese",
             "",
         ]
@@ -397,12 +658,16 @@ def size(data):
 def main():
     shutil.rmtree(DIST, ignore_errors=True)
     DIST.mkdir()
+    if "--moved" in sys.argv:
+        return moved()
     script = (HERE / "replay.js").read_bytes()
     font = (HERE / "fonts/heading.woff2").read_bytes()
     (DIST / "replay.js").write_bytes(script)
     (DIST / "heading.woff2").write_bytes(font)
     shutil.copy(HERE / "fonts/OFL.txt", DIST / "heading-OFL.txt")
     shutil.copytree(HERE / "og", DIST / "og")
+    shutil.copytree(HERE / "posters", DIST / "posters")
+    press_kit(DIST / "press")
     for name in ("favicon.svg", "lockup-light.svg", "lockup-dark.svg"):
         shutil.copy(BRAND / name, DIST / name)
 
@@ -410,7 +675,7 @@ def main():
     for name, page in PAGES.items():
         for lang in LANGUAGES:
             folder = DIST / page[lang]["path"]
-            folder.mkdir(exist_ok=True)
+            folder.mkdir(parents=True, exist_ok=True)
             html = render(name, lang).encode()
             (folder / "index.html").write_bytes(html)
             # Only the home page has a script.
@@ -421,10 +686,14 @@ def main():
         for image in (HERE / "captured" / lang).glob("*.webp"):
             shutil.copy(image, DIST / words["home"] / image.name)
 
-    (DIST / "404.html").write_text(not_found())
     (DIST / "llms.txt").write_text(llms_txt())
     (DIST / "sitemap.xml").write_text(sitemap())
     (DIST / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {BASE_URL}sitemap.xml\n")
+    for words in LANGUAGES.values():
+        poster = (DIST / f"posters/feedme-main-{words['code']}.webp").stat().st_size
+        over |= poster > POSTER_BUDGET
+        print(f"{poster:>6} of {POSTER_BUDGET} bytes: the main video's poster, {words['code']}")
+    check_addresses()
     if over and "--check" in sys.argv:
         sys.exit("over budget")
 

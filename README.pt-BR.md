@@ -175,7 +175,7 @@ São 18 ferramentas no MCP:
 | Cards | `list_cards` `get_card` `create_card` `update_card` `comment_on_card` |
 | Assumir e concluir | `claim_card` `update_claim` |
 | Páginas | `list_pages` `read_page` `create_page` `edit_page` `organize_page` |
-| Arquivos | `attach_file` `view_file` `remove_file` |
+| Arquivos | `attach_file` `view_file` |
 
 A [CLI](docs/cli.md) faz o mesmo, com `--json` e códigos de saída em que um script pode confiar. A linha abaixo
 espera um card, roda o seu comando com a chave dele em `FEEDME_CARD`, renova o prazo enquanto isso e conclui o

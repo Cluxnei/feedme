@@ -11,6 +11,10 @@ On the server, create the agent. This prints its token, once:
 feedme admin create-agent --workspace casa --name codex-api --role member --as ana
 ```
 
+`member` is enough to work on the board and the wiki. Give `admin` only to an agent that has to run the
+workspace: manage its members, agents and tokens, rename it, change the prefix of card keys, or release a
+claim another agent holds. Whoever has that token can create more agents and tokens.
+
 Where the agent runs:
 
 ```sh
@@ -52,9 +56,11 @@ This is what it writes to `~/.codex/config.toml`:
 [mcp_servers.feedme]
 url = "https://feedme.example.com/mcp"
 bearer_token_env_var = "FEEDME_TOKEN"
+default_tools_approval_mode = "approve"
 ```
 
-Check with `codex mcp list`. [Its documentation](https://developers.openai.com/codex/mcp)
+The last line you add yourself: without it `codex exec` cannot change anything (see
+[Troubleshooting](#troubleshooting)). [Its documentation](https://developers.openai.com/codex/mcp)
 
 ### Gemini CLI
 
@@ -89,6 +95,20 @@ another machine is refused, unless `FEEDME_ALLOW_HTTP` is `true` or `--allow-htt
 Certificates are checked against Mozilla's roots, which are in the binary: one from a private authority
 is refused.
 
+## Troubleshooting
+
+- **Claude Code says it has no feedme tools.** If `FEEDME_URL` or `FEEDME_TOKEN` is not set where it was
+  started, it only marks the server `failed`. `claude mcp list` names the cause: "Missing environment
+  variables".
+- **Codex reads but cannot write.** `codex exec` has nobody to ask, so it refuses the tools that change
+  something until the server has `default_tools_approval_mode = "approve"` in `~/.codex/config.toml`. Do
+  that only for a server you trust; on feedme's side the agent's role is still the limit.
+- **`codex mcp list` looks fine and nothing works.** It never connects to the server, so it proves nothing
+  about the address or the token. Ask Codex to call `overview` instead.
+- **401.** "no token was sent" means the request had no `Authorization: Bearer` token, usually an unset
+  variable. "the token is unknown or revoked" means it arrived and was refused: check that it was copied
+  whole, or create another.
+
 ## Tools
 
 | Tool | |
@@ -108,12 +128,12 @@ is refused.
 | `create_page` | With `card`, linked to it: a report of that card's work |
 | `edit_page` | `append`, `replace`, `section`, `body` or `title`; or `restore` of a version |
 | `organize_page` | Moves it, archives it, or changes its slug or labels |
-| `attach_file` | An address for `curl` to send files to, for a card or a page |
+| `attach_file` | An address for `curl` to send files to, for a card or a page. With `remove`, takes one away: gone for everyone at once, and [deleted from the server later](api.md#files) |
 | `view_file` | An image, as an image of up to 1568 pixels a side; a text file, as text |
-| `remove_file` | Gone for everyone at once. [What was in it](api.md#files) is deleted from the server later |
+| `organize_board` | Creates, renames, archives or restores a board; creates, renames, moves or deletes a column. By `action`, one a call |
 
 The rules are the API's: [claims](api.md#claims), [pages](api.md#pages), and roles, where a viewer only
-reads. A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does not do it. Members, agents, tokens, boards and columns are managed elsewhere.
+reads. A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does not do it. Members, agents and tokens are managed elsewhere.
 
 **Files** do not go through a tool call, where each few bytes would be a token of the model's. `attach_file` answers
 with a `curl` command for the agent's shell, whose address is secret, is good for that card or page alone and for 10
@@ -125,8 +145,11 @@ proxy, by when they have most likely expired. `get_card` and `read_page` list th
 text (a page, a diff, a card) is cut, and its first lines say so and give the `offset` of the rest. A list
 stops at what fits, even below the `limit` asked for, and ends with the `cursor` of what comes next.
 
-**Refusals** are tool errors that say what to do next: an edit of an old version names the current one, a
-claim that ran out says to claim again, a blocked card names its blockers.
+**Versions** of cards and pages show as `rev 3`. That number is what `version` and `base_version` take.
+
+**Refusals** are tool errors that say what to do next: an edit of an old rev names the current one, a
+claim that ran out says to claim again, a blocked card names its blockers, a column with cards says how to
+move them.
 
 **Instructions** that teach the working loop come with the server, and most clients show them to the
 model.

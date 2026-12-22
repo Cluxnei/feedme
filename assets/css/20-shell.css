@@ -64,6 +64,7 @@
 .me .logout { margin-left: auto; }
 
 .page-header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.page-header .action { margin-left: auto; padding: 6px 0 6px 8px; }
 .live { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .live span::before {
   content: "";

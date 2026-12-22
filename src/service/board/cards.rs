@@ -33,9 +33,11 @@ pub struct Card {
     pub priority: Priority,
     pub assignee: Option<Person>,
     pub board: Named,
+    #[serde(skip)]
+    pub board_archived: bool,
     pub column: CardColumn,
     pub position: i64,
-    /// Not done, not archived, and every blocker is done.
+    /// Not done, not archived nor on an archived board, and every blocker is done.
     pub ready: bool,
     pub blocked_by: Vec<Link>,
     pub blocks: Vec<Link>,
@@ -156,7 +158,8 @@ impl Card {
 }
 
 /// The one definition of ready, over the aliases of `FROM`.
-const READY: &str = "(c.archived_at IS NULL AND col.kind <> 'done' AND NOT EXISTS (
+const READY: &str =
+    "(c.archived_at IS NULL AND bo.archived_at IS NULL AND col.kind <> 'done' AND NOT EXISTS (
     SELECT 1 FROM card_dependencies d
     JOIN cards b ON b.id = d.blocker_id JOIN board_columns bc ON bc.id = b.column_id
     WHERE d.card_id = c.id AND bc.kind <> 'done'))";
@@ -185,6 +188,7 @@ fn select() -> String {
                 c.archived_at, c.created_at, c.updated_at,
                 c.assignee_kind, c.assignee_id, coalesce(au.display_name, aa.name) AS assignee_name,
                 bo.id AS board_id, bo.name AS board_name,
+                bo.archived_at IS NOT NULL AS board_archived,
                 col.id AS column_id, col.name AS column_name, col.kind AS column_kind,
                 {READY} AS ready, {} AS blocked_by, {} AS blocks,
                 (SELECT json_group_array(json_object('id', p.id, 'slug', p.slug, 'title', v.title,
@@ -246,6 +250,7 @@ fn from_row(row: &Row, now: Timestamp) -> rusqlite::Result<Card> {
             id: row.get("board_id")?,
             name: row.get("board_name")?,
         },
+        board_archived: row.get("board_archived")?,
         column: CardColumn {
             id: row.get("column_id")?,
             name: row.get("column_name")?,
@@ -364,7 +369,8 @@ pub fn list(
              FROM ({}
                    WHERE c.workspace_id = :workspace
                      AND (c.archived_at IS NOT NULL) = :archived
-                     AND (:board IS NULL OR bo.id = :board)
+                     AND iif(:board IS NULL, bo.archived_at IS NULL OR col.id = :column,
+                             bo.id = :board)
                      AND (:column IS NULL OR col.id = :column OR col.name = :column)
                      AND (:kind IS NULL OR col.kind = :kind)
                      AND (:assignee IS NULL OR c.assignee_id = :assignee)
@@ -555,13 +561,16 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewCard) -> Result<Card
             None => None,
             Some(person) => Some(find_person(tx, &access, "assignee", person)?),
         };
-        let board = boards::find(tx, &access, new.board.as_deref())?;
+        let board = boards::find_open(tx, &access, new.board.as_deref())?;
         let column = match &new.column {
             None => boards::first_column(tx, &board.id, Kind::Todo)?,
             Some(column) => boards::find_column(tx, &access, &board.id, column)?,
         };
-        if new.board.is_some() && column.board_id != board.id {
-            return Err(Error::NotFound("column"));
+        if column.board_id != board.id {
+            if new.board.is_some() {
+                return Err(Error::NotFound("column"));
+            }
+            boards::find_open(tx, &access, Some(&column.board_id))?;
         }
         let blockers = new
             .blocked_by
@@ -743,7 +752,10 @@ pub fn update(app: &App, actor: &Actor, slug: &str, card: &str, patch: CardPatch
             Some(column) => Some(boards::find_column(tx, &access, &card.board.id, column)?),
         }
         .filter(|column| column.id != card.column.id);
-        if column.is_some() {
+        if let Some(column) = &column {
+            if column.board_id != card.board.id {
+                boards::find_open(tx, &access, Some(&column.board_id))?;
+            }
             guarded.push("column");
         }
         let archived = patch

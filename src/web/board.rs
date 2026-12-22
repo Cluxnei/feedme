@@ -7,7 +7,7 @@ use maud::{Html, html};
 use serde::Deserialize;
 
 use super::files::{self, CommentForm};
-use super::{Cx, WebResult, activity, wiki};
+use super::{Cx, WebResult, activity, board_settings, wiki};
 use crate::page::{Page, PageRequest};
 use crate::service::Role;
 use crate::service::board::boards::{self, Board};
@@ -19,7 +19,7 @@ use crate::time::Timestamp;
 use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::board::{self as view, priority};
 use crate::ui::comment::{comment, comment_form};
-use crate::ui::shell::{Nav, page_header};
+use crate::ui::shell::{Nav, page_header, page_header_with};
 use crate::ui::{
     CardLink, Status, Who, avatar, card_link, live_region, page_link, relative_time, status, tag,
 };
@@ -57,12 +57,24 @@ async fn show(State(app): State<App>, cx: Cx, Query(which): Query<Which>) -> Web
         limit: Some(100),
         cursor: None,
     };
-    let list = app.call(move |app| boards::list(app, &actor, &slug, &all));
+    let list = app.call(move |app| boards::list(app, &actor, &slug, false, &all));
     let list = list.await?.items;
     let (board, columns) = load_board(&app, &cx, which.board).await?;
     let url = |path: &str, board: &Board| format!("{}?board={}", cx.path(path), board.id);
     let content = html! {
-        (page_header(cx.lang, &board.name, true))
+        (page_header_with(cx.lang, &board.name, true, html! {
+            @if boards::may_manage(&cx.access) {
+                a.action href=(board_settings::path(&cx, &board.id)) { (cx.lang.pick("Settings", "Configurar")) }
+            }
+        }))
+        @if board.archived_at.is_some() {
+            p.notice {
+                (cx.lang.pick(
+                    "This board is archived. Its cards stay here to be read, and agents are not handed any of them.",
+                    "Este board está arquivado. Os cards continuam aqui para leitura, e nenhum é entregue a agentes.",
+                ))
+            }
+        }
         @if list.len() > 1 {
             nav.tabs aria-label=(cx.lang.pick("Boards", "Boards")) {
                 @for other in &list {
@@ -314,6 +326,7 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
                 (status(lang, state(card)))
                 span.muted { (card.board.name) " › " (card.column.name) }
                 @if card.archived_at.is_some() { (tag(lang.pick("archived", "arquivado"))) }
+                @if card.board_archived { (tag(lang.pick("archived board", "board arquivado"))) }
                 @if let Some(words) = priority_words(lang, card.priority) {
                     (priority(lang, words, card.priority >= Priority::High))
                 }
@@ -507,6 +520,14 @@ pub fn describe(lang: Language, ws: &str, event: &Event) -> Option<Html> {
         ("board", "renamed") => lang.pick(
             html! { "renamed the board from " (from) " to " (name) },
             html! { "renomeou o board de " (from) " para " (name) },
+        ),
+        ("board", "archived") => lang.pick(
+            html! { "archived the board " (name) },
+            html! { "arquivou o board " (name) },
+        ),
+        ("board", "restored") => lang.pick(
+            html! { "restored the board " (name) " from the archive" },
+            html! { "tirou o board " (name) " do arquivo" },
         ),
         ("column", "created") => lang.pick(
             html! { "created the column " (name) " on the board " (board) },

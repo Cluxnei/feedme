@@ -1,6 +1,8 @@
 //! The one error type of the service layer. Each surface turns it into its own shape: JSON in
 //! `api`, a page in `web`, a line on stderr in `cli`.
 
+use crate::service::board::boards::Refusal;
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// Also what a workspace you cannot see answers, so that its existence does not leak.
@@ -8,6 +10,12 @@ pub enum Error {
     NotFound(&'static str),
     #[error("authentication required")]
     Unauthenticated,
+    /// A request for the API or MCP without a bearer token.
+    #[error("authentication required: no token was sent (Authorization: Bearer <token>)")]
+    NoToken,
+    /// Which of the two it is stays unsaid.
+    #[error("authentication required: the token is unknown or revoked")]
+    TokenRefused,
     #[error("{0}")]
     Forbidden(String),
     /// The request could not be understood at all.
@@ -21,6 +29,9 @@ pub enum Error {
     },
     #[error("{0}")]
     Conflict(String),
+    /// A rule of boards and columns.
+    #[error(transparent)]
+    Board(#[from] Refusal),
     /// An edit made on a version that is no longer the current one.
     #[error("based on version {base}, but the current version is {current}")]
     Stale { base: i64, current: i64 },
@@ -57,11 +68,11 @@ impl Error {
     pub fn code(&self) -> &'static str {
         match self {
             Self::NotFound(_) => "not_found",
-            Self::Unauthenticated => "unauthenticated",
+            Self::Unauthenticated | Self::NoToken | Self::TokenRefused => "unauthenticated",
             Self::Forbidden(_) => "forbidden",
             Self::BadRequest(_) => "bad_request",
             Self::Invalid { .. } => "invalid",
-            Self::Conflict(_) | Self::Stale { .. } => "conflict",
+            Self::Conflict(_) | Self::Board(_) | Self::Stale { .. } => "conflict",
             Self::TooLarge(_) => "too_large",
             Self::Full(_) => "workspace_full",
             Self::StorageDown(_) => "storage_unavailable",
@@ -73,11 +84,11 @@ impl Error {
     pub fn status(&self) -> u16 {
         match self {
             Self::NotFound(_) => 404,
-            Self::Unauthenticated => 401,
+            Self::Unauthenticated | Self::NoToken | Self::TokenRefused => 401,
             Self::Forbidden(_) => 403,
             Self::BadRequest(_) => 400,
             Self::Invalid { .. } => 422,
-            Self::Conflict(_) | Self::Stale { .. } | Self::Full(_) => 409,
+            Self::Conflict(_) | Self::Board(_) | Self::Stale { .. } | Self::Full(_) => 409,
             Self::TooLarge(_) => 413,
             Self::StorageDown(_) => 503,
             Self::RateLimited { .. } => 429,

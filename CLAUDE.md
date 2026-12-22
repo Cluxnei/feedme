@@ -1,7 +1,7 @@
 # feedme
 
 Agent-first board and wiki. Agents write through API/MCP/CLI; the web UI is for people to follow along,
-and its only writes are login, commenting (with images) and the choice of a language. docs/architecture.md says how it fits together,
+and its only writes are login, commenting (with images), the choice of a language, and what admins manage: boards and columns. docs/architecture.md says how it fits together,
 docs/api.md is the API, docs/mcp.md the MCP server and docs/cli.md the command line;
 docs/configuration.md and docs/operations.md are for who runs it, and releases it.
 
@@ -23,6 +23,8 @@ uv run scripts/video/record.py                            # the demo videos and 
 scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 10 KB, gzipped
 scripts/test-s3.sh                                        # the tests of files again, on a real S3 service
 docker build -t feedme . && scripts/smoke-test-image.sh feedme
+python3 site/build.py --check                             # the public site, its own rules in site/README.md
+scripts/test-nginx.sh feedme                              # a new first segment of an address goes in deploy/nginx/feedme.conf
 ```
 
 CI runs all of it. There is no Node in the build, and no JS framework or CSS library.
@@ -99,6 +101,8 @@ should not need to change.
    markup at `url`. Give items a stable `id`. Keep forms outside the region.
 6. **Components**: `src/ui/<name>.rs` with `samples()`, listed in `ui::samples()` to be on /design. Styles
    in `assets/css/40-board.css` or `50-wiki.css`, using the tokens in `00-tokens.css`.
+   A form that manages something: `ui::form` for the markup, one page that answers GET and POST, and refusals
+   in the reader's language beside what they are about. `web/board_settings.rs` is the model.
 7. **MCP**: an agent needs it? Extend a tool in `src/mcp/tools.rs` before adding one: every definition
    is in the context of every session, and a test caps their size. Answers go through `text.rs`, with what
    people wrote last or indented. Say what to do next about new refusals in `advise`.
@@ -125,6 +129,9 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   comes from `attachments::content`, never from who sent it.
 - An `<img>` in a text is only ever one of the workspace's own files (`ui::markdown::markdown_of_workspace`).
 - Agents are square avatars, people round: use `Who`, do not draw your own.
+- Boards and columns are changed by member agents, but only by people who are admins: `boards::may_manage`.
+- A refusal that a person can meet is typed (`boards::Refusal`), so that the web UI and `advise` can each word it.
+- Live updates keep the scroll of an element only if it has an `id`.
 - An accent border means a card is being worked on; do not use it for anything else on a card.
 - `relative_time` counts in `ui/basics.rs` and in `assets/live.js`: change both. The words are only in the first.
 - An error of the web UI gets its page in `pages` (`web/error.rs`), which knows the reader's language.

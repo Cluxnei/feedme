@@ -1,0 +1,23 @@
+/* The press page: pictures in rows, with their files under them. */
+.guide .part ul:is(.shots, .logos) { display: grid; gap: 28px; max-width: none; padding: 0; list-style: none; }
+.guide .part ul:is(.shots, .logos) li { margin: 0; min-width: 0; }
+.shots { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+.logos { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
+.shots img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.shots a:has(img) { display: block; }
+.guide .part .shots h3 { margin-top: 12px; }
+.files { margin-top: 6px; color: var(--muted); font-size: 14.5px; }
+.logos .files a + a { margin-left: 12px; }
+.logos p:not(.files) { margin-top: 8px; font-size: 15px; }
+/* The background that each file is made for, whatever the reader's theme. */
+.on { display: grid; place-items: center; height: 120px; border: 1px solid var(--line); border-radius: var(--radius); background: #faf9f6; }
+.on.dark { background: #161614; }
+/* Short enough to fit a phone. */
+td, th { min-width: 0; padding-inline: 10px; }
+.swatch { display: inline-block; width: 1.3em; height: 1.3em; margin-right: .6em; vertical-align: -.3em; border: 1px solid var(--edge); border-radius: 3px; }
+/* The wide video has a row of its own, and the two tall ones share the next. */
+.films { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.films .broad { grid-column: span 2; }
+@media (max-width: 860px) {
+  .films { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

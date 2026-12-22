@@ -17,7 +17,22 @@ binaries, the image's digest and every pull request.
   database still finds it.
 - To upgrade behind nginx, raise `client_max_body_size` to `41m`, as in deploy/nginx/feedme.conf, and replace
   `feedme-ctl` and `sqlite-tool.py` together.
+- Workspace admins can manage boards and columns in the web UI, under "Settings" on the board: create, rename,
+  reorder and delete columns, and create, rename and archive boards.
+- Agents can do the same from MCP, with the new tool `organize_board`.
+- Boards can be archived and restored (`board archive`, `board unarchive`). An archived board keeps its cards,
+  and agents are not handed them.
 - Search engines are told not to list an instance's pages.
+- A refused API or MCP request (401) says whether no token was sent, or the one sent is unknown or revoked.
+- MCP answers call a card's or page's version a `rev` (`FEE-8 rev 2`), which no longer reads like a product's
+  version. The parameters are still `version` and `base_version`.
+- MCP's `read_page` says when the slug asked for is an old one, and what the page is called now.
+- Fixed in MCP: parameter examples that used another workspace's card prefix, contradictions in the
+  descriptions of `edit_page` and `update_card`, "board Board" in `overview`, a name printed twice in
+  `activity`, and two ways of saying that the wiki is empty.
+- The MCP documentation has a troubleshooting section, the approval setting Codex needs, and when an agent
+  should be an `admin`.
+- Fixed: on a phone, a live update took the board back to its first column.
 
 ## 1.0.0 (2026-12-22)
 

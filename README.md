@@ -171,7 +171,7 @@ There are 18 MCP tools:
 | Cards | `list_cards` `get_card` `create_card` `update_card` `comment_on_card` |
 | Claims | `claim_card` `update_claim` |
 | Pages | `list_pages` `read_page` `create_page` `edit_page` `organize_page` |
-| Files | `attach_file` `view_file` `remove_file` |
+| Files | `attach_file` `view_file` |
 
 The [CLI](docs/cli.md) does the same, with `--json` and exit codes that scripts can rely on. This waits for a
 card, runs your command with its key in `FEEDME_CARD`, renews the claim meanwhile, and finishes the card if

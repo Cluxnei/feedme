@@ -1,6 +1,7 @@
 #!/bin/bash
 # Deploys, backs up and restores feedme on its host. Installed in ~/apps/feedme/bin; needs Docker with
-# Compose, curl and flock, and no root. It touches feedme's compose project, its images and this directory.
+# Compose, curl and flock, and no root. It touches feedme's compose project, its images, this directory, and
+# the site's (never the videos in its media/).
 #
 #   feedme-ctl deploy [--allow-downgrade] <version> <image>@sha256:<digest>
 #   feedme-ctl backup              a verified copy of the running database, in backups/, and of the attached
@@ -8,9 +9,13 @@
 #   feedme-ctl restore <file>      puts a backup in place of the database, and the files it needs in theirs
 #   feedme-ctl resolve keep|back   after an interrupted deploy that only a person can settle: keep the new
 #                                  version and its database, or go back to the previous version and its own
+#   feedme-ctl site [--allow-downgrade] <version> sha256:<digest>
+#                                  installs that release's site, the public pages; the digest is its archive's
+#   feedme-ctl site back           the site that was there before; again, and it is the newer one
 #   feedme-ctl status
 #   feedme-ctl ssh                 what the deploy key is limited to, in authorized_keys: runs
-#                                  "deploy <version> <image>@sha256:<digest>" and nothing else
+#                                  "deploy <version> <image>@sha256:<digest>",
+#                                  "site <version> sha256:<digest>", and nothing else
 set -euo pipefail
 export LC_ALL=C PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 umask 077
@@ -25,6 +30,9 @@ FEEDME_PORT=8950
 FEEDME_KEEP_BACKUPS=7
 FEEDME_HEALTH_TIMEOUT=60
 FEEDME_MIN_FREE_MB=1024
+# Where nginx reads the site from, and where its releases come from.
+FEEDME_SITE_DIR=/var/www/feedme
+FEEDME_SITE_SOURCE=https://github.com/Cluxnei/feedme/releases/download
 FEEDME_IMAGE='' FEEDME_VERSION='' FEEDME_PREVIOUS=''
 # Docker's official Python image, for its sqlite3 module. Pinned: it reads the whole database.
 FEEDME_SQLITE_IMAGE=python:3.14-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193
@@ -41,10 +49,17 @@ die() { say "$*"; exit 1; }
 
 version_pattern='(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})(-[0-9A-Za-z]{1,16}(\.[0-9A-Za-z]{1,16}){0,3})?'
 
+check_version() { [[ $1 =~ ^$version_pattern$ ]] || die "refused: not a version"; }
+
 check_release() {
-    [[ $1 =~ ^$version_pattern$ ]] || die "refused: not a version"
+    check_version "$1"
     [[ $2 == "$FEEDME_REPOSITORY@sha256:"* && ${2#*@sha256:} =~ ^[0-9a-f]{64}$ ]] ||
         die "refused: not a digest of $FEEDME_REPOSITORY"
+}
+
+check_site() {
+    check_version "$1"
+    [[ $2 =~ ^sha256:[0-9a-f]{64}$ ]] || die "refused: not a digest"
 }
 
 # Is $1 older than $2? A pre-release comes before its release, which is what ~ means to sort -V.
@@ -481,12 +496,106 @@ restore() {
     return 1
 }
 
+# --- Site --------------------------------------------------------------------------------------------
+
+# In $FEEDME_SITE_DIR: releases/<version>_<digest>/, the links `site` (what nginx serves) and `previous`, and
+# media/, which is nobody's here. A link is replaced by a rename, so there is always one, and always whole.
+
+# The release that link $1 names, or nothing.
+site_release() {
+    local target
+    target=$(readlink -- "$FEEDME_SITE_DIR/$1") || return 0
+    echo "${target#releases/}"
+}
+
+point() {
+    ln -sfn -- "releases/$2" "$FEEDME_SITE_DIR/.$1.new" && mv -T -- "$FEEDME_SITE_DIR/.$1.new" "$FEEDME_SITE_DIR/$1"
+}
+
+# Unpacks archive $1 of version $2 into the new directory $3.
+unpack_site() {
+    local top=feedme-site-$2 names kinds
+    # The version is in the archive, as an image has it in a label: a digest says nothing of it.
+    names=$(tar -tzf "$1") && kinds=$(tar -tvzf "$1" | cut -c 1 | sort -u) || return 1
+    # Files and directories below that name: no links, nothing that climbs out.
+    if grep -qvE "^$top/" <<<"$names" || grep -qE '(^|/)\.\.(/|$)' <<<"$names" || grep -qv '^[d-]$' <<<"$kinds"; then
+        say "refused: the archive is not the site of version $2"
+        return 1
+    fi
+    mkdir -- "$3" && tar -xzf "$1" -C "$3" --strip-components 1 --no-same-owner --no-same-permissions || return 1
+    [ -s "$3/index.html" ] || { say "refused: the archive has no home page"; return 1; }
+    # nginx reads it as another user. feedme-ctl's own files are for nobody else, hence the umask above.
+    chmod -R u=rwX,go=rX -- "$3"
+}
+
+install_site() {
+    local version=$1 digest=${2#sha256:} downgrade=$3 current name free
+    # Checked before anything is written: who has only the app has no such directory.
+    if ! [ -d "$FEEDME_SITE_DIR" ] || ! [ -w "$FEEDME_SITE_DIR" ]; then
+        die "there is no directory for the site that this user can write to: see 'The site' in docs/operations.md"
+    fi
+    current=$(site_release site)
+    name=${version}_${digest:0:16}
+    if [ "$current" = "$name" ] && [ -f "$FEEDME_SITE_DIR/site/index.html" ]; then
+        say "the site is already $version"
+        return 0
+    fi
+    if [ -n "$current" ] && [ -z "$downgrade" ] && older "$version" "${current%_*}"; then
+        die "refused: site $version is older than ${current%_*}, which is installed"
+    fi
+    free=$(df --output=avail -m -- "$FEEDME_SITE_DIR" | tail -n 1)
+    [ "$free" -ge "$FEEDME_MIN_FREE_MB" ] || die "not enough free disk"
+
+    mkdir -p -- "$FEEDME_SITE_DIR/releases"
+    chmod 755 -- "$FEEDME_SITE_DIR/releases"
+    # One at a time, so anything unfinished here is from a run that was cut short.
+    rm -rf -- "$FEEDME_SITE_DIR"/releases/.new*
+    say "downloading site $version"
+    if ! curl -fsSL --proto-redir =https --max-time 300 --max-filesize 104857600 \
+        -o "$FEEDME_SITE_DIR/releases/.new.tar.gz" "$FEEDME_SITE_SOURCE/v$version/feedme-site.tar.gz"; then
+        rm -f -- "$FEEDME_SITE_DIR/releases/.new.tar.gz"
+        die "cannot download the site of $version: nothing was changed"
+    fi
+    if ! sha256sum --check --status <<<"$digest  $FEEDME_SITE_DIR/releases/.new.tar.gz"; then
+        rm -f -- "$FEEDME_SITE_DIR/releases/.new.tar.gz"
+        die "refused: the archive has another digest: nothing was changed"
+    fi
+    if ! unpack_site "$FEEDME_SITE_DIR/releases/.new.tar.gz" "$version" "$FEEDME_SITE_DIR/releases/.new"; then
+        rm -rf -- "$FEEDME_SITE_DIR"/releases/.new*
+        die "cannot unpack the site of $version: nothing was changed"
+    fi
+    rm -f -- "$FEEDME_SITE_DIR/releases/.new.tar.gz"
+    # Whole there already, when it is the previous one: that copy is as good.
+    if [ -f "$FEEDME_SITE_DIR/releases/$name/index.html" ]; then
+        rm -rf -- "$FEEDME_SITE_DIR/releases/.new"
+    else
+        rm -rf -- "$FEEDME_SITE_DIR/releases/$name"
+        mv -T -- "$FEEDME_SITE_DIR/releases/.new" "$FEEDME_SITE_DIR/releases/$name"
+    fi
+    if [ -n "$current" ]; then point previous "$current"; fi
+    point site "$name"
+    find "$FEEDME_SITE_DIR/releases" -mindepth 1 -maxdepth 1 ! -name "$name" ! -name "${current:-$name}" \
+        -exec rm -rf -- {} + || true
+    say "the site is now $version"
+}
+
+site_back() {
+    local current previous
+    current=$(site_release site) previous=$(site_release previous)
+    if [ -z "$previous" ] || [ "$previous" = "$current" ] || ! [ -f "$FEEDME_SITE_DIR/previous/index.html" ]; then
+        die "there is no previous site to go back to"
+    fi
+    point site "$previous"
+    point previous "$current"
+    say "the site is now ${previous%_*} again, and ${current%_*} is kept"
+}
+
 # --- Commands ----------------------------------------------------------------------------------------
 
-# One deploy, backup or restore at a time.
+# One deploy, backup or restore at a time. The site has a lock of its own: it shares nothing with them.
 lock() {
-    exec 9>.lock
-    flock -w "$1" 9 || die "another deploy, backup or restore is running"
+    exec 9>".lock${2-}"
+    flock -w "$1" 9 || die "another ${3:-deploy, backup or restore} is running"
 }
 
 # Runs a command in a session of its own, showing what it says: a dropped connection or a cancelled
@@ -516,6 +625,12 @@ case $command in
     ssh)
         # One line, two arguments, each fully matched. Nothing here is evaluated by a shell.
         request=${SSH_ORIGINAL_COMMAND-}
+        if [[ $request =~ ^site\ ([0-9A-Za-z.-]+)\ (sha256:[0-9a-f]+)$ ]]; then
+            version=${BASH_REMATCH[1]} digest=${BASH_REMATCH[2]}
+            check_site "$version" "$digest"
+            detached site "$version" "$digest"
+            exit
+        fi
         [[ $request =~ ^deploy\ ([0-9A-Za-z.-]+)\ ([0-9a-z./:@-]+)$ ]] ||
             die "refused: this key can only deploy a release"
         version=${BASH_REMATCH[1]} image=${BASH_REMATCH[2]}
@@ -535,6 +650,22 @@ case $command in
             # shellcheck source=/dev/null
             . ./.env
             deploy "$1" "$2" "$downgrade"
+        fi
+        ;;
+    site)
+        downgrade=
+        if [ "${1-}" = --allow-downgrade ]; then downgrade=1; shift; fi
+        if [ "$*" = back ]; then
+            [ -z "$downgrade" ] || usage
+        else
+            [ $# = 2 ] || usage
+            check_site "$1" "$2"
+        fi
+        if [ -z "${FEEDME_DETACHED-}" ]; then
+            detached site ${downgrade:+--allow-downgrade} "$@"
+        else
+            lock 60 -site "installation of the site"
+            if [ "$1" = back ]; then site_back; else install_site "$1" "$2" "$downgrade"; fi
         fi
         ;;
     restore)
@@ -571,6 +702,8 @@ case $command in
         ;;
     status)
         say "version ${FEEDME_VERSION:-none}, image ${FEEDME_IMAGE:-none}"
+        release=$(site_release site)
+        [ -z "$release" ] || say "site ${release%_*}"
         if [ -f deploying ]; then say "a deploy is under way, or was interrupted"; fi
         if [ -z "$FEEDME_IMAGE" ] || ! healthy "$FEEDME_IMAGE"; then die "not healthy"; fi
         say "healthy"

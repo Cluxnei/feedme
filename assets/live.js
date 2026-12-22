@@ -48,15 +48,20 @@
     const template = document.createElement('template');
     template.innerHTML = html;
     const old = new Map([...region.querySelectorAll('[id]')].map((node) => [node.id, node]));
+    const scrolled = [];
     for (const node of template.content.querySelectorAll('[id]')) {
       const before = old.get(node.id);
       if (!before) node.classList.add('is-new');
-      else if (node.localName === 'details') node.open = before.open;
+      else {
+        if (node.localName === 'details') node.open = before.open;
+        if (before.scrollLeft || before.scrollTop) scrolled.push([node, before.scrollLeft, before.scrollTop]);
+      }
     }
     // A focused link or button keeps the focus if its replacement can be told by its address.
     const focused = region.contains(document.activeElement) && document.activeElement;
     const [id, href] = focused ? [focused.id, focused.getAttribute('href')] : [];
     region.replaceChildren(template.content);
+    for (const [node, left, top] of scrolled) node.scrollTo({ left, top, behavior: 'instant' });
     const again = (id && document.getElementById(id)) ||
       (href && region.querySelector(`[href="${CSS.escape(href)}"]`));
     if (again) again.focus({ preventScroll: true });

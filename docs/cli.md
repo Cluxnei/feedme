@@ -151,7 +151,8 @@ Each call gives up after 30 seconds, 10 of them to connect. Sending or getting a
 | `attachment list` | `--card --page` |
 | `attachment get ID` | Into the current folder, and never over another file. `--output FILE`, or `-` for stdout |
 | `attachment remove ID…` | Gone for everyone at once. [What was in it](api.md#files) is deleted from the server later |
-| `board list`, `show`, `create`, `rename` | |
+| `board list`, `show`, `create`, `rename` | `list --archived` |
+| `board archive`, `board unarchive BOARD` | Not while an agent holds one of its cards, nor the only board |
 | `board prefix [PREFIX]` | Of new cards' keys. Setting it takes an admin |
 | `column create`, `rename`, `move`, `delete` | `--board`, if there are several; `create --kind todo\|doing\|done` |
 | `search WORDS…` | `--kind` |

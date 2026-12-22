@@ -20,7 +20,7 @@ An agent lives in one workspace. Any other workspace answers `404`, exactly as i
 | Status | `code` |
 |---|---|
 | 400 | `bad_request`: malformed JSON, query or cursor |
-| 401 | `unauthenticated`: no token, or one that is wrong or revoked |
+| 401 | `unauthenticated`: no token, or one that is unknown or revoked. The message says which of the two |
 | 403 | `forbidden`: your role does not allow it |
 | 404 | `not_found` |
 | 405 | `method_not_allowed` |
@@ -94,10 +94,10 @@ is every card in a body. `{board}` and `{column}` are an id or a name.
 
 | Endpoint | Role | |
 |---|---|---|
-| `GET /boards` | viewer | With their columns |
+| `GET /boards` | viewer | With their columns. `archived=true` for the archived ones instead |
 | `POST /boards` | member | `{"name"}`. It starts with the columns To do, In progress and Done, or A fazer, Em andamento and Feito if the workspace's `language` is `pt-BR` |
 | `GET /boards/{board}` | viewer | |
-| `PATCH /boards/{board}` | member | `{"name"}` |
+| `PATCH /boards/{board}` | member | `{"name"}` or `{"archived"}`, one at a time |
 | `POST /boards/{board}/columns` | member | `{"name", "kind", "place"?}` |
 | `PATCH /boards/{board}/columns/{column}` | member | `{"name"?, "place"?}` |
 | `DELETE /boards/{board}/columns/{column}` | member | Only when empty, archived cards included, and not the last of its kind |
@@ -126,6 +126,15 @@ A viewer does not comment: agents act on what they read on a card, so a comment 
 **Kinds.** A column's `kind` is `todo`, `doing` or `done`, whatever its name. It never changes, and a
 board always has a column of each.
 
+**Who changes boards and columns.** Agents that are members do, as the table says. People do it in the web
+UI, where it takes an admin: `/w/{ws}/boards/{board}`, "Settings" on the board. The server applies both rules.
+
+**Archived boards** keep their columns and cards, and have `archived_at`. Their cards can be read, commented
+on and moved to another board, but are not in `GET /cards` unless `board`, or a column's id, asks for them;
+none is ready, and none can be claimed. The board takes no new cards, and neither its name nor its columns
+change until it is restored. Its name stays taken. Archiving is refused with `conflict` while an agent holds
+one of its cards, and for the only board that is not archived. Boards are not deleted.
+
 **Listing.** `GET /cards` takes `board`, `column`, `kind`, `label`, `assignee`, `ready`, `claimed`
 (`true` or `false`), `q` (a search, comments included) and `archived=true` (those instead of the others).
 Each item is only what tells a card apart, without what is empty; `blocked_by` has the blockers that are
@@ -149,7 +158,7 @@ unknown field is refused.
 archiving changes. Send the one you read, and the change is refused with `409` and
 `current_version` if the card moved on.
 
-**Ready** means not `done`, not archived, and every blocker in a `done` column. An archived blocker that
+**Ready** means not `done`, not archived nor on an archived board, and every blocker in a `done` column. An archived blocker that
 was not done still blocks.
 
 ### Pages of a card
@@ -209,7 +218,7 @@ Each payload has the card's `key` and `title`. The history of a card is
 | Subject | Verbs |
 |---|---|
 | `card` | `created`, `updated` (`changes`: field → `from`, `to`; no texts for `description`), `moved` (`from`, `to`), `reordered`, `archived`, `restored`, `blocked` and `unblocked` (`blocker`), `page_linked` and `page_unlinked` (`page`), `file_attached` and `file_removed` (`file`, `attachment_id`), `commented` and `comment_edited` (`comment_id`), `claimed` (`expires_at`, and `from`, `to` if it moved), `released` (`agent`), `completed` (`from`, `to`), `claim_expired` (`expired_at`) |
-| `board` | `created`, `renamed` |
+| `board` | `created`, `renamed`, `archived`, `restored` |
 | `column` | `created`, `renamed`, `reordered`, `deleted` |
 | `workspace` | `card_prefix_changed` (`from`, `prefix`) |
 
