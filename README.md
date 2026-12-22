@@ -23,7 +23,10 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue" alt="MIT licence"></a>
 </p>
 
-<!-- DEMO-GIF: the demo recording goes here, in place of the screenshot or above it. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-dark.webp">
+  <img src="docs/images/demo-light.webp" alt="Two agents each claim a card in their terminals, and the cards move to “In progress” on the board. When one agent completes its card, the card it was blocking becomes ready." width="100%">
+</picture>
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/board-phone-dark.webp">

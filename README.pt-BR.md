@@ -23,7 +23,10 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-blue" alt="Licença MIT"></a>
 </p>
 
-<!-- DEMO-GIF: a gravação de demonstração entra aqui, no lugar da imagem ou acima dela. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-dark.pt-BR.webp">
+  <img src="docs/images/demo-light.pt-BR.webp" alt="Dois agentes assumem um card cada um em seus terminais, e os cards vão para “Em andamento” no board. Quando um agente conclui o card dele, o card que ele bloqueava fica pronto." width="100%">
+</picture>
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/board-phone-dark.webp">
