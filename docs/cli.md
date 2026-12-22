@@ -24,10 +24,13 @@ Both check the download against the release's `SHA256SUMS`. Then, with an agent'
 ```sh
 export FEEDME_URL=https://feedme.example.com FEEDME_TOKEN=fdm_…    # or, once:
 echo "$TOKEN" | feedme login --url https://feedme.example.com      # prompts, at a terminal
+feedme login --url https://feedme.example.com --code fdc_…         # with a one-time code
 feedme whoami
 ```
 
-The token says which agent and which workspace. It is never an argument, since those are seen by others.
+The token says which agent and which workspace. It is never an argument, since those are seen by others. A
+[one-time code](api.md#one-time-codes) can be one: once used, it is worth nothing. The web UI gives one, inside
+instructions to paste into an agent, and so does `token code`.
 
 | Environment | Option | |
 |---|---|---|
@@ -188,7 +191,8 @@ The commands and their exit codes are the same. In PowerShell, a variable is set
 | `search WORDS…` | `--kind` |
 | `activity` | `--card --page --kind --actor`; `--follow`, `--since ID` |
 | `agent list`, `show`, `create`, `set-role`, `deactivate` | Changes take an admin |
-| `token list`, `create`, `revoke AGENT …` | Admins. `create` prints the token alone on stdout |
+| `token list`, `create`, `replace`, `revoke AGENT …` | Admins. `create` and `replace` print the token alone on stdout |
+| `token code AGENT` | Admins. A one-time code for `login --code`, alone on stdout |
 | `completions SHELL` | bash, zsh, fish, elvish, powershell: `source <(feedme completions bash)` |
 
 `activity --follow` prints what happens as it happens. After a lost connection it goes on from the last event

@@ -1082,7 +1082,7 @@ async fn people_comment_with_images() {
         (
             vec![csrf.clone(), part("body", None, b"Keep this"), text_file],
             "Choose the images again",
-            ">Keep this</textarea>",
+            ">\nKeep this</textarea>",
         ),
     ] {
         let page = text(comment(&w, &ana, &parts).await).await;
@@ -1256,4 +1256,199 @@ fn a_restored_database_finds_the_files_of_its_time() {
     assert_eq!(sqlite_tool(&data, &["files"], b""), b"");
     sqlite_tool(&data, &["receive-files"], &copy);
     check(&App::open(Config::new(&live)).unwrap());
+}
+
+// ---- A comment whose session ended ----
+
+const LOST: &str = "The images you had chosen could not be kept: choose them again.";
+
+/// What a browser sends from one of our own pages, or `from` elsewhere.
+async fn multipart(w: &World, from: &str, cookie: &str, parts: &[Vec<u8>]) -> Response<Body> {
+    let body = [parts.concat(), b"--limit--\r\n".to_vec()].concat();
+    let request = Request::post("/w/casa/cards/CAS-1")
+        .header("cookie", cookie)
+        .header("sec-fetch-site", from)
+        .header("content-type", "multipart/form-data; boundary=limit")
+        .body(Body::from(body));
+    w.send(request.unwrap()).await
+}
+
+async fn urlencoded(w: &World, path: &str, cookie: &str, form: &[(&str, &str)]) -> Response<Body> {
+    let request = Request::post(path)
+        .header("cookie", cookie)
+        .header("sec-fetch-site", "same-origin")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(Body::from(serde_urlencoded::to_string(form).unwrap()));
+    w.send(request.unwrap()).await
+}
+
+/// The value of the first field of `page` that is called `name`.
+fn value(page: &str, name: &str) -> Option<String> {
+    let (_, rest) = page.split_once(&format!("name=\"{name}\" value=\""))?;
+    Some(rest.split('"').next().unwrap().to_owned())
+}
+
+/// The token and the author of the comment form that `cookie` is given.
+async fn comment_fields(w: &World, cookie: &str) -> (String, String) {
+    let html = text(browse(w, cookie, "/w/casa/cards/CAS-1").await).await;
+    let (_, form) = html.split_once("class=\"comment-form\"").unwrap();
+    (value(form, "csrf").unwrap(), value(form, "author").unwrap())
+}
+
+/// The parts of a comment, in the order of the form, with an image of a telling name.
+fn written(token: &str, author: &str, body: &str) -> Vec<Vec<u8>> {
+    vec![
+        part("csrf", None, token.as_bytes()),
+        part("author", None, author.as_bytes()),
+        part("body", None, body.as_bytes()),
+        part("images", Some("segredo.png"), &png()),
+    ]
+}
+
+fn nothing_was_kept(w: &World) {
+    assert_eq!(w.count("SELECT count(*) FROM attachments"), 0);
+    assert_eq!(w.count("SELECT count(*) FROM unattached_files"), 0);
+    assert!(objects(&w.app, "casa").is_empty());
+}
+
+/// The comment form of a page that gives a comment back, checked to say that its images are gone.
+fn given_back(page: &str, body: &str) {
+    let (_, form) = page.split_once("class=\"comment-form\"").expect("the form");
+    let (form, _) = form.split_once("</form>").unwrap();
+    assert!(form.contains(&format!(">\n{body}</textarea>")), "{form}");
+    assert!(form.contains(LOST), "{form}");
+    let said = form.contains("Here is what you had written");
+    assert_eq!(said, !body.is_empty(), "{form}");
+    assert!(!form.contains("class=\"notice\" role=\"status\" hidden"));
+}
+
+async fn comes_back_through_the_login(body: &str) {
+    let w = World::new();
+    card(&w, "casa");
+    let (token, author) = comment_fields(&w, &session(&w, "ana")).await;
+    w.raw().execute("DELETE FROM sessions", []).unwrap();
+
+    let sent = written(&token, &author, body);
+    let answer = multipart(&w, "same-origin", "", &sent).await;
+    assert_eq!(answer.status(), StatusCode::UNAUTHORIZED);
+    let cookie = answer.headers()["set-cookie"].to_str().unwrap();
+    let cookie = cookie.split(';').next().unwrap().to_owned();
+    let login = text(answer).await;
+    assert!(login.contains("class=\"login\""), "{login}");
+    assert_eq!(value(&login, "author").as_deref(), Some(&*author));
+    assert_eq!(value(&login, "body").as_deref(), Some(body));
+    assert_eq!(value(&login, "lost_images").as_deref(), Some("1"));
+    assert!(!login.contains("segredo") && !login.contains("PNG"));
+
+    let token = value(&login, "csrf").unwrap();
+    let mut form = vec![
+        ("csrf", &*token),
+        ("author", &author),
+        ("body", body),
+        ("lost_images", "1"),
+        ("next", "/w/casa/cards/CAS-1"),
+        ("username", "ana"),
+        ("password", "wrong"),
+    ];
+    // Refused, it still says so the next time.
+    let refused = text(urlencoded(&w, "/login", &cookie, &form).await).await;
+    assert_eq!(value(&refused, "lost_images").as_deref(), Some("1"));
+    form[6].1 = PASSWORD;
+    let page = urlencoded(&w, "/login", &cookie, &form).await;
+    assert_eq!(page.status(), StatusCode::OK);
+    given_back(&text(page).await, body);
+    nothing_was_kept(&w);
+}
+
+#[tokio::test]
+async fn a_comment_with_images_comes_back_without_them_after_logging_in() {
+    comes_back_through_the_login("Look at this").await;
+}
+
+#[tokio::test]
+async fn an_image_alone_comes_back_as_an_empty_box_that_says_so() {
+    comes_back_through_the_login("").await;
+}
+
+#[tokio::test]
+async fn images_are_not_held_for_an_old_token_or_without_a_session() {
+    let w = World::new();
+    card(&w, "casa");
+    let ana = session(&w, "ana");
+    let (token, author) = comment_fields(&w, &ana).await;
+
+    let old = written("from-an-earlier-session", &author, "Look at this");
+    let answer = multipart(&w, "same-origin", &ana, &old).await;
+    assert_eq!(answer.status(), StatusCode::OK);
+    let page = text(answer).await;
+    given_back(&page, "Look at this");
+    assert!(!page.contains("segredo"));
+    // Nobody else's, and nothing that another site sends.
+    let another = written("old", "somebody-else", "Look at this");
+    let answer = multipart(&w, "same-origin", &ana, &another).await;
+    assert_eq!(answer.status(), StatusCode::FORBIDDEN);
+    let answer = multipart(&w, "none", &ana, &old).await;
+    assert_eq!(answer.status(), StatusCode::FORBIDDEN);
+    let answer = multipart(&w, "none", "", &old).await;
+    assert_eq!(answer.status(), StatusCode::SEE_OTHER);
+
+    // Without a session, what is thrown away is still counted, and so is what is kept.
+    let mut large = written(&token, &author, "x");
+    large.push(part("images", Some("b"), &vec![1; 40 * MB as usize]));
+    let answer = multipart(&w, "same-origin", "", &large).await;
+    assert_eq!(answer.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    let long = written(&token, &author, &"a".repeat(300 * 1024));
+    let answer = multipart(&w, "same-origin", "", &long).await;
+    assert_eq!(answer.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    // Headers that never end are not gathered up.
+    let endless = [b"--limit\r\nX: ".to_vec(), vec![b'a'; MB as usize]].concat();
+    let answer = multipart(&w, "same-origin", "", &[endless]).await;
+    assert_eq!(answer.status(), StatusCode::BAD_REQUEST);
+    // Nor is a text that is not in parts taken without end, though the route has no limit of axum's.
+    let body = "a".repeat(3 * MB as usize);
+    let form = [("csrf", &*token), ("body", &*body)];
+    let answer = urlencoded(&w, "/w/casa/cards/CAS-1", "", &form).await;
+    assert_eq!(answer.status(), StatusCode::BAD_REQUEST);
+    nothing_was_kept(&w);
+    assert_eq!(w.count("SELECT count(*) FROM card_comments"), 0);
+}
+
+#[tokio::test]
+async fn correcting_a_comment_keeps_its_images() {
+    let w = World::new();
+    card(&w, "casa");
+    let ana = session(&w, "ana");
+    let (token, author) = comment_fields(&w, &ana).await;
+    let sent = written(&token, &author, "Before");
+    let posted = multipart(&w, "same-origin", &ana, &sent).await;
+    assert_eq!(posted.status(), StatusCode::SEE_OTHER);
+    let to = posted.headers()["location"].to_str().unwrap();
+    let id = to.split_once("#comment-").unwrap().1.to_owned();
+    let edit = format!("/w/casa/cards/CAS-1/comments/{id}/edit");
+
+    let page = text(browse(&w, &ana, &edit).await).await;
+    let (_, form) = page.split_once("class=\"comment-form\"").unwrap();
+    let (form, _) = form.split_once("</form>").unwrap();
+    assert!(!form.contains("type=\"file\"") && !form.contains("multipart"));
+    assert!(form.contains(" required"), "{form}");
+    let (_, rest) = form.split_once(">\n").unwrap();
+    let was = rest.split_once("</textarea>").unwrap().0.to_owned();
+    assert!(was.contains("](attachment:"), "{was}");
+
+    let empty = [("csrf", &*token), ("author", &author), ("body", " ")];
+    let refused = urlencoded(&w, &edit, &ana, &empty).await;
+    assert_eq!(refused.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let refused = text(refused).await;
+    assert!(refused.contains("role=\"alert\""), "{refused}");
+    assert!(refused.contains("Write something."), "{refused}");
+
+    let after = was.replace("Before", "After");
+    let fixed = [("csrf", &*token), ("author", &author), ("body", &after)];
+    let saved = urlencoded(&w, &edit, &ana, &fixed).await;
+    assert_eq!(saved.status(), StatusCode::SEE_OTHER);
+    let html = text(browse(&w, &ana, "/w/casa/cards/CAS-1/content").await).await;
+    let comment = html.split_once("id=\"comment-").unwrap().1;
+    assert!(comment.contains("After") && comment.contains("<img src=\"/w/casa/files/"));
+    assert_eq!(w.count("SELECT count(*) FROM attachments"), 1);
+    assert_eq!(objects(&w.app, "casa").len(), 1);
 }

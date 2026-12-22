@@ -167,10 +167,10 @@ async fn a_fragment_keeps_the_language_of_its_page() {
     let cookie = format!("{session}; feedme_language=pt-BR");
     let headers = [("cookie", cookie.as_str()), ("accept-language", "pt-BR")];
     let (_, fragment) = get(&w, "/w/casa/board/columns", &headers).await;
-    assert!(fragment.contains("Nenhum card"));
+    assert!(fragment.contains("Quem cria os cards"));
     let page = [headers[0], headers[1], ("x-page-language", "en")];
     let (_, fragment) = get(&w, "/w/casa/board/columns", &page).await;
-    assert!(fragment.contains("No cards") && !fragment.contains("Nenhum card"));
+    assert!(fragment.contains("Your agents create") && !fragment.contains("Quem cria"));
 
     // The script says so, and has no words of its own.
     let (_, script) = get(&w, "/assets/live.js", &[]).await;
@@ -350,7 +350,9 @@ fn may_be_shared(text: &str) -> bool {
         .parse::<u32>()
         .is_ok();
     let known = || text.split(" › ").all(|part| SHARED.contains(&part));
-    text.contains("zz") || short || duration || known()
+    // The start of a token, by which to recognise it.
+    let prefix = text.starts_with("fdm_");
+    text.contains("zz") || prefix || short || duration || known()
 }
 
 /// A workspace with something for every part of every page to say.
@@ -493,6 +495,7 @@ fn furnish(w: &World) -> Vec<String> {
             paths.push(format!("/w/zz/cards/{key}{part}"));
         }
     }
+    paths.push(format!("/w/zz/cards/{main}/comments/{}/edit", edited.id));
     for slug in [&top, &child, &old, &"zz-loose".to_owned()] {
         for part in [
             "",
@@ -516,7 +519,14 @@ fn furnish(w: &World) -> Vec<String> {
         paths.push(format!("/w/zz/pages/{top}/{part}"));
     }
     // Pages with nothing to show, and those outside a workspace.
-    for path in ["board", "wiki", "pages", "activity?actor=nobody"] {
+    for path in [
+        "board",
+        "wiki",
+        "pages",
+        "activity?actor=nobody",
+        "agents",
+        "connect",
+    ] {
         paths.push(format!("/w/zz-bare/{path}"));
     }
     for path in [
@@ -551,6 +561,14 @@ async fn every_page_is_whole_in_both_languages() {
     // The viewer sees a card without the form. Who is in no workspace gets an empty picker.
     let mut visits: Vec<(usize, String)> = paths.drain(..).map(|path| (0, path)).collect();
     visits.extend([(1, "/w/zz/cards/ZZ-1".into()), (2, "/workspaces".into())]);
+    visits.extend([(1, "/w/zz/connect".into()), (1, "/w/zz/agents".into())]);
+    // Its newest agent was given a token, and never came. This one did.
+    let old = "UPDATE agent_tokens SET last_used_at = unixepoch() * 1000
+        WHERE agent_id = (SELECT id FROM agents WHERE name = 'zz-bot')";
+    w.raw().execute(old, []).unwrap();
+    for path in ["connect", "connect?agent=zz-bot", "agents"] {
+        visits.push((0, format!("/w/zz/{path}")));
+    }
     visits.push((3, "/login".into()));
     let mut problems = BTreeSet::new();
     let mut seen = 0;
@@ -604,21 +622,31 @@ async fn design_shows_either_language() {
     // The sample contents that do not depend on the language.
     let shared: BTreeSet<_> = texts(&english)
         .intersection(&texts(&portuguese))
-        .filter(|text| !may_be_shared(text))
+        // Nor what connects an agent: addresses, commands and settings.
+        .filter(|text| !may_be_shared(text) && !text.contains("feedme.example.com"))
         .cloned()
         .collect();
     let expected = [
+        "--scope user",
         "Ana Lima",
+        "Authorization: Bearer fdm_…",
         "Avatar",
+        "Claude Code",
+        "Codex",
+        "Cursor",
         "Login",
         "Markdown",
         "Rui Costa",
         "accent",
         "api",
         "bug",
+        "claude",
+        "codex",
+        "codex exec",
         "codex-api",
         "LOG",
         "PDF",
+        "default_tools_approval_mode = &quot;approve&quot;",
         "docker run -v feedme:/data -p 3000:3000 feedme",
         "feedme serve",
         "infra",
@@ -630,6 +658,8 @@ async fn design_shows_either_language() {
         "text",
         "throttle.rs",
         "volume",
+        "~/.codex/config.toml",
+        "~/.cursor/mcp.json",
     ];
     assert_eq!(shared, expected.map(String::from).into());
 }
@@ -733,6 +763,7 @@ async fn activity_sentences_are_whole_in_each_language() {
         ("member", "removed", json!({"name": "Rui"}), "removed Rui from the workspace", "removeu Rui do workspace"),
         ("member", "role_changed", json!({"name": "Rui", "from": "viewer", "role": "member"}), "changed the role of Rui from viewer to member", "mudou o papel de Rui de leitor para membro"),
         ("agent", "created", json!({"name": "bot", "role": "member"}), "created the agent bot as member", "criou o agente bot como membro"),
+        ("agent", "connected", json!({"name": "bot", "label": "cli"}), "connected, with the token cli", "se conectou, com o token cli"),
         ("agent", "deactivated", json!({"name": "bot"}), "deactivated the agent bot", "desativou o agente bot"),
         ("token", "created", json!({"label": "cli", "agent": "bot"}), "created the token cli for bot", "criou o token cli para bot"),
         ("token", "revoked", json!({"label": "cli", "agent": "bot"}), "revoked the token cli of bot", "revogou o token cli de bot"),

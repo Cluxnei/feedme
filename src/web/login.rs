@@ -9,7 +9,9 @@ use maud::{Html, html};
 use serde::Deserialize;
 use tokio::sync::Semaphore;
 
+use super::comments::{self, Unsent};
 use super::session::{COOKIE, csrf_token, parse_form};
+use super::workspaces::after_login;
 use super::{CsrfForm, Session, WebResult};
 use crate::http::client_address;
 use crate::service::auth;
@@ -56,8 +58,17 @@ pub(super) fn local_path(next: &str) -> &str {
     }
 }
 
-fn page(lang: Language, csrf: &str, username: &str, next: &str, error: Option<&str>) -> Html {
-    let form = login_form(lang, csrf, username, next, error);
+fn page(
+    lang: Language,
+    csrf: &str,
+    username: &str,
+    next: &str,
+    error: Option<&str>,
+    unsent: Option<&Unsent>,
+) -> Html {
+    let unsent =
+        unsent.map(|unsent| (&*unsent.author, &*unsent.body, unsent.lost_images.is_some()));
+    let form = login_form(lang, csrf, username, next, error, unsent);
     let query = serde_urlencoded::to_string([("next", next)]).unwrap_or_default();
     document(
         Document::new(lang, lang.pick("Log in", "Entrar")),
@@ -76,19 +87,20 @@ struct Next {
 }
 
 /// The form, with the cookie its token derives from.
-fn fresh_form(
+pub(super) fn fresh_form(
     lang: Language,
     app: &App,
     jar: CookieJar,
     username: &str,
     next: &str,
     error: Option<&str>,
+    unsent: Option<&Unsent>,
 ) -> WebResult<(CookieJar, Html)> {
     let secret = match jar.get(LOGIN_COOKIE) {
         Some(cookie) => cookie.value().to_owned(),
         None => auth::new_secret()?,
     };
-    let markup = page(lang, &csrf_token(&secret), username, next, error);
+    let markup = page(lang, &csrf_token(&secret), username, next, error, unsent);
     let jar = jar.add(cookie(
         app,
         LOGIN_COOKIE,
@@ -109,7 +121,7 @@ async fn show(
     if session.is_ok() {
         return Ok(Redirect::to(local_path(&next)).into_response());
     }
-    Ok(fresh_form(lang, &app, jar, "", &next, None)?.into_response())
+    Ok(fresh_form(lang, &app, jar, "", &next, None, None)?.into_response())
 }
 
 #[derive(Deserialize)]
@@ -118,6 +130,8 @@ struct Login {
     password: String,
     #[serde(default)]
     next: String,
+    #[serde(flatten)]
+    unsent: Option<Unsent>,
 }
 
 async fn log_in(
@@ -140,7 +154,12 @@ async fn log_in(
                 "The form expired. Try again.",
                 "O formulário expirou. Tente de novo.",
             ));
-            let form = fresh_form(lang, &app, jar, "", "", error)?;
+            // What it carried still counts, when the browser says that it is ours.
+            let (next, unsent) = comments::is_ours(&headers)
+                .then(|| serde_urlencoded::from_bytes::<Login>(&body).ok())
+                .flatten()
+                .map_or_else(Default::default, |login| (login.next, login.unsent));
+            let form = fresh_form(lang, &app, jar, "", &next, error, unsent.as_ref())?;
             return Ok((StatusCode::FORBIDDEN, form).into_response());
         }
     };
@@ -150,21 +169,36 @@ async fn log_in(
         username,
         password,
         next,
+        unsent,
     } = login;
     let permit = PASSWORD_CHECKS.acquire().await;
     let opened = {
         let username = username.clone();
-        app.call(move |app| auth::log_in(app, &username, &password, &client))
-            .await
+        let next = local_path(&next).to_owned();
+        app.call(move |app| {
+            let secret = auth::log_in(app, &username, &password, &client)?;
+            let actor = auth::authenticate(app, &auth::Credential::Session(secret.clone()))?;
+            Ok((secret, after_login(app, &actor, &next)?))
+        })
+        .await
     };
     drop(permit);
 
     let (status, error, retry_after) = match opened {
-        Ok(session) => {
+        Ok((session, to)) => {
+            let written = match &unsent {
+                Some(unsent) => {
+                    comments::resume(&app, lang, session.clone(), local_path(&next), unsent).await
+                }
+                None => None,
+            };
             let mut session = cookie(&app, COOKIE, session, "/", SameSite::Lax);
             session.set_max_age(time::Duration::days(auth::SESSION_DAYS));
             let jar = jar.add(session);
-            return Ok((jar, Redirect::to(local_path(&next))).into_response());
+            return Ok(match written {
+                Some(page) => (jar, page).into_response(),
+                None => (jar, Redirect::to(&to)).into_response(),
+            });
         }
         Err(Error::Unauthenticated) => {
             (StatusCode::UNAUTHORIZED, wrong_login(lang).to_owned(), None)
@@ -182,7 +216,15 @@ async fn log_in(
         ),
         Err(error) => return Err(error.into()),
     };
-    let form = fresh_form(lang, &app, jar, &username, &next, Some(&error))?;
+    let form = fresh_form(
+        lang,
+        &app,
+        jar,
+        &username,
+        &next,
+        Some(&error),
+        unsent.as_ref(),
+    )?;
     Ok((status, retry_after, form).into_response())
 }
 

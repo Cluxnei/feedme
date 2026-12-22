@@ -849,6 +849,47 @@ fn files_go_up_and_come_down() {
 }
 
 #[test]
+fn a_code_logs_in_without_showing_a_token() {
+    let s = Server::new();
+    let boss = s.agent("boss", Role::Admin);
+    boss.ok(&["agent", "create", "worker"]);
+    let made = boss.run(&["token", "code", "worker"]).exits(0);
+    let code = made.out.trim();
+    assert!(code.starts_with("fdc_") && made.err.contains("for one `feedme login --code`"));
+
+    let url = boss.url.clone().unwrap();
+    let worker = Cli {
+        url: None,
+        token: None,
+        home: s.w.dir.path().join("worker"),
+    };
+    let file = os::config_file(&worker.home);
+    let login = ["login", "--url", &url, "--code", code];
+    let done = worker.run(&login).exits(0);
+    assert!(done.out.contains("worker in casa") && !done.out.contains("fdm_"));
+    os::assert_private(&file);
+    assert!(
+        worker
+            .ok(&["whoami"])
+            .starts_with("worker (member) in casa")
+    );
+
+    // The second time it is refused, and what was saved stays.
+    let saved = std::fs::read(&file).unwrap();
+    worker.run(&login).exits(6).says("does not work");
+    assert_eq!(std::fs::read(&file).unwrap(), saved);
+    // Not over plain http to elsewhere, whatever the code.
+    let away = [
+        "login",
+        "--url",
+        "http://feedme.example.com",
+        "--code",
+        code,
+    ];
+    worker.run(&away).exits(2).says("plain http");
+}
+
+#[test]
 fn boards_columns_agents_and_tokens() {
     let s = Server::new();
     let cli = s.agent("boss", Role::Admin);
@@ -909,6 +950,13 @@ fn boards_columns_agents_and_tokens() {
     cli.ok(&["agent", "set-role", "worker", "member"]);
     worker.ok(&["card", "create", "Mine"]);
     let tokens = cli.json(&["token", "list", "worker"]);
+    let id = tokens["items"][0]["id"].as_str().unwrap();
+    assert!(cli.ok(&["token", "list", "worker"]).contains("last used"));
+    let made = cli.run(&["token", "replace", "worker", id]).exits(0);
+    assert!(made.out.starts_with("fdm_") && made.err.contains("not shown again"));
+    let tokens = cli.json(&["token", "list", "worker"]);
+    assert_eq!(tokens["items"][0]["label"], "ci");
+    assert!(tokens["items"][1]["revoked_at"].is_string());
     let id = tokens["items"][0]["id"].as_str().unwrap();
     cli.ok(&["token", "revoke", "worker", id]);
     worker.run(&["whoami"]).exits(6);

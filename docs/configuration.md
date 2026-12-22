@@ -14,6 +14,10 @@
 | `--storage` … | `FEEDME_STORAGE` … | `dir` | [Where files are](#where-files-are) |
 | | `RUST_LOG` | `info` | Log filter |
 
+The page that connects an agent writes this instance's address into its commands. It is the `Host` that the browser
+asked for, so a reverse proxy has to pass that on, and it is `https://` with `--secure-cookies`, or with `--trust-proxy` and an
+`X-Forwarded-Proto` of `https`.
+
 ## Where files are
 
 The bytes of attached files are not in the database. `serve` takes these, and so do `admin copy-files` and

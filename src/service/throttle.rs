@@ -1,4 +1,4 @@
-//! Login throttling, in memory: feedme is one process, and a restart forgiving everyone is fine.
+//! Throttling of logins and of what gives access, in memory: feedme is one process, and a restart forgiving everyone is fine.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
@@ -28,17 +28,34 @@ impl Throttle {
         self.attempt_at(username, client, Instant::now())
     }
 
-    fn attempt_at(&self, username: &str, client: &str, now: Instant) -> Result<()> {
+    /// Counts something that `who` does, or refuses it past `limit` in the window.
+    pub fn count(&self, who: &str, limit: usize) -> Result<()> {
+        self.take([((who.to_owned(), None), limit)], Instant::now())
+    }
+
+    /// Takes the last `count` back.
+    pub fn forgive(&self, who: &str) {
         let mut attempts = self.attempts.lock().unwrap_or_else(PoisonError::into_inner);
-        if attempts.len() > MAX_KEYS {
-            attempts.retain(|_, times| times.iter().any(|time| now - *time < WINDOW));
+        if let Some(times) = attempts.get_mut(&(who.to_owned(), None)) {
+            times.pop();
         }
+    }
+
+    fn attempt_at(&self, username: &str, client: &str, now: Instant) -> Result<()> {
         // Usernames come from the request: keep the key short whatever is sent.
         let username: String = username.chars().take(33).collect();
         let keys = [
             ((client.to_owned(), Some(username)), PER_ACCOUNT),
             ((client.to_owned(), None), PER_CLIENT),
         ];
+        self.take(keys, now)
+    }
+
+    fn take<const N: usize>(&self, keys: [(Key, usize); N], now: Instant) -> Result<()> {
+        let mut attempts = self.attempts.lock().unwrap_or_else(PoisonError::into_inner);
+        if attempts.len() > MAX_KEYS {
+            attempts.retain(|_, times| times.iter().any(|time| now - *time < WINDOW));
+        }
         for (key, limit) in &keys {
             let Some(times) = attempts.get_mut(key) else {
                 continue;

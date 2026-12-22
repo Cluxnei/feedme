@@ -7,25 +7,27 @@ use axum::{Router, routing::get};
 use maud::{Html, html};
 use serde::Deserialize;
 
-use super::files::{self, CommentForm};
+use super::comments::{Back, Posted, why_refused};
+use super::files;
 use super::{Cx, WebResult, activity, board_settings, wiki};
 use crate::page::{Page, PageRequest};
-use crate::service::Role;
 use crate::service::board::boards::{self, Board};
 use crate::service::board::cards::{self, Card, Link};
 use crate::service::board::claims::Claim;
 use crate::service::board::comments::{self, Comment};
 use crate::service::board::{Kind, Person, Priority};
 use crate::service::events::{self, Event, Filter};
+use crate::service::{Role, connect};
 use crate::time::Timestamp;
 use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::board::{self as view, priority};
-use crate::ui::comment::{comment, comment_form};
+use crate::ui::comment::{CommentForm, comment, comment_form};
+use crate::ui::connect::first_cards;
 use crate::ui::shell::{Nav, page_header, page_header_with};
 use crate::ui::{
     Author, CardLink, Status, Who, card_link, live_region, page_link, relative_time, status, tag,
 };
-use crate::{App, Error, Language, Result};
+use crate::{App, Language, Result};
 
 /// Cards shown in a column. More than that and nobody reads them; the count tells the rest.
 const COLUMN_LIMIT: usize = 100;
@@ -85,7 +87,7 @@ async fn show(State(app): State<App>, cx: Cx, Query(which): Query<Which>) -> Web
                 }
             }
         }
-        (live_region(&url("board/columns", &board), &["card", "column", "board"], columns))
+        (live_region(&url("board/columns", &board), &["card", "column", "board", "agent"], columns))
     };
     Ok(cx.page(&board.name, Nav::Board, content))
 }
@@ -96,8 +98,17 @@ async fn columns(State(app): State<App>, cx: Cx, Query(which): Query<Which>) -> 
 
 async fn load_board(app: &App, cx: &Cx, board: Option<String>) -> WebResult<(Board, Html)> {
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
-    let (board, cards) = app
-        .call(move |app| cards::overview(app, &actor, &slug, board.as_deref(), COLUMN_LIMIT))
+    let (board, cards, connected) = app
+        .call(move |app| {
+            let (board, cards) =
+                cards::overview(app, &actor, &slug, board.as_deref(), COLUMN_LIMIT)?;
+            // Only asked in a workspace that is still empty.
+            let connected = match cards::exist(app, &actor, &slug)? {
+                true => None,
+                false => Some(connect::any_connected(app, &actor, &slug)?),
+            };
+            Ok((board, cards, connected))
+        })
         .await?;
     let lang = cx.lang;
     let columns = view::board(
@@ -109,14 +120,20 @@ async fn load_board(app: &App, cx: &Cx, board: Option<String>) -> WebResult<(Boa
                     @if column.cards as usize > cards.len() {
                         @let more = column.cards as usize - cards.len();
                         p.muted { (lang.pick(html! { "and " (more) " more" }, html! { "e mais " (more) })) }
-                    } @else if cards.is_empty() {
+                    } @else if cards.is_empty() && connected.is_none() {
                         p.muted.none { (lang.pick("No cards", "Nenhum card")) }
                     }
                 }))
             }
         },
     );
-    Ok((board, columns))
+    let content = html! {
+        @if let Some(connected) = connected {
+            (first_cards(lang, connected, &cx.path("connect")))
+        }
+        (columns)
+    };
+    Ok((board, content))
 }
 
 /// `claim` is the active one of the card at hand, if any: all that is known of who is at work.
@@ -247,13 +264,13 @@ async fn show_card(
     card_page(&app, &cx, &reference, older.comments, None).await
 }
 
-/// `refused` is a comment that was not posted: why, and its text.
-async fn card_page(
+/// `back` is a comment to put back in its box: see `web::comments`.
+pub(super) async fn card_page(
     app: &App,
     cx: &Cx,
     reference: &str,
     older: Option<String>,
-    refused: Option<(&str, &str)>,
+    back: Option<Back<'_>>,
 ) -> WebResult<Html> {
     let lang = cx.lang;
     let latest = older.is_none();
@@ -270,7 +287,7 @@ async fn card_page(
             p { a href=(path) { (lang.pick("Back to the latest comments", "Voltar aos comentários mais recentes")) } }
         }
         @if cx.access.role >= Role::Member {
-            (comment_form(lang, &path, &cx.session.csrf, app.config().max_file, refused))
+            (new_comment(app, cx, &path, back))
         } @else {
             p.muted.card-section {
                 (lang.pick(
@@ -452,7 +469,10 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
                 p { a href={ (card_path(cx.slug(), &card.key)) "?" (query) } { (lang.pick("Earlier comments", "Comentários anteriores")) } }
             }
             @for (item, body) in comments.items.iter().zip(bodies).rev() {
-                (comment(lang, &item.id, &person(cx.slug(), &item.author, card.claim.as_ref()), body.clone(), item.created_at, item.edited_at.is_some()))
+                @let own = item.author.kind == "user" && item.author.id == cx.session.user.id;
+                @let edit = (own && cx.access.role >= Role::Member)
+                    .then(|| super::comments::edit_path(cx.slug(), &card.key, &item.id));
+                (comment(lang, &item.id, &person(cx.slug(), &item.author, card.claim.as_ref()), body.clone(), item.created_at, item.edited_at.is_some(), edit.as_deref()))
             }
             @if comments.items.is_empty() { p.muted { (lang.pick("No comments yet.", "Nenhum comentário ainda.")) } }
         }
@@ -504,14 +524,24 @@ async fn history(app: &App, cx: &Cx, card: &Card) -> WebResult<Html> {
 
 async fn post_comment(
     State(app): State<App>,
-    cx: Cx,
     Path((_, reference)): Path<(String, String)>,
-    CommentForm {
+    Posted {
+        cx,
         body,
         images,
         room: _room,
-    }: CommentForm,
+        expired,
+        lost_images,
+    }: Posted,
 ) -> WebResult<Response> {
+    if expired {
+        let back = Back::Unsent {
+            text: &body,
+            lost_images,
+        };
+        let page = card_page(&app, &cx, &reference, None, Some(back)).await?;
+        return Ok(page.into_response());
+    }
     let path = card_path(cx.slug(), &reference);
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
     let created = {
@@ -527,26 +557,31 @@ async fn post_comment(
         Err(error) => error,
     };
     // Back to the form, with what was written still in it.
-    let Error::Invalid { field, .. } = &error else {
+    let Some(why) = why_refused(cx.lang, &error, &body, true) else {
         return Err(error.into());
     };
-    let message = match *field {
-        "body" if body.trim().is_empty() => cx.lang.pick(
-            "Write something, or choose an image.",
-            "Escreva algo ou escolha uma imagem.",
-        ),
-        "body" => cx.lang.pick(
-            "The comment is too long: it can have up to 20,000 characters.",
-            "O comentário é longo demais: ele pode ter até 20.000 caracteres.",
-        ),
-        "images" => cx.lang.pick(
-            "Only PNG, JPEG, WebP and GIF images can be added. Choose the images again.",
-            "Só dá para juntar imagens PNG, JPEG, WebP e GIF. Escolha as imagens de novo.",
-        ),
-        _ => return Err(error.into()),
-    };
-    let page = card_page(&app, &cx, &reference, None, Some((message, &body))).await?;
+    let back = Back::Refused { text: &body, why };
+    let page = card_page(&app, &cx, &reference, None, Some(back)).await?;
     Ok((StatusCode::UNPROCESSABLE_ENTITY, page).into_response())
+}
+
+// ---- The comment form ----
+
+fn new_comment(app: &App, cx: &Cx, path: &str, back: Option<Back<'_>>) -> Html {
+    let mut form = CommentForm {
+        action: path,
+        csrf: &cx.session.csrf,
+        author: &cx.session.user.id,
+        text: "",
+        unsent: false,
+        lost_images: false,
+        refused: None,
+        images: Some(app.config().max_file),
+        edited_at: None,
+        cancel: None,
+    };
+    Back::fill(back, &mut form);
+    comment_form(cx.lang, &form)
 }
 
 // ---- Events and search ----

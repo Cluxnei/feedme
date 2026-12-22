@@ -95,24 +95,38 @@ fn same(a: &str, b: &str) -> bool {
     a.trim_end_matches('/') == b.trim_end_matches('/')
 }
 
-pub fn login(options: &Connection, output: Output) -> Result<()> {
+/// With a one-time code, or else with a token from stdin.
+pub fn login(options: &Connection, code: Option<&str>, output: Output) -> Result<()> {
     let url = options.url.as_deref().filter(|url| !url.is_empty());
     let url = url.ok_or_else(|| Failure::usage("which server? Give --url or set FEEDME_URL"))?;
     let server = Server::parse(url, options.allow_http)?;
-    let token = read_token()?;
-    let client = Client::new(server, &token)?;
-    let me = client.get(&["me"], &[])?;
-
     let path = path()?;
-    let saved = Saved {
-        url: url.trim_end_matches('/').to_owned(),
-        token,
-        allow_http: options.allow_http,
+    let keep = |token: String| {
+        let saved = Saved {
+            url: url.trim_end_matches('/').to_owned(),
+            token,
+            allow_http: options.allow_http,
+        };
+        save(&path, &saved).map_err(|error| {
+            let message = format!("cannot write {}: {error}", path.display());
+            Failure::new(OTHER, "config", message)
+        })?;
+        Ok(saved)
     };
-    save(&path, &saved).map_err(|error| {
-        let message = format!("cannot write {}: {error}", path.display());
-        Failure::new(OTHER, "config", message)
-    })?;
+    let me = |token: &str| Client::new(server.clone(), token)?.get(&["me"], &[]);
+    let (saved, me) = match code {
+        // The token is good, and the code is spent: keep it before anything else can fail.
+        Some(code) => {
+            let saved = keep(server.exchange(code)?)?;
+            let me = me(&saved.token)?;
+            (saved, me)
+        }
+        None => {
+            let token = read_token()?;
+            let me = me(&token)?;
+            (keep(token)?, me)
+        }
+    };
     output.show(&me, |me| {
         format!(
             "logged in to {} as {} in {}, saved in {}",

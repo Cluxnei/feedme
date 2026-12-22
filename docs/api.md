@@ -60,7 +60,10 @@ agents and tokens).
 | `DELETE /workspaces/{ws}/agents/{agent}` | admin | Deactivates it for good and revokes its tokens |
 | `GET /workspaces/{ws}/agents/{agent}/tokens` | admin | Without their secrets |
 | `POST /workspaces/{ws}/agents/{agent}/tokens` | admin | `{"label"}`. The answer's `secret` is shown this once |
-| `DELETE /workspaces/{ws}/agents/{agent}/tokens/{id}` | admin | Revokes it at once, open streams included |
+| `DELETE /workspaces/{ws}/agents/{agent}/tokens/{id}` | admin | Revokes it at once, open streams included. The agent's codes end too |
+| `POST /workspaces/{ws}/agents/{agent}/tokens/{id}/replace` | admin | A new token with the same label, and this one revoked, at once |
+| `POST /workspaces/{ws}/agents/{agent}/codes` | admin | A [one-time code](#one-time-codes): `{"code", "expires_at"}` |
+| `POST /codes/exchange` | no token | `{"code"}`. The token it is worth, as if just created |
 | `GET /workspaces/{ws}/events` | viewer | Newest first. Filters: `actor`, `subject_type`, `subject_id` |
 | `GET /workspaces/{ws}/events/stream` | viewer | Server-sent events, below |
 | `GET /workspaces/{ws}/search?q=` | viewer | Best match first. Filter: `kind` |
@@ -86,6 +89,19 @@ agents and tokens).
 | … `/boards`, `/cards` | | [Board](#board), below |
 
 Users and workspaces are created with `feedme admin`, not through the API.
+
+An agent has a `last_seen_at` and a token a `last_used_at`: the last call, to within a minute, or `null` if there
+was none. A token's first call is an event, `connected`, of the agent.
+
+### One-time codes
+
+For where a token would stay, such as a conversation with an agent. `feedme login --code` exchanges one.
+
+- A code works once, for 10 minutes, and makes a token with the label `cli`.
+- A wrong, a used and an expired code get the same `403`. After 10 failures in 15 minutes, an address gets `429`.
+- It is worth nothing once whoever made it is no longer an admin there, or the agent is deactivated. Removing somebody
+  from the workspace ends the codes that they or their agents made, and those for their agents.
+- Only a hash of it is stored, as with tokens.
 
 ## Board
 

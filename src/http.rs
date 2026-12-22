@@ -1,13 +1,13 @@
 //! What the HTTP surfaces share: the router that joins them, and the event stream.
 
 use std::convert::Infallible;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::{Extensions, HeaderMap, HeaderName, HeaderValue, header};
+use axum::http::{Extensions, HeaderMap, HeaderName, HeaderValue, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, Sse};
 use axum::response::{IntoResponse, Response};
@@ -126,6 +126,29 @@ pub fn client_address(app: &App, headers: &HeaderMap, extensions: &Extensions) -
             .get::<ConnectInfo<SocketAddr>>()
             .map_or_else(|| "unknown".into(), |info| info.0.ip().to_string()),
     }
+}
+
+/// Whether a host, as in a URL, is the machine itself: plain http to it is read by nobody else.
+pub fn is_loopback(host: &str) -> bool {
+    let address = host.trim_matches(['[', ']']).parse::<IpAddr>();
+    host.eq_ignore_ascii_case("localhost") || address.is_ok_and(|address| address.is_loopback())
+}
+
+/// The address that this request reached the instance at, for commands that people copy into a shell.
+/// None if it is not one that is safe there: it is what the browser said.
+pub fn own_address(app: &App, headers: &HeaderMap, uri: &Uri) -> Option<String> {
+    let host = headers
+        .get(header::HOST)
+        .and_then(|host| host.to_str().ok());
+    let host = host.or_else(|| uri.authority().map(|authority| authority.as_str()))?;
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b".-:[]".contains(&b);
+    if host.is_empty() || host.starts_with('-') || !host.bytes().all(plain) {
+        return None;
+    }
+    let forwarded = headers.get("x-forwarded-proto");
+    let https = app.config().secure_cookies
+        || (app.config().trust_proxy && forwarded.is_some_and(|scheme| scheme == "https"));
+    Some(format!("{}://{host}", if https { "https" } else { "http" }))
 }
 
 /// Between two keep-alives. Each also re-checks the credential, and picks up what another process

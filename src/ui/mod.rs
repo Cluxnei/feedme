@@ -10,6 +10,7 @@ pub mod basics;
 pub mod board;
 pub mod brand;
 pub mod comment;
+pub mod connect;
 pub mod diff;
 pub mod files;
 pub mod form;
@@ -56,6 +57,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         files::samples(lang),
         search::samples(lang),
         form::samples(lang),
+        connect::samples(lang),
         login::samples(lang),
     ]
     .into_iter()

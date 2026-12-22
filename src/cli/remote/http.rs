@@ -1,7 +1,6 @@
 //! The one HTTP client: a server's JSON API, and its stream of events.
 
 use std::io::{BufRead, BufReader, Read};
-use std::net::IpAddr;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -14,6 +13,7 @@ use ureq::{Agent, Body, SendBody};
 
 use super::failure::{Failure, OTHER, Result, USAGE};
 use super::output::Output;
+use crate::http::is_loopback;
 
 const CONNECT: Duration = Duration::from_secs(10);
 /// For a whole call: nothing the API does takes long.
@@ -37,6 +37,7 @@ pub fn agent() -> ConfigBuilder<AgentScope> {
 }
 
 /// An address that may be sent a token.
+#[derive(Clone)]
 pub struct Server {
     base: String,
     loopback: bool,
@@ -57,9 +58,7 @@ impl Server {
             ));
         }
         let host = authority.host().trim_matches(['[', ']']);
-        let address = host.parse::<IpAddr>();
-        let loopback = host.eq_ignore_ascii_case("localhost")
-            || address.is_ok_and(|address| address.is_loopback());
+        let loopback = is_loopback(host);
         match scheme {
             "https" => {}
             "http" if loopback || allow_http => {}
@@ -84,6 +83,23 @@ impl Server {
 
     pub fn base(&self) -> &str {
         &self.base
+    }
+
+    /// The token that a one-time code is worth.
+    pub fn exchange(&self, code: &str) -> Result<String> {
+        let request = Request::post(format!("{}/api/v1/codes/exchange", self.base))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(json!({ "code": code }).to_string())
+            .map_err(|error| Failure::usage(format!("cannot ask that of the server: {error}")))?;
+        let answer = self.agent(CALL).run(request);
+        let token = read(
+            &self.base,
+            answer.map_err(|error| unreachable(&self.base, &error))?,
+        )?;
+        match token["secret"].as_str() {
+            Some(secret) => Ok(secret.to_owned()),
+            None => Err(Failure::from_api(201, None)),
+        }
     }
 
     /// The one set-up of the HTTP client, whose calls take at most `timeout`.
@@ -159,7 +175,7 @@ impl Client {
     }
 
     fn unreachable(&self, error: &ureq::Error) -> Failure {
-        Failure::network(format!("cannot reach {}: {error}", self.base))
+        unreachable(&self.base, error)
     }
 
     pub fn call(
@@ -182,39 +198,10 @@ impl Client {
                     .run(request.body(body.to_string()).map_err(invalid)?)
             }
         };
-        self.read(answer.map_err(|error| self.unreachable(&error))?)
-    }
-
-    fn read(&self, answer: Response<Body>) -> Result<Value> {
-        let status = answer.status();
-        if status.is_redirection() {
-            let to = answer.headers().get(header::LOCATION);
-            return Err(Failure::new(
-                OTHER,
-                "redirected",
-                format!(
-                    "the server redirects to {}: use its real address as the URL",
-                    to.and_then(|to| to.to_str().ok()).unwrap_or("another one")
-                ),
-            ));
-        }
-        let text = answer
-            .into_body()
-            .into_with_config()
-            .limit(MAX_ANSWER)
-            .read_to_string()
-            .map_err(|error| self.unreachable(&error))?;
-        let value = serde_json::from_str::<Value>(&text).ok();
-        if status.is_success() {
-            return match value {
-                Some(value) => Ok(value),
-                None if text.is_empty() => Ok(json!({ "ok": true })),
-                None => Err(Failure::from_api(status.as_u16(), None)),
-            };
-        }
-        let error = value.and_then(|mut value| value.get_mut("error").map(Value::take));
-        let error = error.filter(|error| error["code"].is_string());
-        Err(Failure::from_api(status.as_u16(), error))
+        read(
+            &self.base,
+            answer.map_err(|error| self.unreachable(&error))?,
+        )
     }
 
     pub fn get(&self, path: &[&str], query: &Query) -> Result<Value> {
@@ -300,7 +287,10 @@ impl Client {
         let request = self.agent.configure_request(request);
         let request = request.timeout_global(Some(FILE)).build();
         let answer = self.agent.run(request);
-        self.read(answer.map_err(|error| self.unreachable(&error))?)
+        read(
+            &self.base,
+            answer.map_err(|error| self.unreachable(&error))?,
+        )
     }
 
     /// The bytes at a path under the workspace.
@@ -316,7 +306,7 @@ impl Client {
         let answer = self.agent.run(request);
         let answer = answer.map_err(|error| self.unreachable(&error))?;
         if answer.status() != 200 {
-            return Err(match self.read(answer) {
+            return Err(match read(&self.base, answer) {
                 Ok(_) => Failure::from_api(200, None),
                 Err(failure) => failure,
             });
@@ -348,13 +338,49 @@ impl Client {
         let answer = answer.map_err(|error| self.unreachable(&error))?;
         let kind = answer.headers().get(header::CONTENT_TYPE);
         if answer.status() != 200 || kind.is_none_or(|kind| kind != "text/event-stream") {
-            return Err(match self.read(answer) {
+            return Err(match read(&self.base, answer) {
                 Ok(_) => Failure::from_api(200, None),
                 Err(failure) => failure,
             });
         }
         Ok(BufReader::new(answer.into_body().into_reader()))
     }
+}
+
+fn unreachable(base: &str, error: &ureq::Error) -> Failure {
+    Failure::network(format!("cannot reach {base}: {error}"))
+}
+
+fn read(base: &str, answer: Response<Body>) -> Result<Value> {
+    let status = answer.status();
+    if status.is_redirection() {
+        let to = answer.headers().get(header::LOCATION);
+        return Err(Failure::new(
+            OTHER,
+            "redirected",
+            format!(
+                "the server redirects to {}: use its real address as the URL",
+                to.and_then(|to| to.to_str().ok()).unwrap_or("another one")
+            ),
+        ));
+    }
+    let text = answer
+        .into_body()
+        .into_with_config()
+        .limit(MAX_ANSWER)
+        .read_to_string()
+        .map_err(|error| unreachable(base, &error))?;
+    let value = serde_json::from_str::<Value>(&text).ok();
+    if status.is_success() {
+        return match value {
+            Some(value) => Ok(value),
+            None if text.is_empty() => Ok(json!({ "ok": true })),
+            None => Err(Failure::from_api(status.as_u16(), None)),
+        };
+    }
+    let error = value.and_then(|mut value| value.get_mut("error").map(Value::take));
+    let error = error.filter(|error| error["code"].is_string());
+    Err(Failure::from_api(status.as_u16(), error))
 }
 
 /// Everything but what RFC 3986 leaves unreserved.
