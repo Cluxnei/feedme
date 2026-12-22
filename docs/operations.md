@@ -50,6 +50,8 @@ while the server runs.
 1. Set `version` in `Cargo.toml` (and `Cargo.lock`, with `cargo check`), say what is new in
    [CHANGELOG.md](../CHANGELOG.md), and merge that to `main`. **Leave the READMEs on the version before**: they are
    read on `main`, and their quickstart must name an image that exists.
+   Its dry run should have a green `macos`: if GitHub had no Mac, *Re-run failed jobs* until it has one, because the
+   release itself does not wait.
 2. Tag that commit and push the tag: `git tag v1.2.3 && git push origin v1.2.3`. Wait for the release.
 3. `scripts/set-readme-version.sh 1.2.3`, and merge that. It refuses a version that is not released yet. What else
    the READMEs say about the new version goes in the same pull request.
