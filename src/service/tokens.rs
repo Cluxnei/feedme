@@ -48,6 +48,8 @@ fn from_row(row: &Row) -> rusqlite::Result<Token> {
     })
 }
 
+/// Creates a token. For an agent whose creator left the workspace, whoever creates it takes their place:
+/// they answer for the agent from then on, and the new token is its only one.
 pub fn create(
     app: &App,
     actor: &Actor,
@@ -79,13 +81,15 @@ pub fn replace(
     })
 }
 
-/// `create`, for who has checked that the actor is an admin.
+/// `create`, for who has checked that the actor is an admin. Every way to a new token comes through here,
+/// so here is where an agent whose person left gets another.
 pub(super) fn insert(
     tx: &WriteTx,
     access: &Access,
     agent: &Agent,
     label: &str,
 ) -> Result<CreatedToken> {
+    agents::adopt_if_left(tx, access, agent)?;
     let secret = format!("fdm_{}", auth::new_secret()?);
     let token = Token {
         id: new_id(),
@@ -120,6 +124,15 @@ pub(super) fn insert(
         },
     )?;
     Ok(CreatedToken { token, secret })
+}
+
+/// Revokes every token of an agent, for a change that says so in its own event.
+pub(super) fn revoke_all(tx: &WriteTx, agent_id: &str) -> Result<()> {
+    tx.execute(
+        "UPDATE agent_tokens SET revoked_at = ?1 WHERE agent_id = ?2 AND revoked_at IS NULL",
+        (Timestamp::now(), agent_id),
+    )?;
+    Ok(())
 }
 
 pub(super) fn find(connection: &Connection, agent: &Agent, id: &str) -> Result<Token> {

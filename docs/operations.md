@@ -11,6 +11,7 @@ feedme admin create-user --username rui --workspace casa --role viewer
 feedme admin reset-password --username rui                 # also signs them out everywhere
 feedme admin create-workspace --slug loja --as ana
 feedme admin set-member --workspace loja --username rui --role member
+feedme admin remove-member --workspace loja --username rui # stops the agents they created there too
 feedme admin create-agent --workspace casa --name codex-api --as ana   # prints its token, once
 ```
 
@@ -22,11 +23,12 @@ In a container, run them with `docker exec -it <container> /feedme admin …` (`
 
 In the web UI, under "Agents", a person who is an admin of the workspace creates agents, and replaces and revokes their
 tokens. An agent that is an admin can do that through the [API](api.md) or the [command line](cli.md), and manage members
-through the API.
+who are not admins through the API.
 
-Removing a person from a workspace does not touch the agents they created: those belong to the
-workspace and keep working. If the person may hold an agent's token, revoke it or deactivate the agent
-too (`created_by` in the agent list says whose each one is).
+Whoever creates an agent answers for it: the person named in `--as`, here. It never has more than the role that
+person has in the workspace, and stops when they are removed from it: its tokens are revoked and its cards
+released, until an admin gives it a new token and answers for it instead
+([API](api.md#agents-and-their-people)). Only people make others admins, and this command line: an agent cannot.
 
 Suspending and banning, for people, agents and workspaces that misuse the instance, are in
 [Stopping abuse](moderation.md).

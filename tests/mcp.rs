@@ -14,7 +14,7 @@ use feedme::service::audit::Via;
 use feedme::service::board::{boards, cards, claims, comments};
 use feedme::service::suspensions::{self, NewSuspension};
 use feedme::service::usage::{self, Limits, Window};
-use feedme::service::{Role, agents, tokens, wiki};
+use feedme::service::{Role, agents, members, tokens, wiki};
 use rmcp::model::{CallToolRequestParams, ProtocolVersion};
 use rmcp::service::{RoleClient, RunningService};
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
@@ -198,7 +198,8 @@ async fn the_working_loop() {
         &[
             "CAS-2 rev ",
             "CAS-1 (done)",
-            "description:\nUntil **it** works",
+            "description, by bot (agent) 20",
+            ":\nUntil **it** works",
         ],
     );
     let released = json!({ "card": "CAS-2", "action": "release" });
@@ -860,6 +861,27 @@ async fn secret_for_a_card(bot: &Client) -> String {
     let given = bot.ok("attach_file", json!({ "card": "CAS-1" })).await;
     let after = given.split_once("/upload/").unwrap().1;
     after.split('/').next().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn an_upload_address_ends_with_the_person_who_answers_for_the_agent() {
+    let s = serve().await;
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    let secret = secret_for_a_card(&bot).await;
+    assert_eq!(send_to(&s, &secret).await.status(), StatusCode::CREATED);
+    members::set(&s.w.app, &s.w.root, "casa", "ana", Role::Admin).unwrap();
+    members::remove(&s.w.app, &s.w.ana, "casa", "root").unwrap();
+    assert_eq!(
+        send_to(&s, &secret).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    // A new token for the agent does not open what the old one was given.
+    tokens::create(&s.w.app, &s.w.ana, "casa", "bot", "new").unwrap();
+    assert_eq!(
+        send_to(&s, &secret).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(s.w.count("SELECT count(*) FROM attachments"), 1);
 }
 
 #[tokio::test]
