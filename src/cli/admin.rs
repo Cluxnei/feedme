@@ -114,6 +114,8 @@ enum Command {
         #[arg(long = "as", value_name = "USERNAME")]
         acting: String,
     },
+    #[command(flatten)]
+    Moderation(super::moderation::Command),
 }
 
 pub fn run(args: Args) -> anyhow::Result<()> {
@@ -237,6 +239,9 @@ pub fn run(args: Args) -> anyhow::Result<()> {
             // The token alone on stdout, so that it can be piped to where it is kept.
             eprintln!("created agent {name}. Its token, which will not be shown again:");
             println!("{}", created.secret);
+        }
+        Command::Moderation(command) => {
+            super::moderation::run(&app, command).map_err(super::explain)?;
         }
     }
     Ok(())

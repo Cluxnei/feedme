@@ -3,6 +3,7 @@
 
 mod admin;
 mod mcp;
+mod moderation;
 mod remote;
 mod serve;
 mod storage;

@@ -427,7 +427,10 @@ async fn show(
         return Ok(Redirect::temporary(&page_url(cx.slug(), &info.slug)).into_response());
     }
     let url = format!("{}/content", page_url(cx.slug(), &info.id));
-    let content = live_region(&url, &["page"], render_page(&cx, &loaded));
+    let content = html! {
+        (live_region(&url, &["page"], render_page(&cx, &loaded)))
+        p.report { a href={ (cx.path("report")) "?page=" (info.slug) } { (cx.lang.pick("Report abuse", "Denunciar abuso")) } }
+    };
     let page = frame(&app, &cx, &info.title, Here::Page(&info.id), content).await?;
     Ok(page.into_response())
 }

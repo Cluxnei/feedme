@@ -5,6 +5,7 @@ mod agents;
 mod attachments;
 mod board;
 mod events;
+mod reports;
 mod search;
 mod wiki;
 mod workspaces;
@@ -16,6 +17,7 @@ use axum::{Json, Router, routing::get};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use crate::http::client_address;
 use crate::service::{Actor, auth, auth::Credential};
 use crate::{App, Error};
 
@@ -26,6 +28,7 @@ pub fn router() -> Router<App> {
         .merge(agents::router())
         .merge(events::router())
         .merge(search::router())
+        .merge(reports::router())
         .merge(board::router())
         .merge(wiki::router())
         .merge(attachments::router())
@@ -42,7 +45,7 @@ pub fn router() -> Router<App> {
 
 pub type ApiResult<T> = Result<T, ApiError>;
 
-/// `{"error": {"code", "message", "field"?, "current_version"?}}` with the matching status.
+/// `{"error": {"code", "message", "field"?, "current_version"?, "suspension"?}}` with the matching status.
 pub struct ApiError(pub Error);
 
 impl From<Error> for ApiError {
@@ -74,6 +77,7 @@ impl IntoResponse for ApiError {
         let detail = match &error {
             Error::Invalid { field, .. } => Some(("field", json!(field))),
             Error::Stale { current, .. } => Some(("current_version", json!(current))),
+            Error::Suspended(notice) => Some(("suspension", json!(notice))),
             _ => None,
         };
         let mut response = error_response(status, error.code(), &error.to_string(), detail);
@@ -101,6 +105,7 @@ impl FromRequestParts<App> for Caller {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, app: &App) -> ApiResult<Self> {
+        let client = client_address(app, &parts.headers, &parts.extensions);
         let token = parts
             .headers
             .get(header::AUTHORIZATION)
@@ -109,11 +114,11 @@ impl FromRequestParts<App> for Caller {
             .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
             .map(|(_, token)| token.trim().to_owned())
             .filter(|token| !token.is_empty())
-            .ok_or(Error::NoToken)?;
+            .ok_or_else(|| auth::refuse_without_credential(app, &client))?;
         let credential = Credential::Token(token);
         let actor = {
             let credential = credential.clone();
-            app.call(move |app| auth::authenticate(app, &credential))
+            app.call(move |app| auth::admit(app, &credential, &client))
                 .await
                 .map_err(|error| match error {
                     Error::Unauthenticated => Error::TokenRefused,

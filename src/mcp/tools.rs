@@ -23,6 +23,7 @@ use crate::service::board::boards::{ColumnPatch, NewColumn, Refusal};
 use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
 use crate::service::board::claims::{self, ClaimRequest};
 use crate::service::board::{Kind, Place, Priority, boards, comments, pages};
+use crate::service::reports::{self, NewReport, What};
 use crate::service::wiki::{
     self, Content, Edit, Move, NewPage, NewSection, Replace, Restore, View,
 };
@@ -120,7 +121,7 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "activity",
             Reads,
-            "What happened, newest first: in the workspace, to a card, to a page (its revs too), or by an agent.",
+            "What happened, newest first. A page's includes its revs.",
             activity,
         ),
         tool(
@@ -136,12 +137,7 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             "One card in full: description, claim, blockers, linked pages, files and latest comments.",
             get_card,
         ),
-        tool(
-            "create_card",
-            Adds,
-            "Add a card for work to be done.",
-            create_card,
-        ),
+        tool("create_card", Adds, "Add a card.", create_card),
         tool(
             "update_card",
             Changes(true),
@@ -153,6 +149,12 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             Adds,
             "Tell people and agents about a card's progress, decisions, problems or result.",
             comment_on_card,
+        ),
+        tool(
+            "report_abuse",
+            Adds,
+            "Tell whoever runs this server of spam, attacks or leaked private data.",
+            report_abuse,
         ),
         tool(
             "claim_card",
@@ -239,6 +241,7 @@ pub fn advise(tool: &str, error: &Error) -> String {
             );
         }
         Error::NotFound("attachment") => "get_card and read_page list the files with their ids",
+        Error::NotFound("comment") => "copy its words exactly from get_card",
         Error::NotFound("card") => "search or list_cards finds its key",
         Error::NotFound("page") => "search or list_pages finds its slug",
         Error::NotFound("version") => {
@@ -462,11 +465,8 @@ fn search(call: &Call, args: Search) -> Result<String> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Activity {
-    /// By key
     card: Option<String>,
-    /// By slug
     page: Option<String>,
-    /// By name
     agent: Option<String>,
     /// Up to 100, default 20
     limit: Option<usize>,
@@ -504,13 +504,12 @@ struct ListCards {
     column: Option<String>,
     board: Option<String>,
     label: Option<String>,
-    /// By name
     assignee: Option<String>,
     /// Not done, and nothing blocks it
     ready: Option<bool>,
     /// An agent is working on it
     claimed: Option<bool>,
-    /// The archived ones instead
+    /// Only archived ones
     archived: Option<bool>,
     /// Up to 100, default 30
     limit: Option<usize>,
@@ -640,7 +639,6 @@ struct UpdateCard {
     priority: Option<Priority>,
     /// An agent or a person, by name; "" for nobody
     assignee: Option<String>,
-    /// Move it to this column
     column: Option<String>,
     /// "top", "bottom", "before KEY" or "after KEY"
     place: Option<String>,
@@ -648,7 +646,7 @@ struct UpdateCard {
     /// Key of a card to be done first
     add_blocker: Option<String>,
     remove_blocker: Option<String>,
-    /// Slug of a page about this card
+    /// Slug of a page about it
     link_page: Option<String>,
     unlink_page: Option<String>,
 }
@@ -708,7 +706,6 @@ fn update_card(call: &Call, args: UpdateCard) -> Result<String> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct CommentOnCard {
-    /// Its key
     card: String,
     /// Markdown
     body: String,
@@ -721,12 +718,52 @@ fn comment_on_card(call: &Call, args: CommentOnCard) -> Result<String> {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct ClaimCard {
-    /// By key
+struct ReportAbuse {
+    /// Key. Neither card nor page: the workspace
     card: Option<String>,
-    /// Next one with this label
+    /// Words copied from a comment on `card`
+    comment: Option<String>,
+    page: Option<String>,
+    reason: String,
+}
+
+fn report_abuse(call: &Call, args: ReportAbuse) -> Result<String> {
+    let &Call { app, actor, ws, .. } = call;
+    let (what, id) = match (args.card, args.comment, args.page) {
+        (None, None, None) => (What::Workspace, None),
+        (None, None, Some(page)) => (What::Page, Some(page)),
+        (Some(card), None, None) => (What::Card, Some(card)),
+        (Some(card), Some(words), None) => {
+            let latest = request(Some(100), 100, None);
+            let list = comments::list(app, actor, ws, &card, &latest)?.items;
+            let meant = list
+                .into_iter()
+                .find(|comment| comment.body.contains(words.trim()));
+            (
+                What::Comment,
+                Some(meant.ok_or(Error::NotFound("comment"))?.id),
+            )
+        }
+        _ => {
+            return Err(bad(
+                "report one thing: a card, a comment on a card, or a page",
+            ));
+        }
+    };
+    let reason = args.reason;
+    let receipt = reports::create(app, actor, ws, NewReport { what, id, reason })?;
+    Ok(format!(
+        "reported to whoever runs this server, with the reference {}. Nobody in the workspace is told: \
+         tell your user, and go on with your work",
+        receipt.reference
+    ))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ClaimCard {
+    card: Option<String>,
     label: Option<String>,
-    /// Next one on this board
     board: Option<String>,
     /// 60 to 14400, default 900
     lease_seconds: Option<i64>,
@@ -765,7 +802,6 @@ enum Action {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct UpdateClaim {
-    /// Its key
     card: String,
     action: Action,
     /// For heartbeat: a new lease, 60 to 14400. Default: as long as before
@@ -794,7 +830,7 @@ struct ListPages {
     /// true: those outside the tree
     loose: Option<bool>,
     label: Option<String>,
-    /// The archived ones instead
+    /// Only archived ones
     archived: Option<bool>,
     /// Up to 100 (500 of the tree), default 30 (200)
     limit: Option<usize>,
@@ -868,7 +904,6 @@ fn wiki_place(loose: bool) -> wiki::Place {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ReadPage {
-    /// Its slug
     page: String,
     /// Only the headings, with #anchors and sizes
     outline: Option<bool>,
@@ -1005,14 +1040,12 @@ struct SectionText {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct EditPage {
-    /// Its slug
     page: String,
     /// The rev you read
     base_version: i64,
     /// What changed and why, in a line
     summary: Option<String>,
     title: Option<String>,
-    /// Adds this at the end
     append: Option<String>,
     replace: Option<ReplaceText>,
     section: Option<SectionText>,
@@ -1065,7 +1098,6 @@ fn edit_page(call: &Call, args: EditPage) -> Result<String> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct OrganizePage {
-    /// Its slug
     page: String,
     /// Move it under this page, with what is under it; "" for the top
     parent: Option<String>,
@@ -1139,9 +1171,7 @@ struct OrganizeBoard {
     action: BoardAction,
     /// Its name. For columns, default: the only board
     board: Option<String>,
-    /// The one to change
     column: Option<String>,
-    /// The new name
     name: Option<String>,
     /// For create_column. It never changes
     kind: Option<Kind>,
@@ -1241,7 +1271,6 @@ fn only_board(call: &Call) -> Result<String> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ViewFile {
-    /// Its id
     file: String,
     offset: Option<usize>,
 }
@@ -1286,9 +1315,7 @@ fn view_file(call: &Call, args: ViewFile) -> Result<Answer> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct AttachFile {
-    /// By key
     card: Option<String>,
-    /// By slug
     page: Option<String>,
     /// Id of a file to remove instead
     remove: Option<String>,

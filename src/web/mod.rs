@@ -1,8 +1,10 @@
 //! The web UI, for people: server-rendered pages behind a session cookie. It reads; its only
 //! writes are logging in and out, commenting (with images, which are attached to the card, and correcting
-//! that), a cookie with the language, and what admins manage: boards and columns, agents and their tokens.
+//! that), reports of abuse, a cookie with the language, and what admins manage: boards and columns, agents and
+//! their tokens. What the instance's admins do about abuse is under /admin.
 
 mod activity;
+mod admin;
 mod agents;
 mod assets;
 mod board;
@@ -15,6 +17,7 @@ mod files;
 mod language;
 mod live;
 mod login;
+mod report;
 mod search;
 mod session;
 mod wiki;
@@ -35,6 +38,7 @@ pub fn router() -> Router<App> {
         .route("/", get(workspaces::home))
         .route("/workspaces", get(workspaces::picker))
         .route("/w/{ws}", get(workspaces::open))
+        .merge(admin::router())
         .merge(login::router())
         .merge(language::router())
         .merge(board::router())
@@ -46,6 +50,7 @@ pub fn router() -> Router<App> {
         .merge(activity::router())
         .merge(search::router())
         .merge(files::router())
+        .merge(report::router())
         .merge(live::router())
         .merge(design::router())
         .merge(assets::router())

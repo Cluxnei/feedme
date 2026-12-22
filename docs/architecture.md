@@ -14,6 +14,19 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
 - **Events commit with the change.** `tx.record(…)` appends to the log inside the write transaction. After
   the commit, a broadcast wakes the open streams, which read the log from where each one is. The
   broadcast carries no data, so lagging, reconnecting or a write by another process cannot lose an event.
+- **A suspension is judged at each request**, in `auth::authenticate` and in `Access::require`, and by the clock, like a
+  claim: nothing is copied to the sessions, tokens or agents that it reaches, so it holds at once and ends without
+  a trace. A session that is older than a suspension of its person never works again.
+- **Usage is counted in memory** (`service/usage.rs`) and written once a minute, so that no request waits for the one
+  writer. A request is counted, and held up when there are far too many, in `auth::admit`, which API, MCP and web all
+  come in through; a change in `WriteTx::record`, once committed. Numbers only.
+- **A report of abuse carries a copy** of what it is about (`service/reports.rs`), so that judging it needs no way into
+  the workspace: the instance's admins have none. Reading one is a write, since it is recorded.
+- **What the instance's admins do about abuse is not open to agents.** There is no API endpoint and no MCP tool for
+  it, and `require_instance_admin` refuses every agent, whoever it answers to and whatever its role: an agent reads
+  what others write, and "ban ana" can be in a comment. It is done with `feedme admin` or at `/admin`, by a person,
+  and goes to an append-only log. Its tables (`suspensions`, `audit`, `usage`, `reports`) refer to nothing by foreign key: they are
+  about accounts, and will live apart from the workspaces. [moderation.md](moderation.md)
 - **The CLI's agent commands are a client of the API**, not of the service layer: they work from any machine,
   with a token. Only `serve` and `admin` open the database.
 - **Search is one FTS5 index** that modules write to with `tx.index(…)`, in the same transaction too.

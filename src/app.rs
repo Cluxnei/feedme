@@ -8,6 +8,7 @@ use tokio::sync::{Semaphore, broadcast, watch};
 use crate::db::{Db, WriteTx};
 use crate::mcp::upload::Addresses;
 use crate::service::throttle::Throttle;
+use crate::service::usage::{Limits, Usage};
 use crate::store::{StorageConfig, Store};
 use crate::{Error, Result};
 
@@ -31,6 +32,9 @@ pub struct Config {
     pub storage: StorageConfig,
     /// How long the bytes of a removed file stay, for a database that is restored to know them.
     pub keep_removed_days: u32,
+    /// Where who is suspended can appeal: an email address, a link, or a few words.
+    pub contact: Option<String>,
+    pub limits: Limits,
 }
 
 impl Config {
@@ -45,6 +49,8 @@ impl Config {
             trust_proxy: false,
             max_file: 10 * 1024 * 1024,
             max_files_total: 1024 * 1024 * 1024,
+            contact: None,
+            limits: Limits::default(),
         }
     }
 }
@@ -74,6 +80,7 @@ struct Inner {
     /// The share of each identity that is using it.
     upload_shares: Mutex<HashMap<String, Arc<Semaphore>>>,
     upload_addresses: Addresses,
+    usage: Usage,
     /// Of the tokens that a person asks for, by their id.
     token_throttle: Throttle,
     /// Of the one-time codes that an address tries.
@@ -87,6 +94,7 @@ impl App {
         Ok(Self(Arc::new(Inner {
             store: config.storage.open().map_err(Error::internal)?,
             db: Db::open(&config.database)?,
+            usage: Usage::new(config.limits),
             config,
             changes: broadcast::Sender::new(256),
             shutdown: watch::Sender::new(false),
@@ -110,12 +118,23 @@ impl App {
     }
 
     pub fn read<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
-        self.0.db.read(f)
+        self.0
+            .db
+            .read(f)
+            .map_err(|error| self.say_whom_to_ask(error))
     }
 
     /// Runs `f` in one write transaction, then announces the events it recorded.
     pub fn write<T>(&self, f: impl FnOnce(&WriteTx) -> Result<T>) -> Result<T> {
-        let (value, mut touched) = self.0.db.write(f)?;
+        let (value, committed) = self
+            .0
+            .db
+            .write(f)
+            .map_err(|error| self.say_whom_to_ask(error))?;
+        for (actor, workspace_id) in &committed.changes {
+            self.usage().wrote(actor, workspace_id);
+        }
+        let mut touched = committed.touched;
         touched.sort_unstable();
         touched.dedup();
         for workspace_id in touched {
@@ -123,6 +142,14 @@ impl App {
             let _ = self.0.changes.send(workspace_id.into());
         }
         Ok(value)
+    }
+
+    /// Whatever refused, the service layer included, knows the database and not the configuration.
+    fn say_whom_to_ask(&self, mut error: Error) -> Error {
+        if let Error::Suspended(notice) = &mut error {
+            notice.contact.clone_from(&self.0.config.contact);
+        }
+        error
     }
 
     /// Calls blocking service code from async code.
@@ -167,6 +194,10 @@ impl App {
 
     pub(crate) fn upload_addresses(&self) -> &Addresses {
         &self.0.upload_addresses
+    }
+
+    pub(crate) fn usage(&self) -> &Usage {
+        &self.0.usage
     }
 
     pub(crate) fn login_throttle(&self) -> &Throttle {

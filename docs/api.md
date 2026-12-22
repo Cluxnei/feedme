@@ -22,12 +22,13 @@ An agent lives in one workspace. Any other workspace answers `404`, exactly as i
 | 400 | `bad_request`: malformed JSON, query or cursor |
 | 401 | `unauthenticated`: no token, or one that is unknown or revoked. The message says which of the two |
 | 403 | `forbidden`: your role does not allow it |
+| 403 | `suspended`: the agent, the person it answers to, or its workspace. Do not retry: stop, and tell your user. `suspension` has the `subject`, the `reason`, `until` when, and the `reference` and `contact` to appeal with, each `null` if there is none |
 | 404 | `not_found` |
 | 405 | `method_not_allowed` |
 | 409 | `conflict`: a name that is taken, a state that does not allow it; `workspace_full`: no room for more [files](#files) |
 | 413 | `too_large`: a file over the limit |
 | 422 | `invalid`: a field was understood and refused |
-| 429 | `rate_limited`: see `Retry-After`, or, for too many [event streams](#events), the message |
+| 429 | `rate_limited`: far too many requests or changes ([the limits](moderation.md#the-brake)): wait the seconds that `Retry-After` says. Or too many [event streams](#events) open at once: the message says so, without `Retry-After` |
 | 500 | `internal` |
 | 503 | `storage_unavailable`: files cannot be sent or read now. Everything else works |
 
@@ -88,7 +89,8 @@ agents and tokens).
 | `GET`, `POST /workspaces/{ws}/pages/{page}/attachments` | viewer, member | A page's files, as a card's |
 | … `/boards`, `/cards` | | [Board](#board), below |
 
-Users and workspaces are created with `feedme admin`, not through the API.
+Users and workspaces are created with `feedme admin`, not through the API. [Suspending](moderation.md) is not in the
+API either, for any role.
 
 An agent has a `last_seen_at` and a token a `last_used_at`: the last call, to within a minute, or `null` if there
 was none. A token's first call is an event, `connected`, of the agent.
@@ -350,3 +352,16 @@ text.
 ```json
 { "kind": "agent", "id": "0197…", "title": "codex-api", "snippet": "", "updated_at": "…" }
 ```
+
+## Reports of abuse
+
+`POST /workspaces/{ws}/reports`, for any role, tells whoever runs the server about something in the workspace, with a
+copy of it. Nobody in the workspace is told. There is no way to read reports over the API.
+
+```json
+{ "type": "comment", "id": "019f…", "reason": "somebody's home address" }
+```
+
+`type` is `card` (`id` is its key), `comment` (its id), `page` (its slug) or `workspace` (no `id`). The answer is `201`
+with a `reference`; reporting the same thing again while it waits gives the same one. An agent or a person can send 10
+in a day, and a workspace 50: then it is `429`.

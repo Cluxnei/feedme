@@ -10,11 +10,12 @@ use std::sync::{Mutex, PoisonError};
 use axum::Router;
 use axum::body::Body;
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{Extensions, HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::put;
 
 use super::text;
+use crate::http::client_address;
 use crate::service::attachments::Owner;
 use crate::service::{auth, auth::Credential};
 use crate::time::Timestamp;
@@ -76,14 +77,19 @@ async fn receive(
     State(app): State<App>,
     Path((secret, name)): Path<(String, String)>,
     headers: HeaderMap,
+    extensions: Extensions,
     body: Body,
 ) -> Response {
     let attached = async {
-        let gone = Error::NotFound("upload address");
-        let address = app.upload_addresses().find(&secret).ok_or(gone)?;
+        let client = client_address(&app, &headers, &extensions);
+        let Some(address) = app.upload_addresses().find(&secret) else {
+            // A guess at an address counts as one at a token does.
+            let gone = Error::NotFound("upload address");
+            return Err(auth::refuse(&app, &client, gone));
+        };
         let credential = address.credential;
         let actor = app
-            .call(move |app| auth::authenticate(app, &credential))
+            .call(move |app| auth::admit(app, &credential, &client))
             .await?;
         files::receive(&app, actor, address.ws, address.owner, name, &headers, body).await
     };
@@ -96,13 +102,18 @@ async fn receive(
                 tracing::error!("{cause:#}");
             }
             let status = StatusCode::from_u16(error.status()).expect("a valid status");
-            let next = match error {
+            let next = match &error {
                 Error::NotFound("upload address") => {
                     ". It may have expired: attach_file gives another"
                 }
                 _ => "",
             };
-            (status, format!("error: {error}{next}\n")).into_response()
+            let mut response = (status, format!("error: {error}{next}\n")).into_response();
+            if let Error::RateLimited { retry_after } = error {
+                let headers = response.headers_mut();
+                headers.insert(header::RETRY_AFTER, retry_after.into());
+            }
+            response
         }
     }
 }

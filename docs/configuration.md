@@ -7,7 +7,9 @@
 | `--db` | `FEEDME_DB` | `data/feedme.db` | The database file. In the image, `/data/feedme.db` |
 | `--listen` | `FEEDME_LISTEN` | `127.0.0.1:3000` | In the image, `0.0.0.0:3000` |
 | `--secure-cookies` | `FEEDME_SECURE_COOKIES` | off | **Set it when people reach feedme over https.** It also sends `Strict-Transport-Security`: browsers then refuse plain http for this host, not its subdomains, for two years after their last visit |
-| `--trust-proxy` | `FEEDME_TRUST_PROXY` | off | Read client addresses from `X-Forwarded-For`, for login throttling. Set it behind a reverse proxy, and only there |
+| `--trust-proxy` | `FEEDME_TRUST_PROXY` | off | Read client addresses from `X-Forwarded-For`, for login throttling and the limits. Set it behind a reverse proxy, and only there |
+| `--contact` | `FEEDME_CONTACT` | | Where who is [suspended](moderation.md) can appeal, which they are shown: an email address, a link starting with `https://`, or a few words |
+| `--limit-…` | `FEEDME_LIMIT_…` | generous | [How many requests and changes a minute](moderation.md#the-brake) are far too many. `0` is no limit |
 | `--max-file-mb` | `FEEDME_MAX_FILE_MB` | `10` | The most that one attached file can have, from 1 to 100. A reverse proxy has a limit too: give it four times this and 1 MB, for the images of a comment |
 | `--max-files-total-mb` | `FEEDME_MAX_FILES_TOTAL_MB` | `1024` | The most that a workspace's files can have together. `0` takes none. Those removed lately count apart, up to as much again |
 | `--keep-removed-files-days` | `FEEDME_KEEP_REMOVED_FILES_DAYS` | `30` | How long after a file is removed what was in it is deleted. A database restored from an older backup than this misses files |

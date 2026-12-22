@@ -31,8 +31,9 @@ use rmcp::service::{RequestContext, RoleServer};
 use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
 
-use crate::api::Caller;
+use crate::api::{ApiError, Caller};
 use crate::service::agents;
+use crate::service::suspensions::Notice;
 use crate::{App, Error, files};
 use tools::Answer;
 
@@ -92,14 +93,17 @@ async fn endpoint(State(app): State<App>, request: Request) -> Response {
             .into_response();
     }
     let (mut parts, body) = request.into_parts();
+    // A model never sees what clients make of a refused request, only the answers of tools. So who is
+    // suspended gets in as far as `call_tool`, which tells it to stop and does nothing else.
     let caller = match Caller::from_request_parts(&mut parts, &app).await {
-        Ok(caller) => caller,
+        Ok(caller) => Ok(caller),
+        Err(ApiError(Error::Suspended(notice))) => Err(notice),
         Err(error) => return error.into_response(),
     };
     let base = base_url(&app, &parts);
     parts.extensions.insert(Context {
         app,
-        caller: Arc::new(caller),
+        caller: caller.map(Arc::new),
         base,
     });
     SERVICE
@@ -127,9 +131,12 @@ fn base_url(app: &App, parts: &Parts) -> String {
 #[derive(Clone)]
 struct Context {
     app: App,
-    caller: Arc<Caller>,
+    caller: Asking,
     base: String,
 }
+
+/// Who calls, or why they are refused.
+type Asking = Result<Arc<Caller>, Box<Notice>>;
 
 struct Server;
 
@@ -175,13 +182,16 @@ impl ServerHandler for Server {
         let arguments = request.arguments.unwrap_or_default();
         // It has a whole file in memory, as an upload does, and waits for room in the same limit. Here, and
         // not in the tool, where waiting would hold a thread that the uploads need to end.
-        let _room = if tool.definition.name == "view_file" {
-            let room = files::reserve(&app, &caller.actor, app.config().max_file).await;
-            Some(room.map_err(|_| ErrorData::internal_error("no room", None))?)
-        } else {
-            None
+        // Who is suspended is only told so, and takes none.
+        let _room = match &caller {
+            Ok(caller) if tool.definition.name == "view_file" => {
+                let room = files::reserve(&app, &caller.actor, app.config().max_file).await;
+                Some(room.map_err(|_| ErrorData::internal_error("no room", None))?)
+            }
+            _ => None,
         };
         let answer = app.call(move |app| {
+            let caller = caller.map_err(Error::Suspended)?;
             let actor = &caller.actor;
             let (me, workspace) = agents::current(app, actor)?.ok_or(Error::Unauthenticated)?;
             let call = tools::Call {

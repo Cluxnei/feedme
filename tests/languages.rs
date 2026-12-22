@@ -8,10 +8,13 @@ use axum::body::Body;
 use axum::http::{Request, Response, StatusCode, header};
 use common::{PASSWORD, World, text};
 use feedme::service::attachments::{self, Owner, Upload};
+use feedme::service::audit::Via;
 use feedme::service::board::boards;
 use feedme::service::board::cards::{self, CardPatch, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
 use feedme::service::board::{Priority, comments, pages};
+use feedme::service::reports::{self, NewReport, What};
+use feedme::service::suspensions::{self, Kind, NewSuspension};
 use feedme::service::{Actor, Role, auth, wiki, workspaces};
 use feedme::{App, Language};
 use serde_json::{Value, json};
@@ -318,8 +321,11 @@ fn may_be_shared(text: &str) -> bool {
         "Cards",
         "card",
         "item",
+        "Workspace",
         "Workspaces",
+        "workspace",
         "admin",
+        "rui",
         "feedme",
         "Design system",
         // On the tiles of files.
@@ -340,6 +346,7 @@ fn may_be_shared(text: &str) -> bool {
         "Loja",
         "ana",
         "root",
+        "system",
         "test",
     ];
     // The end of a sentence with a version, and the durations.
@@ -349,10 +356,12 @@ fn may_be_shared(text: &str) -> bool {
         .trim_end()
         .parse::<u32>()
         .is_ok();
+    // Of a suspension.
+    let reference = text.len() == 12 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
     let known = || text.split(" › ").all(|part| SHARED.contains(&part));
     // The start of a token, by which to recognise it.
     let prefix = text.starts_with("fdm_");
-    text.contains("zz") || prefix || short || duration || known()
+    text.contains("zz") || prefix || short || duration || reference || known()
 }
 
 /// A workspace with something for every part of every page to say.
@@ -518,6 +527,86 @@ fn furnish(w: &World) -> Vec<String> {
     ] {
         paths.push(format!("/w/zz/pages/{top}/{part}"));
     }
+    // Its admin's pages, with something to say about each kind.
+    for (kind, name, ban) in [
+        (Kind::User, "rui", true),
+        (Kind::User, "outsider", false),
+        (Kind::Agent, "zz/zz-late", false),
+        (Kind::Workspace, "loja", false),
+    ] {
+        let new = NewSuspension {
+            reason: "zz why".into(),
+            note: Some("zz note".into()),
+            until: (!ban).then_some(feedme::time::Timestamp(4_000_000_000_000)),
+            ban,
+        };
+        suspensions::suspend(app, root, Via::Cli, kind, name, new).unwrap();
+    }
+    suspensions::reinstate(app, root, Via::Web, Kind::User, "outsider", "zz fine").unwrap();
+    let reported = {
+        let send = |actor: &Actor, what, id: Option<&str>| {
+            let new = NewReport {
+                what,
+                id: id.map(Into::into),
+                reason: "zz bad".into(),
+            };
+            reports::create(app, actor, "zz", new).unwrap().reference
+        };
+        let closed = send(root, What::Workspace, None);
+        reports::read(app, root, Via::Web, &closed).unwrap();
+        reports::close(app, root, Via::Cli, &closed, "zz done").unwrap();
+        let comment = comments::list(app, root, "zz", &main, &Default::default()).unwrap();
+        send(root, What::Page, Some(&top));
+        send(&bot, What::Comment, Some(&comment.items[0].id));
+        [closed, send(root, What::Card, Some(&main))]
+    };
+    for reference in &reported {
+        paths.push(format!("/admin/reports/{reference}"));
+    }
+    for query in [
+        String::new(),
+        format!("?card={main}"),
+        format!("?page={top}"),
+    ] {
+        paths.push(format!("/w/zz/report{query}"));
+    }
+    for path in [
+        "/reports",
+        "/reports?limit=1",
+        "/reports?closed=true",
+        "",
+        "/log",
+        "/log?limit=2",
+        "/usage",
+        "/usage?window=week",
+        "/usage?window=hour&kind=address",
+        "/usage?kind=agent",
+        "?limit=1",
+        "/find?kind=agent&name=zz",
+        "/users/ana",
+        "/users/rui",
+        "/users/root",
+        "/agents/zz/zz-late",
+        "/agents/zz/zz-bot",
+        "/workspaces/loja",
+        "/workspaces/zz",
+    ] {
+        paths.push(format!("/admin{path}"));
+    }
+    paths.push("/w/loja/board".into());
+    // Every flag there is.
+    w.raw()
+        .execute(
+            "INSERT INTO usage SELECT unixepoch() / 3600, 'address', 'zz', 100000, 100000, 100, 100",
+            [],
+        )
+        .unwrap();
+    w.raw()
+        .execute_batch(
+            "INSERT INTO usage_storage SELECT id, 1, 0 FROM workspaces;
+             INSERT INTO usage_storage SELECT id, unixepoch() / 3600, 99999999 FROM workspaces;",
+        )
+        .unwrap();
     // Pages with nothing to show, and those outside a workspace.
     for path in [
         "board",
@@ -637,7 +726,10 @@ async fn design_shows_either_language() {
         "Login",
         "Markdown",
         "Rui Costa",
+        "abuse@example.org",
         "accent",
+        "bookshop",
+        "promo/blaster",
         "api",
         "bug",
         "claude",

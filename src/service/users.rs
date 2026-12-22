@@ -8,7 +8,7 @@ use serde_json::json;
 
 use super::access::{Actor, require_instance_admin};
 use super::events::{NewEvent, append};
-use super::{check_handle, check_text, new_id};
+use super::{check_handle, check_text, new_id, suspensions};
 use crate::db::WriteTx;
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -95,8 +95,20 @@ pub fn create_first_admin(app: &App, actor: &Actor, new: NewUser) -> Result<User
     })
 }
 
+/// Whether an account may take this name. The one place to ask, for every way there is or will be of
+/// creating an account or renaming one. A banned name is refused as any taken one is.
+pub(super) fn check_username(connection: &Connection, username: &str) -> Result<()> {
+    check_handle("username", username)?;
+    if suspensions::is_banned_username(connection, username)? {
+        return Err(Error::Conflict(TAKEN.into()));
+    }
+    Ok(())
+}
+
+const TAKEN: &str = "this username is taken";
+
 fn insert(tx: &WriteTx, actor: &Actor, new: &NewUser, hash: &str) -> Result<User> {
-    check_handle("username", &new.username)?;
+    check_username(tx, &new.username)?;
     let display_name = new.display_name.as_ref().unwrap_or(&new.username);
     let user = User {
         id: new_id(),
@@ -117,7 +129,7 @@ fn insert(tx: &WriteTx, actor: &Actor, new: &NewUser, hash: &str) -> Result<User
             hash,
         ),
     )
-    .map_err(|error| Error::on_duplicate(error, "this username is taken"))?;
+    .map_err(|error| Error::on_duplicate(error, TAKEN))?;
     let event = NewEvent {
         verb: "created",
         subject_type: "user",

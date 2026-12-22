@@ -1,0 +1,345 @@
+//! `feedme admin suspend`, `ban`, `reinstate` and what there is to read about them.
+
+use clap::Subcommand;
+
+use crate::page::PageRequest;
+use crate::service::audit::{self, Via};
+use crate::service::reports::{self, Summary};
+use crate::service::suspensions::{self, Kind, NewSuspension, Suspension};
+use crate::service::usage::{self, Flag, Window};
+use crate::service::{Actor, users};
+use crate::{App, Result};
+
+#[derive(Subcommand)]
+pub enum Command {
+    /// Stop a person, an agent or a workspace from the next request on. Deletes nothing
+    ///
+    /// Suspending what is suspended already changes its reason and its end.
+    Suspend {
+        kind: Kind,
+        /// A username, `workspace/agent`, or a workspace's slug
+        name: String,
+        /// What they are told, in their language
+        #[arg(long)]
+        reason: String,
+        /// The day it ends, as it begins in UTC: 2026-12-30 [default: no end]
+        #[arg(long, value_name = "DAY")]
+        until: Option<String>,
+        /// For the instance's admins only
+        #[arg(long)]
+        note: Option<String>,
+        /// The instance admin who does it, for the audit log
+        #[arg(long = "as", value_name = "USERNAME")]
+        acting: String,
+    },
+    /// Suspend a person without an end, and keep their username from being used again
+    Ban {
+        username: String,
+        /// What they are told, in their language
+        #[arg(long)]
+        reason: String,
+        /// For the instance's admins only
+        #[arg(long)]
+        note: Option<String>,
+        /// The instance admin who does it, for the audit log
+        #[arg(long = "as", value_name = "USERNAME")]
+        acting: String,
+    },
+    /// End a suspension or a ban now
+    Reinstate {
+        kind: Kind,
+        /// A username, `workspace/agent`, or a workspace's slug
+        name: String,
+        /// Why, for the audit log
+        #[arg(long)]
+        reason: String,
+        /// The instance admin who does it, for the audit log
+        #[arg(long = "as", value_name = "USERNAME")]
+        acting: String,
+    },
+    /// List who is suspended, and the workspaces that have no active admin
+    Suspensions,
+    /// Print who uses the instance most, the worst first, with what is out of the ordinary
+    ///
+    /// Counts only. The server writes them down every minute.
+    Usage {
+        /// `hour` is this one and the one before it
+        #[arg(long, value_enum, default_value = "day")]
+        window: Window,
+        #[arg(long, value_enum)]
+        kind: Option<usage::Kind>,
+        /// As JSON, for a script
+        #[arg(long)]
+        json: bool,
+    },
+    /// List what people and agents reported and waits, the oldest first
+    Reports {
+        /// Those dealt with instead, the newest first
+        #[arg(long)]
+        closed: bool,
+        #[arg(long)]
+        cursor: Option<String>,
+    },
+    /// Print a report with a copy of what was reported. That you did is recorded
+    ReadReport {
+        /// As `reports` lists it
+        reference: String,
+        /// The instance admin who reads it, for the audit log
+        #[arg(long = "as", value_name = "USERNAME")]
+        acting: String,
+    },
+    /// Mark a report as dealt with
+    CloseReport {
+        reference: String,
+        /// What was done, for the audit log
+        #[arg(long)]
+        outcome: String,
+        /// The instance admin who did it, for the audit log
+        #[arg(long = "as", value_name = "USERNAME")]
+        acting: String,
+    },
+    /// Print what admins did about abuse, newest first
+    AuditLog {
+        #[arg(long, default_value = "50", value_parser = clap::value_parser!(u16).range(1..=100))]
+        limit: u16,
+        /// Go on from an earlier page, with the cursor it ended with
+        #[arg(long)]
+        cursor: Option<String>,
+    },
+}
+
+pub fn run(app: &App, command: Command) -> Result<()> {
+    let admin = |username: &str| {
+        users::by_username(app, &Actor::System, username).map(|user| Actor::user(user.id))
+    };
+    match command {
+        Command::Suspend {
+            kind,
+            name,
+            reason,
+            until,
+            note,
+            acting,
+        } => {
+            let new = NewSuspension {
+                reason,
+                note,
+                until: until.as_deref().map(suspensions::parse_end).transpose()?,
+                ban: false,
+            };
+            suspend(app, &admin(&acting)?, kind, &name, new)
+        }
+        Command::Ban {
+            username,
+            reason,
+            note,
+            acting,
+        } => {
+            let new = NewSuspension {
+                reason,
+                note,
+                until: None,
+                ban: true,
+            };
+            suspend(app, &admin(&acting)?, Kind::User, &username, new)
+        }
+        Command::Reinstate {
+            kind,
+            name,
+            reason,
+            acting,
+        } => {
+            let acting = admin(&acting)?;
+            let subject = suspensions::reinstate(app, &acting, Via::Cli, kind, &name, &reason)?;
+            println!("reinstated {} {}", kind.as_str(), subject.name);
+            Ok(())
+        }
+        Command::Suspensions => {
+            let mut page = PageRequest {
+                limit: Some(100),
+                cursor: None,
+            };
+            loop {
+                let list = suspensions::list(app, &Actor::System, &page)?;
+                for suspension in &list.items {
+                    println!("{}", line(suspension));
+                }
+                page.cursor = list.next_cursor;
+                if page.cursor.is_none() {
+                    break;
+                }
+            }
+            for slug in suspensions::without_admin(app, &Actor::System)? {
+                println!("workspace {slug} has no active admin: name one with set-member");
+            }
+            Ok(())
+        }
+        Command::Usage { window, kind, json } => {
+            let rows = usage::report(app, &Actor::System, window, kind)?;
+            if json {
+                let rows = serde_json::to_string_pretty(&rows).map_err(crate::Error::internal)?;
+                println!("{rows}");
+                return Ok(());
+            }
+            println!("requests  changes  refused  limited  storage-kb  growth-kb  who");
+            for row in &rows {
+                let kb = |bytes: Option<i64>| {
+                    bytes.map_or("-".into(), |bytes| (bytes / 1024).to_string())
+                };
+                let mut unusual: Vec<&str> =
+                    row.flags.iter().map(|flag| flag_words(*flag)).collect();
+                if row.suspended {
+                    unusual.push("suspended");
+                }
+                println!(
+                    "{:>8} {:>8} {:>8} {:>8} {:>11} {:>10}  {} {}{}",
+                    row.requests,
+                    row.writes,
+                    row.refused,
+                    row.limited,
+                    kb(row.storage),
+                    kb(row.growth),
+                    row.kind.as_str(),
+                    row.name,
+                    if unusual.is_empty() {
+                        String::new()
+                    } else {
+                        format!(": {}", unusual.join(", "))
+                    },
+                );
+            }
+            Ok(())
+        }
+        Command::Reports { closed, cursor } => {
+            let page = PageRequest {
+                limit: Some(100),
+                cursor,
+            };
+            let list = reports::list(app, &Actor::System, closed, &page)?;
+            for report in &list.items {
+                println!("{}", report_line(report));
+            }
+            if let Some(cursor) = list.next_cursor {
+                eprintln!("more with --cursor {cursor}");
+            }
+            Ok(())
+        }
+        Command::ReadReport { reference, acting } => {
+            let report = reports::read(app, &admin(&acting)?, Via::Cli, &reference)?;
+            println!("{}", report_line(&report.summary));
+            // Others wrote it: no control character of theirs reaches the terminal.
+            println!("\n{}\n\n{}", plain(&report.title), plain(&report.body));
+            Ok(())
+        }
+        Command::CloseReport {
+            reference,
+            outcome,
+            acting,
+        } => {
+            let report = reports::close(app, &admin(&acting)?, Via::Cli, &reference, &outcome)?;
+            println!("closed report {}", report.reference);
+            Ok(())
+        }
+        Command::AuditLog { limit, cursor } => {
+            let page = PageRequest {
+                limit: Some(limit.into()),
+                cursor,
+            };
+            let list = audit::list(app, &Actor::System, None, &page)?;
+            for entry in &list.items {
+                let until = entry.details["until"].as_str();
+                let report = entry.details["report"].as_str();
+                println!(
+                    "{} {} ({}) {} {} {}{}{}: {}",
+                    entry.created_at.rfc3339(),
+                    entry.actor,
+                    entry.via,
+                    entry.action,
+                    entry.subject.kind.as_str(),
+                    entry.subject.name,
+                    until.map_or(String::new(), |until| format!(" until {until}")),
+                    report.map_or(String::new(), |report| format!(" (report {report})")),
+                    plain(&entry.reason),
+                );
+            }
+            if let Some(cursor) = list.next_cursor {
+                eprintln!("more with --cursor {cursor}");
+            }
+            Ok(())
+        }
+    }
+}
+
+fn suspend(app: &App, actor: &Actor, kind: Kind, name: &str, new: NewSuspension) -> Result<()> {
+    let outcome = suspensions::suspend(app, actor, Via::Cli, kind, name, new)?;
+    println!("{}", line(&outcome.suspension));
+    if outcome.claims_released > 0 {
+        println!("claims released: {}", outcome.claims_released);
+    }
+    for slug in outcome.without_admin {
+        println!(
+            "workspace {slug} is left without an active admin. It goes on for its members: name \
+             another with set-member, or suspend it too"
+        );
+    }
+    Ok(())
+}
+
+fn plain(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .collect()
+}
+
+fn report_line(report: &Summary) -> String {
+    let author = report
+        .author
+        .as_ref()
+        .map(|author| format!(", written by {} {}", author.kind.as_str(), author.name));
+    let outcome = report
+        .outcome
+        .as_ref()
+        .map(|outcome| format!(" [{outcome}]"));
+    format!(
+        "{} {} {} in {}, reported by {} {}{}: {}{}",
+        report.reference,
+        report.created_at.rfc3339(),
+        report.what,
+        report.workspace,
+        report.reporter.kind.as_str(),
+        report.reporter.name,
+        author.unwrap_or_default(),
+        plain(&report.reason),
+        outcome.unwrap_or_default(),
+    )
+}
+
+fn flag_words(flag: Flag) -> &'static str {
+    match flag {
+        Flag::Limited => "reached a limit",
+        Flag::Refused => "many refused logins",
+        Flag::Requests => "far more requests than usual",
+        Flag::Writes => "far more changes than usual",
+        Flag::Growth => "growing fast",
+    }
+}
+
+fn line(suspension: &Suspension) -> String {
+    let subject = &suspension.subject;
+    let until = match suspension.until {
+        Some(until) => format!("until {}", until.rfc3339()),
+        None => "without an end".into(),
+    };
+    format!(
+        "{} {} {} {until} (reference {}): {}",
+        subject.kind.as_str(),
+        subject.name,
+        if suspension.ban {
+            "banned"
+        } else {
+            "suspended"
+        },
+        suspension.reference(),
+        suspension.reason,
+    )
+}

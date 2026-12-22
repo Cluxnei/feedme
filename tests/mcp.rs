@@ -5,10 +5,15 @@ mod common;
 use std::collections::BTreeSet;
 use std::process::Stdio;
 
-use axum::http::StatusCode;
+use axum::body::Body;
+use axum::http::{Request, Response, StatusCode, header};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use common::{TestAgent, World, text as body_text};
+use feedme::App;
+use feedme::service::audit::Via;
 use feedme::service::board::{boards, cards, claims, comments};
+use feedme::service::suspensions::{self, NewSuspension};
+use feedme::service::usage::{self, Limits, Window};
 use feedme::service::{Role, agents, tokens, wiki};
 use rmcp::model::{CallToolRequestParams, ProtocolVersion};
 use rmcp::service::{RoleClient, RunningService};
@@ -25,7 +30,10 @@ struct Server {
 }
 
 async fn serve() -> Server {
-    let w = World::new();
+    serve_world(World::new()).await
+}
+
+async fn serve_world(w: World) -> Server {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let router = w.router();
@@ -125,7 +133,7 @@ async fn serves_both_transports_and_both_generations_of_the_protocol() {
     ] {
         let info = serde_json::to_value(client.0.peer_info()).unwrap();
         has(&info.to_string(), &["Working loop", "feedme"]);
-        assert_eq!(client.0.list_all_tools().await.unwrap().len(), 18);
+        assert_eq!(client.0.list_all_tools().await.unwrap().len(), 19);
         let overview = client.ok("overview", json!({})).await;
         has(
             &overview,
@@ -820,6 +828,108 @@ async fn files_are_sent_from_a_shell_and_seen_as_images() {
     assert_eq!(s.w.count("SELECT count(*) FROM attachments"), 2);
 }
 
+/// A server whose brake has these limits.
+async fn serve_limited(limits: Limits) -> Server {
+    let mut w = World::new();
+    let mut config = common::config(&w.dir);
+    config.limits = limits;
+    w.app = App::open(config).unwrap();
+    serve_world(w).await
+}
+
+/// Sends a file to the address that `attach_file` gave, or to one like it.
+async fn send_to(s: &Server, secret: &str) -> Response<Body> {
+    send_as(s, secret, "a.txt").await
+}
+
+async fn send_as(s: &Server, secret: &str, name: &str) -> Response<Body> {
+    let request = Request::builder()
+        .method("PUT")
+        .uri(format!("/upload/{secret}/{name}"))
+        .body(Body::from("hello"))
+        .unwrap();
+    s.w.send(request).await
+}
+
+/// The secret in the address that `attach_file` gives on a new card.
+async fn secret_for_a_card(bot: &Client) -> String {
+    bot.ok("create_card", json!({ "title": "Login" })).await;
+    let given = bot.ok("attach_file", json!({ "card": "CAS-1" })).await;
+    let after = given.split_once("/upload/").unwrap().1;
+    after.split('/').next().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn an_upload_is_a_request_of_its_agent_and_the_brake_stops_it() {
+    let limits = Limits {
+        requests: 10,
+        ..Limits::default()
+    };
+    let s = serve_limited(limits).await;
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    let secret = secret_for_a_card(&bot).await;
+    let requests = || {
+        usage::flush(&s.w.app).unwrap();
+        let rows = usage::report(&s.w.app, &s.w.root, Window::Hour, None).unwrap();
+        let row = rows.into_iter().find(|row| row.name == "casa/bot");
+        row.unwrap().requests
+    };
+    let before = requests();
+    assert_eq!(send_to(&s, &secret).await.status(), StatusCode::CREATED);
+    assert_eq!(requests(), before + 1);
+
+    let mut sent = 1;
+    let refused = loop {
+        let response = send_as(&s, &secret, &format!("{sent}.txt")).await;
+        if response.status() != StatusCode::CREATED {
+            break response;
+        }
+        sent += 1;
+        assert!(sent <= 20, "the brake never came");
+    };
+    assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(refused.headers().contains_key(header::RETRY_AFTER));
+    has(&body_text(refused).await, &["error: too many requests"]);
+    assert_eq!(s.w.count("SELECT count(*) FROM attachments"), sent);
+}
+
+#[tokio::test]
+async fn guessing_upload_addresses_is_held_up() {
+    let limits = Limits {
+        refused: 3,
+        ..Limits::default()
+    };
+    let s = serve_limited(limits).await;
+    // Twice the limit can come at once.
+    for n in 0..6 {
+        let response = send_to(&s, &format!("guess{n}")).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+    let response = send_to(&s, "another").await;
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(response.headers().contains_key(header::RETRY_AFTER));
+}
+
+#[tokio::test]
+async fn the_upload_address_of_a_suspended_agent_attaches_nothing() {
+    let s = serve().await;
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    let secret = secret_for_a_card(&bot).await;
+    let new = NewSuspension {
+        reason: "spam".into(),
+        ..NewSuspension::default()
+    };
+    let kind = suspensions::Kind::Agent;
+    suspensions::suspend(&s.w.app, &s.w.root, Via::Web, kind, "casa/bot", new).unwrap();
+    let response = send_to(&s, &secret).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    has(
+        &body_text(response).await,
+        &["error: this agent is suspended", "spam"],
+    );
+    assert_eq!(s.w.count("SELECT count(*) FROM attachments"), 0);
+}
+
 #[tokio::test]
 async fn looking_at_a_file_waits_for_room_as_an_upload_does() {
     let s = serve().await;
@@ -1084,7 +1194,7 @@ async fn definitions_are_strict_annotated_and_small() {
     }
     // Every session of every agent pays for this: some 4 characters a token.
     let size = tools.to_string().len();
-    assert!(size < 13_000, "tools/list has {size} bytes");
+    assert!(size < 13_600, "tools/list has {size} bytes");
 }
 
 /// Follows the cursors to the end, and returns the lines of every answer.
