@@ -15,7 +15,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::{schema, text};
-use crate::page::PageRequest;
+use crate::page::{Page, PageRequest};
 use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
 use crate::service::board::claims::{self, ClaimRequest};
 use crate::service::board::{Kind, Place, Priority, boards, comments};
@@ -137,7 +137,8 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         ),
         tool(
             "claim_card",
-            Changes(true),
+            // Without `card`, each call takes another one.
+            Changes(false),
             "Take a card to work on, so nobody else does, and read it in full. Without `card`, the \
              next ready one by priority. It moves to the doing column.",
             claim_card,
@@ -236,6 +237,11 @@ fn request(limit: Option<usize>, default: usize, cursor: Option<String>) -> Page
     }
 }
 
+/// How many items to ask for at first.
+fn limit(asked: Option<usize>, default: usize) -> usize {
+    asked.unwrap_or(default).clamp(1, 100)
+}
+
 /// `head`, then the part of `text` that fits.
 fn with_text(head: &str, text: &str, offset: Option<usize>) -> String {
     let (notice, part) = text::cut(text, offset.unwrap_or(0));
@@ -255,41 +261,55 @@ fn overview(call: &Call, _: Overview) -> Result<String> {
         access.role.as_str(),
         access.workspace.name
     );
+    // Everything here is bounded so that the whole stays under `text::MAX`.
     let boards = boards::list(app, actor, ws, &request(None, 20, None))?;
+    let mut shown = 0;
     for board in &boards.items {
         let columns = board.columns.iter().map(|column| {
             let (name, kind, cards) = (&column.name, column.kind.as_str(), column.cards);
             format!("{name} ({kind}) {cards}")
         });
         let columns = columns.collect::<Vec<_>>().join(" | ");
-        writeln!(out, "board {}: {columns}", board.name).unwrap();
+        let line = text::clip(&format!("board {}: {columns}", board.name), 1000);
+        if out.chars().count() + line.chars().count() > 5000 {
+            break;
+        }
+        writeln!(out, "{line}").unwrap();
+        shown += 1;
     }
-    if boards.next_cursor.is_some() {
+    if shown < boards.items.len() || boards.next_cursor.is_some() {
         out.push_str("and more boards\n");
     }
 
-    let count = |filter| cards::list(app, actor, ws, &filter, &request(None, 100, None));
-    let ready = count(CardFilter {
-        ready: Some(true),
-        claimed: Some(false),
-        ..CardFilter::default()
-    })?;
-    let more = if ready.next_cursor.is_some() { "+" } else { "" };
-    writeln!(out, "ready to claim: {}{more}", ready.items.len()).unwrap();
-    let held = count(CardFilter {
-        claimed: Some(true),
-        ..CardFilter::default()
-    })?;
+    let available = cards::count_available(app, actor, ws)?;
+    writeln!(out, "ready to claim: {available}").unwrap();
     out.push_str("you hold:");
-    let mut none = true;
-    for card in &held.items {
-        if let Some(claim) = card.claim.as_ref().filter(|claim| claim.agent.id == me.id) {
-            let (key, left) = (&card.key, text::left(claim));
-            write!(out, "\n  {key}, {left} — {}", card.title).unwrap();
-            none = false;
+    let (mut held, mut cursor) = (0, None);
+    loop {
+        let filter = CardFilter {
+            claimed: Some(true),
+            ..CardFilter::default()
+        };
+        let claimed = cards::list(app, actor, ws, &filter, &request(None, 100, cursor))?;
+        for card in &claimed.items {
+            if let Some(claim) = card.claim.as_ref().filter(|claim| claim.agent.id == me.id) {
+                held += 1;
+                if held <= 20 {
+                    let (key, left) = (&card.key, text::left(claim));
+                    write!(out, "\n  {key}, {left} — {}", card.title).unwrap();
+                }
+            }
+        }
+        cursor = claimed.next_cursor;
+        if cursor.is_none() {
+            break;
         }
     }
-    out.push_str(if none { " no card\n" } else { "\n" });
+    match held {
+        0 => out.push_str(" no card\n"),
+        1..=20 => out.push('\n'),
+        _ => writeln!(out, "\n  and {} more: list_cards claimed=true", held - 20).unwrap(),
+    }
 
     let tree = wiki::tree(app, actor, ws)?;
     let mut lines = Vec::new();
@@ -329,27 +349,39 @@ fn search(call: &Call, args: Search) -> Result<String> {
         Found::Card => "card",
         Found::Page => "page",
     });
-    let page = request(args.limit, 10, args.cursor);
-    let found = search::search(app, actor, ws, &args.query, kind, &page)?;
-    // A page answers to its id as well as to its slug, in links too, so this looks the slugs up.
-    let links: String = found
-        .items
-        .iter()
-        .filter(|hit| hit.kind == "page")
-        .map(|hit| format!("[[{}]] ", hit.id))
-        .collect();
-    let slugs = wiki::linked_pages(app, actor, ws, &links)?;
-    Ok(text::list(&found, "nothing found", |hit, out| {
+    let fetch = |limit| {
+        let page = request(Some(limit), limit, args.cursor.clone());
+        let found = search::search(app, actor, ws, &args.query, kind, &page)?;
+        // A page answers to its id as well as to its slug, in links too, so this looks the slugs up.
+        let links: String = found
+            .items
+            .iter()
+            .filter(|hit| hit.kind == "page")
+            .map(|hit| format!("[[{}]] ", hit.id))
+            .collect();
+        let mut slugs = wiki::linked_pages(app, actor, ws, &links)?;
+        let items = found.items.into_iter().map(|hit| {
+            let slug = slugs.remove(&hit.id).map(|page| page.slug);
+            (hit, slug)
+        });
+        Ok(Page {
+            items: items.collect(),
+            next_cursor: found.next_cursor,
+        })
+    };
+    let line = |(hit, slug): &(search::Hit, Option<String>), out: &mut String| {
         // A card's title starts with its key.
-        let slug = slugs.get(&hit.id).map(|page| format!("{} — ", page.slug));
+        let slug = slug.as_ref().map(|slug| format!("{slug} — "));
         let slug = slug.unwrap_or_default();
         write!(out, "{} {slug}{}", hit.kind, hit.title).unwrap();
         let snippet: String = hit.snippet.parts().map(|(_, text)| text).collect();
         let snippet = snippet.split_whitespace().collect::<Vec<_>>().join(" ");
         if !snippet.is_empty() {
-            write!(out, "\n  {snippet}").unwrap();
+            // Its 24 words can be of any length.
+            write!(out, "\n  {}", text::clip(&snippet, 300)).unwrap();
         }
-    }))
+    };
+    text::list(limit(args.limit, 10), "nothing found", fetch, || line)
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -384,9 +416,11 @@ fn activity(call: &Call, args: Activity) -> Result<String> {
         subject_type: None,
         subject_id,
     };
-    let page = request(args.limit, 20, args.cursor);
-    let events = events::list(app, actor, ws, &filter, &page)?;
-    Ok(text::list(&events, "nothing yet", text::event))
+    let fetch = |limit| {
+        let page = request(Some(limit), limit, args.cursor.clone());
+        events::list(app, actor, ws, &filter, &page)
+    };
+    text::list(limit(args.limit, 20), "nothing yet", fetch, || text::event)
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -424,16 +458,21 @@ fn list_cards(call: &Call, args: ListCards) -> Result<String> {
         q: None,
         archived: args.archived.unwrap_or(false),
     };
-    let page = request(args.limit, 30, args.cursor);
-    let cards = cards::list(call.app, call.actor, call.ws, &filter, &page)?;
-    let mut last = String::new();
-    Ok(text::list(&cards, "no cards", |card: &Card, out| {
-        if card.column.id != last {
-            writeln!(out, "# {}", text::column(card)).unwrap();
-            last.clone_from(&card.column.id);
+    let fetch = |limit| {
+        let page = request(Some(limit), limit, args.cursor.clone());
+        cards::list(call.app, call.actor, call.ws, &filter, &page)
+    };
+    let lines = || {
+        let mut last = String::new();
+        move |card: &Card, out: &mut String| {
+            if card.column.id != last {
+                writeln!(out, "# {}", text::column(card)).unwrap();
+                last.clone_from(&card.column.id);
+            }
+            text::card_line(card, out);
         }
-        text::card_line(card, out);
-    }))
+    };
+    text::list(limit(args.limit, 30), "no cards", fetch, lines)
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -610,13 +649,13 @@ struct ClaimCard {
 
 fn claim_card(call: &Call, args: ClaimCard) -> Result<String> {
     let &Call { app, actor, me, ws } = call;
-    let request_ = ClaimRequest {
+    let claim = ClaimRequest {
         card: args.card,
         label: args.label,
         board: args.board,
         lease_seconds: args.lease_seconds,
     };
-    let Some(card) = claims::claim(app, actor, ws, request_)? else {
+    let Some(card) = claims::claim(app, actor, ws, claim)? else {
         return Ok(
             "no card is ready for you. list_cards kind=todo shows what waits, and for what".into(),
         );
@@ -684,9 +723,11 @@ fn list_pages(call: &Call, args: ListPages) -> Result<String> {
             label: args.label,
             archived: args.archived.unwrap_or(false),
         };
-        let page = request(args.limit, 30, args.cursor);
-        let pages = wiki::list(app, actor, ws, &filter, &page)?;
-        return Ok(text::list(&pages, "no pages", text::page_line));
+        let fetch = |limit| {
+            let page = request(Some(limit), limit, args.cursor.clone());
+            wiki::list(app, actor, ws, &filter, &page)
+        };
+        return text::list(limit(args.limit, 30), "no pages", fetch, || text::page_line);
     }
     let mut lines = Vec::new();
     text::tree(&wiki::tree(app, actor, ws)?, 0, &mut lines);
@@ -698,13 +739,19 @@ fn list_pages(call: &Call, args: ListPages) -> Result<String> {
         Some(cursor) => cursor.parse().map_err(|_| bad("invalid cursor"))?,
     };
     let limit = args.limit.unwrap_or(200).clamp(1, 500);
-    let shown = lines.iter().skip(from).take(limit);
-    let mut out = shown.map(String::as_str).collect::<Vec<_>>().join("\n");
-    let next = from.saturating_add(limit);
-    if next < lines.len() {
-        write!(out, "\nmore, of {}: cursor={next}", lines.len()).unwrap();
+    let (mut out, mut size, mut next) = (String::new(), 0, from);
+    for line in lines.iter().skip(from).take(limit) {
+        size += line.chars().count() + 1;
+        if size > text::MAX {
+            break;
+        }
+        writeln!(out, "{line}").unwrap();
+        next += 1;
     }
-    Ok(out)
+    if next < lines.len() {
+        write!(out, "more, of {}: cursor={next}", lines.len()).unwrap();
+    }
+    Ok(out.trim_end().to_owned())
 }
 
 fn wiki_place(loose: bool) -> wiki::Place {
@@ -921,20 +968,22 @@ fn organize_page(call: &Call, args: OrganizePage) -> Result<String> {
     let moves = args.parent.is_some() || args.position.is_some() || args.loose.is_some();
     let page = match (moves, args.archived, args.slug, args.labels) {
         (true, None, None, None) => {
-            let to = match (args.parent, args.loose) {
-                (None, None) => {
+            let (place, parent) = match args.parent {
+                Some(parent) => (
+                    wiki_place(args.loose.unwrap_or(false)),
+                    Some(parent).filter(|parent| !parent.is_empty()),
+                ),
+                // Without a parent it stays under the one it has, unless it changes place.
+                None => {
                     let now = wiki::get(app, actor, ws, page, View::Outline)?.info;
-                    Move {
-                        place: now.place,
-                        parent: now.parent,
-                        position: args.position,
-                    }
+                    let place = args.loose.map_or(now.place, wiki_place);
+                    (place, now.parent.filter(|_| place == now.place))
                 }
-                (parent, loose) => Move {
-                    place: wiki_place(loose.unwrap_or(false)),
-                    parent: parent.filter(|parent| !parent.is_empty()),
-                    position: args.position,
-                },
+            };
+            let to = Move {
+                place,
+                parent,
+                position: args.position,
             };
             wiki::move_to(app, actor, ws, page, to)?
         }

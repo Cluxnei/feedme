@@ -7,8 +7,8 @@ use std::process::Stdio;
 
 use axum::http::StatusCode;
 use common::{TestAgent, World, text as body_text};
-use feedme::service::board::boards;
-use feedme::service::{Role, agents, tokens};
+use feedme::service::board::{boards, cards, claims};
+use feedme::service::{Role, agents, tokens, wiki};
 use rmcp::model::{CallToolRequestParams, ProtocolVersion};
 use rmcp::service::{RoleClient, RunningService};
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
@@ -397,6 +397,11 @@ async fn pages_are_read_and_edited_in_parts() {
         .ok("list_pages", json!({ "limit": 1, "cursor": "1" }))
         .await;
     assert_eq!(rest, "  other — Other\nmore, of 3: cursor=2");
+    // In the tree already: it stays where it is.
+    let same = bot
+        .ok("organize_page", organize(json!({ "loose": false })))
+        .await;
+    has(&same, &["under design"]);
     bot.ok("organize_page", organize(json!({ "parent": "" })))
         .await;
     bot.ok("organize_page", organize(json!({ "labels": ["x"] })))
@@ -758,6 +763,8 @@ async fn definitions_are_strict_annotated_and_small() {
         }
         let hints = &tool["annotations"];
         assert_eq!(hints["openWorldHint"], false);
+        // Not safe to repeat: without `card`, it takes another one.
+        assert!(tool["name"] != "claim_card" || hints["idempotentHint"] == false);
         assert_eq!(
             hints["readOnlyHint"] == true,
             hints["destructiveHint"].is_null(),
@@ -767,6 +774,107 @@ async fn definitions_are_strict_annotated_and_small() {
     // Every session of every agent pays for this: some 4 characters a token.
     let size = tools.to_string().len();
     assert!(size < 13_000, "tools/list has {size} bytes");
+}
+
+/// Follows the cursors to the end, and returns the lines of every answer.
+async fn read_all(client: &Client, tool: &'static str, mut arguments: Value) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    loop {
+        let answer = client.ok(tool, arguments.clone()).await;
+        let size = answer.chars().count();
+        assert!(size < 16_200, "{tool}: {size} characters");
+        lines.extend(answer.lines().map(str::to_owned));
+        let last = lines.last().unwrap().clone();
+        let Some((_, cursor)) = last
+            .split_once("cursor=")
+            .filter(|_| last.starts_with("more"))
+        else {
+            return lines;
+        };
+        lines.pop();
+        arguments["cursor"] = cursor.into();
+    }
+}
+
+#[tokio::test]
+async fn long_lists_stop_at_what_fits_and_go_on_from_there() {
+    let s = serve().await;
+    let (agent, bot) = s.agent("bot", Role::Member).await;
+    let filler = "é".repeat(180);
+    let labels: Vec<String> = (0..20)
+        .map(|n| format!("{n:02}{}", "é".repeat(30)))
+        .collect();
+    for n in 0..100 {
+        // Through the service, which is quicker than the endpoint.
+        let title = format!("{n:03} {filler}");
+        let card = cards::NewCard {
+            title: title.clone(),
+            description: "word".into(),
+            labels: labels.clone(),
+            ..Default::default()
+        };
+        cards::create(&s.w.app, &agent.actor, "casa", card).unwrap();
+        let page = wiki::NewPage {
+            title,
+            body: format!("word {}", "é".repeat(5000)),
+            labels: labels.clone(),
+            ..Default::default()
+        };
+        wiki::create(&s.w.app, &agent.actor, "casa", page).unwrap();
+    }
+    for (tool, arguments, each) in [
+        ("list_cards", json!({ "limit": 100 }), 1),
+        ("list_pages", json!({ "limit": 500 }), 1),
+        ("list_pages", json!({ "limit": 100, "loose": false }), 1),
+        ("activity", json!({ "limit": 100 }), 2),
+        ("search", json!({ "limit": 100, "query": "word" }), 2),
+    ] {
+        let lines = read_all(&bot, tool, arguments).await;
+        for n in 0..100 {
+            let title = format!("{n:03} é");
+            let found = lines.iter().filter(|line| line.contains(&title)).count();
+            assert_eq!(found, each, "{tool}: {title}");
+        }
+    }
+
+    // The overview has no cursor: it says where the rest is.
+    for _ in 0..25 {
+        claims::claim(&s.w.app, &agent.actor, "casa", Default::default()).unwrap();
+    }
+    let overview = bot.ok("overview", json!({})).await;
+    assert!(overview.chars().count() < 16_000);
+    has(
+        &overview,
+        &[
+            "and 5 more: list_cards claimed=true",
+            "and more: list_pages",
+        ],
+    );
+}
+
+#[tokio::test]
+async fn the_overview_counts_the_cards_that_claim_card_would_give() {
+    let s = serve().await;
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    let (_, other) = s.agent("other", Role::Member).await;
+    s.w.agent("casa", "gone", Role::Member);
+    for assignee in ["other", "other", "ana", "bot", "gone"] {
+        bot.ok("create_card", json!({ "title": "x", "assignee": assignee }))
+            .await;
+    }
+    bot.ok("create_card", json!({ "title": "anyone's" })).await;
+    agents::deactivate(&s.w.app, &s.w.root, "casa", "gone").unwrap();
+    // Its own two, the one of the agent that is gone, and the one of nobody.
+    has(
+        &other.ok("overview", json!({})).await,
+        &["ready to claim: 4\n"],
+    );
+    for left in [3, 2, 1, 0] {
+        let ready = format!("ready to claim: {left}\n");
+        has(&bot.ok("overview", json!({})).await, &[&ready]);
+        let claimed = bot.ok("claim_card", json!({})).await;
+        assert_eq!(claimed.starts_with("CAS-"), left > 0, "{claimed}");
+    }
 }
 
 async fn post(s: &Server, headers: &[(&str, &str)]) -> (StatusCode, String) {

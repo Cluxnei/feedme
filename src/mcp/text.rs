@@ -6,6 +6,7 @@ use std::fmt::Write;
 
 use serde_json::Value;
 
+use crate::Result;
 use crate::page::Page;
 use crate::service::board::Priority;
 use crate::service::board::cards::{Card, Link};
@@ -64,19 +65,50 @@ pub fn cut(text: &str, offset: usize) -> (String, &str) {
     (notice, part)
 }
 
-pub fn list<T>(page: &Page<T>, empty: &str, mut line: impl FnMut(&T, &mut String)) -> String {
-    let mut out = String::new();
-    for item in &page.items {
-        line(item, &mut out);
-        out.push('\n');
+/// A line for each item, and the cursor of what comes after. `fetch` gets a page of up to so many
+/// items: when they take more than `MAX` characters it is asked again, for as many as fit, since only
+/// it can make a cursor.
+pub fn list<T, F: FnMut(&T, &mut String)>(
+    mut limit: usize,
+    empty: &str,
+    fetch: impl Fn(usize) -> Result<Page<T>>,
+    line: impl Fn() -> F,
+) -> Result<String> {
+    loop {
+        let page = fetch(limit)?;
+        let (mut out, mut size, mut fit) = (String::new(), 0, 0);
+        let mut line = line();
+        for item in &page.items {
+            let start = out.len();
+            line(item, &mut out);
+            out.push('\n');
+            size += out[start..].chars().count();
+            if size > MAX {
+                break;
+            }
+            fit += 1;
+        }
+        // One item is always let through, or there would be no way past it. None comes near `MAX`.
+        if fit < page.items.len() && limit > 1 {
+            limit = fit.clamp(1, limit - 1);
+            continue;
+        }
+        if page.items.is_empty() {
+            out.push_str(empty);
+        }
+        if let Some(cursor) = &page.next_cursor {
+            write!(out, "more: cursor={cursor}").unwrap();
+        }
+        return Ok(out.trim_end().to_owned());
     }
-    if page.items.is_empty() {
-        out.push_str(empty);
+}
+
+/// The first `max` characters, and `…` if there are more.
+pub fn clip(text: &str, max: usize) -> String {
+    match text.char_indices().nth(max) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text.to_owned(),
     }
-    if let Some(cursor) = &page.next_cursor {
-        write!(out, "more: cursor={cursor}").unwrap();
-    }
-    out.trim_end().to_owned()
 }
 
 fn labels(out: &mut String, labels: &[String]) {
@@ -130,7 +162,11 @@ pub fn card_line(card: &Card, out: &mut String) {
     }
     let blockers: Vec<&str> = card.pending_blockers().map(|link| &*link.key).collect();
     if !blockers.is_empty() {
-        write!(out, " blocked by {}", blockers.join(", ")).unwrap();
+        let shown = &blockers[..blockers.len().min(20)];
+        write!(out, " blocked by {}", shown.join(", ")).unwrap();
+        if shown.len() < blockers.len() {
+            write!(out, " and {} more", blockers.len() - shown.len()).unwrap();
+        }
     }
     write!(out, " — {}", card.title).unwrap();
 }
@@ -298,11 +334,7 @@ pub fn event(event: &Event, out: &mut String) {
         .map(|(key, value)| format!("{key}: {}", brief(value)))
         .collect();
     if !details.is_empty() {
-        let details = details.join(", ");
-        match details.char_indices().nth(300) {
-            Some((end, _)) => write!(out, " ({}…)", &details[..end]).unwrap(),
-            None => write!(out, " ({details})").unwrap(),
-        }
+        write!(out, " ({})", clip(&details.join(", "), 300)).unwrap();
     }
 }
 

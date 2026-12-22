@@ -109,8 +109,9 @@ in the binary: one from a private authority is refused.
 The rules are the API's: [claims](api.md#claims), [pages](api.md#pages), and roles, where a viewer only
 reads. Members, agents, tokens, boards and columns are managed elsewhere.
 
-**Answers** are short text, not JSON. One is cut at 16,000 characters, some 4,000 tokens; its first lines
-say so and give the `offset` of the rest. Lists end with a `cursor` when there is more.
+**Answers** are short text, not JSON, of at most 16,000 characters or so, some 4,000 tokens. A longer
+text (a page, a diff, a card) is cut, and its first lines say so and give the `offset` of the rest. A list
+stops at what fits, even below the `limit` asked for, and ends with the `cursor` of what comes next.
 
 **Refusals** are tool errors that say what to do next: an edit of an old version names the current one, a
 claim that ran out says to claim again, a blocked card names its blockers.
