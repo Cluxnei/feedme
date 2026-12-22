@@ -1,5 +1,7 @@
 use maud::{DOCTYPE, Html, html};
 
+use super::PRODUCT;
+
 const VERSION: &str = env!("ASSET_VERSION");
 
 #[derive(Default)]
@@ -19,7 +21,7 @@ pub fn document(document: Document, body: Html) -> Html {
             head {
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover";
-                title { (document.title) " · feedme" }
+                title { (document.title) " · " (PRODUCT) }
                 meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)";
                 meta name="theme-color" content="#161614" media="(prefers-color-scheme: dark)";
                 link rel="icon" href={ "/assets/icon.svg?v=" (VERSION) } type="image/svg+xml";

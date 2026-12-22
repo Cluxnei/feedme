@@ -6,9 +6,9 @@ use super::{Session, WebResult};
 use crate::App;
 use crate::page::PageRequest;
 use crate::service::workspaces;
-use crate::ui::empty_state;
 use crate::ui::layout::{Document, document};
 use crate::ui::shell::csrf_field;
+use crate::ui::{PRODUCT, empty_state};
 
 /// Straight into the only workspace, or to the picker.
 pub async fn home(State(app): State<App>, session: Session) -> WebResult<Redirect> {
@@ -45,7 +45,7 @@ pub async fn picker(State(app): State<App>, session: Session) -> WebResult<Html>
                     h1 { "Workspaces" }
                     @if list.items.is_empty() {
                         (empty_state("Você ainda não está em nenhum workspace", html! {
-                            "Peça a quem administra o feedme para adicionar você a um."
+                            "Peça a quem administra o " (PRODUCT) " para adicionar você a um."
                         }))
                     } @else {
                         ul {

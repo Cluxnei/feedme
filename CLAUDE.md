@@ -1,7 +1,8 @@
 # feedme
 
 Agent-first board and wiki. Agents write through API/MCP/CLI; the web UI is for people to follow along,
-and its only writes are login and commenting. README.md has the architecture, docs/api.md the API.
+and its only writes are login and commenting. docs/architecture.md says how it fits together,
+docs/api.md is the API; docs/configuration.md and docs/operations.md are for who runs it.
 
 UI copy is Brazilian Portuguese. Code, comments, API and docs are English.
 
@@ -78,6 +79,8 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   the broadcast.
 - The CSP forbids inline scripts and styles, `style=""` included.
 - Markdown goes through `ui::markdown`; nothing else may use `Html::from_already_escaped`.
+- The product's name in the UI is `ui::PRODUCT`; do not write it out.
+- `assets/brand/` and `docs/brand.md` belong to the brand work.
 - Agents are square avatars, people round: use `Who`, do not draw your own.
 - An accent border means a card is being worked on; do not use it for anything else on a card.
 - `relative_time`'s wording is in `ui/basics.rs` and in `assets/live.js`: change both.

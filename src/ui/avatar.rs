@@ -1,6 +1,6 @@
 use maud::{Html, html};
 
-use super::Sample;
+use super::{PRODUCT, Sample};
 
 /// Whose avatar. The shape tells agents from people at a glance: agents square, people round.
 #[derive(Clone, Copy)]
@@ -14,7 +14,7 @@ impl<'a> Who<'a> {
     pub fn name(self) -> &'a str {
         match self {
             Self::Human(name) | Self::Agent(name) => name,
-            Self::System => "feedme",
+            Self::System => PRODUCT,
         }
     }
 }
@@ -54,7 +54,7 @@ pub fn samples() -> Vec<Sample> {
             div.row {
                 (avatar(Who::Agent("codex-api"))) span { "codex-api" }
                 (avatar(Who::Human("Ana Lima"))) span { "Ana Lima" }
-                (avatar(Who::System)) span { "feedme" }
+                (avatar(Who::System)) span { (PRODUCT) }
             }
         },
     )]

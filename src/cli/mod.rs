@@ -4,6 +4,8 @@
 mod admin;
 mod serve;
 
+use std::fs::OpenOptions;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
@@ -31,11 +33,19 @@ struct Database {
 }
 
 impl Database {
+    /// Creates the file and its directory if missing. The file holds password hashes, so only its
+    /// owner can read it; SQLite gives its companions (-wal, -shm) the same permissions.
     fn prepared(&self) -> anyhow::Result<PathBuf> {
         if let Some(parent) = self.path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
             std::fs::create_dir_all(parent)
                 .map_err(|error| anyhow::anyhow!("cannot create {}: {error}", parent.display()))?;
         }
+        OpenOptions::new()
+            .create(true)
+            .append(true)
+            .mode(0o600)
+            .open(&self.path)
+            .map_err(|error| anyhow::anyhow!("cannot open {}: {error}", self.path.display()))?;
         Ok(self.path.clone())
     }
 }

@@ -1,12 +1,12 @@
 use maud::{Html, html};
 
-use super::Sample;
 use super::shell::csrf_field;
+use super::{PRODUCT, Sample};
 
 pub fn login_form(csrf: &str, username: &str, next: &str, error: Option<&str>) -> Html {
     html! {
         form.login method="post" action="/login" {
-            h1 { span.mark aria-hidden="true" {} "feedme" }
+            h1 { span.mark aria-hidden="true" {} (PRODUCT) }
             @if let Some(error) = error { p.error role="alert" { (error) } }
             (csrf_field(csrf))
             input type="hidden" name="next" value=(next);

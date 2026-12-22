@@ -24,6 +24,9 @@ pub use markdown::markdown;
 
 use maud::Html;
 
+/// The product's name, wherever people see it. The only place to change it.
+pub const PRODUCT: &str = "feedme";
+
 /// One entry of /design: a title and the component with sample data.
 pub type Sample = (&'static str, Html);
 

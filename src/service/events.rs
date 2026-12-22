@@ -27,7 +27,7 @@ pub struct Event {
 pub struct EventActor {
     pub kind: String,
     pub id: Option<String>,
-    /// The current name: a user's display name or an agent's name.
+    /// The current name: a user's display name, an agent's name, or `system`.
     pub name: String,
 }
 
@@ -84,7 +84,7 @@ pub(super) fn append(
 
 const SELECT: &str = "
     SELECT e.id, e.actor_kind, e.actor_id,
-           coalesce(u.display_name, a.name, 'feedme') AS actor_name,
+           coalesce(u.display_name, a.name, 'system') AS actor_name,
            e.verb, e.subject_type, e.subject_id, e.payload, e.created_at
     FROM events e
     LEFT JOIN users u ON e.actor_kind = 'user' AND u.id = e.actor_id
