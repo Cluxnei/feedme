@@ -21,7 +21,7 @@ for tag in "${version%.*}" "${version%%.*}" latest; do
         cat "$work/error" >&2
         exit 1
     fi
-    docker buildx imagetools create --tag "$repository:$tag" "$repository@$digest" 2>&1
-    found=$(docker buildx imagetools inspect "$repository:$tag" --format '{{.Manifest.Digest}}')
+    scripts/retry-not-found.sh docker buildx imagetools create --tag "$repository:$tag" "$repository@$digest" 2>&1
+    found=$(scripts/retry-not-found.sh docker buildx imagetools inspect "$repository:$tag" --format '{{.Manifest.Digest}}')
     [ "$found" = "$digest" ] || { echo "$repository:$tag is $found, not $digest" >&2; exit 1; }
 done

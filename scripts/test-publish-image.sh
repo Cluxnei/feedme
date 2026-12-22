@@ -47,4 +47,32 @@ older=$(publish 9.7.10)
 move 9.7.10 "$older"
 is 9.7 "$older"
 for tag in 9.8 9 latest; do is "$tag" "$release"; done
+
+# A registry that does not find what it has just been given, as ghcr.io did for v1.0.0: this docker says so for the
+# first $LAG times that a tag is made.
+mkdir "$work/bin"
+cat >"$work/bin/docker" <<'DOCKER'
+#!/bin/bash
+if [ "$1 $2 $3" = "buildx imagetools create" ] && [ "$(wc -l <"$ASKED")" -lt "$LAG" ]; then
+    echo asked >>"$ASKED"
+    echo "ERROR: just pushed: not found" >&2
+    exit 1
+fi
+PATH=${PATH#*:} exec docker "$@"
+DOCKER
+chmod +x "$work/bin/docker"
+lagging() { : >"$work/asked"; env PATH="$work/bin:$PATH" ASKED="$work/asked" RETRY_DELAY=0 LAG="$1" "${@:2}"; }
+late=$(lagging 2 scripts/publish-image.sh "$repository" 9.8.8 "$archives")
+is 9.8.8 "$late"
+lagging 2 scripts/move-image-tags.sh "$repository" 9.8.8 "$late"
+for tag in 9.8 9 latest; do is "$tag" "$late"; done
+if lagging 100 scripts/publish-image.sh "$repository" 9.8.9 "$archives" 2>"$work/error"; then fail "gave no error"; fi
+grep 'still not found after 6 attempts' "$work/error"
+[ "$(wc -l <"$work/asked")" = 6 ] || fail "it did not stop at 6 attempts"
+missing 9.8.9
+# Any other failure is not tried again.
+if scripts/retry-not-found.sh sh -c 'echo x >>"$0"; echo denied >&2; exit 3' "$work/tries" 2>/dev/null; then fail "hid a failure"; fi
+[ "$(wc -l <"$work/tries")" = 1 ] || fail "tried again after another failure"
+
+echo "ok: a registry that lags is waited for, up to a limit"
 echo "ok: a version is published once, and 9.8, 9 and latest only move forward"

@@ -46,10 +46,11 @@ if docker buildx imagetools inspect --builder "$builder" --raw "$repository:$ver
     fi
     echo "$repository:$version is already published, and is this image" >&2
 elif grep -q 'not found' "$work/error"; then
-    docker buildx imagetools create --builder "$builder" --tag "$repository:$version" \
+    scripts/retry-not-found.sh docker buildx imagetools create --builder "$builder" --tag "$repository:$version" \
         "${digests[@]/#/$repository@}" >&2
 else
     cat "$work/error" >&2
     exit 1
 fi
-docker buildx imagetools inspect --builder "$builder" "$repository:$version" --format '{{.Manifest.Digest}}'
+scripts/retry-not-found.sh docker buildx imagetools inspect --builder "$builder" "$repository:$version" \
+    --format '{{.Manifest.Digest}}'

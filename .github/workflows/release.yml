@@ -23,6 +23,7 @@ on:
       - scripts/test-install.sh
       - scripts/publish-image.sh
       - scripts/move-image-tags.sh
+      - scripts/retry-not-found.sh
       - scripts/test-publish-image.sh
       - scripts/publish-release.sh
       - scripts/test-publish-release.sh
