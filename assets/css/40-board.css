@@ -1,14 +1,21 @@
 .board { display: flex; align-items: flex-start; gap: 12px; padding-bottom: 8px; overflow-x: auto; }
 /* To the very edges of the screen, so that a cut column reads as one that goes on. */
 .app .board { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); }
-.column { flex: 1 0 240px; max-width: 320px; }
+.column { flex: 1 0 240px; max-width: 320px; scroll-margin-top: 100px; }
 .column h2 { display: flex; gap: 6px; padding: 0 2px 8px; }
 .count { color: var(--muted); font-weight: 400; }
 .cards { display: grid; gap: 6px; }
-.card { display: grid; gap: 7px; padding: 9px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.card { position: relative; display: grid; gap: 7px; padding: 9px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .card.working { border-color: var(--accent); }
 .card-title { color: inherit; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
 .card-title:hover { text-decoration: underline; }
+/* The link covers the card. Above it: links to someone, labels, which can be selected, and what says more on hover. */
+.card-title::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); }
+.card-title:focus-visible { outline: none; }
+.card-title:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -1px; }
+.card :is(.who, .tag, .card-when) { position: relative; }
+.card .who { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.card .who .status { white-space: normal; overflow-wrap: anywhere; }
 .priority { color: var(--accent); font-size: 11px; font-weight: 600; }
 .card-foot > * { white-space: nowrap; }
 .card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }

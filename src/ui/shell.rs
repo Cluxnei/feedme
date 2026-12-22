@@ -48,6 +48,8 @@ pub struct Shell<'a> {
     /// Every workspace the person can switch to, as (slug, name).
     pub workspaces: &'a [(String, String)],
     pub user: &'a str,
+    /// All that the person did here.
+    pub user_href: &'a str,
     pub csrf: &'a str,
     pub current: Nav,
     /// The page's own address, to come back to in another language.
@@ -83,8 +85,10 @@ pub fn navigation(shell: &Shell) -> Html {
                 }
             }
             div.me {
-                (avatar(lang, Who::Human(shell.user)))
-                span.name { (shell.user) }
+                a.who href=(shell.user_href) {
+                    (avatar(lang, Who::Human(shell.user)))
+                    span.name { (shell.user) }
+                }
                 (language_switch(lang, shell.csrf, shell.here))
                 form.logout method="post" action="/logout" {
                     (csrf_field(shell.csrf))
@@ -141,6 +145,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         workspace: ("casa", lang.pick("Home", "Casa")),
         workspaces: &workspaces,
         user: "Ana Lima",
+        user_href: "#",
         csrf: "",
         current: Nav::Board,
         here: "/design",
