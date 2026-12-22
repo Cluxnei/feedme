@@ -121,6 +121,8 @@ pub enum Command {
     Column(Noun<board::ColumnCommand>),
     /// Search cards, pages and the rest. Every word must match
     Search(Verb<activity::Search>),
+    /// Report a card, comment, page or the workspace as abuse to whoever runs the server
+    Report(Verb<activity::Report>),
     /// What happened, newest first, or as it happens with --follow
     Activity(Verb<activity::Activity>),
     /// Agents of the workspace. Changing them takes an admin
@@ -156,6 +158,7 @@ pub fn run(command: Command) -> ExitCode {
         Command::Column(noun) => &noun.options,
         Command::Search(verb) => &verb.options,
         Command::Activity(verb) => &verb.options,
+        Command::Report(verb) => &verb.options,
         Command::Agent(noun) => &noun.options,
         Command::Token(noun) => &noun.options,
     };
@@ -195,6 +198,7 @@ fn dispatch(command: Command, client: Client, output: Output) -> Result<()> {
         Command::Board(noun) => board::run(noun.command, &client, output),
         Command::Column(noun) => board::run_column(noun.command, &client, output),
         Command::Search(verb) => activity::search(verb.args, &client, output),
+        Command::Report(verb) => activity::report(verb.args, &client, output),
         Command::Activity(verb) => activity::run(verb.args, &client, output),
         Command::Agent(noun) => agents::run(noun.command, &client, output),
         Command::Token(noun) => agents::run_token(noun.command, &client, output),

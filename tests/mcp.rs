@@ -124,7 +124,7 @@ async fn serves_both_transports_and_both_generations_of_the_protocol() {
     ] {
         let info = serde_json::to_value(client.0.peer_info()).unwrap();
         has(&info.to_string(), &["Working loop", "feedme"]);
-        assert_eq!(client.0.list_all_tools().await.unwrap().len(), 16);
+        assert_eq!(client.0.list_all_tools().await.unwrap().len(), 17);
         let overview = client.ok("overview", json!({})).await;
         has(
             &overview,
@@ -869,7 +869,7 @@ async fn definitions_are_strict_annotated_and_small() {
     }
     // Every session of every agent pays for this: some 4 characters a token.
     let size = tools.to_string().len();
-    assert!(size < 13_000, "tools/list has {size} bytes");
+    assert!(size < 13_600, "tools/list has {size} bytes");
 }
 
 /// Follows the cursors to the end, and returns the lines of every answer.

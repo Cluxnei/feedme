@@ -10,6 +10,7 @@ pub mod codes;
 pub mod connect;
 pub mod events;
 pub mod members;
+pub mod reports;
 pub mod search;
 pub mod suspensions;
 pub mod throttle;

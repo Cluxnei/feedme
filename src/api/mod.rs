@@ -4,6 +4,7 @@
 mod agents;
 mod board;
 mod events;
+mod reports;
 mod search;
 mod wiki;
 mod workspaces;
@@ -26,6 +27,7 @@ pub fn router() -> Router<App> {
         .merge(agents::router())
         .merge(events::router())
         .merge(search::router())
+        .merge(reports::router())
         .merge(board::router())
         .merge(wiki::router())
         .fallback(async || ApiError(Error::NotFound("endpoint")))

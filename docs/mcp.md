@@ -145,6 +145,7 @@ is refused.
 | `create_card` | |
 | `update_card` | Its fields, column, place and archiving; or adds or removes a blocker, or links or unlinks a page (`link_page`, `unlink_page`) |
 | `comment_on_card` | |
+| `report_abuse` | A card, a comment, a page or the workspace, to [whoever runs the server](moderation.md#reports) |
 | `claim_card` | Takes a given card or the next ready one, and reads it |
 | `update_claim` | `heartbeat`, `complete` or `release` |
 | `list_pages` | The wiki's tree; or a list by label, loose or archived |

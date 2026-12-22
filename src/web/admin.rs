@@ -14,6 +14,7 @@ use crate::http::client_address;
 use crate::page::{Page, PageRequest};
 use crate::service::audit::{self, Entry, Via};
 use crate::service::auth;
+use crate::service::reports::{self, Summary};
 use crate::service::suspensions::{
     self, About, Kind, NewSuspension, REASON_MAX, Refusal, Related, Subject, Suspension,
 };
@@ -32,6 +33,8 @@ pub fn router() -> Router<App> {
         .route("/admin/find", get(find))
         .route("/admin/log", get(log))
         .route("/admin/usage", get(show_usage))
+        .route("/admin/reports", get(list_reports))
+        .route("/admin/reports/{id}", get(show_report).post(close_report))
         .route("/admin/users/{name}", get(show_user).post(change_user))
         .route(
             "/admin/workspaces/{name}",
@@ -75,6 +78,7 @@ impl FromRequestParts<App> for Superadmin {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
     Suspensions,
+    Reports,
     Usage,
     Log,
 }
@@ -87,6 +91,11 @@ impl Superadmin {
                 Tab::Suspensions,
                 "/admin",
                 lang.pick("Suspensions", "Suspensões"),
+            ),
+            (
+                Tab::Reports,
+                "/admin/reports",
+                lang.pick("Reports", "Denúncias"),
             ),
             (Tab::Usage, "/admin/usage", lang.pick("Usage", "Uso")),
             (Tab::Log, "/admin/log", lang.pick("Audit log", "Auditoria")),
@@ -147,16 +156,23 @@ async fn overview_page(
 ) -> WebResult<Html> {
     let lang = admin.lang;
     let actor = admin.session.actor.clone();
-    let (list, unmanaged) = app
+    let (list, unmanaged, waiting) = app
         .call(move |app| {
             Ok((
                 suspensions::list(app, &actor, &page)?,
                 suspensions::without_admin(app, &actor)?,
+                reports::waiting(app, &actor)?,
             ))
         })
         .await?;
     let (kind, name) = missing.unwrap_or((Kind::User, ""));
     let content = html! {
+        @if waiting > 0 {
+            p.notice { a href="/admin/reports" { (match waiting {
+                1 => lang.pick("1 report is waiting", "1 denúncia está esperando").to_owned(),
+                _ => lang.pick(format!("{waiting} reports are waiting"), format!("{waiting} denúncias estão esperando")),
+            }) } }
+        }
         (panel(
             lang.pick("Find", "Encontrar"),
             Some(lang.pick(
@@ -794,6 +810,213 @@ fn usage_row<'a>(lang: Language, row: &'a usage::Row) -> Usage<'a> {
     }
 }
 
+// ---- What was reported ----
+
+#[derive(Deserialize)]
+struct ReportsQuery {
+    #[serde(default)]
+    closed: bool,
+}
+
+async fn list_reports(
+    State(app): State<App>,
+    admin: Superadmin,
+    Query(ReportsQuery { closed }): Query<ReportsQuery>,
+    Query(page): Query<PageRequest>,
+) -> WebResult<Html> {
+    let lang = admin.lang;
+    let actor = admin.session.actor.clone();
+    let list = app
+        .call(move |app| reports::list(app, &actor, closed, &page))
+        .await?;
+    let tabs = [
+        (false, "/admin/reports", lang.pick("Waiting", "Esperando")),
+        (
+            true,
+            "/admin/reports?closed=true",
+            lang.pick("Dealt with", "Resolvidas"),
+        ),
+    ];
+    let content = html! {
+        p.notice { (lang.pick(
+            "What people and agents reported. Opening one shows a copy of what was reported and nothing else of the workspace, and is recorded in the audit log.",
+            "O que pessoas e agentes denunciaram. Abrir uma denúncia mostra uma cópia do que foi denunciado e nada mais do workspace, e fica registrado na auditoria.",
+        )) }
+        nav.tabs aria-label=(lang.pick("Which reports", "Quais denúncias")) {
+            @for (this, href, words) in tabs {
+                a href=(href) aria-current=[(this == closed).then_some("true")] { (words) }
+            }
+        }
+        @if list.items.is_empty() {
+            (empty_state(lang.pick("No reports here", "Nenhuma denúncia aqui"), html! {
+                (lang.pick("Everybody in a workspace can send one.", "Qualquer pessoa de um workspace pode enviar uma."))
+            }))
+        } @else {
+            ul.items {
+                @for report in &list.items {
+                    li {
+                        div.row {
+                            a href={ "/admin/reports/" (report.reference) } { (report.reason) }
+                            div.row.end { (tag(what_words(lang, &report.what))) (relative_time(lang, report.created_at)) }
+                        }
+                        p.hint { (parties(lang, report)) }
+                    }
+                }
+            }
+        }
+        @if let Some(cursor) = &list.next_cursor {
+            p { a href={ "/admin/reports?closed=" (closed) "&cursor=" (cursor) } { (lang.pick("More", "Mais")) } }
+        }
+    };
+    let title = lang.pick("Reports", "Denúncias");
+    Ok(admin.page(title, Some(Tab::Reports), content))
+}
+
+fn what_words(lang: Language, what: &str) -> &'static str {
+    match what {
+        "card" => lang.pick("a card", "um card"),
+        "comment" => lang.pick("a comment", "um comentário"),
+        "page" => lang.pick("a page", "uma página"),
+        _ => lang.pick("a whole workspace", "um workspace inteiro"),
+    }
+}
+
+/// Who reported whom, and where.
+fn parties(lang: Language, report: &Summary) -> Html {
+    let link = |subject: &Subject| html! { a href=(path(subject)) { (subject.name) } };
+    let workspace =
+        html! { a href={ "/admin/workspaces/" (report.workspace) } { (report.workspace) } };
+    let reporter = link(&report.reporter);
+    match &report.author {
+        Some(author) => lang.pick(
+            html! { "Reported by " (reporter) ", written by " (link(author)) ", in " (workspace) },
+            html! { "Denúncia de " (reporter) ", texto de " (link(author)) ", em " (workspace) },
+        ),
+        None => lang.pick(
+            html! { "Reported by " (reporter) ", in " (workspace) },
+            html! { "Denúncia de " (reporter) ", em " (workspace) },
+        ),
+    }
+}
+
+async fn show_report(
+    State(app): State<App>,
+    admin: Superadmin,
+    Path(id): Path<String>,
+) -> WebResult<Html> {
+    report_page(&app, &admin, id, None).await
+}
+
+#[derive(Deserialize)]
+struct Close {
+    outcome: String,
+}
+
+async fn close_report(
+    State(app): State<App>,
+    admin: Superadmin,
+    Path(id): Path<String>,
+    CsrfForm(Close { outcome }): CsrfForm<Close>,
+) -> WebResult<Response> {
+    let lang = admin.lang;
+    let done = {
+        let (actor, id, outcome) = (admin.session.actor.clone(), id.clone(), outcome.clone());
+        app.call(move |app| reports::close(app, &actor, Via::Web, &id, &outcome))
+            .await
+    };
+    let (status, message) = match done {
+        Ok(_) => return Ok(Redirect::to("/admin/reports").into_response()),
+        Err(Error::Invalid { .. }) => (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            lang.pick(
+                "Say what was done, on one line.",
+                "Diga o que foi feito, em uma linha.",
+            ),
+        ),
+        Err(Error::Conflict(_)) => (
+            StatusCode::CONFLICT,
+            lang.pick(
+                "Another admin has just dealt with this report.",
+                "Outro admin acabou de resolver esta denúncia.",
+            ),
+        ),
+        Err(error) => return Err(error.into()),
+    };
+    let page = report_page(&app, &admin, id, Some((&outcome, message))).await?;
+    Ok((status, page).into_response())
+}
+
+async fn report_page(
+    app: &App,
+    admin: &Superadmin,
+    id: String,
+    refused: Option<(&str, &str)>,
+) -> WebResult<Html> {
+    let lang = admin.lang;
+    let actor = admin.session.actor.clone();
+    let report = app
+        .call(move |app| reports::read(app, &actor, Via::Web, &id))
+        .await?;
+    let summary = &report.summary;
+    let to = Form {
+        to: &format!("/admin/reports/{}", summary.reference),
+        csrf: &admin.session.csrf,
+        error: refused
+            .map(|(_, message)| message)
+            .filter(|_| summary.closed_at.is_none()),
+    };
+    let content = html! {
+        (panel(lang.pick("The report", "A denúncia"), None, html! {
+            p { strong { (summary.reason) } }
+            p.hint { (parties(lang, summary)) ", " (summary.created_at.absolute(lang)) }
+        }))
+        (panel(
+            lang.pick("What was reported", "O que foi denunciado"),
+            Some(lang.pick(
+                "A copy from when it was reported, as plain text: it may have changed since.",
+                "Uma cópia de quando foi denunciado, em texto puro: pode ter mudado depois.",
+            )),
+            html! {
+                div.row { (tag(what_words(lang, &summary.what))) strong { (report.title) } }
+                @if !report.body.is_empty() {
+                    pre.reported tabindex="0" { (report.body) }
+                } @else if report.title.is_empty() {
+                    p { (lang.pick("The copy was dropped, 30 days after the report was dealt with.", "A cópia foi descartada, 30 dias depois de a denúncia ser resolvida.")) }
+                }
+            },
+        ))
+        @if let Some(at) = summary.closed_at {
+            (panel(lang.pick("Dealt with", "Resolvida"), None, html! {
+                @if let Some((_, message)) = refused { (refusal(message)) }
+                p { (summary.outcome.as_deref().unwrap_or_default()) }
+                p.hint { (at.absolute(lang)) }
+            }))
+        } @else {
+            (panel(
+                lang.pick("Mark as dealt with", "Marcar como resolvida"),
+                Some(lang.pick(
+                    "To suspend somebody, open them above first. Whoever reported is not told.",
+                    "Para suspender alguém, abra antes a página dele acima. Quem denunciou não é avisado.",
+                )),
+                form(&to, html! {
+                    (field(
+                        lang.pick("What was done", "O que foi feito"),
+                        Some(lang.pick("For the audit log.", "Para a auditoria.")),
+                        text_input("outcome", refused.map_or("", |(typed, _)| typed), reports::REASON_MAX, true),
+                    ))
+                    (submit("close", lang.pick("Mark as dealt with", "Marcar como resolvida"), true))
+                }),
+            ))
+        }
+    };
+    let title = lang.pick("Report", "Denúncia");
+    Ok(admin.page(
+        &format!("{title} {}", summary.reference),
+        Some(Tab::Reports),
+        content,
+    ))
+}
+
 // ---- The audit log ----
 
 async fn log(
@@ -837,6 +1060,11 @@ fn entries(lang: Language, list: &Page<Entry>) -> Html {
     })
 }
 
+fn report_link(entry: &Entry) -> Html {
+    let reference = entry.details["report"].as_str().unwrap_or_default();
+    html! { a href={ "/admin/reports/" (reference) } { (reference) } }
+}
+
 fn describe(lang: Language, entry: &Entry) -> Html {
     let subject = html! { a href=(path(&entry.subject)) { (entry.subject.name) } };
     let until = entry.details["until"]
@@ -857,6 +1085,20 @@ fn describe(lang: Language, entry: &Entry) -> Html {
             html! { "ended the suspension of " (subject) },
             html! { "encerrou a suspensão de " (subject) },
         ),
+        ("read_report", _) => {
+            let report = report_link(entry);
+            lang.pick(
+                html! { "read the report " (report) " from " (subject) },
+                html! { "leu a denúncia " (report) " de " (subject) },
+            )
+        }
+        ("closed_report", _) => {
+            let report = report_link(entry);
+            lang.pick(
+                html! { "dealt with the report " (report) " from " (subject) },
+                html! { "resolveu a denúncia " (report) " de " (subject) },
+            )
+        }
         (other, _) => html! { (other) " " (subject) },
     };
     html! {

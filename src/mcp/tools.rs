@@ -20,6 +20,7 @@ use crate::service::board::boards::{ColumnPatch, NewColumn, Refusal};
 use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
 use crate::service::board::claims::{self, ClaimRequest};
 use crate::service::board::{Kind, Place, Priority, boards, comments, pages};
+use crate::service::reports::{self, NewReport, What};
 use crate::service::wiki::{
     self, Content, Edit, Move, NewPage, NewSection, Replace, Restore, View,
 };
@@ -138,6 +139,12 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             comment_on_card,
         ),
         tool(
+            "report_abuse",
+            Adds,
+            "Tell whoever runs this server of spam, attacks or leaked private data.",
+            report_abuse,
+        ),
+        tool(
             "claim_card",
             // Without `card`, each call takes another one.
             Changes(false),
@@ -210,6 +217,7 @@ pub fn advise(tool: &str, error: &Error) -> String {
                  get_card, then retry with version={current} if your change still holds"
             );
         }
+        Error::NotFound("comment") => "copy its words exactly from get_card",
         Error::NotFound("card") => "search or list_cards finds its key",
         Error::NotFound("page") => "search or list_pages finds its slug",
         Error::NotFound("version") => {
@@ -683,6 +691,50 @@ struct CommentOnCard {
 fn comment_on_card(call: &Call, args: CommentOnCard) -> Result<String> {
     comments::create(call.app, call.actor, call.ws, &args.card, args.body)?;
     Ok("commented".into())
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ReportAbuse {
+    /// Key. Neither card nor page: the workspace
+    card: Option<String>,
+    /// Words copied from a comment on `card`
+    comment: Option<String>,
+    /// Slug
+    page: Option<String>,
+    reason: String,
+}
+
+fn report_abuse(call: &Call, args: ReportAbuse) -> Result<String> {
+    let &Call { app, actor, ws, .. } = call;
+    let (what, id) = match (args.card, args.comment, args.page) {
+        (None, None, None) => (What::Workspace, None),
+        (None, None, Some(page)) => (What::Page, Some(page)),
+        (Some(card), None, None) => (What::Card, Some(card)),
+        (Some(card), Some(words), None) => {
+            let latest = request(Some(100), 100, None);
+            let list = comments::list(app, actor, ws, &card, &latest)?.items;
+            let meant = list
+                .into_iter()
+                .find(|comment| comment.body.contains(words.trim()));
+            (
+                What::Comment,
+                Some(meant.ok_or(Error::NotFound("comment"))?.id),
+            )
+        }
+        _ => {
+            return Err(bad(
+                "report one thing: a card, a comment on a card, or a page",
+            ));
+        }
+    };
+    let reason = args.reason;
+    let receipt = reports::create(app, actor, ws, NewReport { what, id, reason })?;
+    Ok(format!(
+        "reported to whoever runs this server, with the reference {}. Nobody in the workspace is told: \
+         tell your user, and go on with your work",
+        receipt.reference
+    ))
 }
 
 #[derive(Deserialize, JsonSchema)]

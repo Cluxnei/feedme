@@ -12,6 +12,7 @@ use feedme::service::board::boards;
 use feedme::service::board::cards::{self, CardPatch, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
 use feedme::service::board::{Priority, comments, pages};
+use feedme::service::reports::{self, NewReport, What};
 use feedme::service::suspensions::{self, Kind, NewSuspension};
 use feedme::service::{Actor, Role, auth, wiki, workspaces};
 use feedme::{App, Language};
@@ -494,7 +495,37 @@ fn furnish(w: &World) -> Vec<String> {
         suspensions::suspend(app, root, Via::Cli, kind, name, new).unwrap();
     }
     suspensions::reinstate(app, root, Via::Web, Kind::User, "outsider", "zz fine").unwrap();
+    let reported = {
+        let send = |actor: &Actor, what, id: Option<&str>| {
+            let new = NewReport {
+                what,
+                id: id.map(Into::into),
+                reason: "zz bad".into(),
+            };
+            reports::create(app, actor, "zz", new).unwrap().reference
+        };
+        let closed = send(root, What::Workspace, None);
+        reports::read(app, root, Via::Web, &closed).unwrap();
+        reports::close(app, root, Via::Cli, &closed, "zz done").unwrap();
+        let comment = comments::list(app, root, "zz", &main, &Default::default()).unwrap();
+        send(root, What::Page, Some(&top));
+        send(&bot, What::Comment, Some(&comment.items[0].id));
+        [closed, send(root, What::Card, Some(&main))]
+    };
+    for reference in &reported {
+        paths.push(format!("/admin/reports/{reference}"));
+    }
+    for query in [
+        String::new(),
+        format!("?card={main}"),
+        format!("?page={top}"),
+    ] {
+        paths.push(format!("/w/zz/report{query}"));
+    }
     for path in [
+        "/reports",
+        "/reports?limit=1",
+        "/reports?closed=true",
         "",
         "/log",
         "/log?limit=2",
