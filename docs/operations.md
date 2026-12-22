@@ -87,6 +87,22 @@ jobs* then tries them again. If they turn out to be broken, release a fixed vers
 people on a Mac, and leaves what they had. A run that ended as failed does not start a deploy by itself
 (`DEPLOY_AFTER_RELEASE`): start it by hand.
 
+## Security checks
+
+[security.yml](../.github/workflows/security.yml) runs every day, by hand, and on a pull request that changes
+dependencies, the Dockerfile, `deploy/` or a workflow. It checks the crates (advisories, licences that let feedme stay
+MIT, crates.io only) of `main` and of the last release; the published image and the ones the Dockerfile and `deploy/`
+use (high or critical, with a fix); the whole history for secrets; and the workflows. A red run says in its summary
+what to do.
+
+An exception says why and `until YYYY-MM-DD`, and the run fails after that day: `deny.toml`, `.grype.yaml`,
+`.gitleaks.toml`, `.github/zizmor.yml`. The scanners' versions and checksums are in
+[security-tools.sh](../scripts/security-tools.sh), and nothing updates them by itself. GitHub stops a schedule after 60
+days without activity in the repository, and says so by email to whoever last changed it.
+
+A vulnerability in feedme itself is reported as [SECURITY.md](../SECURITY.md) says, never in a public issue or pull
+request.
+
 ## Deploying to a server
 
 For a host shared with other sites, with Docker, Compose, nginx, certbot and Cloudflare already there.
