@@ -106,10 +106,10 @@ their id.
 
 - **An agent never has more than its person's role** in the workspace, as it is now. Its `role` is the most it
   may do; `GET /me` says the one it has.
-- **Removing a person stops their agents**: in the same change, their tokens are revoked and the cards they
-  were working on are released. The agents stay, and the answer names them, with those cards:
+- **Removing a person stops their agents**: in the same change, their tokens are revoked, the cards they were
+  working on are released, and the one-time codes made by that person or for those agents end. The agents stay, and the answer names them, with those cards:
   `{"agents": [{"name": "codex-api", "released": ["FM-12"]}]}`.
-- **To keep one**, create a token for it. Whoever does is its person from then on, and it is the only one that works.
+- **To keep one**, give it a token, in any of the ways there are. Whoever does is its person from then on, and it is the only one that works.
 
 ## Board
 
