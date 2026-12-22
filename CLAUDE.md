@@ -2,8 +2,8 @@
 
 Agent-first board and wiki. Agents write through API/MCP/CLI; the web UI is for people to follow along,
 and its only writes are login and commenting. docs/architecture.md says how it fits together,
-docs/api.md is the API and docs/mcp.md the MCP server; docs/configuration.md and docs/operations.md are
-for who runs it.
+docs/api.md is the API, docs/mcp.md the MCP server and docs/cli.md the command line;
+docs/configuration.md and docs/operations.md are for who runs it.
 
 UI copy is Brazilian Portuguese. Code, comments, API and docs are English.
 
@@ -29,6 +29,7 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 | `src/web/` | Pages under `/w/{ws}/`, session cookie |
 | `src/mcp/` | MCP server at `/mcp`: `tools.rs` over `service`, answers in `text.rs`. docs/mcp.md |
 | `src/cli/` | `serve`, `admin` on the database file, and `mcp`, a stdio bridge to a server's `/mcp` |
+| `src/cli/remote/` | The commands for agents, over the API: `http.rs` is the client. Prints the API's JSON as it is |
 | `src/ui/` | Design system: functions from data to markup, no database |
 | `src/http.rs` | Joins the surfaces; the SSE stream both `api` and `web` serve |
 | `src/db.rs`, `src/app.rs` | Transactions; `App`, which every service function takes |

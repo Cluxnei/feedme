@@ -1,18 +1,27 @@
 //! The command line. `admin` works directly on the database file, as the operator who holds it.
-//! Commands for agents will talk to a server's API instead, in modules of their own.
+//! The commands for agents, in `remote`, talk to a server's API instead.
 
 mod admin;
 mod mcp;
+mod remote;
 mod serve;
 
 use std::fs::OpenOptions;
+use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
+use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
+use clap_complete::Shell;
 
 #[derive(Parser)]
-#[command(name = "feedme", version, about = "Agent-first board and wiki")]
+#[command(
+    name = "feedme",
+    version,
+    about = "Agent-first board and wiki",
+    after_help = remote::HELP
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -26,6 +35,10 @@ enum Command {
     Mcp(mcp::Args),
     /// Set up and administer an instance, directly on its database
     Admin(admin::Args),
+    #[command(flatten)]
+    Remote(remote::Command),
+    /// Print a shell's completion script, to be sourced or put where the shell looks for them
+    Completions { shell: Shell },
 }
 
 #[derive(clap::Args)]
@@ -53,11 +66,25 @@ impl Database {
     }
 }
 
-pub fn run() -> anyhow::Result<()> {
-    match Cli::parse().command {
+pub fn run() -> ExitCode {
+    let result = match Cli::parse().command {
         Command::Serve(args) => serve::run(args),
         Command::Mcp(args) => mcp::run(args),
         Command::Admin(args) => admin::run(args),
+        // These have exit codes of their own.
+        Command::Remote(command) => return remote::run(command),
+        Command::Completions { shell } => {
+            let mut script = Vec::new();
+            clap_complete::generate(shell, &mut Cli::command(), "feedme", &mut script);
+            std::io::stdout().write_all(&script).map_err(Into::into)
+        }
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("error: {error:#}");
+            ExitCode::FAILURE
+        }
     }
 }
 

@@ -1,0 +1,145 @@
+//! The event log and the search.
+
+use serde_json::Value;
+
+use super::failure::{Failure, NOT_FOUND, Result};
+use super::http::{Client, Follow, Paging};
+use super::output::{Output, text, when};
+use super::show_list;
+
+#[derive(clap::Args)]
+pub struct Search {
+    #[arg(required = true)]
+    words: Vec<String>,
+    /// Only these: card, page, agent…
+    #[arg(long)]
+    kind: Option<String>,
+    #[command(flatten)]
+    paging: Paging,
+}
+
+pub fn search(args: Search, client: &Client, output: Output) -> Result<()> {
+    let mut query = vec![("q", args.words.join(" "))];
+    query.extend(args.kind.map(|kind| ("kind", kind)));
+    let hits = client.list(&["search"], &query, &args.paging)?;
+    show_list(output, &hits, "nothing found", |hit| {
+        // A card's title starts with its key. Any page command takes the id.
+        let id = match text(hit, "/kind") {
+            "card" => String::new(),
+            _ => format!(" ({})", text(hit, "/id")),
+        };
+        let snippet = text(hit, "/snippet").split_whitespace();
+        let snippet = snippet.collect::<Vec<_>>().join(" ");
+        let gap = if snippet.is_empty() { "" } else { "\n    " };
+        let (kind, title) = (text(hit, "/kind"), text(hit, "/title"));
+        format!("{kind}: {title}{id}{gap}{snippet}")
+    });
+    Ok(())
+}
+
+#[derive(clap::Args)]
+pub struct Activity {
+    /// Only what happened to this card
+    #[arg(long, value_name = "KEY", conflicts_with_all = ["page", "kind"])]
+    card: Option<String>,
+    /// Only what happened to this page
+    #[arg(long, value_name = "SLUG", conflicts_with = "kind")]
+    page: Option<String>,
+    /// Only what happened to a kind of thing: card, page, board, column, agent…
+    #[arg(long)]
+    kind: Option<String>,
+    /// Only what this agent did, by name or id, or the person with this id
+    #[arg(long)]
+    actor: Option<String>,
+    /// Go on printing events as they happen, oldest first, until interrupted. Survives a lost
+    /// connection without skipping or repeating any. With --json, one event per line
+    #[arg(long, conflicts_with_all = ["limit", "cursor", "all"])]
+    follow: bool,
+    /// Start after the event with this id, 0 for the first of all [default: now]
+    #[arg(long, value_name = "ID", requires = "follow", value_parser = clap::value_parser!(i64).range(0..))]
+    since: Option<i64>,
+    #[command(flatten)]
+    paging: Paging,
+}
+
+pub fn run(args: Activity, client: &Client, output: Output) -> Result<()> {
+    let subject = match (&args.card, &args.page) {
+        (Some(card), _) => Some(client.fetch(&["cards", card])?),
+        (_, Some(page)) => Some(client.ask(
+            ureq::http::Method::GET,
+            &["pages", page],
+            &[("view", "outline".into())],
+            None,
+        )?),
+        _ => None,
+    };
+    let subject = subject.map(|subject| text(&subject, "/id").to_owned());
+    let actor = match args.actor {
+        None => None,
+        // The log knows them by id. What is not an agent may be a person's.
+        Some(actor) => Some(match client.fetch(&["agents", &actor]) {
+            Ok(agent) => text(&agent, "/id").to_owned(),
+            Err(failure) if failure.exit == NOT_FOUND && actor.len() == 36 => actor,
+            Err(failure) => return Err(failure),
+        }),
+    };
+
+    if !args.follow {
+        let mut query = Vec::new();
+        query.extend(subject.map(|id| ("subject_id", id)));
+        query.extend(args.kind.map(|kind| ("subject_type", kind)));
+        query.extend(actor.map(|actor| ("actor", actor)));
+        let list = client.list(&["events"], &query, &args.paging)?;
+        show_list(output, &list, "nothing yet", line);
+        return Ok(());
+    }
+
+    let since = match args.since {
+        Some(since) => since,
+        None => client.latest_event()?,
+    };
+    let is = |wanted: &Option<String>, found: &str| {
+        wanted.as_deref().is_none_or(|wanted| wanted == found)
+    };
+    let mut events = Follow::new(client, output, since);
+    loop {
+        let event: Result<Value, Failure> = events.next();
+        let event = event?;
+        if is(&subject, text(&event, "/subject/id"))
+            && is(&args.kind, text(&event, "/subject/type"))
+            && is(&actor, text(&event, "/actor/id"))
+        {
+            output.show(&event, line);
+        }
+    }
+}
+
+/// `41 2026-12-22T14:03:00Z codex-api moved card FM-12 "Limit login attempts": A fazer -> Feito`
+fn line(event: &Value) -> String {
+    let payload = &event["payload"];
+    let mut line = format!(
+        "{} {} {} {} {}",
+        event["id"],
+        when(event, "/created_at"),
+        Some(text(event, "/actor/name"))
+            .filter(|name| !name.is_empty())
+            .unwrap_or("system"),
+        text(event, "/verb"),
+        text(event, "/subject/type"),
+    );
+    if let Some(key) = payload["key"].as_str() {
+        line += &format!(" {key}");
+    }
+    let title = payload["title"].as_str().or(payload["name"].as_str());
+    if let Some(title) = title {
+        line += &format!(" \"{title}\"");
+    }
+    let changed = payload["changes"].as_object();
+    if let (Some(from), Some(to)) = (payload["from"].as_str(), payload["to"].as_str()) {
+        line += &format!(": {from} -> {to}");
+    } else if let Some(changes) = changed {
+        let fields: Vec<&str> = changes.keys().map(String::as_str).collect();
+        line += &format!(": {}", fields.join(", "));
+    }
+    line
+}

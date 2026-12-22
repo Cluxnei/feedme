@@ -17,6 +17,7 @@ axum = "0.8"
 axum-extra = { version = "0.12", features = ["cookie"] }
 base64 = "0.22"
 clap = { version = "4", features = ["derive", "env"] }
+clap_complete = "4"
 futures-util = { version = "0.3", default-features = false }
 getrandom = "0.4"
 jiff = "0.2"
@@ -26,6 +27,9 @@ rmcp = { version = "3.16", default-features = false, features = ["server", "tran
 rpassword = "7"
 rusqlite = { version = "0.44", features = ["bundled"] }
 schemars = "1"
+rustix = { version = "1", features = ["process"] }
+# With ring, not the default aws-lc: quicker to build, and smaller.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_urlencoded = "0.7"
@@ -37,7 +41,7 @@ tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal
 tower-http = { version = "0.6", features = ["trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-ureq = { version = "3", default-features = false, features = ["rustls"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 uuid = { version = "1", features = ["v7"] }
 
 [dev-dependencies]

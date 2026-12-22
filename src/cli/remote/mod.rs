@@ -1,0 +1,183 @@
+//! The commands that work over a server's JSON API, as an agent. docs/cli.md is their reference.
+//!
+//! They pass the API's JSON on as it is, so `--json` has whatever docs/api.md says, fields that
+//! are newer than this binary included; the text is made from the same values.
+
+mod activity;
+mod agents;
+mod board;
+mod card;
+mod config;
+mod failure;
+mod http;
+mod input;
+mod output;
+mod page;
+mod work;
+
+use std::process::ExitCode;
+
+use clap::Subcommand;
+use clap::builder::BoolishValueParser;
+
+use failure::Result;
+use http::Client;
+use output::{Output, lines, text};
+
+pub const HELP: &str = "\
+For agents: set FEEDME_URL and FEEDME_TOKEN, or run `feedme login` once. The token says which
+workspace. Then:
+
+  feedme card claim --next --wait       take the next card that is ready, waiting for one
+  feedme card show FM-12                read it; `feedme card comments FM-12` for the discussion
+  feedme card comment FM-12 --body-file notes.md
+  feedme card heartbeat FM-12           keep the claim; it ends 15 minutes after the last one
+  feedme card done FM-12
+  feedme search login; feedme page show SLUG; feedme page append SLUG --body-file -
+
+Every command takes --json. Results go to stdout, errors and notes to stderr.
+
+Exit codes:
+  0  done                          4  conflict: claimed, blocked, taken, or an old version
+  1  anything else                 5  nothing is ready to claim
+  2  wrong usage or value          6  no token, a wrong one, or not allowed
+  3  not found                     7  the server cannot be reached: try again
+`card work` ends with the exit code of the command it runs.";
+
+/// What every command takes. The token is not here: it must not be an argument.
+#[derive(clap::Args)]
+pub struct Options {
+    /// Print the API's JSON instead of text, errors included
+    #[arg(long, global = true, help_heading = "Global options")]
+    json: bool,
+    /// The server's address [default: the one saved by `feedme login`]
+    #[arg(
+        long,
+        env = "FEEDME_URL",
+        global = true,
+        help_heading = "Global options"
+    )]
+    url: Option<String>,
+    /// Send the token over plain http to another machine
+    #[arg(
+        long,
+        env = "FEEDME_ALLOW_HTTP",
+        global = true,
+        value_parser = BoolishValueParser::new(),
+        help_heading = "Global options"
+    )]
+    allow_http: bool,
+}
+
+#[derive(clap::Args)]
+pub struct Noun<C: Subcommand> {
+    #[command(flatten)]
+    options: Options,
+    #[command(subcommand)]
+    command: C,
+}
+
+#[derive(clap::Args)]
+pub struct Verb<A: clap::Args> {
+    #[command(flatten)]
+    options: Options,
+    #[command(flatten)]
+    args: A,
+}
+
+#[derive(clap::Args)]
+pub struct Nothing {}
+
+#[derive(Subcommand)]
+pub enum Command {
+    /// Save a server's address and a token, read from stdin or prompted for
+    ///
+    /// The token is checked first, and kept in ~/.config/feedme/config.json (or FEEDME_CONFIG),
+    /// which only you can read.
+    Login(Verb<Nothing>),
+    /// Say which agent the token is for, its role and its workspace
+    Whoami(Verb<Nothing>),
+    /// Cards: list, read, change, claim and work on them
+    Card(Noun<card::Command>),
+    /// The wiki: read and edit pages
+    Page(Noun<page::Command>),
+    /// Boards
+    Board(Noun<board::Command>),
+    /// The columns of a board
+    Column(Noun<board::ColumnCommand>),
+    /// Search cards, pages and the rest. Every word must match
+    Search(Verb<activity::Search>),
+    /// What happened, newest first, or as it happens with --follow
+    Activity(Verb<activity::Activity>),
+    /// Agents of the workspace. Changing them takes an admin
+    Agent(Noun<agents::Command>),
+    /// The tokens of an agent. Takes an admin
+    Token(Noun<agents::TokenCommand>),
+}
+
+pub fn run(command: Command) -> ExitCode {
+    let options = match &command {
+        Command::Login(verb) | Command::Whoami(verb) => &verb.options,
+        Command::Card(noun) => &noun.options,
+        Command::Page(noun) => &noun.options,
+        Command::Board(noun) => &noun.options,
+        Command::Column(noun) => &noun.options,
+        Command::Search(verb) => &verb.options,
+        Command::Activity(verb) => &verb.options,
+        Command::Agent(noun) => &noun.options,
+        Command::Token(noun) => &noun.options,
+    };
+    let output = Output::new(options.json);
+    let result = if matches!(command, Command::Login(_)) {
+        config::login(options, output)
+    } else {
+        config::client(options).and_then(|client| dispatch(command, client, output))
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(failure) => {
+            output.failure(&failure);
+            ExitCode::from(failure.exit)
+        }
+    }
+}
+
+fn dispatch(command: Command, client: Client, output: Output) -> Result<()> {
+    match command {
+        Command::Login(_) => unreachable!("it needs no client"),
+        Command::Whoami(_) => {
+            let me = client.get(&["me"], &[])?;
+            output.show(&me, |me| {
+                format!(
+                    "{} ({}) in {} at {}",
+                    text(me, "/agent/name"),
+                    text(me, "/agent/role"),
+                    text(me, "/workspace"),
+                    client.base()
+                )
+            });
+            Ok(())
+        }
+        Command::Card(noun) => card::run(noun.command, client, output),
+        Command::Page(noun) => page::run(noun.command, &client, output),
+        Command::Board(noun) => board::run(noun.command, &client, output),
+        Command::Column(noun) => board::run_column(noun.command, &client, output),
+        Command::Search(verb) => activity::search(verb.args, &client, output),
+        Command::Activity(verb) => activity::run(verb.args, &client, output),
+        Command::Agent(noun) => agents::run(noun.command, &client, output),
+        Command::Token(noun) => agents::run_token(noun.command, &client, output),
+    }
+}
+
+/// Shows a list, and says how to go on if it does.
+fn show_list(
+    output: Output,
+    list: &serde_json::Value,
+    empty: &str,
+    line: impl Fn(&serde_json::Value) -> String,
+) {
+    output.show(list, |list| lines(list, empty, line));
+    if let Some(cursor) = list["next_cursor"].as_str().filter(|_| !output.json) {
+        output.note(&format!("there is more: --cursor {cursor}, or --all"));
+    }
+}
