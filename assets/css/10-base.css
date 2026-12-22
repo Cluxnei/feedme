@@ -55,8 +55,6 @@ button.quiet:hover { background: var(--hover); color: var(--text); }
 @media (pointer: coarse) {
   input:not([type="checkbox"], [type="hidden"]), textarea { font-size: 16px; }
   button { min-height: 40px; }
-  .links { gap: 12px; }
-  .tree a, .wiki-places a { padding-block: 7px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .is-new { animation: arrive 2.5s ease-out; }

@@ -104,3 +104,6 @@
   .wiki-side .tree { max-width: none; }
   .wiki-open { display: block; margin-bottom: 12px; }
 }
+@media (pointer: coarse) {
+  .tree a, .wiki-places a { padding-block: 7px; }
+}

@@ -31,6 +31,7 @@
 
 /* The state and the tag stay beside the first line of a long title. */
 .links { display: grid; gap: 4px; }
+@media (pointer: coarse) { .links { gap: 12px; } }
 .links .row { flex-wrap: nowrap; align-items: baseline; }
 .links a { min-width: 0; overflow-wrap: anywhere; }
 
