@@ -139,6 +139,7 @@ pub fn reset_password(app: &App, actor: &Actor, username: &str, password: &str) 
             (&hash, &user.id),
         )?;
         tx.execute("DELETE FROM sessions WHERE user_id = ?1", [&user.id])?;
+        tx.execute("DELETE FROM login_devices WHERE user_id = ?1", [&user.id])?;
         let event = NewEvent {
             verb: "password_reset",
             subject_type: "user",

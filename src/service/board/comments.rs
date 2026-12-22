@@ -5,8 +5,10 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::{Person, cards, open};
+use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
+use crate::service::search::Entry;
 use crate::service::{new_id, query_all};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -62,6 +64,18 @@ fn check_body(body: String) -> Result<String> {
     cards::check_markdown("body", body, BODY_MAX)
 }
 
+/// Puts the comment in the search index, where it finds its card. By itself, so that a comment costs the
+/// same whatever was said before it.
+fn index(tx: &WriteTx, access: &Access, id: &str, body: &str) -> Result<()> {
+    let entry = Entry {
+        kind: "comment",
+        subject_id: id,
+        title: "",
+        body,
+    };
+    tx.index(access, entry)
+}
+
 /// Newest first.
 pub fn list(
     app: &App,
@@ -98,9 +112,9 @@ pub fn create(app: &App, actor: &Actor, slug: &str, card: &str, body: String) ->
         tx.execute(
             "INSERT INTO card_comments (id, card_id, author_kind, author_id, body, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            (&id, &card.id, actor.kind(), author, body, Timestamp::now()),
+            (&id, &card.id, actor.kind(), author, &body, Timestamp::now()),
         )?;
-        cards::index(tx, &access, &card)?;
+        index(tx, &access, &id, &body)?;
         card.record(tx, &access, "commented", json!({ "comment_id": id }))?;
         find(tx, &card.id, &id)
     })
@@ -127,9 +141,9 @@ pub fn edit(
         }
         tx.execute(
             "UPDATE card_comments SET body = ?1, edited_at = ?2 WHERE id = ?3",
-            (body, Timestamp::now(), &comment.id),
+            (&body, Timestamp::now(), &comment.id),
         )?;
-        cards::index(tx, &access, &card)?;
+        index(tx, &access, &comment.id, &body)?;
         card.record(
             tx,
             &access,

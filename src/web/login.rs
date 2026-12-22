@@ -21,6 +21,10 @@ use crate::{App, Error, Language};
 /// Identifies the browser before it has a session, so that the login form has a CSRF token too.
 pub(super) const LOGIN_COOKIE: &str = "feedme_login";
 
+/// Says that somebody logged in here before (`auth::LoggedIn::device`).
+const DEVICE_COOKIE: &str = "feedme_device";
+const DEVICE_DAYS: i64 = 365;
+
 /// Each check takes 19 MiB and a core for a moment: do not let a burst take them all.
 static PASSWORD_CHECKS: Semaphore = Semaphore::const_new(4);
 
@@ -152,18 +156,25 @@ async fn log_in(
         next,
     } = login;
     let permit = PASSWORD_CHECKS.acquire().await;
+    let device = jar
+        .get(DEVICE_COOKIE)
+        .map(|cookie| cookie.value().to_owned());
     let opened = {
         let username = username.clone();
-        app.call(move |app| auth::log_in(app, &username, &password, &client))
-            .await
+        app.call(move |app| {
+            auth::log_in_from(app, &username, &password, &client, device.as_deref())
+        })
+        .await
     };
     drop(permit);
 
     let (status, error, retry_after) = match opened {
-        Ok(session) => {
+        Ok(auth::LoggedIn { session, device }) => {
             let mut session = cookie(&app, COOKIE, session, "/", SameSite::Lax);
             session.set_max_age(time::Duration::days(auth::SESSION_DAYS));
-            let jar = jar.add(session);
+            let mut device = cookie(&app, DEVICE_COOKIE, device, "/login", SameSite::Strict);
+            device.set_max_age(time::Duration::days(DEVICE_DAYS));
+            let jar = jar.add(session).add(device);
             return Ok((jar, Redirect::to(local_path(&next))).into_response());
         }
         Err(Error::Unauthenticated) => {

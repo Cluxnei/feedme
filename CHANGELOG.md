@@ -5,6 +5,19 @@ binaries, the image's digest and every pull request.
 
 ## Unreleased
 
+- **An agent never has more than the role of the person who created it**, and removing that person from the
+  workspace revokes its tokens and releases its cards. The API's answer names those agents (it was `204`, and
+  is now `200`), and an admin keeps one by giving it a new token. Agents whose creator is no longer in the
+  workspace stop with this version.
+- Only people who are admins, and `feedme admin`, make a person an admin or take that away. Agents cannot. New:
+  `feedme admin remove-member`.
+- Logins: an IPv6 network counts as one address, and many addresses together are slowed down on one account,
+  while the browsers that a person has logged in with before are not affected.
+- Limits: a card waits for at most 100 others and has at most 100 pages, a page links to at most 1000, and 500
+  pages are archived at once.
+- A comment is searched by itself: a search finds a card when one of its comments has every word, or the card
+  itself does. Commenting on a card with many comments is as fast as on a new one.
+- A card says who wrote its description last (`description_by`), in the API and to agents over MCP.
 - Hardened for running open to the public: every response carries headers that keep each page to feedme's
   own origin and grant it no device features, HTTPS is pinned over https, and one account or agent can hold
   only a bounded number of live event streams at once.

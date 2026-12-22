@@ -263,6 +263,27 @@ pub(super) fn end(tx: &WriteTx, access: &Access, card: &Card, record: bool) -> R
     Ok(())
 }
 
+/// Lets go of every card that an agent of this workspace holds, and returns their keys.
+pub(in crate::service) fn release_held(
+    tx: &WriteTx,
+    access: &Access,
+    agent_id: &str,
+) -> Result<Vec<String>> {
+    let held: Vec<String> = query_all(
+        tx,
+        "SELECT c.key FROM card_claims cl JOIN cards c ON c.id = cl.card_id
+         WHERE c.workspace_id = ?1 AND cl.agent_id = ?2 AND cl.expires_at > ?3 ORDER BY c.id",
+        (&access.workspace.id, agent_id, Timestamp::now()),
+        |row| row.get(0),
+    )?;
+    for key in &held {
+        let card = cards::find(tx, access, key)?;
+        end(tx, access, &card, true)?;
+        cards::touch(tx, &card.id, false)?;
+    }
+    Ok(held)
+}
+
 /// For before the card's claim is deleted: it may have run out after `open` logged the others.
 fn log_lapsed(tx: &WriteTx, access: &Access, card: &Card) -> Result<()> {
     if card.expired_claim.is_some() {

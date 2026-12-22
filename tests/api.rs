@@ -63,10 +63,8 @@ async fn an_admin_agent_manages_its_workspace() {
 
     let member = "/workspaces/casa/members/outsider";
     assert_eq!(w.api(t, "PUT", member, role).await.0, StatusCode::OK);
-    assert_eq!(
-        w.api(t, "DELETE", member, None).await.0,
-        StatusCode::NO_CONTENT
-    );
+    let removed = w.api(t, "DELETE", member, None).await;
+    assert_eq!(removed, (StatusCode::OK, json!({ "agents": [] })));
     let renamed = w
         .api(
             t,

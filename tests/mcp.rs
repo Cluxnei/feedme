@@ -189,7 +189,8 @@ async fn the_working_loop() {
         &[
             "CAS-2 rev ",
             "CAS-1 (done)",
-            "description:\nUntil **it** works",
+            "description, by bot (agent) 20",
+            ":\nUntil **it** works",
         ],
     );
     let released = json!({ "card": "CAS-2", "action": "release" });

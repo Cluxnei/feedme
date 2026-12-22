@@ -4,9 +4,10 @@ use rusqlite::{OptionalExtension, Row};
 use serde::Serialize;
 use serde_json::json;
 
-use super::access::{Access, Actor, Role};
+use super::access::{Access, Actor, Role, role_of_user};
 use super::events::NewEvent;
 use super::{agents, auth, check_text, new_id, query_all};
+use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -41,6 +42,8 @@ fn from_row(row: &Row) -> rusqlite::Result<Token> {
     })
 }
 
+/// Creates a token. For an agent whose creator left the workspace, whoever creates it takes their place:
+/// they answer for the agent from then on.
 pub fn create(
     app: &App,
     actor: &Actor,
@@ -50,7 +53,14 @@ pub fn create(
 ) -> Result<CreatedToken> {
     app.write(|tx| {
         let access = Access::require(tx, actor, slug, Role::Admin)?;
-        let agent = agents::find_active(tx, &access, agent)?;
+        let mut agent = agents::find_active(tx, &access, agent)?;
+        if role_of_user(tx, &agent.created_by, &access.workspace.id)?.is_none() {
+            agent.created_by = agents::accountable(tx, &access)?;
+            tx.execute(
+                "UPDATE agents SET created_by = ?1 WHERE id = ?2",
+                (&agent.created_by, &agent.id),
+            )?;
+        }
         let secret = format!("fdm_{}", auth::new_secret()?);
         let token = Token {
             id: new_id(),
@@ -85,6 +95,15 @@ pub fn create(
         )?;
         Ok(CreatedToken { token, secret })
     })
+}
+
+/// Revokes every token of an agent, for a change that says so in its own event.
+pub(super) fn revoke_all(tx: &WriteTx, agent_id: &str) -> Result<()> {
+    tx.execute(
+        "UPDATE agent_tokens SET revoked_at = ?1 WHERE agent_id = ?2 AND revoked_at IS NULL",
+        (Timestamp::now(), agent_id),
+    )?;
+    Ok(())
 }
 
 /// Newest first, revoked ones included.

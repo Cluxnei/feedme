@@ -4,10 +4,10 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use serde::Serialize;
 use serde_json::json;
 
-use super::access::{Access, Actor, Role};
+use super::access::{Access, Actor, Role, role_in};
 use super::events::NewEvent;
 use super::search::Entry;
-use super::{check_handle, new_id, query_all};
+use super::{check_handle, new_id, query_all, tokens};
 use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -16,6 +16,7 @@ use crate::{App, Error, Result};
 pub struct Agent {
     pub id: String,
     pub name: String,
+    /// The most it may do. It never has more than the role that `created_by` has now.
     pub role: Role,
     /// The id of the user accountable for it.
     pub created_by: String,
@@ -60,20 +61,25 @@ pub(super) fn find_active(
     Ok(agent)
 }
 
-/// The agent behind an actor, and its workspace's slug.
+/// The agent behind an actor, with the role it has now, and its workspace's slug.
 pub fn current(app: &App, actor: &Actor) -> Result<Option<(Agent, String)>> {
     let Actor::Agent { id } = actor else {
         return Ok(None);
     };
     app.read(|connection| {
-        Ok(connection
+        let found: Option<(Agent, String, String)> = connection
             .query_row(
-                "SELECT a.id, a.name, a.role, a.created_by, a.created_at, a.deactivated_at, w.slug
+                "SELECT a.id, a.name, a.role, a.created_by, a.created_at, a.deactivated_at, w.slug, w.id
                  FROM agents a JOIN workspaces w ON w.id = a.workspace_id WHERE a.id = ?1",
                 [id],
-                |row| Ok((from_row(row)?, row.get(6)?)),
+                |row| Ok((from_row(row)?, row.get(6)?, row.get(7)?)),
             )
-            .optional()?)
+            .optional()?;
+        let Some((agent, slug, workspace_id)) = found else {
+            return Ok(None);
+        };
+        let role = role_in(connection, actor, &workspace_id)?;
+        Ok(role.map(|role| (Agent { role, ..agent }, slug)))
     })
 }
 
@@ -100,19 +106,37 @@ pub fn get(app: &App, actor: &Actor, slug: &str, id_or_name: &str) -> Result<Age
     })
 }
 
+/// The user who answers for what the actor of `access` creates: themselves, or an agent's own.
+pub(super) fn accountable(connection: &Connection, access: &Access) -> Result<String> {
+    match &access.actor {
+        Actor::User { id } => Ok(id.clone()),
+        Actor::Agent { id } => Ok(find(connection, access, id)?.created_by),
+        Actor::System => Err(Error::Forbidden("an agent is created by a user".into())),
+    }
+}
+
+/// The active agents that a user answers for, as (id, name).
+pub(super) fn of_user(
+    connection: &Connection,
+    access: &Access,
+    user_id: &str,
+) -> Result<Vec<(String, String)>> {
+    query_all(
+        connection,
+        "SELECT id, name FROM agents
+         WHERE workspace_id = ?1 AND created_by = ?2 AND deactivated_at IS NULL ORDER BY name",
+        (&access.workspace.id, user_id),
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+}
+
 /// Creates an agent. A user answers for the agents they create; an admin agent can create others,
 /// and its own user answers for those too.
 pub fn create(app: &App, actor: &Actor, slug: &str, name: &str, role: Role) -> Result<Agent> {
     app.write(|tx| {
         let access = Access::require(tx, actor, slug, Role::Admin)?;
         check_handle("name", name)?;
-        let created_by = match actor {
-            Actor::User { id } => id.clone(),
-            Actor::Agent { id } => find(tx, &access, id)?.created_by,
-            Actor::System => {
-                return Err(Error::Forbidden("an agent is created by a user".into()));
-            }
-        };
+        let created_by = accountable(tx, &access)?;
         let agent = Agent {
             id: new_id(),
             name: name.to_owned(),
@@ -197,10 +221,7 @@ pub fn deactivate(app: &App, actor: &Actor, slug: &str, id_or_name: &str) -> Res
             "UPDATE agents SET deactivated_at = ?1 WHERE id = ?2",
             (now, &agent.id),
         )?;
-        tx.execute(
-            "UPDATE agent_tokens SET revoked_at = ?1 WHERE agent_id = ?2 AND revoked_at IS NULL",
-            (now, &agent.id),
-        )?;
+        tokens::revoke_all(tx, &agent.id)?;
         tx.unindex(&access, "agent", &agent.id)?;
         tx.record(
             &access,

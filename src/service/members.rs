@@ -5,8 +5,9 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::access::{Access, Actor, Role};
+use super::board::claims;
 use super::events::NewEvent;
-use super::{query_all, users};
+use super::{agents, query_all, tokens, users};
 use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -44,6 +45,17 @@ pub fn list(app: &App, actor: &Actor, slug: &str, page: &PageRequest) -> Result<
     })
 }
 
+/// Who is an admin is for people to say, and for the operator: a token that got out must not be able to
+/// change who can take it back.
+fn refuse_agents(actor: &Actor) -> Result<()> {
+    match actor {
+        Actor::Agent { .. } => Err(Error::Forbidden(
+            "only a person who is an admin gives or takes away the admin role of a person".into(),
+        )),
+        Actor::User { .. } | Actor::System => Ok(()),
+    }
+}
+
 /// Adds an existing user, or changes their role. Setting the role they have changes nothing.
 pub fn set(app: &App, actor: &Actor, slug: &str, username: &str, role: Role) -> Result<Member> {
     app.write(|tx| {
@@ -56,7 +68,11 @@ pub fn set(app: &App, actor: &Actor, slug: &str, username: &str, role: Role) -> 
         {
             return Ok(member(user, role, created_at));
         }
-        if current.is_some_and(|(previous, _)| previous == Role::Admin) {
+        let was_admin = current.is_some_and(|(previous, _)| previous == Role::Admin);
+        if was_admin || role == Role::Admin {
+            refuse_agents(actor)?;
+        }
+        if was_admin {
             keep_an_admin(tx, &access, &user.id)?;
         }
         tx.execute(
@@ -88,15 +104,39 @@ pub fn set(app: &App, actor: &Actor, slug: &str, username: &str, role: Role) -> 
     })
 }
 
-pub fn remove(app: &App, actor: &Actor, slug: &str, username: &str) -> Result<()> {
+/// What went with somebody who was removed.
+#[derive(Debug, Serialize)]
+pub struct Removed {
+    /// The active agents that they answered for. None of them has a token any more.
+    pub agents: Vec<StoppedAgent>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct StoppedAgent {
+    pub name: String,
+    /// The keys of the cards that it was working on.
+    pub released: Vec<String>,
+}
+
+/// Removes somebody, and stops the agents they created here: their tokens are revoked and their cards
+/// released. The agents themselves stay, for an admin who wants one to give it a new token.
+pub fn remove(app: &App, actor: &Actor, slug: &str, username: &str) -> Result<Removed> {
     app.write(|tx| {
         let access = Access::require(tx, actor, slug, Role::Admin)?;
         let missing = || Error::NotFound("member");
         let user = users::find_by_username(tx, username)?.ok_or_else(missing)?;
         let (role, _) = role_of(tx, &access, &user.id)?.ok_or_else(missing)?;
         if role == Role::Admin {
+            refuse_agents(actor)?;
             keep_an_admin(tx, &access, &user.id)?;
         }
+        let mut stopped = Vec::new();
+        for (id, name) in agents::of_user(tx, &access, &user.id)? {
+            tokens::revoke_all(tx, &id)?;
+            let released = claims::release_held(tx, &access, &id)?;
+            stopped.push(StoppedAgent { name, released });
+        }
+        let names: Vec<&str> = stopped.iter().map(|agent| agent.name.as_str()).collect();
         tx.execute(
             "DELETE FROM memberships WHERE workspace_id = ?1 AND user_id = ?2",
             (&access.workspace.id, &user.id),
@@ -107,10 +147,12 @@ pub fn remove(app: &App, actor: &Actor, slug: &str, username: &str) -> Result<()
                 verb: "removed",
                 subject_type: "member",
                 subject_id: &user.id,
-                payload: json!({ "username": user.username, "name": user.display_name }),
+                payload: json!({
+                    "username": user.username, "name": user.display_name, "agents": names,
+                }),
             },
         )?;
-        Ok(())
+        Ok(Removed { agents: stopped })
     })
 }
 

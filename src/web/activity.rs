@@ -154,10 +154,21 @@ fn describe_admin(lang: Language, event: &Event) -> Option<Html> {
             html! { "added " (name) " as " (role("role")) },
             html! { "adicionou " (name) " como " (role("role")) },
         ),
-        ("member", "removed") => lang.pick(
-            html! { "removed " (name) " from the workspace" },
-            html! { "removeu " (name) " do workspace" },
-        ),
+        ("member", "removed") => {
+            let agents = event.payload["agents"].as_array().into_iter().flatten();
+            let agents: Vec<&str> = agents.filter_map(|name| name.as_str()).collect();
+            let names = html! { em { (agents.join(", ")) } };
+            lang.pick(
+                html! {
+                    "removed " (name) " from the workspace"
+                    @if !agents.is_empty() { ", which revoked the tokens of " (names) }
+                },
+                html! {
+                    "removeu " (name) " do workspace"
+                    @if !agents.is_empty() { ", o que revogou os tokens de " (names) }
+                },
+            )
+        }
         ("agent", "created") => lang.pick(
             html! { "created the agent " (name) " as " (role("role")) },
             html! { "criou o agente " (name) " como " (role("role")) },

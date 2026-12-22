@@ -680,6 +680,7 @@ async fn activity_sentences_are_whole_in_each_language() {
         ("workspace", "card_prefix_changed", json!({"from": "A", "prefix": "B"}), "changed the prefix of the cards from A to B", "mudou o prefixo dos cards de A para B"),
         ("member", "added", json!({"name": "Rui", "role": "viewer"}), "added Rui as viewer", "adicionou Rui como leitor"),
         ("member", "removed", json!({"name": "Rui"}), "removed Rui from the workspace", "removeu Rui do workspace"),
+        ("member", "removed", json!({"name": "Rui", "agents": ["bot", "ci"]}), "removed Rui from the workspace, which revoked the tokens of bot, ci", "removeu Rui do workspace, o que revogou os tokens de bot, ci"),
         ("member", "role_changed", json!({"name": "Rui", "from": "viewer", "role": "member"}), "changed the role of Rui from viewer to member", "mudou o papel de Rui de leitor para membro"),
         ("agent", "created", json!({"name": "bot", "role": "member"}), "created the agent bot as member", "criou o agente bot como membro"),
         ("agent", "deactivated", json!({"name": "bot"}), "deactivated the agent bot", "desativou o agente bot"),
