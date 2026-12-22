@@ -181,17 +181,40 @@ async fn a_429_is_read_by_who_is_still_sending() {
 async fn a_large_body_is_not_read() {
     let w = World::new();
     let address = serve(&w).await;
-    // Said beforehand.
-    let mut client = Client::start(address, "POST /mcp\ncontent-length: 1048577").await;
-    assert!(client.answer().await.starts_with("HTTP/1.1 401 "));
-    assert!(client.closed().await < SOON);
+    let bot = w.agent("casa", "bot", Role::Member);
+    let card = serde_json::json!({ "title": "Login" });
+    let created = w.api(&bot.token, "POST", "/workspaces/casa/cards", Some(card));
+    assert_eq!(created.await.0, 201);
+    let files = "/api/v1/workspaces/casa/cards/CAS-1/attachments?name=a";
+    // Said beforehand, by who may not send at all, or sends more than a file can have.
+    for (request, size, status) in [
+        ("POST /mcp".to_owned(), 1_048_577, 401),
+        (format!("POST {files}"), 1_048_577, 401),
+        ("PUT /upload/unknown/a".to_owned(), 1_048_577, 404),
+        (
+            format!("POST {files}\nauthorization: Bearer {}", bot.token),
+            10 * 1_048_576 + 1,
+            413,
+        ),
+    ] {
+        let head = format!("{request}\ncontent-length: {size}");
+        let mut client = Client::start(address, &head).await;
+        let answer = client.answer().await;
+        let expected = format!("HTTP/1.1 {status} ");
+        assert!(answer.starts_with(&expected), "{request}: {answer}");
+        assert!(client.closed().await < SOON, "{request}");
+    }
 
     // Or found out: the writing fails once the server has had enough.
-    let mut client = Client::start(address, "POST /mcp\ntransfer-encoding: chunked").await;
-    assert!(client.answer().await.starts_with("HTTP/1.1 401 "));
     let piece = [&b"10000\r\n"[..], &[b' '; 0x10000], b"\r\n"].concat();
-    let endless = async { while client.0.write_all(&piece).await.is_ok() {} };
-    timeout(SOON, endless).await.expect("closed by its size");
+    for (request, status) in [("POST /mcp", 401), ("PUT /upload/unknown/a", 404)] {
+        let head = format!("{request}\ntransfer-encoding: chunked");
+        let mut client = Client::start(address, &head).await;
+        let expected = format!("HTTP/1.1 {status} ");
+        assert!(client.answer().await.starts_with(&expected), "{request}");
+        let endless = async { while client.0.write_all(&piece).await.is_ok() {} };
+        timeout(SOON, endless).await.expect("closed by its size");
+    }
 }
 
 #[tokio::test]
