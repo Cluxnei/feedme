@@ -208,7 +208,7 @@ and the description. It refuses:
 | | |
 |---|---|
 | Secrets | What gitleaks knows, and feedme's own tokens, codes, sessions and S3 keys: `.gitleaks.toml` |
-| Internal data | Public addresses, private ones outside tests and docs, names of machines, `user@host`, home directories, e-mail addresses outside example domains |
+| Internal data | Public addresses, private ones outside tests and docs, names of machines, `user@host`, home directories, e-mail addresses outside example domains, except in a trailer of a commit message (`Signed-off-by:`, `Co-authored-by:`) |
 | Files | Keys, `.env`, databases, dumps, backups, logs, archives, other binaries; images and videos that say where, by whom or with what they were made |
 | Changes | A merged migration edited or deleted; the changelog, the manifest or the version outside the release pull request; a file over 512 KB (2 MB for images where they belong); conflict markers; a `Cargo.lock` without a dependency of `Cargo.toml` |
 

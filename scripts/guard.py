@@ -101,9 +101,15 @@ HOME = re.compile(r"(?:(?<![\w.~}-])/(?:home|Users)/|\b[A-Za-z]:(?:\\{1,2}|/)[Uu
 
 EMAIL = re.compile(r"(?<![\w.+/-])([A-Za-z0-9][\w.+-]*)@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})(?![\w-])")
 RESERVED = re.compile(r"(?:^|\.)(?:example\.(?:com|org|net)|example|test|invalid|localhost)$", re.I)
-# The name before @ of an address that belongs to a service, not to a person.
 UNIT = re.compile(r"\.(?:service|timer|socket|target|path)$")  # of systemd: name@instance.service
-SERVICES = {("git", "github.com"), ("noreply", "github.com")}
+# Addresses of services, not of people: what git clones from, Dependabot, and what tools sign commits with.
+SERVICES = {
+    "git@github.com", "noreply@github.com", "support@github.com", "noreply@anthropic.com", "noreply@openai.com",
+    "cursoragent@cursor.com",
+}
+# `Signed-off-by: Name <address>`, the whole line. In a commit message it says no more than the commit's author does.
+TRAILER = re.compile(r"^(?:[A-Za-z]+-)+by: [^<>@]*<[^<>@\s]+@[^<>@\s]+>\s*$", re.I)
+MESSAGE = "commit message"
 NOREPLY = "users.noreply.github.com"
 
 HOSTS = {"host", "server", "hostname", "your-server", "servidor", "localhost", "example", "vps", "machine"}
@@ -143,8 +149,8 @@ def made_up_host(host):
     return host in HOSTS or host == "github.com" or host in OWN_PUBLIC or bool(RESERVED.search(host))
 
 
-def rules_of(text, path):
-    """The rules that this line breaks."""
+def rules_of(text, path, source=None):
+    """The rules that this line breaks: of a file, or else of what `source` says."""
     if any(address(m) and m not in KNOWN_PUBLIC and address(m).is_global and not address(m).is_multicast
            for m in IPV4.findall(text)):
         yield "public-address"
@@ -165,9 +171,10 @@ def rules_of(text, path):
         if any(name.rstrip(".").lower() not in MADE_UP for name in HOME.findall(text)):
             yield "home-directory"
     if "@" in text:
-        for user, host in EMAIL.findall(text):
+        signed = source == MESSAGE and TRAILER.match(text)
+        for user, host in [] if signed else EMAIL.findall(text):
             host = host.lower()
-            if not (RESERVED.search(host) or host == NOREPLY or UNIT.search(host) or (user.lower(), host) in SERVICES):
+            if not (RESERVED.search(host) or host == NOREPLY or UNIT.search(host) or "%s@%s" % (user.lower(), host) in SERVICES):
                 yield "email"
                 break
         if any(host.lower() not in HOSTS for host in LOGIN.findall(text)):
@@ -405,7 +412,7 @@ def look_at(raw, patch):
 
 def look_at_lines(lines):
     return [Finding(rule, line.path or line.source, line.number, line.commit)
-            for line in lines for rule in dict.fromkeys(rules_of(line.text, line.path))]
+            for line in lines for rule in dict.fromkeys(rules_of(line.text, line.path, line.source))]
 
 
 # ---------------------------------------------------------------- gitleaks
@@ -477,7 +484,7 @@ def look_at_commits(*revisions):
     leaks = AT_ONCE.submit(gitleaks, "git", "--log-opts=-m %s" % " ".join(revisions), ".")
     findings = look_at(git(*log, "--raw", "-z", *revisions, "--"), git(*log, "-p", "-U0", *revisions, "--"))
     messages = git_text("log", "-z", "--format=%H%n%B", *revisions, "--").split("\0")
-    findings += look_at_texts(("commit message", m[: m.index("\n")], m[m.index("\n") + 1 :]) for m in messages if "\n" in m)
+    findings += look_at_texts((MESSAGE, m[: m.index("\n")], m[m.index("\n") + 1 :]) for m in messages if "\n" in m)
     return findings + leaks.result()
 
 

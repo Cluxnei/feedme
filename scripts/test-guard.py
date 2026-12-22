@@ -73,12 +73,75 @@ class Lines(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual([], list(guard.rules_of(text, "src/x.rs")))
 
+    def test_trailers_of_a_commit_message(self):
+        person = made("Zeca <zeca@¦empresa.io>")
+        for name in ("Signed-off-by", "Co-authored-by", "Co-Authored-By", "Reviewed-by", "Tested-by"):
+            line = "%s: %s" % (name, person)
+            self.assertEqual([], list(guard.rules_of(line, None, guard.MESSAGE)), name)
+            for path, source in ((None, "title"), (None, "description"), ("docs/x.md", None)):
+                self.assertEqual(["email"], list(guard.rules_of(line, path, source)), (name, path, source))
+        for line in ("Ask " + person, "See Signed-off-by: " + person, "Signed-off-by: %s, and %s" % (person, person)):
+            self.assertEqual(["email"], list(guard.rules_of(line, None, guard.MESSAGE)), line)
+        # Only the address is let through.
+        self.assertIn("login", list(guard.rules_of(made("Signed-off-by: Zeca <ro¦ot@box7>"), None, guard.MESSAGE)))
+        # A tool is nobody, wherever it is.
+        for line in ("Co-authored-by: Claude <noreply@anthropic.com>", "Signed-off-by: dependabot[bot] <support@github.com>"):
+            for path, source in ((None, "description"), ("docs/x.md", None)):
+                self.assertEqual([], list(guard.rules_of(line, path, source)), line)
+
     def test_private_addresses_are_for_tests_and_docs(self):
         line = made("10.¦1.2.3")
         for path in ("tests/x.rs", "docs/x.md", "README.md", "scripts/test-x.sh"):
             self.assertEqual([], list(guard.rules_of(line, path)))
         # A description is neither.
         self.assertEqual(["private-address"], list(guard.rules_of(line, None)))
+
+
+# As Dependabot writes them, with crates that do not exist.
+DEPENDABOT = """build(deps): bump the rust group across 1 directory with 2 updates
+
+Bumps the rust group with 2 updates in the / directory: [made-up](https://github.com/made-up/made-up) and [other](https://github.com/x/other).
+
+| Package | From | To |
+| --- | --- | --- |
+| [made-up](https://github.com/made-up/made-up) | `1.0.228` | `1.0.229` |
+| [other](https://github.com/x/other) | `0.12.3+1.2.3` | `0.13.0-rc.1` |
+
+Updates `made-up` from 1.0.228 to 1.0.229
+- [Release notes](https://github.com/made-up/made-up/releases)
+- [Changelog](https://github.com/made-up/made-up/blob/main/CHANGELOG.md)
+- [Commits](https://github.com/made-up/made-up/compare/v1.0.228...v1.0.229)
+"""
+NOTES = """
+<details>
+<summary>Release notes</summary>
+<blockquote>
+<h2>v1.0.229</h2>
+<ul>
+<li>Fix <code>a::b</code> over ssh, by <a href="https://github.com/zeca"><code>@zeca</code></a> in
+<a href="https://redirect.github.com/made-up/made-up/pull/12">made-up/made-up#12</a></li>
+<li><a href="https://github.com/made-up/made-up/commit/0123456789abcdef0123456789abcdef01234567"><code>0123456</code></a> Release</li>
+</ul>
+</blockquote>
+</details>
+<br />
+
+[![Dependabot compatibility score](https://dependabot-badges.githubapp.com/badges/compatibility_score?dependency-name=made-up&package-manager=cargo&previous-version=1.0.228&new-version=1.0.229)](https://docs.github.com/en/github/managing-security-vulnerabilities/about-dependabot-security-updates)
+
+- `@dependabot rebase` will rebase this PR
+"""
+SIGNED = """
+---
+updated-dependencies:
+- dependency-name: made-up
+  dependency-version: 1.0.229
+  dependency-type: direct:production
+  update-type: version-update:semver-patch
+  dependency-group: rust
+...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+"""
 
 
 def png(*chunks):
@@ -349,6 +412,13 @@ class Clone(unittest.TestCase):
         done, summary = self.pull_request(body="fine", fork=True)
         self.assertEqual(0, done.returncode, done.stdout)
         self.assertIn("New crate: `new-one` 1.2.0", summary)
+
+    def test_ci_on_dependabot(self):
+        self.write("Cargo.lock", self.lock("1.0.0", "axum").replace("1.2.0", "1.2.1"))
+        self.commit(DEPENDABOT + SIGNED + made("Co-authored-by: Zeca <zeca@¦empresa.io>\n"))
+        done, summary = self.pull_request(DEPENDABOT.splitlines()[0], DEPENDABOT + NOTES, "dependabot/cargo/rust-0123456789")
+        self.assertEqual(0, done.returncode, done.stdout)
+        self.assertIn("Changed crate: `axum` 1.2.0 → 1.2.1", summary)
 
     def test_ci_on_what_may_not_change(self):
         self.write("migrations/0001_x.sql", "CREATE TABLE x (y, z);\n")
