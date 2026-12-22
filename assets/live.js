@@ -28,7 +28,7 @@
     state.loading = true;
     state.stale = false;
     try {
-      const response = await fetch(region.dataset.live);
+      const response = await fetch(region.dataset.live, { headers: { 'X-Page-Language': root.lang } });
       // The session ended, or the page is gone: let a full load say so.
       if (response.redirected || (response.status >= 400 && response.status < 500)) return location.reload();
       if (!response.ok) throw new Error(response.status);
@@ -115,16 +115,16 @@
     if (key === 'Tab') document.activeElement.closest('.card')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
 
-  // ---- Relative times, worded as ui::relative_time does ----
+  // ---- Relative times, counted as ui::relative_time does, in the words the page brings ----
 
+  const [now, ...ago] = body.dataset.ago.split('|');
   setInterval(() => {
     for (const time of document.querySelectorAll('time[datetime]')) {
       const minutes = Math.floor((Date.now() - Date.parse(time.dateTime)) / 60000);
       if (minutes >= 10080) continue;
-      time.textContent = minutes < 1 ? 'agora'
-        : minutes < 60 ? `há ${minutes} min`
-        : minutes < 1440 ? `há ${Math.floor(minutes / 60)} h`
-        : `há ${Math.floor(minutes / 1440)} d`;
+      const unit = minutes < 60 ? 0 : minutes < 1440 ? 1 : 2;
+      time.textContent = minutes < 1 ? now
+        : ago[unit].replace('{}', Math.floor(minutes / [1, 60, 1440][unit]));
     }
   }, 30000);
 })();

@@ -268,6 +268,7 @@ async fn browse(w: &World, path: &str) -> String {
     let request = Request::builder()
         .uri(path)
         .header(header::COOKIE, format!("feedme_session={session}"))
+        .header(header::ACCEPT_LANGUAGE, "pt-BR")
         .body(Body::empty())
         .unwrap();
     let response = w.send(request).await;

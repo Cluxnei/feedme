@@ -1,59 +1,75 @@
-//! /design: every component, with sample data. Public, since it shows nothing real.
+//! /design: every component, with sample data, in either language. Public, since it shows nothing
+//! real.
 
 use axum::extract::Query;
 use axum::{Router, routing::get};
 use maud::{Html, html};
 use serde::Deserialize;
 
-use crate::App;
 use crate::ui::layout::{Document, document};
 use crate::ui::samples;
+use crate::{App, Language};
 
 pub fn router() -> Router<App> {
     Router::new().route("/design", get(show))
 }
 
 #[derive(Deserialize)]
-struct Theme {
+struct Options {
     theme: Option<String>,
+    language: Option<Language>,
 }
 
 const TOKENS: [&str; 7] = ["bg", "surface", "line", "text", "muted", "accent", "ok"];
 
-async fn show(Query(Theme { theme }): Query<Theme>) -> Html {
+async fn show(reader: Language, Query(Options { theme, language }): Query<Options>) -> Html {
+    let lang = language.unwrap_or(reader);
     let theme = theme
         .as_deref()
         .filter(|theme| matches!(*theme, "light" | "dark"));
-    let options = [
-        (None, "Sistema"),
-        (Some("light"), "Claro"),
-        (Some("dark"), "Escuro"),
+    let themes = [
+        (None, lang.pick("System", "Sistema")),
+        (Some("light"), lang.pick("Light", "Claro")),
+        (Some("dark"), lang.pick("Dark", "Escuro")),
     ];
+    let url = |theme: Option<&str>, lang: Language| {
+        let theme = theme.map(|theme| format!("&theme={theme}"));
+        format!(
+            "/design?language={}{}",
+            lang.code(),
+            theme.unwrap_or_default()
+        )
+    };
     let content = html! {
         main.design {
             div.page-header {
                 h1 { "Design system" }
-                nav.row aria-label="Tema" {
-                    @for (option, label) in options {
-                        a href={ "/design" @if let Some(option) = option { "?theme=" (option) } }
+                nav.row aria-label=(lang.pick("Language", "Idioma")) {
+                    @for option in Language::ALL {
+                        a href=(url(theme, option)) lang=(option.code())
+                          aria-current=[(option == lang).then_some("true")] { (option.name()) }
+                    }
+                }
+                nav.row aria-label=(lang.pick("Theme", "Tema")) {
+                    @for (option, label) in themes {
+                        a href=(url(option, lang))
                           aria-current=[(option == theme).then_some("true")] { (label) }
                     }
                 }
             }
             section {
-                h2 { "Cores" }
+                h2 { (lang.pick("Colours", "Cores")) }
                 div.row { @for token in TOKENS { span class={ "swatch " (token) } { (token) } } }
             }
-            @for (title, component) in samples() {
+            @for (title, component) in samples(lang) {
                 section { h2 { (title) } (component) }
             }
         }
     };
     document(
         Document {
-            title: "Design system",
             theme,
-            events: None,
+            ..Document::new(lang, "Design system")
         },
         content,
     )

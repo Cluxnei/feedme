@@ -1,6 +1,8 @@
 use rusqlite::types::{Assign, FromSql, FromSqlResult, ToSql, ValueRef};
 use serde::{Serialize, Serializer};
 
+use crate::Language;
+
 /// Unix milliseconds: an integer in SQLite, RFC 3339 in JSON.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Timestamp(pub i64);
@@ -22,14 +24,16 @@ impl Timestamp {
         self.utc().to_string()
     }
 
-    /// `22/12/2026 14:03 UTC`
-    pub fn absolute(self) -> String {
-        self.utc().strftime("%d/%m/%Y %H:%M UTC").to_string()
+    /// `22 Dec 2026, 14:03 UTC`, or `22/12/2026 14:03 UTC`
+    pub fn absolute(self, lang: Language) -> String {
+        let format = lang.pick("%-d %b %Y, %H:%M UTC", "%d/%m/%Y %H:%M UTC");
+        self.utc().strftime(format).to_string()
     }
 
-    /// `22/12/2026`
-    pub fn date(self) -> String {
-        self.utc().strftime("%d/%m/%Y").to_string()
+    /// `22 Dec 2026`, or `22/12/2026`
+    pub fn date(self, lang: Language) -> String {
+        let format = lang.pick("%-d %b %Y", "%d/%m/%Y");
+        self.utc().strftime(format).to_string()
     }
 }
 

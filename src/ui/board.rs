@@ -3,6 +3,7 @@
 use maud::{Html, html};
 
 use super::{Sample, Status, Who, avatar, relative_time, status, tag};
+use crate::Language;
 use crate::time::Timestamp;
 
 pub struct Card<'a> {
@@ -24,24 +25,24 @@ pub struct Card<'a> {
 }
 
 /// The accent border says somebody is working on the card right now.
-pub fn card(card: &Card) -> Html {
+pub fn card(lang: Language, card: &Card) -> Html {
     let working = matches!(card.status, Status::Working);
     html! {
         article id={ "card-" (card.id) } class={ "card" @if working { " working" } } {
             a.card-title href=(card.href) { span.key { (card.key) } " " (card.title) }
             @if card.priority.is_some() || !card.labels.is_empty() {
                 div.row {
-                    @if let Some(words) = card.priority { (priority(words, true)) }
+                    @if let Some(words) = card.priority { (priority(lang, words, true)) }
                     @for label in card.labels { (tag(label)) }
                 }
             }
             div.card-foot {
-                @if let Some(who) = card.assignee { (avatar(who)) }
-                (status(card.status))
-                @if card.expired { span { "· claim expirado" } }
+                @if let Some(who) = card.assignee { (avatar(lang, who)) }
+                (status(lang, card.status))
+                @if card.expired { span { (lang.pick("· claim expired", "· claim expirado")) } }
                 span.card-when {
-                    @if card.comments > 0 { (comment_count(card.comments)) }
-                    (relative_time(card.updated_at))
+                    @if card.comments > 0 { (comment_count(lang, card.comments)) }
+                    (relative_time(lang, card.updated_at))
                 }
             }
         }
@@ -49,10 +50,10 @@ pub fn card(card: &Card) -> Html {
 }
 
 /// A balloon and a number: words would not fit beside the rest of the foot.
-fn comment_count(count: usize) -> Html {
+fn comment_count(lang: Language, count: usize) -> Html {
     let label = match count {
-        1 => "1 comentário".to_owned(),
-        _ => format!("{count} comentários"),
+        1 => lang.pick("1 comment", "1 comentário").to_owned(),
+        _ => format!("{count} {}", lang.pick("comments", "comentários")),
     };
     html! {
         span role="img" aria-label=(label) title=(label) {
@@ -62,16 +63,16 @@ fn comment_count(count: usize) -> Html {
     }
 }
 
-pub fn priority(words: &str, high: bool) -> Html {
+pub fn priority(lang: Language, words: &str, high: bool) -> Html {
     html! {
-        @if high { span.priority title="Prioridade" { "↑ " (words) } }
-        @else { span.muted { "prioridade " (words) } }
+        @if high { span.priority title=(lang.pick("Priority", "Prioridade")) { "↑ " (words) } }
+        @else { span.muted { (lang.pick(html! { (words) " priority" }, html! { "prioridade " (words) })) } }
     }
 }
 
 /// Columns, side by side. On a narrow screen they scroll sideways, one at a time.
-pub fn board(columns: Html) -> Html {
-    html! { div.board tabindex="0" role="region" aria-label="Colunas do board" { (columns) } }
+pub fn board(lang: Language, columns: Html) -> Html {
+    html! { div.board tabindex="0" role="region" aria-label=(lang.pick("Board columns", "Colunas do board")) { (columns) } }
 }
 
 pub fn column(id: &str, name: &str, count: usize, cards: Html) -> Html {
@@ -83,15 +84,18 @@ pub fn column(id: &str, name: &str, count: usize, cards: Html) -> Html {
     }
 }
 
-pub fn samples() -> Vec<Sample> {
+pub fn samples(lang: Language) -> Vec<Sample> {
     let ago = |minutes: i64| Timestamp::now().plus_seconds(-60 * minutes);
     let base = Card {
         id: "1",
         key: "FM-1",
-        title: "Limitar tentativas de login por endereço",
+        title: lang.pick(
+            "Limit login attempts per address",
+            "Limitar tentativas de login por endereço",
+        ),
         href: "#card-1",
-        labels: &["api", "segurança"],
-        priority: Some("alta"),
+        labels: &["api", lang.pick("security", "segurança")],
+        priority: Some(lang.pick("high", "alta")),
         status: Status::Working,
         expired: false,
         assignee: Some(Who::Agent("codex-api")),
@@ -101,7 +105,10 @@ pub fn samples() -> Vec<Sample> {
     let blocked = Card {
         id: "2",
         key: "FM-2",
-        title: "Publicar a imagem Docker a cada versão",
+        title: lang.pick(
+            "Publish the Docker image with each version",
+            "Publicar a imagem Docker a cada versão",
+        ),
         href: "#card-2",
         labels: &["infra"],
         priority: None,
@@ -114,7 +121,10 @@ pub fn samples() -> Vec<Sample> {
     let open = Card {
         id: "3",
         key: "FM-3",
-        title: "Exportar uma página da wiki em markdown",
+        title: lang.pick(
+            "Export a wiki page as markdown",
+            "Exportar uma página da wiki em markdown",
+        ),
         href: "#card-3",
         labels: &[],
         priority: None,
@@ -127,7 +137,10 @@ pub fn samples() -> Vec<Sample> {
     let done = Card {
         id: "4",
         key: "FM-4",
-        title: "Esquema do banco e migrações",
+        title: lang.pick(
+            "Database schema and migrations",
+            "Esquema do banco e migrações",
+        ),
         href: "#card-4",
         labels: &["infra"],
         priority: None,
@@ -138,11 +151,14 @@ pub fn samples() -> Vec<Sample> {
         updated_at: ago(9000),
     };
     vec![(
-        "Coluna do board e card",
-        board(html! {
-            (column("todo", "A fazer", 1, card(&open)))
-            (column("doing", "Em andamento", 2, html! { (card(&base)) (card(&blocked)) }))
-            (column("done", "Feito", 1, card(&done)))
-        }),
+        lang.pick("Board column and card", "Coluna do board e card"),
+        board(
+            lang,
+            html! {
+                (column("todo", lang.pick("To do", "A fazer"), 1, card(lang, &open)))
+                (column("doing", lang.pick("In progress", "Em andamento"), 2, html! { (card(lang, &base)) (card(lang, &blocked)) }))
+                (column("done", lang.pick("Done", "Feito"), 1, card(lang, &done)))
+            },
+        ),
     )]
 }

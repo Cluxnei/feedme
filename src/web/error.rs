@@ -1,10 +1,13 @@
-use axum::http::StatusCode;
+use axum::Extension;
+use axum::extract::Request;
+use axum::http::{StatusCode, header};
+use axum::middleware::Next;
 use axum::response::{IntoResponse, Redirect, Response};
-use maud::html;
+use maud::{Html, html};
 
-use crate::Error;
 use crate::ui::empty_state;
 use crate::ui::layout::{Document, document};
+use crate::{Error, Language};
 
 pub type WebResult<T> = Result<T, WebError>;
 
@@ -36,31 +39,69 @@ impl IntoResponse for WebError {
         if let Error::Internal(cause) = &error {
             tracing::error!("{cause:#}");
         }
-        let (title, text) = match &error {
-            Error::NotFound(_) => (
-                "Página não encontrada",
+        let status = StatusCode::from_u16(error.status()).expect("a valid status");
+        (status, Extension(Failure)).into_response()
+    }
+}
+
+/// Marks an answer that `pages` has yet to give a body.
+#[derive(Clone)]
+struct Failure;
+
+/// Writes the error pages: only here is the reader's language known. The refusals of axum itself,
+/// such as a query that does not parse, come as plain text or as nothing, and get a page too.
+pub async fn pages(lang: Language, request: Request, next: Next) -> Response {
+    let (mut parts, body) = next.run(request).await.into_parts();
+    let bare = match parts.headers.get(header::CONTENT_TYPE) {
+        Some(kind) => kind.as_bytes().starts_with(b"text/plain"),
+        None => true,
+    };
+    let refused = parts.status.is_client_error() && bare;
+    if parts.extensions.get::<Failure>().is_none() && !refused {
+        return Response::from_parts(parts, body);
+    }
+    parts.headers.remove(header::CONTENT_LENGTH);
+    parts.headers.remove(header::CONTENT_TYPE);
+    let page = page(lang, parts.status);
+    (parts, page).into_response()
+}
+
+fn page(lang: Language, status: StatusCode) -> Html {
+    let (title, text) = match status {
+        StatusCode::NOT_FOUND => (
+            lang.pick("Page not found", "Página não encontrada"),
+            lang.pick(
+                "It does not exist, or you do not have access to it.",
                 "Ela não existe, ou você não tem acesso a ela.",
             ),
-            Error::Forbidden(_) => (
-                "Sem permissão",
+        ),
+        StatusCode::FORBIDDEN => (
+            lang.pick("Not allowed", "Sem permissão"),
+            lang.pick(
+                "You do not have permission to do this. If you sent a form, reload the page and try again.",
                 "Você não tem permissão para isso. Se enviou um formulário, recarregue a página e tente de novo.",
             ),
-            Error::Internal(_) => ("Algo deu errado", "O erro foi registrado. Tente de novo."),
-            _ => (
-                "Pedido inválido",
+        ),
+        StatusCode::INTERNAL_SERVER_ERROR => (
+            lang.pick("Internal error", "Algo deu errado"),
+            lang.pick(
+                "The error was logged. Try again.",
+                "O erro foi registrado. Tente de novo.",
+            ),
+        ),
+        _ => (
+            lang.pick("Invalid request", "Pedido inválido"),
+            lang.pick(
+                "Check the address, or go back and try again.",
                 "Confira o endereço ou volte e tente de novo.",
             ),
-        };
-        let page = document(
-            Document {
-                title,
-                ..Document::default()
-            },
-            html! {
-                main.single { (empty_state(title, html! { (text) " " a href="/" { "Ir para o início" } })) }
-            },
-        );
-        let status = StatusCode::from_u16(error.status()).expect("a valid status");
-        (status, page).into_response()
-    }
+        ),
+    };
+    let text = html! {
+        (text) " " a href="/" { (lang.pick("Go to the start page", "Ir para o início")) }
+    };
+    document(
+        Document::new(lang, title),
+        html! { main.single { (empty_state(title, text)) } },
+    )
 }

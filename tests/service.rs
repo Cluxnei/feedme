@@ -10,7 +10,7 @@ use feedme::service::search::Entry;
 use feedme::service::{
     Access, Actor, Role, agents, events, members, search, tokens, users, workspaces,
 };
-use feedme::{Error, Result};
+use feedme::{Error, Language, Result};
 use serde_json::json;
 
 fn all() -> PageRequest {
@@ -93,7 +93,13 @@ fn only_instance_admins_create_users_and_workspaces() {
             "forbidden"
         );
         assert_eq!(
-            code(workspaces::create(&w.app, actor, "x", "X")),
+            code(workspaces::create(
+                &w.app,
+                actor,
+                "x",
+                "X",
+                Language::English
+            )),
             "forbidden"
         );
     }

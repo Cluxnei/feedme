@@ -16,7 +16,7 @@ use feedme::service::board::claims::{self, ClaimRequest};
 use feedme::service::board::{Kind, Place, Priority, comments};
 use feedme::service::events::{self, Event, Filter};
 use feedme::service::{Actor, Role, agents, members, search, users, wiki, workspaces};
-use feedme::{App, Config, Result};
+use feedme::{App, Config, Language, Result};
 use serde_json::json;
 
 fn all() -> PageRequest {
@@ -259,7 +259,25 @@ fn nothing_of_another_workspace_can_be_referred_to() {
 // ---- Boards, columns, keys ----
 
 #[test]
-fn workspaces_that_existed_get_a_board() {
+fn new_boards_speak_the_language_of_the_workspace() {
+    let w = World::new();
+    workspaces::create(&w.app, &w.root, "home", "Home", Language::English).unwrap();
+    for (slug, expected) in [
+        ("home", ["To do", "In progress", "Done"]),
+        ("casa", ["A fazer", "Em andamento", "Feito"]),
+    ] {
+        boards::create(&w.app, &w.root, slug, "Second").unwrap();
+        for board in ["Board", "Second"] {
+            let board = boards::get(&w.app, &w.root, slug, Some(board)).unwrap();
+            let columns = board.columns.iter().map(|c| (c.name.as_str(), c.kind));
+            let kinds = [Kind::Todo, Kind::Doing, Kind::Done];
+            assert!(columns.eq(expected.into_iter().zip(kinds)), "{slug}");
+        }
+    }
+}
+
+#[test]
+fn workspaces_that_existed_get_a_board_in_portuguese() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("old.db");
     let old = rusqlite::Connection::open(&path).unwrap();
@@ -273,7 +291,7 @@ fn workspaces_that_existed_get_a_board() {
     .unwrap();
     drop(old);
     let app = App::open(Config::new(path)).unwrap();
-    workspaces::create(&app, &Actor::System, "nova", "Nova").unwrap();
+    workspaces::create(&app, &Actor::System, "nova", "Nova", Language::Portuguese).unwrap();
     let mut ids = HashSet::new();
     for (slug, prefix) in [("casa", "CAS"), ("7-a", "C7A"), ("nova", "NOV")] {
         let board = boards::get(&app, &Actor::System, slug, None).unwrap();
@@ -1175,6 +1193,7 @@ impl<'w> Browser<'w> {
             .method(method)
             .uri(path)
             .header(header::COOKIE, &self.1)
+            .header(header::ACCEPT_LANGUAGE, "pt-BR")
             .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
             .body(Body::from(body))
             .unwrap();

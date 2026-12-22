@@ -1,11 +1,12 @@
 //! The web UI, for people: server-rendered pages behind a session cookie. It reads; its only
-//! writes are logging in and out, and commenting.
+//! writes are logging in and out, commenting, and a cookie with the language.
 
 mod activity;
 mod assets;
 mod board;
 mod design;
 mod error;
+mod language;
 mod live;
 mod login;
 mod search;
@@ -29,6 +30,7 @@ pub fn router() -> Router<App> {
         .route("/workspaces", get(workspaces::picker))
         .route("/w/{ws}", get(workspaces::open))
         .merge(login::router())
+        .merge(language::router())
         .merge(board::router())
         .merge(wiki::router())
         .merge(activity::router())
@@ -38,6 +40,7 @@ pub fn router() -> Router<App> {
         .merge(assets::router())
         .fallback(async || WebError::from(Error::NotFound("page")))
         .layer(middleware::from_fn(same_origin))
+        .layer(middleware::from_fn(error::pages))
 }
 
 /// Refuses writes that a browser says come from another site, before any handler. Every form also

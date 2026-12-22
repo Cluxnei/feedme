@@ -4,7 +4,7 @@ use anyhow::{Context, bail};
 use clap::Subcommand;
 
 use crate::service::{Actor, Role, agents, members, tokens, users, workspaces};
-use crate::{App, Config};
+use crate::{App, Config, Language};
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -30,6 +30,9 @@ enum Command {
         /// The first workspace's name [default: its slug]
         #[arg(long)]
         workspace_name: Option<String>,
+        /// The language of the columns that its boards start with
+        #[arg(long, value_enum, default_value = "en")]
+        language: Language,
     },
     /// Create a user. Asks for a password
     CreateUser {
@@ -60,6 +63,9 @@ enum Command {
         /// The name people see [default: the slug]
         #[arg(long)]
         name: Option<String>,
+        /// The language of the columns that its boards start with
+        #[arg(long, value_enum, default_value = "en")]
+        language: Language,
         /// The instance admin who creates it, and becomes its first admin
         #[arg(long = "as", value_name = "USERNAME")]
         acting: String,
@@ -96,6 +102,7 @@ pub fn run(args: Args) -> anyhow::Result<()> {
             display_name,
             workspace,
             workspace_name,
+            language,
         } => {
             let new = users::NewUser {
                 username,
@@ -106,7 +113,7 @@ pub fn run(args: Args) -> anyhow::Result<()> {
             let user = users::create_first_admin(&app, &actor, new).map_err(super::explain)?;
             println!("created admin {}", user.username);
             let name = workspace_name.as_deref().unwrap_or(&workspace);
-            workspaces::create(&app, &Actor::user(user.id), &workspace, name)
+            workspaces::create(&app, &Actor::user(user.id), &workspace, name, language)
                 .map_err(super::explain)
                 .context("the admin was created, but not the workspace: use create-workspace")?;
             println!("created workspace {workspace}");
@@ -138,10 +145,16 @@ pub fn run(args: Args) -> anyhow::Result<()> {
                 .map_err(super::explain)?;
             println!("password changed, and {username} signed out everywhere");
         }
-        Command::CreateWorkspace { slug, name, acting } => {
+        Command::CreateWorkspace {
+            slug,
+            name,
+            language,
+            acting,
+        } => {
             let user = users::by_username(&app, &actor, &acting).map_err(super::explain)?;
             let name = name.as_deref().unwrap_or(&slug);
-            workspaces::create(&app, &Actor::user(user.id), &slug, name).map_err(super::explain)?;
+            workspaces::create(&app, &Actor::user(user.id), &slug, name, language)
+                .map_err(super::explain)?;
             println!("created workspace {slug}");
         }
         Command::SetMember {

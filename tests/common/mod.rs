@@ -5,7 +5,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode, header};
 use feedme::service::{Actor, Role, agents, members, tokens, users, workspaces};
-use feedme::{App, Config, http};
+use feedme::{App, Config, Language, http};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use tempfile::TempDir;
@@ -43,8 +43,8 @@ impl World {
         let ana = user("ana", false);
         let rui = user("rui", false);
         let outsider = user("outsider", false);
-        workspaces::create(&app, &root, "casa", "Casa").unwrap();
-        workspaces::create(&app, &root, "loja", "Loja").unwrap();
+        workspaces::create(&app, &root, "casa", "Casa", Language::Portuguese).unwrap();
+        workspaces::create(&app, &root, "loja", "Loja", Language::Portuguese).unwrap();
         members::set(&app, &root, "casa", "ana", Role::Member).unwrap();
         members::set(&app, &root, "casa", "rui", Role::Viewer).unwrap();
         Self {

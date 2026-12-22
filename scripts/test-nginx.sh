@@ -66,7 +66,8 @@ attempt() {
     page=$(from "$address" -i "https://$domain/login")
     grep -qi '^set-cookie: feedme_login=.*; Secure' <<<"$page" || fail "the cookie is not Secure"
     cookie=$(sed -n 's/^set-cookie: \(feedme_login=[^;]*\).*/\1/Ip' <<<"$page")
-    csrf=$(grep -o 'name="csrf"[^>]*value="[^"]*"' <<<"$page" | sed 's/.*value="//; s/"$//')
+    # The first form's: the language switcher has a field with the same token.
+    csrf=$(grep -o 'name="csrf"[^>]*value="[^"]*"' <<<"$page" | sed -n '1{s/.*value="//; s/"$//; p}')
     from "$address" -o /dev/null -w '%{http_code}' -H "Cookie: $cookie" --data-urlencode "csrf=$csrf" \
         -d 'username=nobody&password=wrong password' "$@" "https://$domain/login"
 }

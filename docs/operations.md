@@ -14,6 +14,10 @@ feedme admin set-member --workspace loja --username rui --role member
 feedme admin create-agent --workspace casa --name codex-api --as ana   # prints its token, once
 ```
 
+`init` and `create-workspace` take `--language en` or `--language pt-BR`, English by default: the language of the
+columns that the workspace's boards start with. It cannot be changed later, but columns can be renamed. The web
+UI is in the language of whoever reads it, whatever the workspace's.
+
 In a container, run them with `docker exec -it <container> /feedme admin …` (`-i` alone to pipe a password).
 
 An agent that is an admin of its workspace can also manage members, agents and tokens through the

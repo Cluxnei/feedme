@@ -10,6 +10,7 @@ pub mod cli;
 pub mod db;
 pub mod error;
 pub mod http;
+pub mod language;
 pub mod mcp;
 pub mod page;
 pub mod service;
@@ -19,3 +20,4 @@ pub mod web;
 
 pub use app::{App, Config};
 pub use error::{Error, Result};
+pub use language::Language;

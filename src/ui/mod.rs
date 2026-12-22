@@ -1,7 +1,8 @@
 //! The design system: plain functions from data to markup, with no access to the database.
 //!
 //! Each component lives in its own file with its samples, which `/design` shows; its styles are
-//! in the stylesheet of the same name under assets/css, or in components.css when small.
+//! in the stylesheet of the same name under assets/css, or in components.css when small. One that
+//! says anything takes the reader's language first, and words it with `Language::pick`.
 
 pub mod activity;
 pub mod avatar;
@@ -26,6 +27,8 @@ pub use markdown::markdown;
 
 use maud::Html;
 
+use crate::Language;
+
 /// The product's name, wherever people see it. The only place to change it.
 pub const PRODUCT: &str = "feedme";
 
@@ -33,21 +36,21 @@ pub const PRODUCT: &str = "feedme";
 pub type Sample = (&'static str, Html);
 
 /// Everything on /design, in order. A module adds its components to its own file's `samples`.
-pub fn samples() -> Vec<Sample> {
+pub fn samples(lang: Language) -> Vec<Sample> {
     [
-        brand::samples(),
-        shell::samples(),
-        avatar::samples(),
-        basics::samples(),
-        board::samples(),
-        markdown::samples(),
-        tree::samples(),
-        diff::samples(),
-        wiki::samples(),
-        activity::samples(),
-        comment::samples(),
-        search::samples(),
-        login::samples(),
+        brand::samples(lang),
+        shell::samples(lang),
+        avatar::samples(lang),
+        basics::samples(lang),
+        board::samples(lang),
+        markdown::samples(lang),
+        tree::samples(lang),
+        diff::samples(lang),
+        wiki::samples(lang),
+        activity::samples(lang),
+        comment::samples(lang),
+        search::samples(lang),
+        login::samples(lang),
     ]
     .into_iter()
     .flatten()
