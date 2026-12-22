@@ -2,7 +2,6 @@
 
 use std::fs;
 use std::io::{BufRead, IsTerminal, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -11,6 +10,7 @@ use super::Connection;
 use super::failure::{AUTH, Failure, OTHER, Result};
 use super::http::{Client, Server};
 use super::output::{Output, text};
+use crate::os;
 
 #[derive(Serialize, Deserialize)]
 struct Saved {
@@ -29,16 +29,10 @@ fn path() -> Result<PathBuf> {
     if let Some(path) = variable("FEEDME_CONFIG") {
         return Ok(path.into());
     }
-    let base = match (variable("XDG_CONFIG_HOME"), variable("HOME")) {
-        (Some(config), _) => PathBuf::from(config),
-        (None, Some(home)) => PathBuf::from(home).join(".config"),
-        (None, None) => {
-            return Err(Failure::usage(
-                "there is no home directory to keep a config file in: set FEEDME_CONFIG",
-            ));
-        }
-    };
-    Ok(base.join("feedme/config.json"))
+    let base = os::config_directory(variable).ok_or_else(|| {
+        Failure::usage("there is no home directory to keep a config file in: set FEEDME_CONFIG")
+    })?;
+    Ok(base.join("feedme").join("config.json"))
 }
 
 fn load() -> Result<Option<Saved>> {
@@ -155,19 +149,13 @@ fn read_token() -> Result<String> {
 /// Through a new file, so that the token is never in one that others can read, nor half written.
 fn save(path: &std::path::Path, saved: &Saved) -> std::io::Result<()> {
     if let Some(parent) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
-        let mut builder = fs::DirBuilder::new();
-        builder.recursive(true).mode(0o700).create(parent)?;
+        os::private_directory(parent)?;
     }
     let mut new = path.as_os_str().to_owned();
     new.push(format!(".{}.new", std::process::id()));
     let new = PathBuf::from(new);
     let write = || {
-        let mut options = fs::OpenOptions::new();
-        let mut file = options
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&new)?;
+        let mut file = os::private_file(&new, true)?;
         file.write_all(&serde_json::to_vec_pretty(saved)?)?;
         file.write_all(b"\n")?;
         file.sync_all()?;
