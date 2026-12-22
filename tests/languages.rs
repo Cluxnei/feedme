@@ -498,6 +498,10 @@ fn furnish(w: &World) -> Vec<String> {
         "",
         "/log",
         "/log?limit=2",
+        "/usage",
+        "/usage?window=week",
+        "/usage?window=hour&kind=address",
+        "/usage?kind=agent",
         "?limit=1",
         "/find?kind=agent&name=zz",
         "/users/ana",
@@ -511,6 +515,19 @@ fn furnish(w: &World) -> Vec<String> {
         paths.push(format!("/admin{path}"));
     }
     paths.push("/w/loja/board".into());
+    // Every flag there is.
+    w.raw()
+        .execute(
+            "INSERT INTO usage SELECT unixepoch() / 3600, 'address', 'zz', 100000, 100000, 100, 100",
+            [],
+        )
+        .unwrap();
+    w.raw()
+        .execute_batch(
+            "INSERT INTO usage_storage SELECT id, 1, 0 FROM workspaces;
+             INSERT INTO usage_storage SELECT id, unixepoch() / 3600, 99999999 FROM workspaces;",
+        )
+        .unwrap();
     // Pages with nothing to show, and those outside a workspace.
     for path in [
         "board",
@@ -632,6 +649,8 @@ async fn design_shows_either_language() {
         "Rui Costa",
         "abuse@example.org",
         "accent",
+        "bookshop",
+        "promo/blaster",
         "api",
         "bug",
         "claude",

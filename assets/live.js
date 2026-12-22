@@ -32,7 +32,9 @@
     try {
       const response = await fetch(region.dataset.live, { headers: { 'X-Page-Language': root.lang } });
       // The session ended, or the page is gone: let a full load say so.
-      if (response.redirected || (response.status >= 400 && response.status < 500)) return location.reload();
+      // Not when asked to wait (429): that passes.
+      const gone = response.status >= 400 && response.status < 500 && response.status !== 429;
+      if (response.redirected || gone) return location.reload();
       if (!response.ok) throw new Error(response.status);
       const html = await response.text();
       if (inUse(region)) state.stale = true;

@@ -44,28 +44,78 @@ pub(super) fn hash_secret(secret: &str) -> Vec<u8> {
 const USE_KEPT_FOR: i64 = 60;
 
 /// Who a credential belongs to, right now, unless they are suspended. Long-lived connections ask again
-/// as they go. A refused call leaves no trace: the token's use is written only for one that gets in.
+/// as they go; a request comes in through `admit`.
 pub fn authenticate(app: &App, credential: &Credential) -> Result<Actor> {
-    let mut stale = None;
-    let actor = app.read(|connection| match credential {
+    let identified = identify(app, credential)?;
+    keep_use(app, &identified);
+    Ok(identified.actor)
+}
+
+/// `authenticate` for a new request, which is counted, and refused if whoever sends it sends far too
+/// many (`usage`). `client` is the address it came from: only a credential that is not accepted counts
+/// against it.
+pub fn admit(app: &App, credential: &Credential, client: &str) -> Result<Actor> {
+    match identify(app, credential) {
+        Ok(identified) => {
+            app.usage()
+                .request(&identified.actor, identified.workspace_id.as_deref())?;
+            keep_use(app, &identified);
+            Ok(identified.actor)
+        }
+        Err(error @ (Error::Unauthenticated | Error::Suspended(_))) => {
+            app.usage().refused(client)?;
+            Err(error)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// `admit` for a request that came with no credential where it takes one.
+pub fn refuse_without_credential(app: &App, client: &str) -> Error {
+    match app.usage().refused(client) {
+        Ok(()) => Error::NoToken,
+        Err(error) => error,
+    }
+}
+
+struct Identified {
+    actor: Actor,
+    /// An agent's.
+    workspace_id: Option<String>,
+    /// The token whose last use is out of date.
+    stale: Option<String>,
+}
+
+/// Only reads: what a call that gets in leaves behind is `keep_use`.
+fn identify(app: &App, credential: &Credential) -> Result<Identified> {
+    app.read(|connection| match credential {
         Credential::Token(token) => {
-            let (agent, token, last_used): (String, String, Option<Timestamp>) = connection
+            let (agent, token, workspace_id, last_used): (
+                String,
+                String,
+                String,
+                Option<Timestamp>,
+            ) = connection
                 .prepare_cached(
-                    "SELECT t.agent_id, t.id, t.last_used_at
+                    "SELECT t.agent_id, t.id, a.workspace_id, t.last_used_at
                      FROM agent_tokens t JOIN agents a ON a.id = t.agent_id
                      WHERE t.token_hash = ?1 AND t.revoked_at IS NULL AND a.deactivated_at IS NULL",
                 )?
                 .query_row([hash_secret(token)], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
                 })
                 .optional()?
                 .ok_or(Error::Unauthenticated)?;
             let actor = Actor::agent(agent);
             suspensions::refuse_actor(connection, &actor)?;
-            if last_used.is_none_or(|at| at.plus_seconds(USE_KEPT_FOR) <= Timestamp::now()) {
-                stale = Some(token);
-            }
-            Ok(actor)
+            let stale = last_used
+                .is_none_or(|at| at.plus_seconds(USE_KEPT_FOR) <= Timestamp::now())
+                .then_some(token);
+            Ok(Identified {
+                actor,
+                workspace_id: Some(workspace_id),
+                stale,
+            })
         }
         Credential::Session(secret) => {
             let (id, opened_at): (String, Timestamp) = connection
@@ -78,16 +128,23 @@ pub fn authenticate(app: &App, credential: &Credential) -> Result<Actor> {
                 .optional()?
                 .ok_or(Error::Unauthenticated)?;
             suspensions::check_session(connection, &id, opened_at)?;
-            Ok(Actor::user(id))
+            Ok(Identified {
+                actor: Actor::user(id),
+                workspace_id: None,
+                stale: None,
+            })
         }
-    })?;
-    if let Some(token) = stale
-        && let Err(error) = record_use(app, &actor, &token)
+    })
+}
+
+/// Records the use of a token that is out of date, if this is one.
+fn keep_use(app: &App, identified: &Identified) {
+    if let Some(token) = &identified.stale
+        && let Err(error) = record_use(app, &identified.actor, token)
     {
         // Not a reason to refuse the call. The next one tries again.
         tracing::warn!("cannot record the use of a token: {error}");
     }
-    Ok(actor)
 }
 
 /// Keeps when a token was used. The first time is an event: its agent has connected.
@@ -131,7 +188,9 @@ fn record_use(app: &App, agent: &Actor, token: &str) -> Result<()> {
 pub fn log_in(app: &App, username: &str, password: &str, client: &str) -> Result<String> {
     let username = username.trim().to_lowercase();
     // Counted before the slow check, so parallel guesses cannot slip past the limit.
-    app.login_throttle().attempt(&username, client)?;
+    app.login_throttle()
+        .attempt(&username, client)
+        .inspect_err(|_| app.usage().failed_login(None, client, true))?;
     let found: Option<(String, String)> = app.read(|connection| {
         Ok(connection
             .query_row(
@@ -143,6 +202,8 @@ pub fn log_in(app: &App, username: &str, password: &str, client: &str) -> Result
     })?;
     let hash = found.as_ref().map(|(_, hash)| hash.as_str());
     if !users::verify_password(password, hash) {
+        let user = found.as_ref().map(|(id, _)| id.as_str());
+        app.usage().failed_login(user, client, false);
         return Err(Error::Unauthenticated);
     }
     let (user_id, checked_hash) = found.ok_or(Error::Unauthenticated)?;
@@ -189,6 +250,7 @@ pub fn confirm_password(app: &App, actor: &Actor, password: &str, client: &str) 
     })?;
     app.login_throttle().attempt(&username, client)?;
     if !users::verify_password(password, Some(&hash)) {
+        app.usage().failed_login(actor.id(), client, false);
         return Err(Error::invalid("password", "is not your password"));
     }
     app.login_throttle().succeeded(&username, client);

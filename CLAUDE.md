@@ -121,6 +121,8 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - A file with secrets or people's content is made with `os::private_file`, never with a mode of its own: Windows has none.
 - `Actor::System` is for `cli::admin` only. Never build it from a request. (`claims::release_all` writes events in its
   name, for a suspension that was allowed already.)
+- A request with a credential comes in through `auth::admit`, which counts it and may answer 429; `authenticate` is for
+  asking again on a connection that is already open.
 - What an instance admin does about abuse (`service/suspensions.rs`, `web/admin.rs`) has no API endpoint or MCP tool,
   and is recorded with `audit::append`. Whatever creates or renames an account asks `users::check_username`.
 - A workspace the actor is not in is `not_found`, never `forbidden`.

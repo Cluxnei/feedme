@@ -162,7 +162,7 @@ pub async fn event_stream(
     // Listen before reading: whatever commits in between is announced to us.
     let mut changes = app.changes();
     let mut shutdown = app.shutdown_signal();
-    let (workspace_id, mut last, who) = {
+    let (workspace_id, mut last, who, actor) = {
         let (credential, slug) = (credential.clone(), slug.clone());
         app.call(move |app| {
             let actor = auth::authenticate(app, &credential)?;
@@ -173,13 +173,15 @@ pub async fn event_stream(
             let access = workspaces::get(app, &actor, &slug)?;
             // Who it is, not the secret: an agent's tokens and a person's sessions share one place.
             let who = format!("{}:{}", actor.kind(), actor.id().unwrap_or_default());
-            Ok((Arc::<str>::from(access.workspace.id), last, who))
+            Ok((Arc::<str>::from(access.workspace.id), last, who, actor))
         })
         .await?
     };
     // One identity may hold only so many streams at once. The place is given back when the stream is
     // dropped, so a client that closes and reopens does not pile them up.
-    let _stream = app.open_stream(&who)?;
+    let _stream = app
+        .open_stream(&who)
+        .inspect_err(|_| app.usage().reached_a_limit(&actor))?;
 
     Ok(Sse::new(async_stream::stream! {
         // Kept here so the identity's place is held until the stream itself ends.

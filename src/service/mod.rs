@@ -14,6 +14,7 @@ pub mod search;
 pub mod suspensions;
 pub mod throttle;
 pub mod tokens;
+pub mod usage;
 pub mod users;
 pub mod wiki;
 pub mod workspaces;

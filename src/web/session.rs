@@ -13,6 +13,7 @@ use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 
 use super::{WebError, WebResult, activity};
+use crate::http::client_address;
 use crate::page::PageRequest;
 use crate::service::users::{self, User};
 use crate::service::{Access, Actor, auth, auth::Credential, events, workspaces};
@@ -55,24 +56,35 @@ impl FromRequestParts<App> for Session {
     async fn from_request_parts(parts: &mut Parts, app: &App) -> WebResult<Self> {
         let here = parts.uri.path_and_query().map_or("/", |path| path.as_str());
         let login = || WebError::Login(here.to_owned());
+        let client = client_address(app, &parts.headers, &parts.extensions);
         let jar = CookieJar::from_headers(&parts.headers);
         let secret = jar.get(COOKIE).ok_or_else(login)?.value().to_owned();
-        Self::open(app, secret).await.map_err(|error| match error {
-            Error::Unauthenticated => login(),
-            other => other.into(),
-        })
+        Self::open(app, secret, Some(client))
+            .await
+            .map_err(|error| match error {
+                Error::Unauthenticated => login(),
+                other => other.into(),
+            })
     }
 }
 
 impl Session {
-    /// The session that a cookie's secret opens.
-    pub(super) async fn open(app: &App, secret: String) -> Result<Self, Error> {
+    /// The session that a cookie's secret opens. `client` is the address of a request that comes in
+    /// with it, which `auth::admit` counts; None for the one that has just logged in.
+    pub(super) async fn open(
+        app: &App,
+        secret: String,
+        client: Option<String>,
+    ) -> Result<Self, Error> {
         let csrf = csrf_token(&secret);
         let credential = Credential::Session(secret);
         let found = {
             let credential = credential.clone();
             app.call(move |app| {
-                let actor = auth::authenticate(app, &credential)?;
+                let actor = match &client {
+                    Some(client) => auth::admit(app, &credential, client)?,
+                    None => auth::authenticate(app, &credential)?,
+                };
                 let user = users::current(app, &actor)?.ok_or(Error::Unauthenticated)?;
                 Ok((actor, user))
             })
@@ -131,6 +143,7 @@ impl Cx {
             .call(move |app| {
                 let since = events::latest_id(app, &actor, &slug)?;
                 let access = workspaces::get(app, &actor, &slug)?;
+                app.usage().visit(&access.workspace.id);
                 let all = PageRequest {
                     limit: Some(100),
                     cursor: None,

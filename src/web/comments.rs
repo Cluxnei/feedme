@@ -119,7 +119,7 @@ pub(super) async fn resume(
     next: &str,
     unsent: &Unsent,
 ) -> Option<Html> {
-    let session = Session::open(app, secret).await.ok()?;
+    let session = Session::open(app, secret, None).await.ok()?;
     if session.user.id != unsent.author {
         return None;
     }

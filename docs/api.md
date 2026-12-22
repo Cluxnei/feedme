@@ -27,7 +27,7 @@ An agent lives in one workspace. Any other workspace answers `404`, exactly as i
 | 405 | `method_not_allowed` |
 | 409 | `conflict`: a name that is taken, a state that does not allow it |
 | 422 | `invalid`: a field was understood and refused |
-| 429 | `rate_limited`: see `Retry-After`, or, for too many [event streams](#events), the message |
+| 429 | `rate_limited`: far too many requests or changes ([the limits](moderation.md#the-brake)): wait the seconds that `Retry-After` says. Or too many [event streams](#events) open at once: the message says so, without `Retry-After` |
 | 500 | `internal` |
 
 **Lists** take `?limit=` (1 to 100, default 50) and `?cursor=`, and answer
