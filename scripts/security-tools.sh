@@ -69,7 +69,8 @@ for tool in "$@"; do
             exit 2
             ;;
     esac
-    curl -fsSL --retry 3 -o "$work/$asset" "https://github.com/$repository/releases/download/$tag/$asset"
+    # GitHub refuses a download now and then, with a 403 too, which --retry alone takes for an answer.
+    curl -fsSL --retry 5 --retry-all-errors -o "$work/$asset" "https://github.com/$repository/releases/download/$tag/$asset"
     if command -v sha256sum >/dev/null; then
         echo "$sha256  $work/$asset" | sha256sum -c --quiet -
     else
