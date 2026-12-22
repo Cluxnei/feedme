@@ -144,11 +144,13 @@ async fn lists_page_through_everything_once() {
     for n in 1..5 {
         w.agent("casa", &format!("a{n}"), Role::Viewer);
     }
+    // Its first call is an event too.
+    w.api(&token, "GET", "/me", None).await;
     for (path, key, total) in [
         ("/workspaces/casa/agents?limit=2", "name", 5),
         ("/workspaces/casa/search?q=a&limit=2", "id", 5),
-        // The workspace, 2 members, and an agent and a token 5 times.
-        ("/workspaces/casa/events?limit=2", "id", 13),
+        // The workspace, 2 members, an agent and a token 5 times, and that a0 connected.
+        ("/workspaces/casa/events?limit=2", "id", 14),
     ] {
         let mut seen: Vec<Value> = Vec::new();
         let mut cursor = String::new();

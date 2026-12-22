@@ -7,7 +7,7 @@ use std::process::Stdio;
 
 use axum::http::StatusCode;
 use common::{TestAgent, World, text as body_text};
-use feedme::service::board::{boards, cards, claims};
+use feedme::service::board::{boards, cards, claims, comments};
 use feedme::service::{Role, agents, tokens, wiki};
 use rmcp::model::{CallToolRequestParams, ProtocolVersion};
 use rmcp::service::{RoleClient, RunningService};
@@ -829,6 +829,20 @@ async fn long_answers_are_cut_and_can_be_read_to_the_end() {
         !older.contains("description") && !older.contains("n4"),
         "{older}"
     );
+}
+
+#[tokio::test]
+async fn an_edited_comment_says_so() {
+    let s = serve().await;
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    bot.ok("create_card", json!({ "title": "Card" })).await;
+    let (app, ana) = (&s.w.app, &s.w.ana);
+    let comment = comments::create(app, ana, "casa", "CAS-1", "wrong".into()).unwrap();
+    comments::create(app, ana, "casa", "CAS-1", "left alone".into()).unwrap();
+    comments::edit(app, ana, "casa", "CAS-1", &comment.id, "right".into()).unwrap();
+    let card = bot.ok("get_card", json!({ "card": "CAS-1" })).await;
+    has(&card, &[", edited:\n  right", "left alone"]);
+    assert_eq!(card.matches(", edited:").count(), 1, "{card}");
 }
 
 #[tokio::test]

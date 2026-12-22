@@ -11,6 +11,7 @@ use common::{PASSWORD, World, text};
 use feedme::service::audit::{self, Via};
 use feedme::service::board::cards::{self, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
+use feedme::service::codes;
 use feedme::service::suspensions::{self, Kind, NewSuspension, Outcome, Refusal};
 use feedme::service::{Actor, Role, agents, auth, events, members, users, workspaces};
 use feedme::{App, Config, Error, Result};
@@ -460,6 +461,60 @@ fn a_ban_keeps_the_username() {
     ana().unwrap();
 }
 
+/// What is in a conversation must not get around it: neither while it holds nor afterwards.
+#[test]
+fn one_time_codes_end_with_a_suspension() {
+    let w = World::new();
+    members::set(&w.app, &w.root, "casa", "ana", Role::Admin).unwrap();
+    w.agent("casa", "theirs", Role::Member);
+    let (helper, _) = agent_of(&w, &w.ana, "casa", "helper");
+    agents::set_role(&w.app, &w.root, "casa", "helper", Role::Admin).unwrap();
+    let helper = Actor::agent(helper);
+    let code = |by: &Actor, agent: &str| codes::create(&w.app, by, "casa", agent).unwrap().code;
+    let works = |code: &str| codes::exchange(&w.app, code, code).is_ok();
+    let tokens = || w.count("SELECT count(*) FROM agent_tokens WHERE revoked_at IS NULL");
+    // Who is suspended, and codes that this ends: made by them, by their agent, or for one that stops.
+    for (kind, name, made) in [
+        (Kind::Agent, "casa/theirs", vec![(&w.root, "theirs")]),
+        (
+            Kind::Agent,
+            "casa/helper",
+            vec![(&helper, "theirs"), (&w.root, "helper")],
+        ),
+        (
+            Kind::User,
+            "ana",
+            vec![(&w.ana, "theirs"), (&helper, "theirs"), (&w.root, "helper")],
+        ),
+        (
+            Kind::Workspace,
+            "casa",
+            vec![(&w.root, "theirs"), (&w.ana, "helper")],
+        ),
+    ] {
+        let codes: Vec<String> = made.iter().map(|(by, agent)| code(by, agent)).collect();
+        let before = tokens();
+        suspend(&w, kind, name);
+        for code in &codes {
+            let refused = codes::exchange(&w.app, code, code).err().unwrap();
+            // As any code that does not work, whatever the reason.
+            assert_eq!(refused.code(), "forbidden", "{name}");
+            assert!(refused.to_string().contains("does not work"), "{refused}");
+        }
+        assert_eq!(tokens(), before, "{name}");
+        reinstate(&w, kind, name);
+        assert!(!codes.iter().any(|code| works(code)), "{name}");
+    }
+    // One that somebody else makes while it holds is worth nothing either.
+    suspend(&w, Kind::Agent, "casa/theirs");
+    assert!(!works(&code(&w.root, "theirs")));
+    reinstate(&w, Kind::Agent, "casa/theirs");
+    suspend(&w, Kind::User, "ana");
+    assert!(!works(&code(&w.root, "helper")));
+    // And others are as good as ever.
+    assert!(works(&code(&w.root, "theirs")));
+}
+
 // ---- Who may ----
 
 #[test]
@@ -703,4 +758,31 @@ async fn an_admin_suspends_and_reinstates_on_the_web() {
         post(ana, &filled("suspend", "a wrong password")).await;
     }
     assert_eq!(post(ana, &filled("suspend", PASSWORD)).await.0, 429);
+}
+
+#[tokio::test]
+async fn a_refused_call_is_not_a_sign_of_the_agent() {
+    for (kind, name) in [
+        (Kind::Agent, "casa/quiet"),
+        (Kind::User, "ana"),
+        (Kind::Workspace, "casa"),
+    ] {
+        let w = World::new();
+        members::set(&w.app, &w.root, "casa", "ana", Role::Admin).unwrap();
+        let (_, token) = agent_of(&w, &w.ana, "casa", "quiet");
+        suspend(&w, kind, name);
+        let (status, _) = w.api(&token, "GET", "/me", None).await;
+        assert_eq!(status, 403, "{name}");
+        reinstate(&w, kind, name);
+
+        let page = feedme::page::PageRequest::default();
+        let tokens =
+            feedme::service::tokens::list(&w.app, &w.root, "casa", "quiet", &page).unwrap();
+        assert!(tokens.items[0].last_used_at.is_none(), "{name}");
+        let events = events::since(&w.app, &w.root, "casa", 0, 100).unwrap();
+        assert!(
+            events.iter().all(|event| event.verb != "connected"),
+            "{name}"
+        );
+    }
 }
