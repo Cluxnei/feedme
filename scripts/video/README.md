@@ -17,7 +17,7 @@ cp target/video/feedme-readme-en-light.webp docs/images/demo-light.webp     # an
 | `readme` | Animated WebP, 1600 px wide, about 13 s, light and dark | The README's animation |
 
 Each is made in English and in Portuguese, in `target/video/`, which git ignores: the video, a poster and a
-contact sheet (not for `readme`). Attach the MP4s where they are used, and commit only the README's animations:
+contact sheet (not for `readme`). The site shows the MP4s from its server ([how](../../site/README.md)): commit only the README's animations:
 
 | `target/video/` | `docs/images/` |
 |---|---|

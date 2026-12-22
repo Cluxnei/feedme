@@ -137,11 +137,11 @@ pub fn column(card: &Card) -> String {
     )
 }
 
-/// One line: `FM-12 v3 high ready [api] @ana — Limit login attempts`
+/// One line: `FM-12 rev 3 high ready [api] @ana — Limit login attempts`
 pub fn card_line(card: &Card, out: &mut String) {
     write!(
         out,
-        "{} v{}{}",
+        "{} rev {}{}",
         card.key,
         card.version,
         priority(card.priority)
@@ -250,11 +250,11 @@ pub fn comments(page: &Page<Comment>) -> String {
     out
 }
 
-/// One line: `api-auth v7, 5120 characters, [api], under backend — How the API authenticates`
+/// One line: `api-auth rev 7, 5120 characters, [api], under backend — How the API authenticates`
 pub fn page_line(page: &PageInfo, out: &mut String) {
     write!(
         out,
-        "{} v{}, {} characters",
+        "{} rev {}, {} characters",
         page.slug, page.version, page.size
     )
     .unwrap();
@@ -327,7 +327,7 @@ pub fn outline(headings: &[Heading]) -> String {
 pub fn version(slug: &str, version: &VersionInfo) -> String {
     let (n, size, at) = (version.version, version.size, time(version.created_at));
     format!(
-        "{slug} v{n}, {size} characters, {} {at} — {}",
+        "{slug} rev {n}, {size} characters, {} {at} — {}",
         version.author.name, version.title
     )
 }
@@ -338,8 +338,12 @@ pub fn event(event: &Event, out: &mut String) {
     let text = |key: &str| payload[key].as_str();
     let (at, actor) = (time(event.created_at), &event.actor.name);
     write!(out, "{at} {actor} {} {}", event.verb, event.subject.kind).unwrap();
-    let names = [text("key").or(text("slug")), text("title").or(text("name"))];
-    for name in names.into_iter().flatten() {
+    let id = text("key").or(text("slug"));
+    // A workspace's slug and name are often the same word: say it once.
+    let title = text("title")
+        .or(text("name"))
+        .filter(|title| id.is_none_or(|id| !id.eq_ignore_ascii_case(title)));
+    for name in [id, title].into_iter().flatten() {
         write!(out, " {name}").unwrap();
     }
     let details: Vec<String> = payload
@@ -357,7 +361,10 @@ pub fn event(event: &Event, out: &mut String) {
             ];
             !told.contains(&key.as_str()) && !key.ends_with("_id") && !is_empty(value)
         })
-        .map(|(key, value)| format!("{key}: {}", brief(value)))
+        .map(|(key, value)| {
+            let key = if key == "version" { "rev" } else { key };
+            format!("{key}: {}", brief(value))
+        })
         .collect();
     if !details.is_empty() {
         write!(out, " ({})", clip(&details.join(", "), 300)).unwrap();

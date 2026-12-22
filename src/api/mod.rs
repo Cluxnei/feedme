@@ -77,7 +77,7 @@ impl IntoResponse for ApiError {
         let mut response = error_response(status, error.code(), &error.to_string(), detail);
         let headers = response.headers_mut();
         match error {
-            Error::Unauthenticated => {
+            Error::Unauthenticated | Error::NoToken | Error::TokenRefused => {
                 headers.insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
             }
             Error::RateLimited { retry_after } => {
@@ -106,12 +106,17 @@ impl FromRequestParts<App> for Caller {
             .and_then(|value| value.split_once(' '))
             .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
             .map(|(_, token)| token.trim().to_owned())
-            .ok_or(Error::Unauthenticated)?;
+            .filter(|token| !token.is_empty())
+            .ok_or(Error::NoToken)?;
         let credential = Credential::Token(token);
         let actor = {
             let credential = credential.clone();
             app.call(move |app| auth::authenticate(app, &credential))
-                .await?
+                .await
+                .map_err(|error| match error {
+                    Error::Unauthenticated => Error::TokenRefused,
+                    other => other,
+                })?
         };
         Ok(Self { actor, credential })
     }

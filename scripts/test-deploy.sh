@@ -133,7 +133,8 @@ for request in '' 'bash -i' 'id' 'backup' 'restore x' "deploy latest $digest" "d
     "deploy 1.0 $digest" "deploy 01.0.0 $digest" "deploy --allow-downgrade 1.0.0 $digest" \
     "deploy 1.0.0 $digest; id" "deploy 1.0.0 $digest"$'\nid' "deploy 1.0.0\$(id) $digest" \
     "deploy ../../x $digest" "deploy 1.0.0 $registry:1.0.0" "deploy 1.0.0 ${digest%?}" \
-    "deploy 1.0.0 busybox@${digest#*@}" "deploy 1.0.0 ghcr.io/someone/else@${digest#*@}"; do
+    "deploy 1.0.0 busybox@${digest#*@}" "deploy 1.0.0 ghcr.io/someone/else@${digest#*@}" \
+    'site back' "site --allow-downgrade 1.0.0 ${digest#*@}" "site 1.0.0 ${digest#*@}; id" "site 1.0.0 $digest"; do
     refuses 'feedme: refused' key_ssh "$request"
 done
 host '[ ! -e logs ]' || fail "a refused request got past the check"
@@ -142,6 +143,8 @@ refuses 'prohibited' key_ssh
 ssh_options=(-tt)
 refuses 'PTY allocation request failed' key_ssh id
 ssh_options=()
+# The site has a test of its own, scripts/test-site.sh. Here, only that the key gets to it.
+refuses 'there is no directory for the site' key_ssh "site 1.0.0 ${digest#*@}"
 passed "the deploy key runs nothing but a valid deploy"
 sed 's/ [^ ]*$/ AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/; s/ssh-ed25519 .* /ssh-ed25519 /' \
     "$work/known_hosts" >"$work/other"
