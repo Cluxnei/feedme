@@ -5,6 +5,7 @@
 //! Nothing but protocol messages goes to stdout, and the token goes nowhere but to the server.
 
 use std::io::{BufRead, Write};
+use std::process::ExitCode;
 use std::sync::{Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
@@ -12,12 +13,17 @@ use anyhow::{Context, bail};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 
+use super::remote::failure::Failure;
+use super::remote::output::Output;
+use super::remote::{Connection, config, http};
+
+/// For a whole call.
+const CALL: Duration = Duration::from_secs(60);
+
 #[derive(clap::Args)]
 pub struct Args {
-    /// The server, like https://feedme.example.com. The agent's token is read from FEEDME_TOKEN,
-    /// and is not an option because other users of a machine can see those
-    #[arg(long, env = "FEEDME_URL", hide_env_values = true)]
-    url: String,
+    #[command(flatten)]
+    connection: Connection,
 }
 
 struct Bridge {
@@ -29,50 +35,60 @@ struct Bridge {
     negotiated: RwLock<Option<String>>,
 }
 
-pub fn run(args: Args) -> anyhow::Result<()> {
-    let token = std::env::var("FEEDME_TOKEN").unwrap_or_default();
-    if token.trim().is_empty() {
-        bail!("set FEEDME_TOKEN to the token of an agent");
-    }
-    let url = args.url.trim().trim_end_matches('/');
-    if !url.starts_with("http://") && !url.starts_with("https://") {
-        bail!("FEEDME_URL must start with http:// or https://");
-    }
-    let config = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(60)))
-        .http_status_as_error(false)
-        // One that is followed loses the token on the way, or takes it somewhere else.
-        .max_redirects(0)
-        .build();
-    let bridge = Bridge {
-        agent: config.into(),
-        endpoint: format!("{}/mcp", url.trim_end_matches("/mcp")),
-        authorization: format!("Bearer {}", token.trim()),
-        negotiated: RwLock::new(None),
-    };
-    let stdout = Mutex::new(std::io::stdout());
-    // Leaving the scope waits for the answers still to come once stdin has ended.
-    std::thread::scope(|scope| {
-        for line in std::io::stdin().lock().lines() {
-            let line = line.context("cannot read stdin")?;
-            if line.trim().is_empty() {
-                continue;
+/// Ends with the exit codes of the other commands that talk to a server.
+pub fn run(args: Args) -> ExitCode {
+    match connect(&args.connection) {
+        Ok(bridge) => match bridge.serve() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("error: {error:#}");
+                ExitCode::FAILURE
             }
-            let (bridge, stdout) = (&bridge, &stdout);
-            // Each on its own, so that a slow call does not hold the others up.
-            scope.spawn(move || {
-                if let Some(answer) = bridge.answer(&line) {
-                    let mut stdout = stdout.lock().unwrap_or_else(PoisonError::into_inner);
-                    // Fails when the client is gone, and then stdin ends too.
-                    let _ = writeln!(stdout, "{answer}").and_then(|()| stdout.flush());
-                }
-            });
+        },
+        Err(failure) => {
+            Output::new(false).failure(&failure);
+            ExitCode::from(failure.exit)
         }
-        Ok(())
+    }
+}
+
+/// Finds the server and the token as the other commands do, and with their rules on where a token
+/// may go.
+fn connect(connection: &Connection) -> Result<Bridge, Failure> {
+    let (server, token) = config::server(connection)?;
+    Ok(Bridge {
+        agent: server.agent(CALL),
+        endpoint: format!("{}/mcp", server.base().trim_end_matches("/mcp")),
+        authorization: http::authorization(&token)?,
+        negotiated: RwLock::new(None),
     })
 }
 
 impl Bridge {
+    /// Until stdin ends.
+    fn serve(&self) -> anyhow::Result<()> {
+        let stdout = Mutex::new(std::io::stdout());
+        // Leaving the scope waits for the answers still to come once stdin has ended.
+        std::thread::scope(|scope| {
+            for line in std::io::stdin().lock().lines() {
+                let line = line.context("cannot read stdin")?;
+                if line.trim().is_empty() {
+                    continue;
+                }
+                let stdout = &stdout;
+                // Each on its own, so that a slow call does not hold the others up.
+                scope.spawn(move || {
+                    if let Some(answer) = self.answer(&line) {
+                        let mut stdout = stdout.lock().unwrap_or_else(PoisonError::into_inner);
+                        // Fails when the client is gone, and then stdin ends too.
+                        let _ = writeln!(stdout, "{answer}").and_then(|()| stdout.flush());
+                    }
+                });
+            }
+            Ok(())
+        })
+    }
+
     /// The line to answer with. None for a notification, which gets no answer.
     fn answer(&self, line: &str) -> Option<Value> {
         let message: Value = match serde_json::from_str(line) {
@@ -127,10 +143,10 @@ impl Bridge {
                 Ok(answer)
             }
             _ if status == 401 => bail!(
-                "feedme refused FEEDME_TOKEN: it is wrong or was revoked. Ask your user for another"
+                "feedme refused the token: it is wrong or was revoked. Ask your user for another"
             ),
             _ => bail!(
-                "{} answered {status}, not as an MCP server: check FEEDME_URL",
+                "{} answered {status}, not as an MCP server: check the URL",
                 self.endpoint
             ),
         }

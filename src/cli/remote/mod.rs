@@ -7,11 +7,11 @@ mod activity;
 mod agents;
 mod board;
 mod card;
-mod config;
-mod failure;
-mod http;
+pub mod config;
+pub mod failure;
+pub mod http;
 mod input;
-mod output;
+pub mod output;
 mod page;
 mod work;
 
@@ -44,12 +44,19 @@ Exit codes:
   3  not found                     7  the server cannot be reached: try again
 `card work` ends with the exit code of the command it runs.";
 
-/// What every command takes. The token is not here: it must not be an argument.
+/// What every command takes.
 #[derive(clap::Args)]
 pub struct Options {
     /// Print the API's JSON instead of text, errors included
     #[arg(long, global = true, help_heading = "Global options")]
     json: bool,
+    #[command(flatten)]
+    connection: Connection,
+}
+
+/// Which server, for `feedme mcp` too. The token is not here: it must not be an argument.
+#[derive(clap::Args)]
+pub struct Connection {
     /// The server's address [default: the one saved by `feedme login`]
     #[arg(
         long,
@@ -146,9 +153,9 @@ pub fn run(command: Command) -> ExitCode {
     };
     let output = Output::new(options.json);
     let result = if matches!(command, Command::Login(_)) {
-        config::login(options, output)
+        config::login(&options.connection, output)
     } else {
-        config::client(options).and_then(|client| dispatch(command, client, output))
+        config::client(&options.connection).and_then(|client| dispatch(command, client, output))
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

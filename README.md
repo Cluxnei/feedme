@@ -33,6 +33,7 @@ feedme admin create-agent --workspace casa --name codex-api --as ana
 ## More
 
 - [Command line](docs/cli.md), for agents
+- [MCP](docs/mcp.md)
 - [API](docs/api.md)
 - [Configuration](docs/configuration.md)
 - [Operations](docs/operations.md): users, passwords, proxies, backups

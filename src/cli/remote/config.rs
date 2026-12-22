@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use super::Options;
+use super::Connection;
 use super::failure::{AUTH, Failure, OTHER, Result};
 use super::http::{Client, Server};
 use super::output::{Output, text};
@@ -59,7 +59,7 @@ fn load() -> Result<Option<Saved>> {
 
 /// The environment wins over the file, each on its own. But a token from the file only ever goes
 /// to the server it was saved for.
-pub fn client(options: &Options) -> Result<Client> {
+pub fn server(options: &Connection) -> Result<(Server, String)> {
     let url = options.url.clone().filter(|url| !url.is_empty());
     let token = variable("FEEDME_TOKEN");
     let saved = match (&url, &token) {
@@ -89,6 +89,11 @@ pub fn client(options: &Options) -> Result<Client> {
             return Err(Failure::new(AUTH, "no_token", message));
         }
     };
+    Ok((server, token))
+}
+
+pub fn client(options: &Connection) -> Result<Client> {
+    let (server, token) = server(options)?;
     Client::new(server, &token)
 }
 
@@ -96,7 +101,7 @@ fn same(a: &str, b: &str) -> bool {
     a.trim_end_matches('/') == b.trim_end_matches('/')
 }
 
-pub fn login(options: &Options, output: Output) -> Result<()> {
+pub fn login(options: &Connection, output: Output) -> Result<()> {
     let url = options.url.as_deref().filter(|url| !url.is_empty());
     let url = url.ok_or_else(|| Failure::usage("which server? Give --url or set FEEDME_URL"))?;
     let server = Server::parse(url, options.allow_http)?;

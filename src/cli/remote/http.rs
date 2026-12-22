@@ -65,6 +65,42 @@ impl Server {
             encrypted: scheme == "https",
         })
     }
+
+    pub fn base(&self) -> &str {
+        &self.base
+    }
+
+    /// The one set-up of the HTTP client, whose calls take at most `timeout`.
+    pub fn agent(&self, timeout: Duration) -> Agent {
+        // Deprecated for having no post-quantum key exchange. aws-lc has it, but is a heavier build,
+        // and what is protected here is a token that can be revoked.
+        #[allow(deprecated)]
+        let crypto = Arc::new(rustls::crypto::ring::default_provider());
+        let tls = TlsConfig::builder().unversioned_rustls_crypto_provider(crypto);
+        let mut config = Agent::config_builder()
+            .tls_config(tls.build())
+            .user_agent(concat!("feedme-cli/", env!("CARGO_PKG_VERSION")))
+            .http_status_as_error(false)
+            // The token goes to the server it is for, and nowhere that one points to.
+            .max_redirects(0)
+            .max_redirects_will_error(false)
+            .timeout_connect(Some(CONNECT))
+            .timeout_global(Some(timeout));
+        if self.loopback {
+            // A proxy would get the plain request, token included.
+            config = config.proxy(None);
+        }
+        config.build().new_agent()
+    }
+}
+
+/// The header that says who is asking.
+pub fn authorization(token: &str) -> Result<String> {
+    let token = token.trim();
+    if !token.bytes().all(|byte| byte.is_ascii_graphic()) {
+        return Err(Failure::usage("the token has characters that no token has"));
+    }
+    Ok(format!("Bearer {token}"))
 }
 
 pub struct Client {
@@ -79,32 +115,12 @@ pub type Query<'a> = [(&'a str, String)];
 
 impl Client {
     pub fn new(server: Server, token: &str) -> Result<Self> {
-        if !token.bytes().all(|byte| byte.is_ascii_graphic()) {
-            return Err(Failure::usage("the token has characters that no token has"));
-        }
-        // Deprecated for having no post-quantum key exchange. aws-lc has it, but is a heavier build,
-        // and what is protected here is a token that can be revoked.
-        #[allow(deprecated)]
-        let crypto = Arc::new(rustls::crypto::ring::default_provider());
-        let tls = TlsConfig::builder().unversioned_rustls_crypto_provider(crypto);
-        let mut config = Agent::config_builder()
-            .tls_config(tls.build())
-            .user_agent(concat!("feedme-cli/", env!("CARGO_PKG_VERSION")))
-            .http_status_as_error(false)
-            // The token goes to the server it is for, and nowhere that one points to.
-            .max_redirects(0)
-            .max_redirects_will_error(false)
-            .timeout_connect(Some(CONNECT))
-            .timeout_global(Some(CALL));
-        if server.loopback {
-            // A proxy would get the plain request, token included.
-            config = config.proxy(None);
-        }
+        let authorization = authorization(token)?;
         Ok(Self {
-            agent: config.build().new_agent(),
+            agent: server.agent(CALL),
             exposed: !server.loopback && !server.encrypted,
             base: server.base,
-            authorization: format!("Bearer {token}"),
+            authorization,
             workspace: OnceLock::new(),
         })
     }

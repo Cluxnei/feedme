@@ -64,7 +64,9 @@ impl Server {
         command
             .arg("mcp")
             .env("FEEDME_URL", &self.url)
-            .env("FEEDME_TOKEN", token);
+            .env("FEEDME_TOKEN", token)
+            // Not that of whoever runs the tests.
+            .env("FEEDME_CONFIG", self.w.dir.path().join("config.json"));
         command
     }
 }
@@ -635,7 +637,7 @@ async fn a_revoked_token_stops_at_the_next_call() {
     let call = || CallToolRequestParams::new("overview");
     assert!(http.0.call_tool(call()).await.is_err());
     let error = stdio.0.call_tool(call()).await.unwrap_err().to_string();
-    has(&error, &["refused FEEDME_TOKEN"]);
+    has(&error, &["refused the token"]);
     assert!(!error.contains(&agent.token));
 }
 
@@ -981,7 +983,7 @@ async fn the_bridge_writes_only_protocol_messages_and_never_the_token() {
     let (out, err) = run(s.bridge("wrong-token"), &format!("{ping}\n")).await;
     has(
         &answers(&out)[0].to_string(),
-        &["\"id\":\"a\"", "refused FEEDME_TOKEN"],
+        &["\"id\":\"a\"", "refused the token"],
     );
     assert!(!(out + &err).contains("wrong-token"));
 
@@ -998,6 +1000,51 @@ async fn the_bridge_writes_only_protocol_messages_and_never_the_token() {
     let (out, err) = run(s.bridge(""), "").await;
     assert_eq!(out, "");
     has(&err, &["set FEEDME_TOKEN"]);
+}
+
+#[tokio::test]
+async fn the_bridge_follows_the_rules_of_the_other_commands() {
+    let s = serve().await;
+    let agent = s.w.agent("casa", "bot", Role::Viewer);
+    let ping = "{\"jsonrpc\":\"2.0\",\"id\":\"a\",\"method\":\"ping\"}\n";
+
+    let mut far = s.bridge("some-token");
+    far.env("FEEDME_URL", "http://feedme.example.com");
+    let (out, err) = run(far, ping).await;
+    assert_eq!(out, "");
+    has(&err, &["plain http", "--allow-http"]);
+    assert!(!err.contains("some-token"));
+
+    // This machine, by an address that does not say so.
+    let exposed = s.url.replace("127.0.0.1", "0.0.0.0");
+    let mut refused = s.bridge(&agent.token);
+    refused.env("FEEDME_URL", &exposed);
+    has(&run(refused, ping).await.1, &["--allow-http"]);
+    let mut allowed = s.bridge(&agent.token);
+    allowed.env("FEEDME_URL", &exposed).arg("--allow-http");
+    has(&run(allowed, ping).await.0, &["\"result\""]);
+
+    // What `feedme login` saved does for the variables that are missing.
+    let saved = |command: &str| {
+        let mut saved = Command::new(env!("CARGO_BIN_EXE_feedme"));
+        saved
+            .arg(command)
+            .env_remove("FEEDME_TOKEN")
+            .env_remove("FEEDME_URL")
+            .env("FEEDME_CONFIG", s.w.dir.path().join("saved.json"));
+        saved
+    };
+    let (out, err) = run(saved("mcp"), ping).await;
+    assert_eq!(out, "");
+    has(&err, &["feedme login"]);
+    let mut login = saved("login");
+    login.args(["--url", &s.url]);
+    has(&run(login, &agent.token).await.0, &["logged in"]);
+    has(&run(saved("mcp"), ping).await.0, &["\"result\""]);
+    // But only for the server that it was saved for.
+    let mut elsewhere = saved("mcp");
+    elsewhere.env("FEEDME_URL", "http://127.0.0.1:1");
+    has(&run(elsewhere, ping).await.1, &["saved token is for"]);
 }
 
 #[tokio::test]

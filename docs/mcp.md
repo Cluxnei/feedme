@@ -76,15 +76,18 @@ Check with `gemini mcp list`.
 
 ### Clients that only run commands
 
-`feedme mcp` is an MCP server on stdio that forwards to the one at `FEEDME_URL`, with `FEEDME_TOKEN`:
+`feedme mcp` is an MCP server on stdio that forwards to the one at `FEEDME_URL`, with `FEEDME_TOKEN`.
+For what is not set it uses what `feedme login` saved, so after one the `env` here can go:
 
 ```json
 { "command": "feedme", "args": ["mcp"], "env": { "FEEDME_URL": "…", "FEEDME_TOKEN": "…" } }
 ```
 
-A client that does not hand its environment on has to be told to: in Codex, with
-`env_vars = ["FEEDME_URL", "FEEDME_TOKEN"]`. Certificates are checked against Mozilla's roots, which are
-in the binary: one from a private authority is refused.
+A client that does not hand its environment on has to be told to: in Codex, with `env_vars =
+["FEEDME_URL", "FEEDME_TOKEN"]`. As in the [other commands](cli.md#setting-up), plain `http://` to
+another machine is refused, unless `FEEDME_ALLOW_HTTP` is `true` or `--allow-http` is among the `args`.
+Certificates are checked against Mozilla's roots, which are in the binary: one from a private authority
+is refused.
 
 ## Tools
 

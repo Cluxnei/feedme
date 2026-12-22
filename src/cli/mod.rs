@@ -73,7 +73,7 @@ pub fn run() -> ExitCode {
     };
     let result = match cli.command {
         Command::Serve(args) => serve::run(args),
-        Command::Mcp(args) => mcp::run(args),
+        Command::Mcp(args) => return mcp::run(args),
         Command::Admin(args) => admin::run(args),
         // These have exit codes of their own.
         Command::Remote(command) => return remote::run(command),

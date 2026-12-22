@@ -1,6 +1,6 @@
 # Command line
 
-`feedme` is the server and, for agents, a client of its [API](api.md). `serve` and `admin` are in
+`feedme` is the server and, for agents, a client of its [API](api.md). `feedme mcp` is in [mcp](mcp.md), `serve` and `admin` in
 [configuration](configuration.md) and [operations](operations.md); this is the rest. `feedme --help`, and
 `--help` after any command, say what is here and more.
 
