@@ -17,6 +17,8 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 const WRITERS: usize = 4;
+/// How much they save before anything happens to the server.
+const ENOUGH: usize = 120;
 
 /// Something that the server said is saved.
 #[derive(Debug)]
@@ -116,24 +118,42 @@ fn while_writing<T>(
                 Writer::new(address, token).work(&format!("writer {round}-{n}"), saved, stop)
             });
         }
+        let _stop = Stop(&stop);
         let start = Instant::now();
-        while saved.lock().unwrap().len() < 40 {
+        while saved.lock().unwrap().len() < ENOUGH {
             assert!(start.elapsed() < Duration::from_secs(30), "nobody writes");
             std::thread::sleep(Duration::from_millis(1));
         }
         // Not always at the same step of a change.
         std::thread::sleep(Duration::from_micros(700 * round as u64));
-        let result = then(&saved);
-        stop.store(true, Relaxed);
-        result
+        then(&saved)
     });
     (saved.into_inner().unwrap(), result)
 }
 
-fn kill(child: &mut Child) {
-    // SIGKILL, or TerminateProcess: nothing of its own runs any more.
-    child.kill().unwrap();
-    child.wait().unwrap();
+/// A server that does not outlive its test, which would keep whoever runs it waiting.
+struct Server(Child);
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        // SIGKILL, or TerminateProcess: nothing of its own runs any more.
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn serve(database: &Path) -> (Server, String) {
+    let (child, address) = serve_file(database, "127.0.0.1:0");
+    (Server(child), address)
+}
+
+/// Tells the writers to stop, also when what they wait for goes wrong.
+struct Stop<'a>(&'a AtomicBool);
+
+impl Drop for Stop<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Relaxed);
+    }
 }
 
 fn count(db: &Connection, sql: &str) -> i64 {
@@ -245,8 +265,8 @@ fn a_killed_server_loses_nothing_that_it_answered() {
     let tokens = agents(&w);
     let mut saved = Vec::new();
     for round in 0..6 {
-        let (mut child, address) = serve_file(&w.dir.path().join("test.db"), "127.0.0.1:0");
-        let (new, ()) = while_writing(&address, &tokens, round, |_| kill(&mut child));
+        let (server, address) = serve(&w.dir.path().join("test.db"));
+        let (new, ()) = while_writing(&address, &tokens, round, |_| drop(server));
         saved.extend(new);
         assert_whole(w.dir.path(), &saved);
     }
@@ -256,7 +276,7 @@ fn a_killed_server_loses_nothing_that_it_answered() {
 fn a_backup_made_while_agents_write_restores_whole() {
     let w = World::new();
     let tokens = agents(&w);
-    let (mut child, address) = serve_file(&w.dir.path().join("test.db"), "127.0.0.1:0");
+    let (server, address) = serve(&w.dir.path().join("test.db"));
     let restored = tempfile::tempdir().unwrap();
 
     // As docs/operations.md says: the database with SQLite's own backup, and then the directory of the files.
@@ -284,14 +304,14 @@ fn a_backup_made_while_agents_write_restores_whole() {
         }
         before
     });
-    kill(&mut child);
+    drop(server);
 
-    assert!(before.len() >= 40);
+    assert!(before.len() >= ENOUGH);
     assert_whole(restored.path(), &before);
     // And it is a feedme that works, for the same agents.
-    let (mut child, address) = serve_file(&restored.path().join("test.db"), "127.0.0.1:0");
+    let (server, address) = serve(&restored.path().join("test.db"));
     let card = Writer::new(&address, &tokens[0]).send("POST", "/cards", br#"{"title": "after"}"#);
-    kill(&mut child);
+    drop(server);
     assert!(card.is_some());
 }
 
@@ -320,9 +340,9 @@ fn an_upgrade_that_is_killed_goes_on_where_it_was() {
     let whole = dir.path().join("whole.db");
     std::fs::write(&whole, &old).unwrap();
     let start = Instant::now();
-    let (mut child, _) = serve_file(&whole, "127.0.0.1:0");
+    let (server, _) = serve(&whole);
     let time = start.elapsed();
-    kill(&mut child);
+    drop(server);
     let expected = schema(&whole);
 
     // At a different moment of the start each time, from before the first migration to after the last.
@@ -330,9 +350,9 @@ fn an_upgrade_that_is_killed_goes_on_where_it_was() {
     for moment in 0..MOMENTS {
         let file = dir.path().join(format!("{moment}.db"));
         std::fs::write(&file, &old).unwrap();
-        let mut child = common::server(&file, "127.0.0.1:0").spawn().unwrap();
+        let server = Server(common::server(&file, "127.0.0.1:0").spawn().unwrap());
         std::thread::sleep(time * moment / MOMENTS);
-        kill(&mut child);
+        drop(server);
         drop(App::open(Config::new(&file)).unwrap());
         assert_eq!(
             schema(&file),
