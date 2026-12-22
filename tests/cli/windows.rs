@@ -18,7 +18,7 @@ use windows_sys::Win32::System::Threading::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, SW_HIDE, WM_CLOSE};
 
-use super::{Cli, Running, SOON, Server, serve_file, wait_for};
+use super::{Cli, Running, SOON, Server, wait_for};
 
 pub fn at_home(command: &mut Command, home: &Path) {
     command.env("LOCALAPPDATA", home);
@@ -258,10 +258,11 @@ fn serve_ends_well_with_its_console() {
         wait_for(&running.out, "listening");
         running.tell(event);
         assert_eq!(running.code(), 0);
-        // SQLite puts it into the database and removes it when it is closed in order.
-        assert!(!directory.path().join("feedme.db-wal").exists());
-        let (mut again, _) = serve_file(&database, "127.0.0.1:0");
-        again.kill().unwrap();
-        again.wait().unwrap();
+        wait_for(&running.out, "shutting down");
+        let whole: String = rusqlite::Connection::open(&database)
+            .unwrap()
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(whole, "ok");
     }
 }

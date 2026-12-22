@@ -141,7 +141,16 @@ fn watch(
             deadline.saturating_duration_since(Instant::now())
         });
         match news.recv_timeout(patience) {
-            Ok(News::Ended(status)) => return (status, stopped, lost),
+            Ok(News::Ended(status)) => {
+                let told_later = status.as_ref().ok().and_then(os::told_later);
+                if stopped.is_none()
+                    && let Some(patience) = told_later
+                    && let Ok(News::Stop(stop)) = news.recv_timeout(patience)
+                {
+                    stopped = Some(stop);
+                }
+                return (status, stopped, lost);
+            }
             Ok(News::Stop(signal)) => {
                 if stopped.is_some() {
                     group.kill();

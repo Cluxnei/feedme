@@ -440,6 +440,13 @@ fn resume(process: u32) -> Result<()> {
     }
 }
 
+/// How long to wait, after a command ended, for the reason to reach us too: a console tells its
+/// processes one after the other, and the command may be the first. It would look like a failure of
+/// its own, and what it started would be left running.
+pub fn told_later(status: &ExitStatus) -> Option<Duration> {
+    (!status.success()).then_some(Duration::from_millis(500))
+}
+
 /// Windows has exit codes of 32 bits, and ours have 8. Cutting them could make a failure a 0.
 pub fn exit_code(status: ExitStatus) -> u8 {
     match status.code() {
