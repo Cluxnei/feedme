@@ -68,7 +68,8 @@ approve it ([below](#who-can-release)).
    their quickstart must name an image that exists. By hand, it is `scripts/set-readme-version.sh 1.2.3`.
 
 For a version of your choice, or a pre-release, the changelog block of a pull request has the line
-`Release-As: 1.3.0-rc.1`. After a pre-release, say the next version the same way: release-please would count on from it.
+`Release-As: 1.3.0-rc.1` below an entry; alone, release-please ignores it. After a pre-release, say the next version
+the same way: release-please would count on from it.
 
 [release.yml](../.github/workflows/release.yml) runs CI's checks, builds static binaries for Linux
 and binaries for macOS, on x86_64 and aarch64 each, and publishes a GitHub Release with them, their

@@ -41,10 +41,19 @@ jobs:
             fi
             entries=${entries%%END_COMMIT_OVERRIDE*}
             number=0
+            entry=false
             while IFS= read -r line; do
               number=$((number + 1))
               line=${line%$'\r'}
-              if [[ -z ${line//[[:space:]]/} || $line =~ $commit || $line =~ $footer ]]; then continue; fi
+              if [[ -z ${line//[[:space:]]/} ]]; then continue; fi
+              if [[ $line =~ $commit ]]; then entry=true; continue; fi
+              if [[ $line =~ $footer ]]; then
+                # release-please ignores one that belongs to no entry, and says nothing.
+                if $entry; then continue; fi
+                echo "::error::Line $number of the changelog block needs an entry above it, like 'feat: …' or 'fix: …'."
+                failed=1
+                continue
+              fi
               # The line itself is not printed: it could be a command to the runner.
               echo "::error::Line $number of the changelog block is not an entry. Each is one line, like 'feat: …' or 'fix: …'."
               failed=1
