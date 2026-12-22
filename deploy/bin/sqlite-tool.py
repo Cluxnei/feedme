@@ -10,7 +10,7 @@ user cannot read the volume and feedme's image has nothing but its own binary.
   swap NAME     feedme.db becomes replaced.db, and NAME becomes feedme.db (feedme must be stopped);
                 refused while there is a replaced.db, which may be the only copy of what is in it
   unswap        replaced.db becomes feedme.db again (feedme must be stopped)
-  exists NAME   whether it is there, as the exit status
+  exists NAME   exits 0 if it is there and 3 if it is not; anything else means that nobody knows
   remove NAME...
 """
 
@@ -142,7 +142,10 @@ def main(command, *names):
     elif command == "unswap":
         move("replaced.db", LIVE)
     elif command == "exists":
-        sys.exit(0 if os.path.exists(path(names[0])) else 1)
+        try:
+            os.stat(path(names[0]))
+        except FileNotFoundError:
+            sys.exit(3)
     elif command == "remove":
         for name in names:
             remove(name)
