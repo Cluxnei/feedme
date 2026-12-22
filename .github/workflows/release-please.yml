@@ -6,8 +6,9 @@
 #
 # What GITHUB_TOKEN does starts no workflow, and the ruleset on tags keeps it out. The jobs that write use a GitHub
 # App's token instead. Its key is in the `release` environment, which only main can use, so what runs with it has
-# been through the owner's review. Every job looks at how things are, not at what started it: running it all
-# again finishes what is missing and changes nothing else.
+# been through the owner's review. Until the app exists, `state` says so and those jobs are skipped: its id is a
+# variable of the repository, because a job's `if` cannot see the environment's. Every job looks at how things
+# are, not at what started it: running it all again finishes what is missing and changes nothing else.
 name: Release please
 
 on:
@@ -43,6 +44,10 @@ jobs:
       commit: ${{ steps.tag.outputs.commit }}
       readmes: ${{ steps.readmes.outputs.version }}
     steps:
+      - if: vars.RELEASE_APP_CLIENT_ID == ''
+        run: >
+          echo "::notice title=No releases yet::The repository variable RELEASE_APP_CLIENT_ID is empty, so nothing is
+          tagged and no pull request is opened. docs/operations.md, 'Who can release', says how to set the app up."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
@@ -90,7 +95,7 @@ jobs:
 
   tag:
     needs: state
-    if: needs.state.outputs.tag != ''
+    if: vars.RELEASE_APP_CLIENT_ID != '' && needs.state.outputs.tag != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -111,7 +116,7 @@ jobs:
   pull-request:
     needs: [state, tag]
     # After the tag, or when there was none to make; never when making it failed.
-    if: ${{ !cancelled() && needs.state.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.tag.result) }}
+    if: ${{ !cancelled() && vars.RELEASE_APP_CLIENT_ID != '' && needs.state.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.tag.result) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: {}
@@ -146,7 +151,7 @@ jobs:
 
   readmes:
     needs: state
-    if: needs.state.outputs.readmes != ''
+    if: vars.RELEASE_APP_CLIENT_ID != '' && needs.state.outputs.readmes != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

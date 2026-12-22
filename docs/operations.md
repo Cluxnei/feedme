@@ -137,7 +137,8 @@ approved a release pull request, a collaborator can press the button; a push aft
 | Setting | Value |
 |---|---|
 | The app | *Contents* and *Pull requests*: read and write. Nothing else, no webhook, installed on this repository only |
-| Environment `release` | Deployment branches: `main` only. Variable `RELEASE_APP_CLIENT_ID`, secret `RELEASE_APP_PRIVATE_KEY` |
+| Environment `release` | Deployment branches: `main` only. Secret `RELEASE_APP_PRIVATE_KEY`, the app's key |
+| Repository variable | `RELEASE_APP_CLIENT_ID`, which is no secret. While it is empty, *Release please* makes nothing, and says so |
 | Ruleset on creating tags | Every tag, not only `v*`. May bypass it: the admin and the app |
 | Ruleset on moving and deleting tags | Every tag. May bypass it: the admin |
 | Ruleset on `main` | A pull request, one approval, code owners, the checks `check`, `image`, `scripts` and `title`. *Dismiss stale pull request approvals when new commits are pushed* and *Require approval of the most recent reviewable push*: without them, a collaborator could change a release pull request after its approval |
@@ -145,6 +146,17 @@ approved a release pull request, a collaborator can press the button; a push aft
 | Labels | `autorelease: pending` and `autorelease: tagged` exist |
 | *Allow GitHub Actions to create and approve pull requests* | Off |
 | Immutable releases | On |
+
+To set the app up, [register it](https://github.com/settings/apps/new?name=feedme-releases&url=https://github.com/Cluxnei/feedme&public=false&webhook_active=false&contents=write&pull_requests=write)
+as the repository's owner, generate a private key at the end of its page, and install it on this repository only.
+Then, with the file that was downloaded, which is deleted afterwards:
+
+```sh
+gh secret set RELEASE_APP_PRIVATE_KEY --repo Cluxnei/feedme --env release < feedme-releases.*.private-key.pem
+gh variable set RELEASE_APP_CLIENT_ID --repo Cluxnei/feedme --body "<the client id on its page>"
+```
+
+Let the app through the ruleset on creating tags, and run *Release please* by hand.
 
 Why an app: what a workflow does with its own `GITHUB_TOKEN` starts no other workflow, so its tag would not start
 release.yml and its pull request would wait for somebody to approve its checks. Letting GitHub Actions through the
