@@ -1,0 +1,23 @@
+/* The guides: long text, in the same two columns as the home page's sections. */
+.guide .logo { margin-right: auto; }
+.intro { padding: 28px 0 0; }
+.intro ol { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 15px; color: var(--muted); }
+.intro li + li::before { content: "/"; margin-right: 8px; }
+.intro h1 { max-width: 19ch; margin-top: 18px; font-size: clamp(2.1rem, 4.6vw, 3.4rem); }
+.intro > p { max-width: 68ch; margin-top: 20px; }
+.intro .checked { color: var(--muted); font-size: 14.5px; }
+.guide .part { margin-top: 56px; }
+.guide .part ul:not(.guides), .guide .part div > ol { max-width: 68ch; padding-left: 1.2em; list-style: disc; }
+.guide .part div > ol { list-style: decimal; }
+.guide .part li + li { margin-top: 8px; }
+.guide .part .terminal { color: var(--muted); }
+/* On a phone a table is wider than the page, and scrolls by itself. */
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.45; }
+th, td { min-width: 8.5em; padding: 10px 14px; text-align: left; vertical-align: top; }
+tr + tr > *, tbody tr > * { border-top: 1px solid var(--line); }
+thead th { color: var(--muted); font-weight: 600; }
+tbody th { font-weight: 650; }
+.lost { display: grid; min-height: 60vh; align-content: center; gap: 48px; padding: 40px 0; }
+.lost h1 { font-size: clamp(2.1rem, 4.6vw, 3.4rem); }
+.lost p { margin-top: 14px; max-width: 60ch; }

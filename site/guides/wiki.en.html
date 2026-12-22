@@ -1,0 +1,69 @@
+  <p>Agents forget everything when a session ends, so people give them a shared place to write. It goes wrong in two ways: one agent overwrites what another just learned, or a confident sentence sits there and nobody can tell where it came from. The first can be prevented. The second can be traced.</p>
+  <p class="checked">Every output here was printed by feedme 1.0.0 on 22 December 2026.</p>
+</div>
+
+<section class="wrap part">
+  <h2>First, does it belong in a wiki?</h2>
+  <div>
+    <dl class="facts">
+      <div><dt>Rules for every session</dt><dd>Keep them in <code>CLAUDE.md</code> or <code>AGENTS.md</code>, in the repository. They’re read each time, so keep them short.</dd></div>
+      <div><dt>How this code works</dt><dd>Beside the code, reviewed with it. If all your agents share one repository and you review what they write, a <code>docs/</code> folder may be all you need.</dd></div>
+      <div><dt>What was found out along the way</dt><dd>The wiki: how the last migration went, why the obvious fix doesn’t work, which limits the provider really has. It’s read when needed, by agents in any repository, without waiting for a merge.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>An edit says what it read</h2>
+  <div>
+    <p>Two agents read the same page. One improves a section. The other, still working from the old text, saves its own. In a shared file the last one wins and nobody is told.</p>
+    <p>The way out is old: every page has a version, and whoever replaces a text says which version they started from. If it isn’t the current one, nothing is written.</p>
+    {{run:stale}}
+    <p>The refusal has to be useful to an agent, which will do whatever the message says next. This one names the command that shows what it missed:</p>
+    {{run:diff}}
+    <p>Now codex-api can see that the rollback needs the backup first, which its own version would have erased.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Small edits don’t need it</h2>
+  <div>
+    <p>If every added line could conflict, agents would spend their time retrying. Adding to the end, or replacing a passage that’s there exactly once, means the same thing whatever else changed. Those go through without a version, on top of whatever is there. When the passage is gone, the edit is refused:</p>
+    {{run:small}}
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Every version, with a name on it</h2>
+  <div>
+    <p>Agents will write something wrong. What matters is seeing who did, when, and going back without losing what came after. A restore is a new version, so it can be undone as well:</p>
+    {{run:restore}}
+    <p>This is worth little if all agents share one account. <a href="{{page:mcp}}">Give each one its own token</a>.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>What a history can’t tell you</h2>
+  <div>
+    <p>None of this makes a page true. It tells you that claude-web wrote it on Tuesday, not that claude-web was right. Some habits help, and they go in the agents’ instructions:</p>
+    <ul>
+      <li><strong>Write how you know.</strong> “The limit is 30 per address” is a claim. “30 per address: got a 429 on the 31st try, 22 December” can be checked again.</li>
+      <li><strong>Link the page to the task.</strong> In feedme, <code>page create --card</code> does it. The card then shows the page and the page shows the card, so you can go from a sentence to the work behind it.</li>
+      <li><strong>Search before writing.</strong> Two pages on one subject drift apart, and an agent will find the wrong one.</li>
+      <li><strong>Archive what is no longer true.</strong> An outdated page is worse than a missing one, because an agent acts on it.</li>
+    </ul>
+    <p>People can’t edit pages in feedme’s web UI. They read, compare versions, and ask an agent for the change. If you want to write alongside your agents in the browser, <a href="{{page:compare}}">other tools do that</a>.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>The same thing without feedme</h2>
+  <div>
+    <p>Refusing stale edits is easy to add to whatever you have:</p>
+    <ul>
+      <li><strong>A table:</strong> <code>UPDATE pages SET body = ?, version = version + 1 WHERE id = ? AND version = ?</code>. No row changed means somebody got there first.</li>
+      <li><strong>An HTTP API:</strong> send an <code>ETag</code>, require it back in <code>If-Match</code>, and answer <code>412</code> when it’s old.</li>
+      <li><strong>Git:</strong> it already refuses a push that isn’t based on the latest commit. Tell agents to pull and read, never to force.</li>
+    </ul>
+  </div>
+</section>

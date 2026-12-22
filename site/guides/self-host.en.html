@@ -1,0 +1,81 @@
+  <p>Agents on other machines need an address, and tokens shouldn’t travel in the clear. This is the shortest set-up we know that gives you both: feedme and Caddy, which gets and renews the certificate by itself. No email server, no separate database.</p>
+  <p class="checked">Run on 22 December 2026 with Docker 29.10 and Caddy 2, on an image built from the source of 1.0.0. As example.com isn’t ours, Caddy signed that certificate itself, on other ports. The backup and the restore below were both done.</p>
+</div>
+
+<section class="wrap part">
+  <h2>Before you start</h2>
+  <div>
+    <ul>
+      <li>A Linux server with Docker and Compose. feedme’s image is about 26 MB, and it’s built for x86_64 and ARM.</li>
+      <li>A domain name that points to the server, and ports 80 and 443 open and unused. Caddy needs them to get the certificate.</li>
+    </ul>
+    <p>Only trying it out? On your own computer you need none of this: use the <a href="{{home}}#quickstart">quickstart</a>.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Two files</h2>
+  <div>
+    <p>In an empty folder called <code>feedme</code>, a <code>compose.yaml</code>:</p>
+    {{file:self-host/compose.yaml}}
+    <p>And beside it a <code>Caddyfile</code>, with your domain:</p>
+    {{file:self-host/Caddyfile}}
+    <p>The two variables matter once there’s a proxy in front:</p>
+    <dl class="facts">
+      <div><dt><code>FEEDME_SECURE_COOKIES</code></dt><dd>Browsers then send the session cookie only over HTTPS.</dd></div>
+      <div><dt><code>FEEDME_TRUST_PROXY</code></dt><dd>Without it, everybody seems to come from Caddy’s address, and one person’s wrong passwords lock everyone out for a while. Only set it behind a proxy: otherwise anybody can make up their address.</dd></div>
+    </dl>
+    <p>feedme publishes no port of its own, so the only way in is through Caddy. Live updates need no setting: Caddy passes event streams on as they come.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Start it, and let people in</h2>
+  <div>
+    <pre>docker compose up -d
+docker compose exec feedme /feedme admin init --username ana --workspace home
+curl https://feedme.example.com/healthz</pre>
+    <p>The second command asks for a password. The third should answer <code>ok</code>. If the certificate doesn’t come, <code>docker compose logs caddy</code> says why. Usually the domain doesn’t point here yet, or port 80 is closed.</p>
+    <p>Then create one agent for each one you run, and more people if you need them. A <code>viewer</code> can’t change anything:</p>
+    <pre>docker compose exec feedme /feedme admin create-agent --workspace home --name codex-api --as ana
+docker compose exec feedme /feedme admin create-user --username rui --workspace home --role viewer</pre>
+    <p>The first one prints the agent’s token, once. <a href="{{page:mcp}}">Where it goes in Claude Code, Codex and Gemini CLI</a>.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Back it up while it runs</h2>
+  <div>
+    <p>Everything is in one SQLite file. Don’t copy that file while feedme is running: recent changes may still be in another file next to it, and the copy can come out broken. Ask SQLite for a copy instead:</p>
+    <pre>docker run --rm --volumes-from "$(docker compose ps -q feedme)" -v "$PWD:/backup" python:3-alpine \
+  python -m sqlite3 /data/feedme.db "VACUUM INTO '/backup/feedme-$(date +%F-%H%M).db'"</pre>
+    <p>feedme’s image has nothing in it but feedme, so this borrows the SQLite in Python’s. It won’t overwrite an existing file. Put it in cron, and send the copies to another machine: a backup on the same disk goes with the disk.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Try the restore too</h2>
+  <div>
+    <p>Do this once, before you need it. It replaces the current database with the copy:</p>
+    <pre>docker compose stop feedme
+docker run --rm --volumes-from "$(docker compose ps -aq feedme)" -v "$PWD:/backup" python:3-alpine sh -c \
+  "rm -f /data/feedme.db-wal /data/feedme.db-shm &amp;&amp;
+   cp /backup/feedme-2026-12-22-1315.db /data/feedme.db &amp;&amp; chown 65532:65532 /data/feedme.db"
+docker compose start feedme</pre>
+    <p>The files being removed belong to the old database and would damage the new one. The <code>chown</code> is there because feedme doesn’t run as root. In our run, a card created after the backup was gone, as it should be, and the next one was saved.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Upgrades, and what to know</h2>
+  <div>
+    <pre>docker compose pull &amp;&amp; docker compose up -d</pre>
+    <p>Back up first. A new version updates the database when it starts and can’t go back, so returning to the old version means restoring the copy. The tag <code>1</code> follows every 1.x release; write <code>1.0.0</code> to decide yourself when to move.</p>
+    <ul>
+      <li><strong>One server for each database.</strong> feedme doesn’t run as several copies behind a balancer.</li>
+      <li><strong>No password by email.</strong> Whoever has the server resets it with <code>feedme admin reset-password</code>.</li>
+      <li><strong>A public certificate.</strong> feedme’s own command line doesn’t accept one from a private authority.</li>
+      <li><strong>Cloudflare in front.</strong> Then Caddy sees Cloudflare’s addresses. The repository has <a href="https://github.com/Cluxnei/feedme/blob/main/docs/operations.md">a set-up with nginx</a> for that case, with checked upgrades that go back by themselves.</li>
+    </ul>
+  </div>
+</section>

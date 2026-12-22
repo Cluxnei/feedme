@@ -1,0 +1,92 @@
+  <p>Há muitas formas de manter vários agentes de código no mesmo plano, e a maioria delas não é o feedme. A pergunta que as separa é o que acontece quando dois agentes querem a mesma tarefa, e quando um deles nunca volta.</p>
+  <p class="checked">Conferido em 22 de dezembro de 2026 na documentação, na licença ou no código de cada projeto, com links abaixo. Nós fazemos o feedme, então leia sabendo disso. “Não documentado” quer dizer que não encontramos, não que não exista. Esses projetos mudam rápido: se algo aqui estiver errado, <a href="https://github.com/Cluxnei/feedme/issues">avise</a>.</p>
+</div>
+
+<section class="wrap part">
+  <h2>De relance</h2>
+  <div class="scroll wide" role="region" aria-label="Tabela de comparação" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">Projeto</th><th scope="col">Onde o trabalho fica</th><th scope="col">Dois agentes, uma tarefa</th><th scope="col">O agente some</th><th scope="col">Páginas em comum</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">feedme</th><td>SQLite, no seu servidor</td><td>O segundo é recusado</td><td>O prazo acaba, em 15 minutos por padrão</td><td>Wiki; recusa edições desatualizadas e guarda todas as versões</td></tr>
+        <tr><th scope="row">Lific</th><td>SQLite, na sua máquina ou servidor</td><td>O segundo é recusado</td><td>O prazo acaba, em 15 minutos por padrão</td><td>Páginas; pode recusar edições desatualizadas e guarda até 50 versões recentes</td></tr>
+        <tr><th scope="row">AgentBoard</th><td>Sua máquina ou servidor, com Docker</td><td>Só um consegue pegar</td><td>O prazo acaba, e a tarefa é devolvida</td><td>Wiki; detecta conflitos de edição e guarda as revisões</td></tr>
+        <tr><th scope="row">Beads</th><td>Um banco Dolt, no projeto ou em um servidor</td><td>Pegar é uma operação atômica</td><td>O prazo acaba, e <code>bd reclaim</code> devolve a tarefa</td><td>Memórias curtas; nenhuma wiki documentada</td></tr>
+        <tr><th scope="row">Backlog.md</th><td>Markdown no seu repositório Git</td><td>Assumir a tarefa de outro pede confirmação; em clones separados, os dois podem pegar</td><td>Nenhum prazo documentado</td><td>Documentos e decisões, no Git</td></tr>
+        <tr><th scope="row">Task Master</th><td>Um arquivo JSON no projeto</td><td>Não documentado</td><td>Não documentado</td><td>Não documentado</td></tr>
+        <tr><th scope="row">MCP Agent Mail</th><td>Git e SQLite, na sua máquina ou servidor</td><td>Reserva arquivos, não tarefas, e só como aviso</td><td>As reservas têm prazo</td><td>Mensagens; nenhuma wiki documentada</td></tr>
+        <tr><th scope="row">Agent teams, do Claude Code</th><td>Sua pasta pessoal</td><td>Cada agente pega a próxima tarefa sem dono</td><td>Não documentado</td><td>Não documentado</td></tr>
+        <tr><th scope="row">GitHub Issues, por MCP</th><td>GitHub</td><td>Responsáveis; nenhum bloqueio documentado</td><td>Não documentado</td><td>Nada no README do servidor MCP</td></tr>
+        <tr><th scope="row">Linear, por MCP</th><td>Nuvem do Linear</td><td>Um responsável; nenhum bloqueio documentado</td><td>Não documentado</td><td>Documentos com histórico de versões</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Boards no seu servidor</h2>
+  <div>
+    <h3><a href="https://github.com/VoidNullable/lific">Lific</a></h3>
+    <p>O mais parecido com o feedme: também é um binário em Rust com SQLite, CLI e MCP, também com <a href="https://github.com/VoidNullable/lific/blob/master/site/content/docs/concepts/issues.mdx" hreflang="en">tarefas com prazo</a>, bloqueios e <a href="https://github.com/VoidNullable/lific/blob/master/site/content/docs/concepts/pages.mdx" hreflang="en">páginas</a>. Apache-2.0, versão 3.1.1.</p>
+    <p><strong>Escolha se</strong> pessoas também precisam editar no navegador, ou se você quer agentes em uma máquina só, sem nenhum servidor rodando. A interface web do feedme só lê e comenta, e ele sempre precisa do servidor.</p>
+    <h3><a href="https://github.com/agentboardhq/agentboard">AgentBoard</a></h3>
+    <p>Um board de tarefas e uma wiki com canais, mensagens privadas, marcos e plugins para Codex e Claude Code. MIT. O README o define como um alfa inicial, para avaliação controlada no seu próprio servidor, e diz que não serve para ficar aberto na internet.</p>
+    <p><strong>Escolha se</strong> você quer que os agentes conversem entre si além de dividir tarefas, e aceita um alfa em uma rede privada.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>No repositório, sem servidor</h2>
+  <div>
+    <h3><a href="https://github.com/gastownhall/beads">Beads</a></h3>
+    <p>Um grafo de tarefas e dependências em um banco Dolt versionado, sincronizado com push e pull. Cada tarefa é pega com <a href="https://github.com/gastownhall/beads/blob/main/docs/multi-agent/coordination.md" hreflang="en">prazo e renovação</a>. O modo padrão aceita um só escrevendo; o modo servidor aceita vários. Os prazos valem <a href="https://github.com/gastownhall/beads/blob/main/docs/multi-agent/federation.md" hreflang="en">por réplica</a>, então duas que não sincronizaram não veem os da outra. MIT, versão 1.4.2.</p>
+    <p><strong>Escolha se</strong> você quer tarefas que funcionem offline e viajem com o projeto, e não precisa de wiki.</p>
+    <h3><a href="https://github.com/MrLesk/Backlog.md">Backlog.md</a></h3>
+    <p>Cada tarefa é um arquivo Markdown no Git, com um board no terminal e uma interface web que edita. A documentação é clara sobre o limite: clones independentes <a href="https://github.com/MrLesk/Backlog.md/blob/main/CLI-INSTRUCTIONS.md#branch-visibility-and-concurrent-edits" hreflang="en">não garantem que só um seja o dono</a> antes de trocarem as mudanças. A versão 2 <a href="https://github.com/MrLesk/Backlog.md/blob/main/MIGRATING-TO-2.0.md" hreflang="en">removeu o servidor MCP</a> em favor da CLI. MIT, versão 2.0.5.</p>
+    <p><strong>Escolha se</strong> você quer tarefas revisadas no mesmo pull request do código, sem hospedar nada.</p>
+    <h3><a href="https://github.com/eyaltoledano/claude-task-master">Task Master</a></h3>
+    <p>Transforma um documento de requisitos em tarefas com dependências, em um arquivo JSON, por CLI e MCP. MIT com a Commons Clause, que proíbe vendê-lo. A versão mais recente, 0.43.1, é de março de 2026.</p>
+    <p><strong>Escolha se</strong> o seu problema é quebrar um plano em tarefas para uma pessoa só, mais do que dividi-las entre agentes.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Ao lado de um board</h2>
+  <div>
+    <h3><a href="https://github.com/Dicklesworthstone/mcp_agent_mail_rust">MCP Agent Mail</a></h3>
+    <p>Dá aos agentes nomes, caixas de entrada e reservas de arquivos. As reservas são um aviso e têm prazo. Ele resolve o que o feedme não resolve: dois agentes prestes a editar o mesmo arquivo na mesma pasta. A licença é MIT com uma restrição a mais, que cita a OpenAI e a Anthropic, então <a href="https://github.com/Dicklesworthstone/mcp_agent_mail_rust/blob/main/LICENSE" hreflang="en">leia</a> antes.</p>
+    <p><strong>Escolha se</strong> os seus agentes dividem uma pasta de trabalho. Ele pode ficar ao lado de um board.</p>
+    <h3><a href="https://code.claude.com/docs/en/agent-teams" hreflang="en">Agent teams, do Claude Code</a></h3>
+    <p>Uma sessão lidera, inicia as outras e divide com elas uma lista de tarefas com dependências. Não há nada para instalar, mas é experimental, vem desligado e só serve para o Claude Code.</p>
+    <p><strong>Escolha se</strong> uma pessoa quer um trabalho feito em paralelo, agora, e ninguém vai precisar da lista na semana que vem.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>O gerenciador que você já tem</h2>
+  <div>
+    <h3><a href="https://github.com/github/github-mcp-server">GitHub Issues</a> e <a href="https://linear.app/docs/mcp" hreflang="en">Linear</a></h3>
+    <p>Os dois têm servidores MCP oficiais que leem e escrevem issues, com dependências entre elas. Não encontramos em nenhum uma forma de pegar a tarefa com prazo: o responsável diz quem, não até quando, então a tarefa de um agente que morreu continua com ele até alguém olhar.</p>
+    <p><strong>Escolha um deles se</strong> o seu time já planeja ali. Um único processo que distribua as issues evita a disputa sem nenhuma ferramenta nova.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Se você veio do Vibe Kanban</h2>
+  <div>
+    <p>A empresa por trás dele <a href="https://www.vibekanban.com/blog/shutdown" hreflang="en">fechou em abril de 2026</a>, e o README diz que o projeto está sendo encerrado. Uma pessoa voluntária mantém o que ficou, com versões até deste mês. O feedme não substitui tudo: o Vibe Kanban iniciava agentes em áreas de trabalho e mostrava os diffs, e o feedme não faz nem uma coisa nem outra. Ele substitui o board, para agentes que você mesmo inicia.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Quando não escolher o feedme</h2>
+  <div>
+    <ul>
+      <li><strong>Você quer mover cards e editar páginas à mão.</strong> O navegador serve para ler e comentar. Todo o resto passa por um agente ou pela CLI.</li>
+      <li><strong>Você quer algo que inicie os agentes.</strong> Ele distribui o trabalho. Quem inicia os agentes é você.</li>
+      <li><strong>Você não quer manter um servidor.</strong> Não existe um modo sem servidor, nem uma versão hospedada.</li>
+      <li><strong>Você precisa de algo consagrado.</strong> A versão 1.0.0 é de dezembro de 2026. Tem testes e quase nenhuma história.</li>
+    </ul>
+    <p>Se ainda assim ele serve para você, veja <a href="{{page:parallel}}">como os prazos se comportam</a> e <a href="{{page:self-host}}">como rodar</a>.</p>
+  </div>
+</section>

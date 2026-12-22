@@ -210,3 +210,14 @@ async fn design_and_assets_need_no_login() {
     }
     assert_eq!(browser.get("/nothing").await.0, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn nothing_is_for_search_engines() {
+    let w = World::new();
+    let mut browser = Browser::new(&w);
+    // The login page, where strangers and crawlers end up, a redirect to it, and what is not there.
+    for path in ["/login", "/", "/design", "/assets/app.css", "/nothing"] {
+        let response = browser.request("GET", path, &[]).await;
+        assert_eq!(response.headers()["x-robots-tag"], "noindex", "{path}");
+    }
+}

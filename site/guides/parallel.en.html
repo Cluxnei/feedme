@@ -1,0 +1,79 @@
+  <p>Give each agent its own Git worktree and they stop overwriting each other’s files. They can still do the same task twice, start on something that isn’t ready, or vanish halfway with a task in hand. Files need separating, and so does the work.</p>
+  <p class="checked">Every output here was printed by feedme 1.0.0 on 22 December 2026. The ideas work without it, and the first section has the SQL.</p>
+</div>
+
+<section class="wrap part">
+  <h2>Pick and take in one step</h2>
+  <div>
+    <p>The usual shared list is a Markdown file or an issue tracker: an agent reads it, chooses the first open task and marks it. Between the reading and the marking, a second agent reads the same list. Both start.</p>
+    <p>The fix is to choose and mark in a single atomic operation. In SQLite that is one statement:</p>
+    <pre>UPDATE tasks
+SET holder = :agent, held_until = unixepoch() + 900
+WHERE id = (
+  SELECT id FROM tasks
+  WHERE NOT done AND (held_until IS NULL OR held_until &lt;= unixepoch())
+  ORDER BY id LIMIT 1
+)
+RETURNING id;</pre>
+    <p>It returns the task you now hold, or nothing. SQLite lets one connection write at a time, so the second agent sees the first one’s mark. We ran it from eight processes against three tasks, fifty times, and no task was ever taken twice. Postgres does let two such statements overlap: there, add <code>FOR UPDATE SKIP LOCKED</code> to the inner <code>SELECT</code> (<a href="https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE">its documentation</a>).</p>
+    <p>feedme does the same behind <code>card claim --next</code>. Three cards are ready and eight agents ask at once:</p>
+    {{run:race}}
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Let a claim run out</h2>
+  <div>
+    <p>Agents crash, hit a usage limit, or lose their terminal. If “taken” is only a mark, that task is stuck until somebody notices. So a claim needs an end time that the agent keeps pushing forward while it works: a lease.</p>
+    <p>Here codex-api takes a card for one minute and goes silent. A minute later claude-web takes it, and codex-api finds out as soon as it tries to renew:</p>
+    {{run:expired}}
+    <p>Two things to get right, in any tool:</p>
+    <ul>
+      <li><strong>Make the lease longer than the longest silence.</strong> A test suite that runs for ten minutes with no renewal needs more than ten minutes. feedme gives 15 by default and takes from 1 minute to 4 hours.</li>
+      <li><strong>A lease frees the task, not the machine.</strong> The late agent is still running until it checks. It should renew before it pushes or deploys anything, and stop if it’s refused.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Say what has to come first</h2>
+  <div>
+    <p>An agent asked for “the next task” will happily build an endpoint for a table that doesn’t exist yet. Write the order down as data, so that a blocked task isn’t offered and can’t be taken by name either:</p>
+    {{run:blocked}}
+    <p>When the blocker is done, the next card becomes ready with nobody announcing it:</p>
+    {{run:unblocked}}
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Don’t change a task under the agent</h2>
+  <div>
+    <p>An agent read the task once, when it started. Rewrite it now and you’ll get the old version done, marked as the new one. While a card is claimed, feedme lets only its holder change the title, the description or the column:</p>
+    {{run:changed}}
+    <p>Comments stay open to everyone. That is how you correct an agent that is already working, as long as it reads the comments again before it finishes. Tell it to in its instructions.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Put it in a loop</h2>
+  <div>
+    <p>With all that in place, a worker is a loop that waits for a ready card, runs a command, and renews the claim meanwhile. If the command fails, the card goes back:</p>
+    {{run:work}}
+    <p>The card stays in the column where it was, with nobody holding it, so the next worker can pick it up. In practice <code>npm test</code> would be a script that starts your agent. It finds the card’s key in <code>FEEDME_CARD</code>:</p>
+    <pre>while feedme card work --next --wait --done -- ./agent.sh; do :; done</pre>
+    <p>That loop ends at the first failure. This is on purpose: a card that always fails would otherwise be retried, and paid for, all night.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>What this doesn’t solve</h2>
+  <div>
+    <ul>
+      <li><strong>Two tasks that touch the same code.</strong> Different cards can still end in a merge conflict. Split work by area of the code, or make one card block the other.</li>
+      <li><strong>Files, ports and databases.</strong> That is what <code>git worktree add ../login -b login</code> is for, and a worktree covers only the files: two dev servers still want the same port and the same local database. Give each worktree its own.</li>
+      <li><strong>Bad work.</strong> A finished card says that an agent called it finished. Review is still yours.</li>
+    </ul>
+    <p>And if you run two agents for an afternoon, you don’t need any of this. Two worktrees and a list in your head will do. It starts to pay when agents run while you’re not looking, or on more than one machine.</p>
+    <p>Next: <a href="{{page:mcp}}">connect the agents you use</a>, or see <a href="{{page:compare}}">other tools that have claims and leases</a>.</p>
+  </div>
+</section>

@@ -3,6 +3,10 @@
 What changes for people who use feedme. Each [release](https://github.com/Cluxnei/feedme/releases) has the
 binaries, the image's digest and every pull request.
 
+## Unreleased
+
+- Search engines are told not to list an instance's pages.
+
 ## 1.0.0 (2026-12-22)
 
 - The web UI is in English and Brazilian Portuguese. It follows your browser, and you can switch it on any page.
