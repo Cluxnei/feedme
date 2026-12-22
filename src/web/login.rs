@@ -1,6 +1,6 @@
 use axum::extract::{Query, RawForm, State};
 use axum::http::{Extensions, HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::response::{AppendHeaders, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Router, http::header};
 use axum_extra::extract::CookieJar;
@@ -22,6 +22,10 @@ use crate::{App, Error, Language};
 
 /// Identifies the browser before it has a session, so that the login form has a CSRF token too.
 pub(super) const LOGIN_COOKIE: &str = "feedme_login";
+
+/// Says that somebody logged in here before (`auth::LoggedIn::device`).
+pub(super) const DEVICE_COOKIE: &str = "feedme_device";
+const DEVICE_DAYS: i64 = 365;
 
 /// Each check takes 19 MiB and a core for a moment: do not let a burst take them all.
 pub(super) static PASSWORD_CHECKS: Semaphore = Semaphore::const_new(4);
@@ -172,20 +176,24 @@ async fn log_in(
         unsent,
     } = login;
     let permit = PASSWORD_CHECKS.acquire().await;
+    let device = jar
+        .get(DEVICE_COOKIE)
+        .map(|cookie| cookie.value().to_owned());
     let opened = {
         let username = username.clone();
         let next = local_path(&next).to_owned();
         app.call(move |app| {
-            let secret = auth::log_in(app, &username, &password, &client)?;
-            let actor = auth::authenticate(app, &auth::Credential::Session(secret.clone()))?;
-            Ok((secret, after_login(app, &actor, &next)?))
+            let opened = auth::log_in_from(app, &username, &password, &client, device.as_deref())?;
+            let session = auth::Credential::Session(opened.session.clone());
+            let actor = auth::authenticate(app, &session)?;
+            Ok((opened, after_login(app, &actor, &next)?))
         })
         .await
     };
     drop(permit);
 
     let (status, error, retry_after) = match opened {
-        Ok((session, to)) => {
+        Ok((auth::LoggedIn { session, device }, to)) => {
             let written = match &unsent {
                 Some(unsent) => {
                     comments::resume(&app, lang, session.clone(), local_path(&next), unsent).await
@@ -194,10 +202,14 @@ async fn log_in(
             };
             let mut session = cookie(&app, COOKIE, session, "/", SameSite::Lax);
             session.set_max_age(time::Duration::days(auth::SESSION_DAYS));
-            let jar = jar.add(session);
+            let mut device = cookie(&app, DEVICE_COOKIE, device, "/", SameSite::Lax);
+            device.set_max_age(time::Duration::days(DEVICE_DAYS));
+            // Not through the jar, which has no order: the same login gets the same answer.
+            let set = [session, device].map(|cookie| (header::SET_COOKIE, cookie.to_string()));
+            let set = AppendHeaders(set);
             return Ok(match written {
-                Some(page) => (jar, page).into_response(),
-                None => (jar, Redirect::to(&to)).into_response(),
+                Some(page) => (set, page).into_response(),
+                None => (set, Redirect::to(&to)).into_response(),
             });
         }
         Err(Error::Unauthenticated) => {

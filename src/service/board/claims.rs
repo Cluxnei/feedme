@@ -271,23 +271,26 @@ pub(super) fn end(tx: &WriteTx, access: &Access, card: &Card, record: bool) -> R
     Ok(())
 }
 
-/// Lets go of every card that an agent holds, as it is suspended. The log has it that feedme did it.
-pub(in crate::service) fn release_all(tx: &WriteTx, agent_id: &str) -> Result<usize> {
-    let held: Vec<(String, String)> = query_all(
+/// Lets go of every card that an agent of the workspace holds, as the actor of `access`, and returns their
+/// keys.
+pub(in crate::service) fn release_all(
+    tx: &WriteTx,
+    access: &Access,
+    agent_id: &str,
+) -> Result<Vec<String>> {
+    let held: Vec<String> = query_all(
         tx,
-        "SELECT w.slug, c.id FROM card_claims cl JOIN cards c ON c.id = cl.card_id
-         JOIN workspaces w ON w.id = c.workspace_id
-         WHERE cl.agent_id = ?1 AND cl.expires_at > ?2",
-        (agent_id, Timestamp::now()),
-        |row| Ok((row.get(0)?, row.get(1)?)),
+        "SELECT c.key FROM card_claims cl JOIN cards c ON c.id = cl.card_id
+         WHERE c.workspace_id = ?1 AND cl.agent_id = ?2 AND cl.expires_at > ?3 ORDER BY c.id",
+        (&access.workspace.id, agent_id, Timestamp::now()),
+        |row| row.get(0),
     )?;
-    for (slug, card) in &held {
-        let access = Access::require(tx, &Actor::System, slug, Role::Admin)?;
-        let card = cards::find(tx, &access, card)?;
-        end(tx, &access, &card, true)?;
+    for key in &held {
+        let card = cards::find(tx, access, key)?;
+        end(tx, access, &card, true)?;
         cards::touch(tx, &card.id, false)?;
     }
-    Ok(held.len())
+    Ok(held)
 }
 
 /// For before the card's claim is deleted: it may have run out after `open` logged the others.
