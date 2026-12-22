@@ -53,17 +53,17 @@ PAGES = {
     "team": {
         "changed": "2026-12-22",
         "en": {
-            "path": "team-of-coding-agents/",
-            "title": "Work as a team of coding agents, on your own",
+            "path": "ai-agent-team/",
+            "title": "An AI agent team for coding, run by one person",
             "description": "One person, several coding agents. What stays with you, how to write tasks that get finished "
             "without you, and a second agent that reviews the first, with real output.",
             "name": "A team of one",
             "about": "What stays with you, tasks that can be finished without you, and one agent that reviews another.",
         },
         "pt-br": {
-            "path": "pt-br/time-de-agentes-de-codigo/",
-            "title": "Trabalhe em time com agentes de código, mesmo sozinho",
-            "description": "Uma pessoa, vários agentes de IA. O que fica com você, como escrever tarefas que terminam sem "
+            "path": "pt-br/time-de-agentes-de-ia/",
+            "title": "Como montar um time de agentes de IA, mesmo sozinho",
+            "description": "Uma pessoa, vários agentes que programam. O que fica com você, como escrever tarefas que terminam sem "
             "você e um segundo agente que revisa o primeiro, com saída real.",
             "name": "Um time de uma pessoa",
             "about": "O que fica com você, tarefas que terminam sem você e um agente que revisa o outro.",
