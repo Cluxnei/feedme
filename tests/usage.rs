@@ -239,6 +239,28 @@ async fn an_address_is_held_up_only_for_what_is_not_accepted() {
     assert!(row(&w, Kind::Address, "10.0.0.7").limited >= 3);
 }
 
+#[tokio::test]
+async fn a_browser_that_was_here_before_is_not_held_up_by_its_address() {
+    let w = world(Limits {
+        refused: 1,
+        ..Limits::default()
+    });
+    let ana = auth::log_in_from(&w.app, "ana", PASSWORD, "10.0.0.7", None).unwrap();
+    for _ in 0..4 {
+        api(&w, "nope").await;
+    }
+    let page = async |cookies: String| get(&w, "/w/casa/board", &[("cookie", &cookies)]).await;
+    retry_after(&page("feedme_session=over; feedme_device=nope".into()).await);
+    // Its session ran out: to the login, like any other day.
+    let known = page(format!("feedme_session=over; feedme_device={}", ana.device)).await;
+    assert_eq!(known.status(), 303);
+    // By itself it opens nothing, and it is no credential of the API.
+    let alone = page(format!("feedme_device={}", ana.device)).await;
+    assert_eq!(alone.status(), 303);
+    let session = page(format!("feedme_session={}", ana.device)).await;
+    assert_ne!(session.status(), 200);
+}
+
 #[test]
 fn logins_that_the_throttle_stops_are_limits_reached() {
     let w = world(Limits::default());

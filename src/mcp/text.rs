@@ -272,7 +272,14 @@ pub fn card(card: &Card, me: &str, comments: &Page<Comment>) -> String {
     if card.description.is_empty() {
         out.push_str("no description");
     } else {
-        write!(out, "description:\n{}", card.description).unwrap();
+        out.push_str("description");
+        if let Some(by) = &card.description_by {
+            write!(out, ", by {} ({})", by.name, by.kind).unwrap();
+        }
+        if let Some(at) = card.description_at {
+            write!(out, " {}", time(at)).unwrap();
+        }
+        write!(out, ":\n{}", card.description).unwrap();
     }
     out
 }

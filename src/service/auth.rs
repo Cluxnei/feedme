@@ -5,7 +5,7 @@ use rusqlite::OptionalExtension;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use super::access::{Access, Actor, Role};
+use super::access::{Access, Actor, Role, role_in};
 use super::events::NewEvent;
 use super::{suspensions, users};
 use crate::time::Timestamp;
@@ -55,6 +55,17 @@ pub fn authenticate(app: &App, credential: &Credential) -> Result<Actor> {
 /// many (`usage`). `client` is the address it came from: only a credential that is not accepted counts
 /// against it.
 pub fn admit(app: &App, credential: &Credential, client: &str) -> Result<Actor> {
+    admit_from(app, credential, client, None)
+}
+
+/// `admit` from a browser with a `device` (`LoggedIn`). One that somebody logged in with before is counted
+/// like any other, and never told to wait for what others do at its address: its session only ran out.
+pub fn admit_from(
+    app: &App,
+    credential: &Credential,
+    client: &str,
+    device: Option<&str>,
+) -> Result<Actor> {
     match identify(app, credential) {
         Ok(identified) => {
             app.usage()
@@ -63,7 +74,11 @@ pub fn admit(app: &App, credential: &Credential, client: &str) -> Result<Actor> 
             Ok(identified.actor)
         }
         Err(error @ (Error::Unauthenticated | Error::Suspended(_))) => {
-            app.usage().refused(client)?;
+            if let Err(held_up) = app.usage().refused(client)
+                && !was_here_before(app, device, None)?
+            {
+                return Err(held_up);
+            }
             Err(error)
         }
         Err(error) => Err(error),
@@ -113,6 +128,10 @@ fn identify(app: &App, credential: &Credential) -> Result<Identified> {
                 .optional()?
                 .ok_or(Error::Unauthenticated)?;
             let actor = Actor::agent(agent);
+            // Whoever answered for it left: nothing it was given works any more.
+            if role_in(connection, &actor, &workspace_id)?.is_none() {
+                return Err(Error::Unauthenticated);
+            }
             suspensions::refuse_actor(connection, &actor)?;
             let stale = last_used
                 .is_none_or(|at| at.plus_seconds(USE_KEPT_FOR) <= Timestamp::now())
@@ -189,14 +208,62 @@ fn record_use(app: &App, agent: &Actor, token: &str) -> Result<()> {
     })
 }
 
-/// Checks a username and password and opens a session. `client` is the address it came from,
-/// which failed attempts are counted against. Returns the secret for the session cookie.
+/// The browsers that are remembered for each person. The one used longest ago goes first.
+const DEVICES: i64 = 10;
+
+/// The secrets for a browser's cookies.
+pub struct LoggedIn {
+    pub session: String,
+    /// Says later that somebody logged in to this account here before. It opens nothing by itself.
+    pub device: String,
+}
+
+/// Whether somebody logged in with this browser before: to this account, or to any.
+fn was_here_before(app: &App, device: Option<&str>, username: Option<&str>) -> Result<bool> {
+    let Some(device) = device else {
+        return Ok(false);
+    };
+    app.read(|connection| {
+        Ok(connection.query_row(
+            "SELECT EXISTS (SELECT 1 FROM login_devices d JOIN users u ON u.id = d.user_id
+                 WHERE d.token_hash = ?1 AND (?2 IS NULL OR u.username = ?2))",
+            (hash_secret(device), username),
+            |row| row.get(0),
+        )?)
+    })
+}
+
+/// `log_in_from` a browser that was never here before. Returns the secret for the session cookie.
 pub fn log_in(app: &App, username: &str, password: &str, client: &str) -> Result<String> {
+    log_in_from(app, username, password, client, None).map(|secrets| secrets.session)
+}
+
+/// Checks a username and password and opens a session. `client` is the address it came from, which
+/// failed attempts are counted against. A browser with a `device` of the account is counted by that
+/// instead, so that nothing that strangers do keeps the person out of the ones they use.
+pub fn log_in_from(
+    app: &App,
+    username: &str,
+    password: &str,
+    client: &str,
+    device: Option<&str>,
+) -> Result<LoggedIn> {
     let username = username.trim().to_lowercase();
+    let known = was_here_before(app, device, Some(&username))?;
+    let known = device.filter(|_| known).map(str::to_owned);
     // Counted before the slow check, so parallel guesses cannot slip past the limit.
+    let counted_as = match &known {
+        Some(device) => format!("device {}", URL_SAFE_NO_PAD.encode(hash_secret(device))),
+        None => client.to_owned(),
+    };
     app.login_throttle()
-        .attempt(&username, client)
+        .attempt(&username, &counted_as)
         .inspect_err(|_| app.usage().failed_login(None, client, true))?;
+    if known.is_none() {
+        app.login_throttle()
+            .attempt_as_stranger(&username)
+            .inspect_err(|_| app.usage().failed_login(None, client, true))?;
+    }
     let found: Option<(String, String)> = app.read(|connection| {
         Ok(connection
             .query_row(
@@ -213,9 +280,13 @@ pub fn log_in(app: &App, username: &str, password: &str, client: &str) -> Result
         return Err(Error::Unauthenticated);
     }
     let (user_id, checked_hash) = found.ok_or(Error::Unauthenticated)?;
-    app.login_throttle().succeeded(&username, client);
+    app.login_throttle().succeeded(&username, &counted_as);
+    if known.is_none() {
+        app.login_throttle().succeeded_as_stranger(&username);
+    }
 
     let secret = new_secret()?;
+    let device = known.map_or_else(new_secret, Ok)?;
     let now = Timestamp::now();
     app.write(|tx| {
         // Only who has the password is told of a suspension.
@@ -236,9 +307,23 @@ pub fn log_in(app: &App, username: &str, password: &str, client: &str) -> Result
         if opened == 0 {
             return Err(Error::Unauthenticated);
         }
+        tx.execute(
+            "INSERT INTO login_devices (token_hash, user_id, last_used_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT (token_hash) DO UPDATE SET last_used_at = excluded.last_used_at",
+            (hash_secret(&device), &user_id, now),
+        )?;
+        tx.execute(
+            "DELETE FROM login_devices WHERE user_id = ?1 AND token_hash NOT IN
+                 (SELECT token_hash FROM login_devices WHERE user_id = ?1
+                  ORDER BY last_used_at DESC LIMIT ?2)",
+            (&user_id, DEVICES),
+        )?;
         Ok(())
     })?;
-    Ok(secret)
+    Ok(LoggedIn {
+        session: secret,
+        device,
+    })
 }
 
 /// Asks a logged-in person for their password again, before something that a session left open on a
