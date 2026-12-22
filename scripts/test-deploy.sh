@@ -268,7 +268,7 @@ migrated() {
 
 add_agent before-broken-docker
 # shellcheck disable=SC2016 # it is for the shell over there
-break_command docker '[[ " $* " == *" exists "*" "* ]] && [ -e /home/ubuntu/apps/feedme/deploying ]'
+break_command docker '[ "${*: -2:1}" = exists ] && [ -e /home/ubuntu/apps/feedme/deploying ]'
 refuses 'CANNOT TELL WHETHER 1.3.0 MIGRATED THE DATABASE' deploy 1.3.0
 stopped_at 1.3.0
 if ! volume_has undo.db || ! migrated; then fail "it changed the databases"; fi
@@ -291,7 +291,7 @@ stopped_at 1.3.0
 mend mv
 succeeds 'rolled back to 1.1.0' ctl resolve back
 runs 1.1.0
-host "grep -qx \"FEEDME_PORT='$port'\" .env" || fail "a setting was lost"
+host "grep -qx FEEDME_PORT=$port .env" || fail "a setting was lost"
 [[ $(agents) == *before-broken-env* ]] || fail "the restored database misses the last write"
 ! migrated || fail "the failed migration is still in the database"
 passed "a rollback that cannot write .env starts nothing, and can be finished"
