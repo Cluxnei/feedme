@@ -1,6 +1,7 @@
 """Turns a take into a video: windows on a background, a camera that moves over them, captions, end card."""
 
 import html
+import math
 import os
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
@@ -94,29 +95,35 @@ class Edit:
     def __init__(self, layout):
         self.layout, self.shots, self.captions = layout, [], []
 
-    def look(self, at, rectangle=None, seconds=0.9):
-        """Moves the camera until `rectangle`, of the finished frame, fills the view. None is everything."""
-        self.shots.append((at, self.framed(rectangle), seconds))
+    def look(self, at, rectangle=None, seconds=0.9, alone=None):
+        """Moves the camera until `rectangle`, of the finished frame, fills the view. None is everything.
 
-    def framed(self, rectangle):
+        With `alone`, a window's name, the others fade out on the way, so that none is cut by the frame."""
+        self.shots.append((at, self.framed(rectangle, alone), seconds, alone))
+
+    def framed(self, rectangle, alone=None):
         vx, vy, vw, vh = view = self.layout.view
         if rectangle is None:
             return view
         x, y, w, h = rectangle
         scale = min(vw / w, vh / h, self.layout.closest)
         w2, h2 = vw / scale, vh / scale
+        if alone:  # In the middle, with the background around it, even past the edges.
+            return (x + w / 2 - w2 / 2, y + h / 2 - h2 / 2, w2, h2)
         left = min(max(x + w / 2 - w2 / 2, vx), vx + vw - w2)
         top = min(max(y + h / 2 - h2 / 2, vy), vy + vh - h2)
         return (left, top, w2, h2)
 
     def camera(self, t):
-        now = self.layout.view
-        for at, target, seconds in self.shots:
+        """Where it is, and how far each window has faded out."""
+        now, faded = self.layout.view, {window.name: 0 for window in self.layout.windows}
+        for at, target, seconds, alone in self.shots:
             if t <= at:
                 break
             part = smooth((t - at) / seconds)
             now = tuple(a + (b - a) * part for a, b in zip(now, target))
-        return now
+            faded = {name: a + (bool(alone and name != alone) - a) * part for name, a in faded.items()}
+        return now, faded
 
 
 def compose(raw, filmed_at, edit, start, stop, artist, end, sink):
@@ -137,7 +144,7 @@ def compose(raw, filmed_at, edit, start, stop, artist, end, sink):
     display_w, display_h = layout.display
     size = display_w * display_h * 3
     reader = subprocess.Popen(
-        ["ffmpeg", "-v", "quiet", "-i", raw, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE, bufsize=size)
+        ["ffmpeg", "-v", "quiet", "-threads", "2", "-i", raw, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE, bufsize=size)
 
     def caption_at(t):
         shown = None
@@ -155,7 +162,19 @@ def compose(raw, filmed_at, edit, start, stop, artist, end, sink):
             x, y, w, h = window.source
             left, top = window.place
             canvas.paste(film.crop((x, y, x + w, y + h)), (round(left * k), round(top * k)), masks[window.name])
-        x, y, w, h = camera
+        (x, y, w, h), faded = camera
+        for window in layout.windows:
+            if faded[window.name]:
+                left, top, across, down = window.frame
+                around = tuple(round(v * k) for v in (left - 3, top - 3, left + across + 3, top + down + 3))
+                there = canvas.crop(around)
+                canvas.paste(Image.blend(there, Image.new("RGB", there.size, artist.colours["bg"]), faded[window.name]), around[:2])
+        # The camera may look past the edges, where there is only background.
+        out = max(0, math.ceil(-x * k), math.ceil(-y * k), math.ceil((x + w) * k) - canvas.width, math.ceil((y + h) * k) - canvas.height)
+        if out:
+            wider = Image.new("RGB", (canvas.width + 2 * out, canvas.height + 2 * out), artist.colours["bg"])
+            wider.paste(canvas, (out, out))
+            canvas, x, y = wider, x + out / k, y + out / k
         frame = Image.new("RGB", layout.size, artist.colours["bg"])
         box = (x * k, y * k, (x + w) * k, (y + h) * k)
         if box[2] - box[0] == vw and box[3] - box[1] == vh:
@@ -184,9 +203,9 @@ def compose(raw, filmed_at, edit, start, stop, artist, end, sink):
             yield data, edit.camera(t), caption_at(t)
 
     last = frame = None
-    with ThreadPoolExecutor(5) as pool:
+    with ThreadPoolExecutor(4) as pool:
         source, previous = jobs(), None
-        while batch := list(islice(source, 10)):
+        while batch := list(islice(source, 6)):
             painted = []
             for job in batch:
                 # Most frames are like the one before.
@@ -217,7 +236,7 @@ class Mp4:
         self.writer = subprocess.Popen(
             ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "{}x{}".format(*size), "-r", str(FPS), "-i", "-",
              "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,"
-             "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv", "-c:v", "libx264", "-preset", "slow", "-crf", "23", "-tune", "animation", "-profile:v", "high",
+             "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv", "-c:v", "libx264", "-threads", "4", "-preset", "slow", "-crf", "23", "-tune", "animation", "-profile:v", "high",
              "-g", str(FPS * 2), "-movflags", "+faststart", str(path)], stdin=subprocess.PIPE)  # fmt: skip
 
     def __call__(self, frame):

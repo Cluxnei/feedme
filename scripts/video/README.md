@@ -11,9 +11,9 @@ cp target/video/feedme-readme-en-light.webp docs/images/demo-light.webp     # an
 
 | Film | | |
 |---|---|---|
-| `main` | 1920×1080, about a minute | An agent claims, writes a wiki page, answers a comment and completes; the blocked card is ready |
-| `race` | 1080×1920, about 20 s | Two agents ask for the same card at the same moment |
-| `reply` | 1080×1920, about 25 s | You comment, the agent answers |
+| `main` | 1920×1080, 53 to 58 s | An agent claims, writes a wiki page, answers a comment and completes; the blocked card is ready |
+| `race` | 1080×1920, about 18 s | Two agents ask for the same card at the same moment |
+| `reply` | 1080×1920, about 20 s | You comment, the agent answers |
 | `readme` | Animated WebP, 1600 px wide, about 13 s, light and dark | The README's animation |
 
 Each is made in English and in Portuguese, in `target/video/`, which git ignores: the video, a poster and a
@@ -29,7 +29,8 @@ contact sheet (not for `readme`). Attach the MP4s where they are used, and commi
 - `stage.py` starts a feedme server in a temporary directory, fills it with `scripts/seed-demo.py --small`, and
   opens terminals and a browser on a virtual display of its own. Commands are typed in real shells, each with its
   agent's token, and what they print is what `feedme` printed. The browser is used with the display's mouse and
-  keyboard. Playwright only says where things are and when they have appeared.
+  keyboard. Playwright only says where things are and when they have appeared, and in `reply` scrolls once, by
+  less than the wheel can.
 - `record.py` has the stories, the layouts and when each caption is said. `texts/` has the words of both languages.
 - `compose.py` lays the filmed windows out, moves the camera, and draws captions and the end card in the brand's
   font and colours. No speed is changed, and nothing on the windows is drawn.
@@ -41,11 +42,12 @@ Nobody's agent is shown: the script types what an agent would run, in terminals 
 
 - The display is filmed at 30 frames a second. If more than 2 % of them come late, because the machine is busy, the
   film is made again, up to three times. Film with nothing else running.
+- Composing one film takes about 2 GB of memory, and they are composed one at a time.
 - `--compose-only` makes the video again from the last take, after a change to `compose.py`. Captions and camera moves are part
   of a take: a change to `record.py` or `texts/` needs a new one.
 - A story that stops halfway leaves `target/video/takes/<film>/failed.png`, the display at that moment.
 - Look at the contact sheets, and at the video on a phone. Captions of the vertical films stay clear of
-  the top 200 and the bottom 270 pixels, and of the right 150, where apps draw their own buttons.
+  the top 200 and the bottom 220 pixels, and of the right 150, where apps draw their own buttons.
 
 Needs Linux with `ffmpeg`, `xvfb`, `xterm`, `tmux`, `xdotool`, `dmz-cursor-theme` and
 [uv](https://docs.astral.sh/uv/). There is no sound track.

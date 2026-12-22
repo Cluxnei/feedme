@@ -7,11 +7,9 @@
 
 import argparse
 import importlib
-import os
 import pickle
 import sys
 import time
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -70,7 +68,7 @@ class Layout:
 
 def main_layout(text):
     return Layout(
-        size=(1920, 1080), view=(0, 0, 1920, 948), caption=(60, 940, 1800, 132), caption_font=48, font=19, zoom=1.25, scale=1.5, closest=1.6,
+        size=(1920, 1080), view=(0, 0, 1920, 948), caption=(60, 940, 1800, 132), caption_font=48, font=19, zoom=1.2, scale=1.75, closest=1.75,
         windows=[
             Window("api-agent", (40, 36, 640, 430), "api-agent", True, 46, 16),
             Window("web-agent", (40, 490, 640, 430), "web-agent", True, 46, 16),
@@ -82,18 +80,18 @@ def race_layout(text):
     return Layout(
         size=(1080, 1920), view=(0, 0, 1080, 1920), caption=(72, 210, 850, 190), caption_font=62, font=28, zoom=1.9, caption_align="left",
         windows=[
-            Window("api-agent", (48, 420, 984, 352), "api-agent", True, 64, 20),
-            Window("web-agent", (48, 796, 984, 352), "web-agent", True, 64, 20),
-            Window("browser", (48, 1172, 984, 520), text.YOU, False, 64),
+            Window("api-agent", (48, 420, 984, 364), "api-agent", True, 64, 20),
+            Window("web-agent", (48, 800, 984, 364), "web-agent", True, 64, 20),
+            Window("browser", (48, 1180, 984, 512), text.YOU, False, 64),
         ], line=2, radius=20)  # fmt: skip
 
 
 def reply_layout(text):
     return Layout(
-        size=(1080, 1920), view=(0, 0, 1080, 1920), caption=(72, 210, 850, 190), caption_font=62, font=31, zoom=2.4, caption_align="left",
+        size=(1080, 1920), view=(0, 0, 1080, 1920), caption=(72, 210, 850, 190), caption_font=62, font=31, zoom=2.3, caption_align="left",
         windows=[
-            Window("browser", (48, 420, 984, 800), text.YOU, False, 64),
-            Window("api-agent", (48, 1244, 984, 376), "api-agent", True, 64, 20),
+            Window("browser", (48, 420, 984, 920), text.YOU, False, 64),
+            Window("api-agent", (48, 1356, 984, 336), "api-agent", True, 64, 20),
         ], line=2, radius=20)  # fmt: skip
 
 
@@ -125,23 +123,29 @@ class Take:
     def hold(self, seconds):
         time.sleep(seconds)
 
-    def look(self, *targets, seconds=0.9, around=24):
-        """The camera goes to windows, by name, or to elements of the page; with nothing, to everything."""
-        self.edit.look(time.time(), self.area(targets, around) if targets else None, seconds)
+    def look(self):
+        """The camera goes back to everything."""
+        self.edit.look(time.time())
 
-    def area(self, targets, around):
-        boxes = [self.place(target) for target in targets]
-        left, top = min(b[0] for b in boxes) - around, min(b[1] for b in boxes) - around
-        right, bottom = max(b[0] + b[2] for b in boxes) + around, max(b[1] + b[3] for b in boxes) + around
-        return (left, top, right - left, bottom - top)
+    def close_up(self, name):
+        """The camera goes to one window, and the others fade out."""
+        x, y, w, h = self.window(name).frame
+        self.edit.look(time.time(), (x - 24, y - 24, w + 48, h + 48), alone=name)
 
-    def place(self, target):
-        windows = {window.name: window for window in self.edit.layout.windows}
-        if target in windows:
-            return windows[target].frame
-        k, (left, top) = self.edit.layout.scale, windows["browser"].place
-        x, y, w, h = self.stage.box(target)
-        return (left + x / k, top + y / k, w / k, h / k)
+    def look_at_page(self, target=None):
+        """The camera goes to the browser, in all its width: to its top, or as far down as a target needs."""
+        x, y, w, h = self.window("browser").frame
+        _, _, across, down = self.edit.layout.view
+        tall = (w + 24) * down / across
+        top = y - 12
+        if target:
+            _, target_y, _, target_h = self.stage.box(target)
+            bottom = self.window("browser").place[1] + (target_y + target_h) / self.edit.layout.scale + 40
+            top = min(max(top, bottom - tall), y + h + 12 - tall)
+        self.edit.look(time.time(), (x - 12, top, w + 24, tall))
+
+    def window(self, name):
+        return next(window for window in self.edit.layout.windows if window.name == name)
 
 
 # ---- The stories ----
@@ -173,21 +177,20 @@ def main_film(take):
     take.hold(3)
 
     take.say(say["claim"])
-    take.look("api-agent", card(first))
+    take.close_up("api-agent")
     take.hold(0.6)
-    stage.type_in({"api-agent": "feedme card claim --next"})
+    # Back in time to see the card move.
+    stage.type_in({"api-agent": "feedme card claim --next"}, pause=1.1, typed=take.look)
     page.wait_for_selector(f".card.working:has(.key:text-is('{first}'))")
-    take.look("api-agent", card(first), ".column:nth-child(2) h2")
     take.hold(1.2)
 
     take.say(say["second"])
-    take.look("web-agent", ".column:nth-child(2)")
     stage.type_in({"web-agent": "feedme card claim --next"})
     stage.sees(".card.working", 2)
-    take.hold(1.2)
+    take.hold(1)
 
     take.say(say["blocked"])
-    take.look(".column:nth-child(1)", ".column:nth-child(2)")
+    take.look_at_page()
     stage.point(card(blocked) + " .card-title")
     take.hold(1.6)
 
@@ -195,60 +198,58 @@ def main_film(take):
     take.look()
     stage.click(card(first) + " .card-title", 0.4)
     page.wait_for_selector(".comment-form")
-    take.look("api-agent")
+    take.close_up("api-agent")
     take.hold(0.6)
     stage.clear("api-agent")
-    stage.type_in({"api-agent": f'feedme page create "{text.PAGE}" --card {first} --body-file {text.FILE}'})
+    create = f'feedme page create "{text.PAGE}" --card {first} --body-file {text.FILE}'
+    stage.type_in({"api-agent": create}, pause=1.1, typed=take.look)
     link = f"main a[href$='/{text.SLUG}']"
     page.wait_for_selector(link)
-    take.hold(1.2)
-    take.look()
+    take.hold(0.8)
     take.say(say["read"])
     stage.click(link)
     page.wait_for_url(f"**/{text.SLUG}")
     take.hold(0.3)
-    take.look("main h1", "main .markdown ol", "main .markdown h2")
-    take.hold(1.8)
+    take.look_at_page()
+    take.hold(2.6)
 
     back = f"main a[href*='/cards/{first}']"
-    take.look()
     stage.click(back)
     page.wait_for_selector(".comment-form")
     take.say(say["comment"])
+    take.look_at_page(".comment-form")
     stage.click(".comment-form textarea", 0.3)
-    take.look(".comment-form", ".card-heading")
     stage.type(text.QUESTION)
     take.hold(0.3)
     stage.click(".comment-form button.primary")
     page.wait_for_selector(".comment")
-    take.hold(0.4)
+    take.hold(0.8)
 
     take.say(say["answer"])
-    take.look("api-agent")
+    take.close_up("api-agent")
     take.hold(0.6)
     stage.clear("api-agent")
     stage.type_in({"api-agent": f"feedme card comments {first}"})
     take.hold(1.2)
     stage.type_in({"api-agent": f'feedme page replace {text.SLUG} --old "{text.UNDECIDED}" --new "{text.DECIDED}"'})
     take.hold(0.3)
-    stage.type_in({"api-agent": f'feedme card comment {first} --body "{text.ANSWER}"'})
+    answer = f'feedme card comment {first} --body "{text.ANSWER}"'
+    stage.type_in({"api-agent": answer}, pause=1.1, typed=lambda: take.look_at_page(".comment-form"))
     stage.sees(".comment", 2)
-    take.look(".comment-list, .comments, .comment", ".comment-form")
-    take.hold(1.8)
+    take.hold(2.4)
 
     take.look()
     stage.click("nav a[href$='/board']")
     page.wait_for_selector(card(first))
     stage.clear("api-agent")
     take.say(say["done"])
-    take.look("api-agent", ".column:nth-child(2)")
-    stage.type_in({"api-agent": f"feedme card done {first}"})
+    stage.type_in({"api-agent": f"feedme card done {first}"}, pause=0.6)
     page.wait_for_selector(f".column:nth-child(3) {card(first)}")
-    take.hold(1.2)
+    take.hold(1)
     take.say(say["ready"])
-    take.look(".column:nth-child(1)", ".column:nth-child(3)")
+    take.look_at_page()
     stage.point(card(blocked) + " .card-title")
-    take.hold(2.6)
+    take.hold(2.8)
 
 
 def race_film(take):
@@ -289,7 +290,10 @@ def reply_film(take):
     take.hold(0.3)
     stage.click(".comment-form button.primary")
     page.wait_for_selector(".comment")
-    take.hold(1)
+    take.hold(0.3)
+    # The page stops with the heading behind its bar. Below it there is just room for the answer and the form.
+    stage.settle(".card-section:has(.comment) > h2", under=".shell")
+    take.hold(0.7)
     take.say(say["read"])
     stage.type_in({"api-agent": f"feedme card comments {first}"})
     take.hold(1.5)
@@ -470,9 +474,8 @@ def main():
             if late <= STEADY:
                 break
     if not options.film_only:
-        with ProcessPoolExecutor(max(1, min(3, os.cpu_count() // 3))) as pool:
-            for done in [pool.submit(finish, *job) for job in jobs]:
-                done.result()
+        for job in jobs:
+            finish(*job)
 
 
 if __name__ == "__main__":

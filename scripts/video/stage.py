@@ -198,8 +198,8 @@ class Stage:
             )  # fmt: skip
         self.typist.stdin.write(" ; ".join(lines) + "\n")
 
-    def type_in(self, commands, pause=0.45):
-        """Types {agent: command} at the same time, and presses Enter in all of them at once."""
+    def type_in(self, commands, pause=0.45, typed=None):
+        """Types {agent: command} at the same time, calls `typed`, and presses Enter in all of them at once."""
         start, at = time.monotonic(), 0
         # What is long goes faster.
         beat = min(0.045, 1.8 / max(map(len, commands.values())))
@@ -210,6 +210,8 @@ class Stage:
                     self.keys_to(f"send-keys -t {agent} -H " + " ".join(f"{byte:x}" for byte in command[column].encode()))
             at += beat * (0.7 + self.random.random() * 0.6)
             time.sleep(max(0, start + at - time.monotonic()))
+        if typed:
+            typed()
         time.sleep(pause)
         self.keys_to(*(f"send-keys -t {agent} Enter" for agent in commands))
         time.sleep(0.15)
@@ -324,6 +326,11 @@ class Stage:
             if self.page.evaluate("scrollY") == before:
                 break  # The end of the page.
         time.sleep(0.15)
+
+    def settle(self, target, under):
+        """Scrolls smoothly until the target is right under a bar. A turn of the wheel is too much for that."""
+        (_, y, _, _), (_, bar_y, _, bar_h) = self.box(target), self.box(under)
+        self.page.evaluate("top => scrollBy({ top, behavior: 'smooth' })", (y - bar_y - bar_h) / self.scale - 10)
 
     def point(self, target, across=0.5):
         self.bring(target)

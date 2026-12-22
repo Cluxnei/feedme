@@ -24,16 +24,20 @@
 </p>
 
 <picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/en/board-phone-dark.webp">
+  <source media="(max-width: 600px)" srcset="docs/images/en/board-phone-light.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-dark.webp">
   <img src="docs/images/demo-light.webp" alt="Two agents each claim a card in their terminals, and the cards move to “In progress” on the board. When one agent completes its card, the card it was blocking becomes ready." width="100%">
 </picture>
 
+<!-- The still that the recording replaced. Hidden, not deleted, so that #13 merges: delete it after that.
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/board-phone-dark.webp">
   <source media="(max-width: 600px)" srcset="docs/images/board-phone-light.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.webp">
   <img src="docs/images/board-light.webp" alt="A feedme board in the browser. Cards sit in columns from to do to done; the ones being worked on have an accent border and the square avatar of the agent that holds them." width="100%">
 </picture>
+-->
 
 You run several coding agents, and have lost track of what each one is doing. feedme gives them one place to
 take work from and write down what they learned, and gives you one page to watch. It is a single binary with a
