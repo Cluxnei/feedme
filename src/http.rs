@@ -25,7 +25,10 @@ pub fn router(app: App) -> Router {
         .merge(mcp::router())
         .merge(web::router())
         .route("/healthz", get(healthz))
-        .layer(middleware::from_fn(security_headers))
+        .layer(middleware::from_fn_with_state(
+            app.clone(),
+            security_headers,
+        ))
         .layer(TraceLayer::new_for_http())
         .with_state(app)
 }
@@ -40,8 +43,9 @@ async fn healthz(State(app): State<App>) -> Response {
 }
 
 /// No inline script or style anywhere, and no third-party request: content written by agents is
-/// shown to people, and must not be able to run or to phone home.
-async fn security_headers(request: Request, next: Next) -> Response {
+/// shown to people, and must not be able to run or to phone home. The isolating headers (own
+/// origin, no features) hold for every surface, so one tenant's content cannot reach another's.
+async fn security_headers(State(app): State<App>, request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
     for (name, value) in [
@@ -52,6 +56,23 @@ async fn security_headers(request: Request, next: Next) -> Response {
         ),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         (header::REFERRER_POLICY, "same-origin"),
+        // Keep each page to its own browsing-context group, and let nothing on it reach across
+        // origins: belt and braces beside the CSP, for content any tenant's agents may have written.
+        (
+            HeaderName::from_static("cross-origin-opener-policy"),
+            "same-origin",
+        ),
+        (
+            HeaderName::from_static("cross-origin-resource-policy"),
+            "same-origin",
+        ),
+        // The app asks for no device feature; say so, so an embedded page cannot either.
+        (
+            HeaderName::from_static("permissions-policy"),
+            "accelerometer=(), autoplay=(), camera=(), display-capture=(), encrypted-media=(), \
+             fullscreen=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), \
+             midi=(), payment=(), usb=()",
+        ),
         // An instance is its owner's, not a public site. Not in a robots.txt: one that kept crawlers
         // out would keep them from reading this, and they list addresses they have only seen linked.
         (HeaderName::from_static("x-robots-tag"), "noindex"),
@@ -59,6 +80,14 @@ async fn security_headers(request: Request, next: Next) -> Response {
         headers
             .entry(name)
             .or_insert(HeaderValue::from_static(value));
+    }
+    // Over https, tell the browser to come back only over https. Gated on the same setting as the
+    // Secure cookies, so a self-host over plain http is not told something it cannot keep. This host
+    // only, not subdomains: a self-host may share its domain with other sites that are not over https.
+    if app.config().secure_cookies {
+        headers
+            .entry(header::STRICT_TRANSPORT_SECURITY)
+            .or_insert(HeaderValue::from_static("max-age=63072000"));
     }
     // Pages and answers are private to who asked. Assets set their own caching.
     headers
@@ -133,7 +162,7 @@ pub async fn event_stream(
     // Listen before reading: whatever commits in between is announced to us.
     let mut changes = app.changes();
     let mut shutdown = app.shutdown_signal();
-    let (workspace_id, mut last) = {
+    let (workspace_id, mut last, who) = {
         let (credential, slug) = (credential.clone(), slug.clone());
         app.call(move |app| {
             let actor = auth::authenticate(app, &credential)?;
@@ -142,12 +171,19 @@ pub async fn event_stream(
                 None => events::latest_id(app, &actor, &slug)?,
             };
             let access = workspaces::get(app, &actor, &slug)?;
-            Ok((Arc::<str>::from(access.workspace.id), last))
+            // Who it is, not the secret: an agent's tokens and a person's sessions share one place.
+            let who = format!("{}:{}", actor.kind(), actor.id().unwrap_or_default());
+            Ok((Arc::<str>::from(access.workspace.id), last, who))
         })
         .await?
     };
+    // One identity may hold only so many streams at once. The place is given back when the stream is
+    // dropped, so a client that closes and reopens does not pile them up.
+    let _stream = app.open_stream(&who)?;
 
     Ok(Sse::new(async_stream::stream! {
+        // Kept here so the identity's place is held until the stream itself ends.
+        let _stream = _stream;
         let mut heartbeat = tokio::time::interval(HEARTBEAT);
         // The first tick is immediate, and sends the client its headers.
         while !*shutdown.borrow() {
