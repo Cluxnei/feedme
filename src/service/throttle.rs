@@ -13,7 +13,8 @@ const PER_ACCOUNT: usize = 5;
 /// From one address against any account.
 const PER_CLIENT: usize = 30;
 /// Against one account from everywhere together, from browsers that never logged in to it. Past it they
-/// are slowed down to one attempt each `SLOWED`, never shut out; the person's own browsers are not counted.
+/// share one attempt each `SLOWED`: a stranger who keeps taking it can still keep the person out of a
+/// browser that is new to them, but never out of the ones they logged in with before, which do not count.
 const PER_ACCOUNT_ANYWHERE: usize = 20;
 const SLOWED: Duration = Duration::from_secs(20);
 /// Memory bound. Past it, addresses whose window has passed are dropped.
@@ -179,7 +180,7 @@ mod tests {
     }
 
     #[test]
-    fn an_account_slows_strangers_down_and_never_shuts_them_out() {
+    fn an_account_slows_strangers_down() {
         let throttle = Throttle::default();
         let now = Instant::now();
         for _ in 0..PER_ACCOUNT_ANYWHERE {

@@ -317,3 +317,29 @@ fn the_operator_removes_even_an_admin() {
     );
     assert_eq!(code(workspaces::get(&w.app, &w.ana, "casa")), "not_found");
 }
+
+/// Before 1.1.0, removing somebody left their agents' tokens as they were.
+#[test]
+fn an_agent_left_behind_by_an_older_version_stays_stopped() {
+    let w = World::new();
+    let (old, actor, _) = with_anas_agent(&w);
+    let gone =
+        "DELETE FROM memberships WHERE user_id = (SELECT id FROM users WHERE username = 'ana')";
+    w.raw().execute(gone, []).unwrap();
+    let workspaces = || {
+        let list = workspaces::list(&w.app, &actor, &Default::default());
+        list.unwrap().items.len()
+    };
+    assert_eq!(workspaces(), 0);
+    assert!(agents::current(&w.app, &actor).unwrap().is_none());
+
+    // Whoever takes it over gets it alone: what the one who left may have kept opens nothing.
+    let new = tokens::create(&w.app, &w.root, "casa", "bot", "new").unwrap();
+    let log_in = |token: &str| auth::authenticate(&w.app, &Credential::Token(token.into()));
+    assert_eq!(code(log_in(&old)), "unauthenticated");
+    assert_eq!(code(log_in(&new.secret)), "ok");
+    assert_eq!(workspaces(), 1);
+    // A second token leaves the first one alone.
+    tokens::create(&w.app, &w.root, "casa", "bot", "second").unwrap();
+    assert_eq!(code(log_in(&new.secret)), "ok");
+}

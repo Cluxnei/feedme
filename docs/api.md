@@ -91,7 +91,7 @@ their id.
 - **Removing a person stops their agents**: in the same change, their tokens are revoked and the cards they
   were working on are released. The agents stay, and the answer names them, with those cards:
   `{"agents": [{"name": "codex-api", "released": ["FM-12"]}]}`.
-- **To keep one**, create a token for it. Whoever does is its person from then on.
+- **To keep one**, create a token for it. Whoever does is its person from then on, and it is the only one that works.
 
 ## Board
 

@@ -43,7 +43,7 @@ fn from_row(row: &Row) -> rusqlite::Result<Token> {
 }
 
 /// Creates a token. For an agent whose creator left the workspace, whoever creates it takes their place:
-/// they answer for the agent from then on.
+/// they answer for the agent from then on, and the new token is its only one.
 pub fn create(
     app: &App,
     actor: &Actor,
@@ -56,6 +56,9 @@ pub fn create(
         let mut agent = agents::find_active(tx, &access, agent)?;
         if role_of_user(tx, &agent.created_by, &access.workspace.id)?.is_none() {
             agent.created_by = agents::accountable(tx, &access)?;
+            // One from before the person left would be theirs to use again. Removing somebody revokes them, but
+            // did not always.
+            revoke_all(tx, &agent.id)?;
             tx.execute(
                 "UPDATE agents SET created_by = ?1 WHERE id = ?2",
                 (&agent.created_by, &agent.id),

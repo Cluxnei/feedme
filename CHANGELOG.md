@@ -14,7 +14,7 @@ binaries, the image's digest and every pull request.
 - Logins: an IPv6 network counts as one address, and many addresses together are slowed down on one account,
   while the browsers that a person has logged in with before are not affected.
 - Limits: a card waits for at most 100 others and has at most 100 pages, a page links to at most 1000, and 500
-  pages are archived at once.
+  pages or 5 million characters are archived at once.
 - A comment is searched by itself: a search finds a card when one of its comments has every word, or the card
   itself does. Commenting on a card with many comments is as fast as on a new one.
 - A card says who wrote its description last (`description_by`), in the API and to agents over MCP.
