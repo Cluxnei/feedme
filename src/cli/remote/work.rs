@@ -1,25 +1,19 @@
 //! `card work`: a command that runs for as long as its claim is held, and a claim that is held for
 //! as long as its command runs.
 
-use std::io::{ErrorKind, IsTerminal};
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::io::ErrorKind;
 use std::process::{Child, Command, ExitStatus};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use rustix::process::{Pid, Signal as Unix, kill_process, kill_process_group};
-use tokio::signal::unix::{SignalKind, signal};
-
 use super::card::{ClaimArgs, Signal, act, claim, heartbeat};
 use super::failure::{AUTH, CONFLICT, Failure, NOT_FOUND, OTHER, Result};
 use super::http::Client;
 use super::input::duration;
 use super::output::{Output, text, when};
-
-/// From asking the command to stop to making it.
-const GRACE: Duration = Duration::from_secs(10);
+use crate::os::{self, Group, Stop, Stops};
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -38,7 +32,7 @@ pub struct Args {
 
 enum News {
     Ended(std::io::Result<ExitStatus>),
-    Stop(i32),
+    Stop(Stop),
     /// The claim is somebody else's by now, or could be.
     Lost(String),
 }
@@ -65,13 +59,13 @@ pub fn run(args: Args, client: &Arc<Client>, output: Output) -> Result<()> {
     ));
 
     let (sender, news) = channel();
-    let stop = |signal| Failure::silent(128 + signal as u8);
+    let stop = |stop: Stop| Failure::silent(stop.exit_code());
     if let Some(signal) = stopped(&inbox.1) {
         release(client, output, &key);
         return Err(stop(signal));
     }
-    let child = match spawn(&args.command, &key, client) {
-        Ok(child) => child,
+    let (child, group) = match spawn(&args.command, &key, client) {
+        Ok(spawned) => spawned,
         Err(error) => {
             release(client, output, &key);
             let missing = error.kind() == ErrorKind::NotFound;
@@ -80,7 +74,6 @@ pub fn run(args: Args, client: &Arc<Client>, output: Output) -> Result<()> {
             return Err(Failure::new(exit, "command", message));
         }
     };
-    let group = Group::of(&child);
     forward(inbox.1, sender.clone());
     let every = args.renew_every.unwrap_or(lease / 3);
     let renewal = Renewal {
@@ -105,6 +98,8 @@ pub fn run(args: Args, client: &Arc<Client>, output: Output) -> Result<()> {
     let (status, stopped, lost) = watch(&news, &group, output);
     if stopped.is_some() || lost.is_some() {
         group.end_the_rest();
+    } else {
+        group.let_go();
     }
     drop(running);
     let _ = renewals.join();
@@ -127,11 +122,7 @@ pub fn run(args: Args, client: &Arc<Client>, output: Output) -> Result<()> {
     }
     if !status.success() {
         release(client, output, &key);
-        let code = match (status.code(), status.signal()) {
-            (Some(code), _) => code as u8,
-            (None, signal) => 128 + signal.unwrap_or(0) as u8,
-        };
-        return Err(Failure::silent(code));
+        return Err(Failure::silent(os::exit_code(status)));
     }
     succeed(client, output, &key, args.done)
 }
@@ -142,7 +133,7 @@ fn watch(
     news: &Receiver<News>,
     group: &Group,
     output: Output,
-) -> (std::io::Result<ExitStatus>, Option<i32>, Option<String>) {
+) -> (std::io::Result<ExitStatus>, Option<Stop>, Option<String>) {
     let (mut stopped, mut lost) = (None, None);
     let mut deadline: Option<Instant> = None;
     loop {
@@ -153,22 +144,22 @@ fn watch(
             Ok(News::Ended(status)) => return (status, stopped, lost),
             Ok(News::Stop(signal)) => {
                 if stopped.is_some() {
-                    group.kill(Unix::KILL);
+                    group.kill();
                 } else {
                     group.pass_on(signal);
                     stopped = Some(signal);
-                    deadline.get_or_insert(Instant::now() + GRACE);
+                    deadline.get_or_insert(Instant::now() + signal.grace());
                 }
             }
             Ok(News::Lost(why)) => {
                 output.note(&format!("{why}: stopping the command"));
-                group.kill(Unix::TERM);
+                group.stop();
                 lost = Some(why);
-                deadline.get_or_insert(Instant::now() + GRACE);
+                deadline.get_or_insert(Instant::now() + os::GRACE);
             }
             Err(RecvTimeoutError::Timeout) => {
                 if deadline.is_some() {
-                    group.kill(Unix::KILL);
+                    group.kill();
                     deadline = None;
                 }
             }
@@ -245,8 +236,8 @@ fn release(client: &Client, output: Output, key: &str) {
     ));
 }
 
-fn spawn(command: &[String], key: &str, client: &Client) -> std::io::Result<Child> {
-    let mut child = Command::new(&command[0]);
+fn spawn(command: &[String], key: &str, client: &Client) -> std::io::Result<(Child, Group)> {
+    let mut child = Command::new(os::program(&command[0]));
     child.args(&command[1..]);
     child
         .env("FEEDME_CARD", key)
@@ -254,57 +245,7 @@ fn spawn(command: &[String], key: &str, client: &Client) -> std::io::Result<Chil
     if client.is_exposed() {
         child.env("FEEDME_ALLOW_HTTP", "true");
     }
-    if !std::io::stdin().is_terminal() {
-        // So that a signal reaches all that the command started. At a terminal it stays in our
-        // group, or it could not read from it, and the terminal's own signals reach it anyway.
-        child.process_group(0);
-    }
-    child.spawn()
-}
-
-struct Group {
-    pid: Option<Pid>,
-    own: bool,
-}
-
-impl Group {
-    fn of(child: &Child) -> Self {
-        Self {
-            pid: Pid::from_raw(child.id() as i32),
-            own: !std::io::stdin().is_terminal(),
-        }
-    }
-
-    fn kill(&self, signal: Unix) {
-        if let Some(pid) = self.pid {
-            // It may have just ended.
-            let _ = if self.own {
-                kill_process_group(pid, signal)
-            } else {
-                kill_process(pid, signal)
-            };
-        }
-    }
-
-    /// What the command leaves behind when it is stopped would go on without the claim. A shell's
-    /// background jobs, for one, ignore the interruption that ends the shell.
-    fn end_the_rest(&self) {
-        if self.own {
-            self.kill(Unix::TERM);
-        }
-    }
-
-    fn pass_on(&self, signal: i32) {
-        let signal = match signal {
-            // Typed at the terminal, so the command has it already.
-            2 | 3 if !self.own => return,
-            1 => Unix::HUP,
-            2 => Unix::INT,
-            3 => Unix::QUIT,
-            _ => Unix::TERM,
-        };
-        self.kill(signal);
-    }
+    Group::spawn(&mut child)
 }
 
 struct Renewal {
@@ -363,7 +304,7 @@ impl Renewal {
 }
 
 /// The first signal to stop that came, if any did.
-fn stopped(inbox: &Receiver<Signal>) -> Option<i32> {
+fn stopped(inbox: &Receiver<Signal>) -> Option<Stop> {
     inbox.try_iter().find_map(|news| match news {
         Signal::Stop(signal) => Some(signal),
         _ => None,
@@ -392,35 +333,8 @@ fn catch_signals(sender: Sender<Signal>) -> Result<tokio::runtime::Runtime> {
         .build()
         .map_err(failed)?;
     let _inside = runtime.enter();
-    let ignored = ignored_signals();
-    for (kind, number) in [
-        (SignalKind::hangup(), 1),
-        (SignalKind::interrupt(), 2),
-        (SignalKind::quit(), 3),
-        (SignalKind::terminate(), 15),
-    ] {
-        if ignored & (1 << (number - 1)) != 0 {
-            continue;
-        }
-        let mut signals = signal(kind).map_err(failed)?;
-        let sender = sender.clone();
-        runtime.spawn(async move {
-            while signals.recv().await.is_some() {
-                if sender.send(Signal::Stop(number)).is_err() {
-                    return;
-                }
-            }
-        });
-    }
+    let mut stops = Stops::listen().map_err(failed)?;
+    runtime.spawn(async move { while sender.send(Signal::Stop(stops.next().await)).is_ok() {} });
     drop(_inside);
     Ok(runtime)
-}
-
-/// The signals that this process was started to ignore, as `nohup` does: they stay ignored. A bit
-/// each, from 1. None where there is no /proc to ask.
-fn ignored_signals() -> u64 {
-    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
-    let mask = status.lines().find_map(|line| line.strip_prefix("SigIgn:"));
-    mask.and_then(|mask| u64::from_str_radix(mask.trim(), 16).ok())
-        .unwrap_or(0)
 }
