@@ -286,17 +286,17 @@ fn the_parts_of_a_page_are_found_and_changed_where_they_are() {
                 .unwrap_or_else(|e| panic!("#{} of the outline: {e:?}\n{body:?}", heading.anchor));
             assert_eq!(found.anchor, heading.anchor, "{body:?}");
             assert_eq!(content.chars().count(), heading.size, "{body:?}");
-            // Every other word stays, before and after it.
-            if let Ok(changed) = text::replace_section(&body, &heading.anchor, "NEW") {
-                assert!(changed.contains("NEW"), "{body:?}");
-                let kept = body.len() - content.len();
-                assert!(
-                    changed.len() >= kept,
-                    "{} became {}: {body:?}",
-                    body.len(),
-                    changed.len()
-                );
-            }
+            // What is before and after the section stays, to the letter. Only blank lines around it may go.
+            let changed = text::replace_section(&body, &heading.anchor, "NEW").unwrap();
+            let (changed, content) = (changed.replace('\n', ""), content.replace('\n', ""));
+            let (before, after) = changed.split_once("NEW").expect("the new text");
+            let whole = format!("{before}{content}{after}");
+            assert_eq!(
+                whole,
+                body.replace('\n', ""),
+                "#{} of {body:?}",
+                heading.anchor
+            );
             sections += 1;
         }
         let slug = text::slugify(&body);
