@@ -145,3 +145,34 @@ async fn refuses_strangers() {
         assert_eq!(w.api(token, "GET", path, None).await.0.as_u16(), status);
     }
 }
+
+#[tokio::test]
+async fn one_identity_holds_only_so_many_streams_at_once() {
+    let w = World::new();
+    let agent = w.agent("casa", "bot", Role::Viewer);
+    // A second token of the same agent: it is the agent that is limited, not the token.
+    let other_token = tokens::create(&w.app, &w.root, "casa", "bot", "second")
+        .unwrap()
+        .secret;
+    let path = "/workspaces/casa/events/stream";
+    // Up to the cap, all open, across both of the agent's tokens.
+    let mut held = Vec::new();
+    for n in 0..20 {
+        let token = if n % 2 == 0 {
+            &agent.token
+        } else {
+            &other_token
+        };
+        held.push(Stream::open(&w, token, "", None).await);
+    }
+    // One more from either token is refused, not left to pile up.
+    assert_eq!(w.api(&agent.token, "GET", path, None).await.0.as_u16(), 429);
+    assert_eq!(w.api(&other_token, "GET", path, None).await.0.as_u16(), 429);
+    // Another agent is unaffected by the first one's streams.
+    let other = w.agent("casa", "other", Role::Viewer);
+    let _other = Stream::open(&w, &other.token, "", None).await;
+    // Closing one of the agent's streams frees a place for it again.
+    held.pop();
+    tokio::task::yield_now().await;
+    let _again = Stream::open(&w, &agent.token, "", None).await;
+}
