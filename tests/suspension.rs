@@ -703,3 +703,30 @@ async fn an_admin_suspends_and_reinstates_on_the_web() {
     }
     assert_eq!(post(ana, &filled("suspend", PASSWORD)).await.0, 429);
 }
+
+#[tokio::test]
+async fn a_refused_call_is_not_a_sign_of_the_agent() {
+    for (kind, name) in [
+        (Kind::Agent, "casa/quiet"),
+        (Kind::User, "ana"),
+        (Kind::Workspace, "casa"),
+    ] {
+        let w = World::new();
+        members::set(&w.app, &w.root, "casa", "ana", Role::Admin).unwrap();
+        let (_, token) = agent_of(&w, &w.ana, "casa", "quiet");
+        suspend(&w, kind, name);
+        let (status, _) = w.api(&token, "GET", "/me", None).await;
+        assert_eq!(status, 403, "{name}");
+        reinstate(&w, kind, name);
+
+        let page = feedme::page::PageRequest::default();
+        let tokens =
+            feedme::service::tokens::list(&w.app, &w.root, "casa", "quiet", &page).unwrap();
+        assert!(tokens.items[0].last_used_at.is_none(), "{name}");
+        let events = events::since(&w.app, &w.root, "casa", 0, 100).unwrap();
+        assert!(
+            events.iter().all(|event| event.verb != "connected"),
+            "{name}"
+        );
+    }
+}

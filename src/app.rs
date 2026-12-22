@@ -48,6 +48,10 @@ struct Inner {
     changes: broadcast::Sender<Arc<str>>,
     shutdown: watch::Sender<bool>,
     login_throttle: Throttle,
+    /// Of the tokens that a person asks for, by their id.
+    token_throttle: Throttle,
+    /// Of the one-time codes that an address tries.
+    code_throttle: Throttle,
     /// How many event streams each identity holds open now.
     streams: Mutex<HashMap<String, usize>>,
 }
@@ -60,6 +64,8 @@ impl App {
             changes: broadcast::Sender::new(256),
             shutdown: watch::Sender::new(false),
             login_throttle: Throttle::default(),
+            token_throttle: Throttle::default(),
+            code_throttle: Throttle::default(),
             streams: Mutex::default(),
         })))
     }
@@ -125,6 +131,14 @@ impl App {
 
     pub(crate) fn login_throttle(&self) -> &Throttle {
         &self.0.login_throttle
+    }
+
+    pub(crate) fn token_throttle(&self) -> &Throttle {
+        &self.0.token_throttle
+    }
+
+    pub(crate) fn code_throttle(&self) -> &Throttle {
+        &self.0.code_throttle
     }
 
     /// Takes a place for one more event stream of `identity` (an agent or a person, keyed by who it

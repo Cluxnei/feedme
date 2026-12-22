@@ -11,6 +11,10 @@
 | `--contact` | `FEEDME_CONTACT` | | Where who is [suspended](moderation.md) can appeal, which they are shown: an email address, a link starting with `https://`, or a few words |
 | | `RUST_LOG` | `info` | Log filter |
 
+The page that connects an agent writes this instance's address into its commands. It is the `Host` that the browser
+asked for, so a reverse proxy has to pass that on, and it is `https://` with `--secure-cookies`, or with `--trust-proxy` and an
+`X-Forwarded-Proto` of `https`.
+
 `feedme mcp`, the [bridge for agents](mcp.md#clients-that-only-run-commands), runs beside the agent and
 takes only these, as do the [agents' commands](cli.md):
 

@@ -6,7 +6,7 @@ use serde_json::json;
 
 use super::access::{Access, Actor, Role};
 use super::events::NewEvent;
-use super::{query_all, suspensions, users};
+use super::{codes, query_all, suspensions, users};
 use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -101,6 +101,7 @@ pub fn remove(app: &App, actor: &Actor, slug: &str, username: &str) -> Result<()
             "DELETE FROM memberships WHERE workspace_id = ?1 AND user_id = ?2",
             (&access.workspace.id, &user.id),
         )?;
+        codes::end_of_user(tx, &access, &user.id)?;
         tx.record(
             &access,
             NewEvent {
