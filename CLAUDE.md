@@ -5,9 +5,14 @@ and its only writes are login, commenting (and correcting that), the choice of a
 docs/api.md is the API, docs/mcp.md the MCP server and docs/cli.md the command line;
 docs/configuration.md and docs/operations.md are for who runs it, and releases it.
 
+A pull request's title is a conventional commit: release-please reads it. What changes for people who use feedme is
+written in the description, between `BEGIN_COMMIT_OVERRIDE` and `END_COMMIT_OVERRIDE`, one line per entry
+(CONTRIBUTING.md, "What goes in the changelog"). Never edit CHANGELOG.md, the version in `Cargo.toml` or
+`.release-please-manifest.json`: the release pull request does, and merging it is the release.
+
 A README that names a new version is merged only once that release exists: people copy its quickstart from `main`.
-The pull request that prepares a release leaves the READMEs alone; `scripts/set-readme-version.sh 1.2.3` changes
-them after it (docs/operations.md, "Releasing").
+The release pull request leaves the READMEs alone, and another one opens after the release to change them
+(docs/operations.md, "Releasing").
 
 UI copy is in English and Brazilian Portuguese, below. Code, comments, API, MCP, CLI and docs are English only.
 
