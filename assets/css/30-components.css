@@ -95,7 +95,7 @@
 /* Connecting an agent: ui/connect.rs */
 .copy { position: relative; }
 .copy pre {
-  max-height: 500px;
+  max-height: 580px;
   margin: 0;
   padding: 10px 12px;
   overflow: auto;

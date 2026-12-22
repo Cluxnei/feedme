@@ -403,6 +403,8 @@ async fn what_is_pasted_has_no_token_and_nothing_anybody_wrote() {
             "{block}"
         );
         assert!(block.contains("--url http://feedme.example.com --allow-http --code CODE"));
+        // The agent picks the line of its system.
+        assert!(block.contains("/install.sh | sh") && block.contains("/install.ps1 | iex"));
         blocks.push(block);
     }
     assert_eq!(blocks[0], blocks[1]);
@@ -602,6 +604,34 @@ async fn wrong_used_and_expired_codes_get_one_answer() {
         answers.iter().all(|answer| *answer == answers[0]),
         "{answers:?}"
     );
+}
+
+/// Nor does coming back within the ten minutes bring one back to life.
+#[tokio::test]
+async fn codes_end_with_who_made_them_and_who_answers_for_the_agent() {
+    let w = World::new();
+    let admin = || members::set(&w.app, &w.root, "casa", "ana", Role::Admin).unwrap();
+    admin();
+    let theirs = agents::create(&w.app, &w.ana, "casa", "hers", Role::Admin).unwrap();
+    let theirs = feedme::service::Actor::agent(theirs.id);
+    w.agent("casa", "ours", Role::Member);
+    let make = |actor, agent| codes::create(&w.app, actor, "casa", agent).unwrap().code;
+    let gone = [
+        make(&w.ana, "ours"),
+        make(&theirs, "ours"),
+        make(&w.root, "hers"),
+    ];
+    let kept = make(&w.root, "ours");
+    members::remove(&w.app, &w.root, "casa", "ana").unwrap();
+    for back in [false, true] {
+        if back {
+            admin();
+        }
+        for code in &gone {
+            assert_eq!(exchange(&w, code).await.0, StatusCode::FORBIDDEN, "{back}");
+        }
+    }
+    assert_eq!(exchange(&w, &kept).await.0, StatusCode::CREATED);
 }
 
 #[tokio::test]

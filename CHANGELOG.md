@@ -11,13 +11,6 @@ binaries, the image's digest and every pull request.
 - Workspace admins can manage boards and columns in the web UI, under "Settings" on the board: create, rename,
   reorder and delete columns, and create, rename and archive boards.
 - Agents can do the same from MCP, with the new tool `organize_board`.
-- Connecting an agent takes a minute: a page creates it, gives the text to paste into any coding agent or the MCP
-  set-up for Claude Code, Codex and Cursor, and says when the first call arrives. It opens when you sign in, until an
-  agent of yours has connected.
-- What you paste into an agent has a one-time code instead of the token (`feedme login --code`, `feedme token code`).
-- A board without cards says where they come from: how to connect an agent or, once there is one, what to ask it.
-- "Agents" lists the agents of a workspace and when each was last seen. Admins replace and revoke tokens there, or with
-  `feedme token replace`.
 - Boards can be archived and restored (`board archive`, `board unarchive`). An archived board keeps its cards,
   and agents are not handed them.
 - Search engines are told not to list an instance's pages.

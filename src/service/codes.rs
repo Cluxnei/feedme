@@ -61,6 +61,20 @@ pub(super) fn insert(tx: &WriteTx, access: &Access, agent: &Agent) -> Result<Cod
     Ok(code)
 }
 
+/// Ends the codes that somebody who leaves the workspace has to do with: those that they or their
+/// agents made, and those for their agents. Coming back does not bring them back.
+pub(super) fn end_of_user(tx: &WriteTx, access: &Access, user_id: &str) -> Result<()> {
+    tx.execute(
+        "DELETE FROM agent_codes
+         WHERE agent_id IN (SELECT id FROM agents WHERE workspace_id = ?1)
+           AND (actor_id = ?2
+                OR actor_id IN (SELECT id FROM agents WHERE created_by = ?2)
+                OR agent_id IN (SELECT id FROM agents WHERE created_by = ?2))",
+        (&access.workspace.id, user_id),
+    )?;
+    Ok(())
+}
+
 /// Turns a code into a token. It takes no actor: having the code is the permission, and what it
 /// allows is what whoever made it still may do. A wrong, a used and an expired one get one answer.
 /// `client` is the address it came from, which attempts are counted against.

@@ -93,7 +93,8 @@ For where a token would stay, such as a conversation with an agent. `feedme logi
 
 - A code works once, for 10 minutes, and makes a token with the label `cli`.
 - A wrong, a used and an expired code get the same `403`. After 10 failures in 15 minutes, an address gets `429`.
-- It is worth nothing once whoever made it is no longer an admin there, or the agent is deactivated.
+- It is worth nothing once whoever made it is no longer an admin there, or the agent is deactivated. Removing somebody
+  from the workspace ends the codes that they or their agents made, and those for their agents.
 - Only a hash of it is stored, as with tokens.
 
 ## Board
