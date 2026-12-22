@@ -16,6 +16,7 @@ use serde_json::json;
 use super::access::{Actor, Role, require_instance_admin};
 use super::audit::{self, NewEntry, Via};
 use super::board::claims;
+use super::codes;
 use super::{check_text, new_id, query_all};
 use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
@@ -416,6 +417,7 @@ pub fn suspend(
             // Its agents stop with it, and their claims run out by themselves.
             Kind::Workspace => Vec::new(),
         };
+        codes::end_of_suspended(tx, kind, &subject.id)?;
         let mut claims_released = 0;
         for agent in &agents {
             claims_released += claims::release_all(tx, agent)?;

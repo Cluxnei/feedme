@@ -7,7 +7,7 @@ use serde::Serialize;
 use super::access::{Access, Actor, Role};
 use super::agents::{self, Agent};
 use super::tokens::{self, CreatedToken};
-use super::{auth, connect};
+use super::{auth, connect, suspensions};
 use crate::db::WriteTx;
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -75,6 +75,22 @@ pub(super) fn end_of_user(tx: &WriteTx, access: &Access, user_id: &str) -> Resul
     Ok(())
 }
 
+/// Ends the codes that a suspension reaches: those that whoever is suspended or their agents made, and
+/// those for them; or all of a workspace. Reinstating does not bring them back.
+pub(super) fn end_of_suspended(tx: &WriteTx, kind: suspensions::Kind, id: &str) -> Result<()> {
+    tx.execute(
+        "DELETE FROM agent_codes
+         WHERE (?1 = 'agent' AND ?2 IN (agent_id, actor_id))
+            OR (?1 = 'user' AND (actor_id = ?2
+                OR actor_id IN (SELECT id FROM agents WHERE created_by = ?2)
+                OR agent_id IN (SELECT id FROM agents WHERE created_by = ?2)))
+            OR (?1 = 'workspace'
+                AND agent_id IN (SELECT id FROM agents WHERE workspace_id = ?2))",
+        (kind.as_str(), id),
+    )?;
+    Ok(())
+}
+
 /// Turns a code into a token. It takes no actor: having the code is the permission, and what it
 /// allows is what whoever made it still may do. A wrong, a used and an expired one get one answer.
 /// `client` is the address it came from, which attempts are counted against.
@@ -102,6 +118,8 @@ pub fn exchange(app: &App, code: &str, client: &str) -> Result<CreatedToken> {
         };
         let access = Access::require(tx, &actor, &slug, Role::Admin).map_err(gone)?;
         let agent = agents::find_active(tx, &access, &agent).map_err(gone)?;
+        // Whoever made it may, and the agent may not: it, or who answers for it, is suspended.
+        suspensions::refuse_actor(tx, &Actor::agent(&agent.id)).map_err(gone)?;
         // It came with a token, for the other way to connect. That was not the way taken.
         connect::end_unused(tx, &access, &agent)?;
         tokens::insert(tx, &access, &agent, LABEL)
