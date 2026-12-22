@@ -130,14 +130,20 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       # release-please does this when it makes the GitHub Release. Here release.yml makes it, and release-please
-      # opens no other pull request while a merged one is still pending. Every merged one is tagged by now.
+      # opens no other pull request while a merged one is still pending. One merged since `state` looked has no tag
+      # yet, and stays pending for the next run.
       - name: Move the merged release pull request's label on
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
+          tagged=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].object.sha')
           gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=100" \
-            --jq '.[] | select(.merged_at and any(.labels[]; .name == "autorelease: pending")) | .number' |
-            while read -r number; do
+            --jq '.[] | select(.merged_at and any(.labels[]; .name == "autorelease: pending")) | "\(.number) \(.merge_commit_sha)"' |
+            while read -r number commit; do
+              if ! grep -qxF "$commit" <<<"$tagged"; then
+                echo "::notice::#$number is merged and not tagged yet"
+                continue
+              fi
               gh api "repos/$GITHUB_REPOSITORY/issues/$number/labels" -f 'labels[]=autorelease: tagged' --silent
               gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$number/labels/autorelease:%20pending" --silent
               echo "#$number is tagged"
