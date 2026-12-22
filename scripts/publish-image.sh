@@ -2,7 +2,9 @@
 # Pushes the multi-arch image, from binaries that are already built: the runtime stage of the Dockerfile,
 # with its build stage replaced by a directory. Prints the image's digest.
 #
-# 1.2.3 also becomes 1.2, 1 and latest. A version with a suffix, like 1.2.3-rc.1, moves none of them.
+# It is published as 1.2.3 and nothing else; move-image-tags.sh does the rest. A version that is there already is
+# never replaced: the same binaries at the same commit make the same digest, so doing this twice changes nothing,
+# and other binaries are refused.
 #
 # Usage: scripts/publish-image.sh <repository> <version> <directory>, which holds
 # feedme-x86_64-unknown-linux-musl.tar.gz and feedme-aarch64-unknown-linux-musl.tar.gz.
@@ -12,8 +14,13 @@ work=$(mktemp -d)
 builder=feedme-publish-$$
 trap 'docker buildx rm -f "$builder" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
-# The default builder cannot push by digest. Host network, to reach a registry on localhost.
-docker buildx create --name "$builder" --driver docker-container --driver-opt network=host >/dev/null
+# The default builder cannot push by digest. Host network, to reach a registry on localhost. Pinned, because
+# another BuildKit may pack the same files into another digest.
+docker buildx create --name "$builder" --driver docker-container --driver-opt network=host \
+    --driver-opt image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c >/dev/null
+# Every time in the image is the commit's.
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+export SOURCE_DATE_EPOCH
 
 digests=()
 for platform in amd64:x86_64 arm64:aarch64; do
@@ -27,20 +34,22 @@ for platform in amd64:x86_64 arm64:aarch64; do
         --label org.opencontainers.image.source=https://github.com/Cluxnei/feedme \
         --label org.opencontainers.image.licenses=MIT \
         --provenance=false --sbom=false --metadata-file "$work/$arch.json" \
-        --output "type=image,name=$repository,push-by-digest=true,name-canonical=true,push=true" >&2
-    digests+=("$repository@$(jq -er '."containerimage.digest"' "$work/$arch.json")")
+        --output "type=image,name=$repository,push-by-digest=true,name-canonical=true,push=true,rewrite-timestamp=true" >&2
+    digests+=("$(jq -er '."containerimage.digest"' "$work/$arch.json")")
 done
 
-tags=("$version")
-if [[ $version != *-* ]]; then tags+=("${version%.*}" "${version%%.*}" latest); fi
-docker buildx imagetools create --builder "$builder" "${tags[@]/#/--tag=$repository:}" "${digests[@]}" >&2
-
-digest=
-for tag in "${tags[@]}"; do
-    found=$(docker buildx imagetools inspect --builder "$builder" "$repository:$tag" --format '{{.Manifest.Digest}}')
-    if [ "$found" != "${digest:=$found}" ]; then
-        echo "$repository:$tag is $found, not $digest" >&2
+if docker buildx imagetools inspect --builder "$builder" --raw "$repository:$version" >"$work/published" 2>"$work/error"; then
+    if [ "$(jq -r '.manifests[].digest' "$work/published" | sort)" != "$(printf '%s\n' "${digests[@]}" | sort)" ]; then
+        echo "$repository:$version is already published, from other binaries: nothing was changed." >&2
+        echo "To finish a release, use 'Re-run failed jobs', which keeps its binaries, not 'Re-run all jobs'." >&2
         exit 1
     fi
-done
-echo "$digest"
+    echo "$repository:$version is already published, and is this image" >&2
+elif grep -q 'not found' "$work/error"; then
+    docker buildx imagetools create --builder "$builder" --tag "$repository:$version" \
+        "${digests[@]/#/$repository@}" >&2
+else
+    cat "$work/error" >&2
+    exit 1
+fi
+docker buildx imagetools inspect --builder "$builder" "$repository:$version" --format '{{.Manifest.Digest}}'

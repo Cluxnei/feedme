@@ -1,26 +1,50 @@
 #!/bin/bash
-# Checks which tags publish-image.sh moves, in a registry that can be thrown away: it writes made-up versions.
+# Checks what publish-image.sh and move-image-tags.sh do to a registry that can be thrown away: they write
+# made-up versions.
 #
 # Usage: scripts/test-publish-image.sh <repository> <directory>, as for publish-image.sh.
 set -euo pipefail
 repository=$1 archives=$2
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+fail() { echo "FAILED: $*" >&2; exit 1; }
 
 is() {
     found=$(docker buildx imagetools inspect "$repository:$1" --format '{{.Manifest.Digest}}')
-    [ "$found" = "$2" ] || { echo "$repository:$1 is $found, not $2" >&2; exit 1; }
+    [ "$found" = "$2" ] || fail "$repository:$1 is $found, not $2"
 }
+missing() { ! docker buildx imagetools inspect "$repository:$1" >/dev/null 2>&1 || fail "there is a $1"; }
+publish() { scripts/publish-image.sh "$repository" "$1" "${2:-$archives}"; }
+move() { scripts/move-image-tags.sh "$repository" "$@"; }
 
-release=$(scripts/publish-image.sh "$repository" 9.8.7 "$archives")
+release=$(publish 9.8.7)
+for tag in 9.8 9 latest; do missing "$tag"; done
+move 9.8.7 "$release"
 for tag in 9.8.7 9.8 9 latest; do is "$tag" "$release"; done
 
-candidate=$(scripts/publish-image.sh "$repository" 9.9.0-rc.1 "$archives")
-[ "$candidate" != "$release" ] || { echo "both versions are the same image" >&2; exit 1; }
-is 9.9.0-rc.1 "$candidate"
-for tag in 9 latest; do is "$tag" "$release"; done
-for tag in 9.9 9.9.0; do
-    if docker buildx imagetools inspect "$repository:$tag" >/dev/null 2>&1; then
-        echo "a pre-release was published as $tag" >&2
-        exit 1
-    fi
+# A re-run, with the same binaries, and with others.
+[ "$(publish 9.8.7)" = "$release" ] || fail "publishing again made another image"
+is 9.8.7 "$release"
+for arch in x86_64 aarch64; do
+    mkdir "$work/$arch"
+    tar -xzf "$archives/feedme-$arch-unknown-linux-musl.tar.gz" -C "$work/$arch"
+    echo other >>"$work/$arch/feedme"
+    tar -czf "$work/feedme-$arch-unknown-linux-musl.tar.gz" -C "$work/$arch" feedme
 done
-echo "9.8.7 is also 9.8, 9 and latest; 9.9.0-rc.1 is only itself"
+if publish 9.8.7 "$work" 2>"$work/error"; then fail "replaced a published version"; fi
+grep 'already published, from other binaries' "$work/error"
+is 9.8.7 "$release"
+
+candidate=$(publish 9.9.0-rc.1)
+[ "$candidate" != "$release" ] || fail "both versions are the same image"
+move 9.9.0-rc.1 "$candidate"
+is 9.9.0-rc.1 "$candidate"
+for tag in 9.8 9 latest; do is "$tag" "$release"; done
+for tag in 9.9 9.9.0; do missing "$tag"; done
+
+# One of an older line, finished late.
+older=$(publish 9.7.10)
+move 9.7.10 "$older"
+is 9.7 "$older"
+for tag in 9.8 9 latest; do is "$tag" "$release"; done
+echo "ok: a version is published once, and 9.8, 9 and latest only move forward"

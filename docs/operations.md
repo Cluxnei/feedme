@@ -48,15 +48,18 @@ while the server runs.
 ## Releasing
 
 1. Set `version` in `Cargo.toml` (and `Cargo.lock`, with `cargo check`), say what is new in
-   [CHANGELOG.md](../CHANGELOG.md), and merge that to `main`.
-2. Tag that commit and push the tag: `git tag v1.2.3 && git push origin v1.2.3`.
+   [CHANGELOG.md](../CHANGELOG.md), and merge that to `main`. **Leave the READMEs on the version before**: they are
+   read on `main`, and their quickstart must name an image that exists.
+2. Tag that commit and push the tag: `git tag v1.2.3 && git push origin v1.2.3`. Wait for the release.
+3. `scripts/set-readme-version.sh 1.2.3`, and merge that. It refuses a version that is not released yet. What else
+   the READMEs say about the new version goes in the same pull request.
 
-[release.yml](../.github/workflows/release.yml) then runs CI's checks, builds static binaries for Linux
+[release.yml](../.github/workflows/release.yml) runs CI's checks, builds static binaries for Linux
 and binaries for macOS, on x86_64 and aarch64 each, and publishes a GitHub Release with them, their
 `SHA256SUMS` and `install.sh`, and the image `ghcr.io/cluxnei/feedme:1.2.3`, which is also `1.2`, `1` and
 `latest`. It refuses a tag that is not on `main` or not the version in `Cargo.toml`. A version with a suffix
-(`1.2.3-rc.1`) is a pre-release: it moves none of those three, and is never deployed by itself. They follow the
-last release made, so one of an older line would take them back.
+(`1.2.3-rc.1`) is a pre-release: it moves none of those three, and is never deployed by itself. They, and the
+latest release that `install.sh` installs, only move forward: a release of an older line leaves them.
 
 Archives and image carry a provenance attestation, which says which workflow run built them from which commit:
 
@@ -66,6 +69,19 @@ gh attestation verify oci://ghcr.io/cluxnei/feedme:1.2.3 --repo Cluxnei/feedme
 ```
 
 A pull request that touches how releases are built runs all of it except publishing.
+
+### When a release fails
+
+*Re-run failed jobs*, on the run's page, up to 30 days later. It keeps the binaries it had and finishes what is
+missing: a version of the image, or a release, that is already published is compared and left as it is. *Re-run all
+jobs* builds again, and is refused if that made other binaries than the published ones.
+
+The macOS binaries are built on Linux ([build-macos.sh](../scripts/build-macos.sh)) and then tried on a Mac. If
+they fail there, nothing is published. If GitHub has no Mac to give, which it says after 15 minutes, everything is
+published anyway, the release notes say that those two were not tried, and the run ends as failed. *Re-run failed
+jobs* then tries them again. If they turn out to be broken, release a fixed version; until then `install.sh` tells
+people on a Mac, and leaves what they had. A run that ended as failed does not start a deploy by itself
+(`DEPLOY_AFTER_RELEASE`): start it by hand.
 
 ## Deploying to a server
 
@@ -248,6 +264,19 @@ every deploy and restore stops there until you choose. feedme's own output is in
   database from before that deploy becomes an `undo-…` backup. If the version is still not healthy, deploy a fixed one.
 - `~/apps/feedme/bin/feedme-ctl resolve back` starts the previous version. If the new one had migrated the database,
   the one from before is put back, and **what was written since is then only in the `replaced-…` backup**.
+
+### A rollback that stopped half way
+
+When a new version does not come up, a deploy goes back to the previous one. It stops half way, with feedme down,
+when going on could start the previous version on a database it does not know:
+
+- *cannot tell whether … migrated the database*: Docker did not run the tool that looks. Check `docker ps`, and run
+  `docker run --rm busybox:1.37 true`.
+- *could not go back to …*: `.env` could not be written. Check `df -h ~` and who owns `~/apps/feedme/.env`.
+
+Both databases are kept, and the next deploy stops too. When the cause is gone, `~/apps/feedme/bin/feedme-ctl
+resolve back` finishes the rollback. After a failed *first* deploy there is nothing to go back to: use
+`resolve keep`, which says that the version is not healthy, and deploy a fixed one.
 
 ### A replaced database that cannot be backed up
 
