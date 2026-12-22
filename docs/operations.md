@@ -155,6 +155,22 @@ they can, so there should be none. What closes all of it is not giving write acc
 runs with a token that can only read. An organization can also give a person the *Triage* role, for issues and
 reviews that do not count as approvals.
 
+## Security checks
+
+[security.yml](../.github/workflows/security.yml) runs every day, by hand, and on a pull request that changes
+dependencies, the Dockerfile, `deploy/` or a workflow. It checks the crates (advisories, licences that let feedme stay
+MIT, crates.io only) of `main` and of the last release; the published image and the ones the Dockerfile and `deploy/`
+use (high or critical, with a fix); the whole history for secrets; and the workflows. A red run says in its summary
+what to do.
+
+An exception says why and `until YYYY-MM-DD`, and the run fails after that day: `deny.toml`, `.grype.yaml`,
+`.gitleaks.toml`, `.github/zizmor.yml`. The scanners' versions and checksums are in
+[security-tools.sh](../scripts/security-tools.sh), and nothing updates them by itself. GitHub stops a schedule after 60
+days without activity in the repository, and says so by email to whoever last changed it.
+
+A vulnerability in feedme itself is reported as [SECURITY.md](../SECURITY.md) says, never in a public issue or pull
+request.
+
 ## Deploying to a server
 
 For a host shared with other sites, with Docker, Compose, nginx, certbot and Cloudflare already there.
