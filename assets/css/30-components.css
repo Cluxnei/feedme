@@ -9,7 +9,7 @@
   text-transform: uppercase;
 }
 .avatar.agent { border-radius: 3px; background: var(--accent); color: var(--on-accent); }
-.avatar.human { border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--muted); }
+.avatar.human { border: 1px solid var(--edge); border-radius: 50%; background: var(--surface); color: var(--muted); }
 .avatar.system { border: 1px dashed var(--muted); border-radius: 3px; color: var(--muted); }
 
 .tag { padding: 0 5px; border: 1px solid var(--line); border-radius: 3px; color: var(--muted); font-size: 11px; white-space: nowrap; }
@@ -35,6 +35,8 @@
 .activity-list { max-width: 760px; }
 .activity { display: flex; align-items: flex-start; gap: 8px; padding: 7px 4px; border-bottom: 1px solid var(--line); }
 .activity p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* A name moves to the next line whole rather than breaking at its hyphens. */
+.activity :is(strong, em) { display: inline-block; max-width: 100%; }
 .activity-list + p { margin-top: 12px; }
 
 .comment { display: flex; gap: 8px; max-width: 760px; padding: 8px 0; }

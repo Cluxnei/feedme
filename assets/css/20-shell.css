@@ -67,7 +67,7 @@
   border-radius: 50%;
 }
 .live .on::before { border-color: var(--ok); background: var(--ok); }
-:root:not([data-live="on"]) .live .on, :root:not([data-live="off"]) .live .off { display: none; }
+:root:not([data-stream="on"]) .live .on, :root:not([data-stream="off"]) .live .off { display: none; }
 
 .single { display: grid; place-items: center; min-height: 100dvh; padding: 16px; }
 .picker { width: min(100%, 320px); }

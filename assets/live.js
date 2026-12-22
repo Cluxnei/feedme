@@ -76,9 +76,9 @@
     const url = new URL(body.dataset.events, location);
     if (last) url.searchParams.set('since', last);
     source = new EventSource(url);
-    source.onopen = () => { root.dataset.live = 'on'; };
+    source.onopen = () => { root.dataset.stream = 'on'; };
     source.onerror = () => {
-      root.dataset.live = 'off';
+      root.dataset.stream = 'off';
       // The browser reconnects by itself, resuming with Last-Event-ID, unless it was refused.
       if (source.readyState === EventSource.CLOSED) retry = setTimeout(connect, 5000);
     };

@@ -23,7 +23,7 @@
 .markdown li:has(> input) { list-style: none; margin-left: -18px; }
 .markdown input { margin: 0 4px 0 0; vertical-align: -2px; }
 .markdown blockquote { margin-inline: 0; padding-left: 10px; border-left: 2px solid var(--line); color: var(--muted); }
-.markdown code { padding: 1px 4px; border-radius: 3px; background: var(--hover); font: 12px var(--mono); }
+.markdown code { padding: 1px 3px; border-radius: 3px; background: var(--hover); font: 12px var(--mono); }
 .markdown pre { margin-bottom: 0; padding: 9px 10px; overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
 .markdown pre code { padding: 0; background: none; }
 .markdown table { display: block; overflow-x: auto; border-collapse: collapse; }
