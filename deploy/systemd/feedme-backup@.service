@@ -1,0 +1,14 @@
+# A backup of feedme's database, as the user after the @, who has ~/apps/feedme.
+[Unit]
+Description=Back up feedme (%i)
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=%i
+ExecStart=/bin/sh -c 'exec "$HOME/apps/feedme/bin/feedme-ctl" backup'
+TimeoutStartSec=30min
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes

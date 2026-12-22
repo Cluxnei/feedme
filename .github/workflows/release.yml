@@ -1,0 +1,230 @@
+# Pushing a tag v1.2.3 releases that version: CI's checks, binaries, image, attestations, GitHub Release.
+# A pull request that changes how releases are built runs everything up to publishing, with a read-only
+# token and no secrets: the dry run. Only the `publish` job can write anything, and only for a tag.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - Dockerfile
+      - .dockerignore
+      - Cargo.toml
+      - Cargo.lock
+      - build.rs
+      - rust-toolchain.toml
+      - scripts/install.sh
+      - scripts/test-install.sh
+      - scripts/publish-image.sh
+      - scripts/smoke-test-image.sh
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  # Half a release is worse than two in a row.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: version
+        name: The tag, Cargo.toml and main agree
+        run: |
+          version=$(sed -n '/^\[package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+              echo "::error::The tag is $GITHUB_REF_NAME, but Cargo.toml says $version."
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor HEAD origin/main; then
+              echo "::error::$GITHUB_REF_NAME is not on main."
+              exit 1
+            fi
+          fi
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+
+  checks:
+    # On a pull request CI already runs by itself.
+    if: github.event_name == 'push'
+    needs: version
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  # No cache in any build: what a release contains comes from the tag and Cargo.lock alone.
+  linux:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      TARGET: ${{ matrix.arch }}-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The image's own binary, which Alpine links statically: the one CI tests is the one people get.
+      - run: docker build -t feedme .
+      - run: scripts/smoke-test-image.sh feedme
+      - name: Take the binary out, and check that it is static
+        run: |
+          mkdir dist
+          docker cp "$(docker create feedme)":/feedme feedme
+          file feedme
+          if readelf --program-headers feedme | grep -q INTERP; then
+            echo "::error::The binary is not static."
+            exit 1
+          fi
+          ./feedme --version
+          tar -czf "dist/feedme-$TARGET.tar.gz" --owner=0 --group=0 feedme LICENSE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-${{ env.TARGET }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    needs: version
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - name: Check both and pack them
+        run: |
+          mkdir dist
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            file "target/$target/release/feedme"
+            # Nothing but what every Mac has. The Intel one runs under Rosetta.
+            if otool -L "target/$target/release/feedme" | tail -n +2 | grep -vE '^\s+/(usr/lib|System)/'; then
+              echo "::error::The binary needs a library that is not part of macOS."
+              exit 1
+            fi
+            "target/$target/release/feedme" --version
+            cp LICENSE "target/$target/release/"
+            tar -czf "dist/feedme-$target.tar.gz" -C "target/$target/release" feedme LICENSE
+          done
+          (cd dist && shasum -a 256 ./*.tar.gz | sed 's|\./||' >SHA256SUMS)
+      - run: scripts/test-install.sh dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-macos
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  # Everything a release will be, put together and tried without any permission to publish it.
+  assemble:
+    needs: [version, linux, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      registry:
+        image: registry:3@sha256:5632e29d4a6e320ed59c1a137df0eb5180f5902d27f737f7ff0e337b5c4efa04
+        ports: ["127.0.0.1:5000:5000"]
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binary-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cp scripts/install.sh dist/
+          cd dist
+          for target in {x86_64,aarch64}-{unknown-linux-musl,apple-darwin}; do test -s "feedme-$target.tar.gz"; done
+          sha256sum -- *.tar.gz install.sh | tee SHA256SUMS
+      - run: scripts/test-install.sh dist
+      - name: The multi-arch image, in a registry on this runner
+        run: |
+          digest=$(scripts/publish-image.sh localhost:5000/feedme "$VERSION" dist)
+          docker buildx imagetools inspect "localhost:5000/feedme@$digest" | tee manifest
+          grep -q linux/amd64 manifest
+          grep -q linux/arm64 manifest
+          scripts/smoke-test-image.sh "localhost:5000/feedme@$digest"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [version, checks, assemble]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # the GitHub Release
+      packages: write # the image
+      id-token: write # the identity that signs the attestations
+      attestations: write
+    env:
+      IMAGE: ghcr.io/cluxnei/feedme
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      - run: cd dist && sha256sum --check --strict SHA256SUMS
+      - run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+      - id: image
+        run: |
+          digest=$(scripts/publish-image.sh "$IMAGE" "$VERSION" dist)
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS
+      - name: GitHub Release
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          options=()
+          if [[ $VERSION == *-* ]]; then options+=(--prerelease); fi
+          gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "v$VERSION" \
+            --generate-notes --notes "Image: \`$IMAGE@$DIGEST\`" "${options[@]}"

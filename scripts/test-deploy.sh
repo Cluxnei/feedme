@@ -1,0 +1,369 @@
+#!/bin/bash
+# Tests deploy/ the way it runs on the host: an Ubuntu container with sshd and the forced command, a
+# local registry, and this machine's Docker. Usage: scripts/test-deploy.sh <feedme image>
+set -euo pipefail
+cd "$(dirname "$0")/.."
+image=$1
+name=feedme-deploy-test
+port=18950 ssh_port=12222
+registry=localhost:15000/feedme
+work=$(mktemp -d)
+
+cleanup() {
+    status=$?
+    if [ "$status" != 0 ]; then
+        docker exec "$name-server" bash -c 'tail -n 40 /home/ubuntu/apps/feedme/logs/*.log | tail -n 80' || true
+    fi
+    docker rm -f "$name-server" "$name-registry" "$name-neighbour" "$name-feedme-1" >/dev/null 2>&1 || true
+    docker volume rm "${name}_data" >/dev/null 2>&1 || true
+    docker network rm "${name}_default" >/dev/null 2>&1 || true
+    docker image ls --digests --format '{{.Repository}}@{{.Digest}}' "$registry" |
+        xargs -r docker image rm -f >/dev/null 2>&1 || true
+    rm -rf "$work"
+    exit "$status"
+}
+trap cleanup EXIT
+
+passed() { echo "ok: $*"; }
+fail() { echo "FAILED: $*" >&2; exit 1; }
+# expect <text> <command...>: the command's output contains the text. Its status goes to $status.
+expect() {
+    local text=$1 output
+    shift
+    status=0
+    output=$("$@" 2>&1) || status=$?
+    [[ $output == *"$text"* ]] || fail "expected '$text' from '$*', got ($status): $output"
+}
+succeeds() { expect "$@"; [ "$status" = 0 ] || fail "'${*:2}' exited $status"; }
+refuses() { expect "$@"; [ "$status" != 0 ] || fail "'${*:2}' should have failed"; }
+
+# --- The host ----------------------------------------------------------------------------------------
+
+ssh-keygen -q -t ed25519 -N '' -f "$work/key"
+docker build -q -t "$name-server" - >/dev/null <<'DOCKERFILE' &
+FROM ubuntu:26.04
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends openssh-server curl procps >/dev/null \
+    && mkdir -p /run/sshd
+COPY --from=docker:29-cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker:29-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
+DOCKERFILE
+server_build=$!
+docker run -d --name "$name-registry" -p 127.0.0.1:15000:5000 registry:3 >/dev/null
+# Somebody else's container and dangling image, which nothing here may touch.
+docker run -d --name "$name-neighbour" busybox:1.37 sleep 3600 >/dev/null
+dangling=$(printf 'FROM busybox:1.37\nLABEL neighbour=%s\n' "$RANDOM" | docker build -q -)
+neighbour=$(docker inspect -f '{{.State.StartedAt}}' "$name-neighbour")
+
+# --- Releases ----------------------------------------------------------------------------------------
+
+python_image=$(sed -n 's/^FEEDME_SQLITE_IMAGE=//p' deploy/bin/feedme-ctl)
+for _ in $(seq 50); do curl -fs -o /dev/null http://localhost:15000/v2/ && break; sleep 0.2; done
+declare -A releases
+# release <version> <label>, with a Dockerfile on stdin
+release() {
+    docker build -q -t "$registry:$1" --label "org.opencontainers.image.version=$2" - >/dev/null
+    docker push -q "$registry:$1" >/dev/null
+    releases[$1]=$registry@$(docker buildx imagetools inspect "$registry:$1" --format '{{.Manifest.Digest}}')
+    docker image rm "$registry:$1" >/dev/null
+}
+release 1.0.0 1.0.0 <<<"FROM $image"
+release 1.1.0 1.1.0 <<<"FROM $image"$'\nLABEL release=second'
+release 1.2.0 1.2.0 <<<$'FROM busybox:1.37\nENTRYPOINT ["sleep", "3600"]'
+# One migration committed, with damage, and the next one fails.
+release 1.3.0 1.3.0 <<DOCKERFILE
+FROM $python_image
+USER 65532:65532
+ENTRYPOINT ["python3", "-c", "import sqlite3; d = sqlite3.connect('/data/feedme.db'); d.execute(\"INSERT INTO schema_migrations VALUES ('9000_bad', 0)\"); d.execute('CREATE TABLE left_behind (x)'); d.commit(); raise SystemExit('migration 9001 failed')"]
+DOCKERFILE
+for version in 1.4.0 1.5.0 1.6.0 1.7.0; do
+    release "$version" "$version" <<<"FROM $image"$'\nLABEL release='"$version"
+done
+release 9.0.0 0.9.0 <<<"FROM $image"$'\nLABEL release=mislabelled'
+
+wait "$server_build"
+docker run -d --name "$name-server" --network host -v /var/run/docker.sock:/var/run/docker.sock \
+    "$name-server" /usr/sbin/sshd -D -e -p "$ssh_port" -o ListenAddress=127.0.0.1 >/dev/null
+docker exec -i "$name-server" bash -c 'mkdir -p /home/ubuntu/apps/feedme && tar -xC /home/ubuntu/apps/feedme' \
+    < <(tar -cC deploy compose.yaml env.example bin)
+docker exec -i "$name-server" bash -euc '
+    groupadd -fg "$(stat -c %g /var/run/docker.sock)" dockerhost
+    usermod -aG "$(stat -c %g /var/run/docker.sock)" -p "*" ubuntu
+    cd /home/ubuntu
+    { sed "s/^FEEDME_PORT=.*/FEEDME_PORT='$port'/; s/^FEEDME_KEEP_BACKUPS=.*/FEEDME_KEEP_BACKUPS=2/
+           s/^FEEDME_HEALTH_TIMEOUT=.*/FEEDME_HEALTH_TIMEOUT=15/" apps/feedme/env.example
+      echo "FEEDME_PROJECT='$name'"; echo "FEEDME_REPOSITORY='$registry'"; } >apps/feedme/.env
+    mkdir -p .ssh
+    { printf "restrict,command=\"/home/ubuntu/apps/feedme/bin/feedme-ctl ssh\" "; cat; } >.ssh/authorized_keys
+    chmod 700 .ssh; chmod 600 .ssh/authorized_keys; chown -R ubuntu:ubuntu .
+' <"$work/key.pub"
+for _ in $(seq 50); do ssh-keyscan -p "$ssh_port" 127.0.0.1 2>/dev/null | grep -q . && break; sleep 0.2; done
+# The host key is pinned under an alias, as the workflow does it.
+docker exec "$name-server" cat /etc/ssh/ssh_host_ed25519_key.pub | sed 's/^/feedme /' >"$work/known_hosts"
+
+key_ssh() {
+    ssh -F none -i "$work/key" -p "$ssh_port" -o IdentitiesOnly=yes -o BatchMode=yes \
+        -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$work/known_hosts" -o HostKeyAlias=feedme \
+        "${ssh_options[@]}" ubuntu@127.0.0.1 "$@"
+}
+ssh_options=()
+deploy() { key_ssh "deploy $1 ${releases[$1]}"; }
+# As the person who has the host.
+ctl() { docker exec -u ubuntu -w /home/ubuntu/apps/feedme "$name-server" bin/feedme-ctl "$@"; }
+host() { docker exec -u ubuntu -w /home/ubuntu/apps/feedme "$name-server" bash -c "$1"; }
+feedme() { docker exec -i "$name-feedme-1" /feedme "$@"; }
+add_agent() { feedme admin create-agent --workspace casa --name "$1" --as ana >/dev/null; }
+# agents [file]: the agents in the running database, or in a backup
+agents() {
+    host "cat ${1:-/dev/null}" | docker run --rm -i --user 65532:65532 -v "${name}_data:/data" \
+        "$python_image" python3 -c '
+import gzip, os, sqlite3, sys
+data = sys.stdin.buffer.read()
+database = sqlite3.connect(":memory:" if data else "/data/feedme.db")
+if data: database.deserialize(gzip.decompress(data))
+assert database.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+print(" ".join(sorted(row[0] for row in database.execute("SELECT name FROM agents"))))'
+}
+running() { docker inspect -f '{{.Config.Image}} {{.State.Status}}' "$name-feedme-1"; }
+runs() { [ "$(running)" = "${releases[$1]} running" ] || fail "$1 is not what runs: $(running)"; }
+
+# --- What the key can do -----------------------------------------------------------------------------
+
+digest=${releases[1.0.0]}
+for request in '' 'bash -i' 'id' 'backup' 'restore x' "deploy latest $digest" "deploy v1.0.0 $digest" \
+    "deploy 1.0 $digest" "deploy 01.0.0 $digest" "deploy --allow-downgrade 1.0.0 $digest" \
+    "deploy 1.0.0 $digest; id" "deploy 1.0.0 $digest"$'\nid' "deploy 1.0.0\$(id) $digest" \
+    "deploy ../../x $digest" "deploy 1.0.0 $registry:1.0.0" "deploy 1.0.0 ${digest%?}" \
+    "deploy 1.0.0 busybox@${digest#*@}" "deploy 1.0.0 ghcr.io/someone/else@${digest#*@}"; do
+    refuses 'feedme: refused' key_ssh "$request"
+done
+host '[ ! -e logs ]' || fail "a refused request got past the check"
+ssh_options=(-o ExitOnForwardFailure=yes -W 127.0.0.1:"$ssh_port")
+refuses 'prohibited' key_ssh
+ssh_options=(-tt)
+refuses 'PTY allocation request failed' key_ssh id
+ssh_options=()
+passed "the deploy key runs nothing but a valid deploy"
+sed 's/ [^ ]*$/ AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/; s/ssh-ed25519 .* /ssh-ed25519 /' \
+    "$work/known_hosts" >"$work/other"
+cp "$work/known_hosts" "$work/good"; cp "$work/other" "$work/known_hosts"
+refuses 'Host key verification failed' deploy 1.0.0
+cp "$work/good" "$work/known_hosts"
+passed "another host key is refused"
+
+# order <a> <b>: a is older than b, and not the other way round.
+order() {
+    host "export LC_ALL=C; eval \"\$(sed -n '/^older() {/,/^}/p' bin/feedme-ctl)\"
+        older $1 $2 && ! older $2 $1 && ! older $1 $1" || fail "$1 should be older than $2"
+}
+order 1.0.0-rc.1 1.0.0-rc.2
+order 1.0.0-rc.2 1.0.0
+order 1.0.0-rc.1 1.0.0
+order 1.0.0-rc.2 1.0.0-rc.10
+order 1.0.0 1.0.1-rc.1
+order 1.9.0 1.10.0
+passed "versions are in order, pre-releases before their release"
+
+# --- Deploys -----------------------------------------------------------------------------------------
+
+refuses 'no previous version to go back to' deploy 1.2.0
+host 'grep -qx FEEDME_IMAGE= .env && docker compose down && docker compose down --volumes' ||
+    fail "docker compose down, after a failed first deploy"
+[ -z "$(docker ps -aq --filter "name=$name-feedme-1")" ] || fail "down left the container"
+passed "a failed first deploy can be taken down"
+
+succeeds 'running 1.0.0' deploy 1.0.0
+runs 1.0.0
+echo 'a test password' | feedme admin init --username ana --workspace casa >/dev/null
+add_agent first
+passed "first deploy"
+
+settings=$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}} {{.HostConfig.Memory}} {{.HostConfig.PortBindings}} {{.HostConfig.LogConfig.Config}}' "$name-feedme-1")
+[ "$settings" = "true [ALL] [no-new-privileges:true] 402653184 map[3000/tcp:[{127.0.0.1 $port}]] map[max-file:3 max-size:10m]" ] ||
+    fail "the container's limits: $settings"
+passed "the container is confined"
+
+# Writes go on during the backup, and the newest are only in the -wal.
+(for n in $(seq 12); do add_agent "during-$n"; done) &
+writer=$!
+succeeds 'backup: backups/daily-' ctl backup
+wait "$writer"
+backup=$(host 'ls backups/daily-*-1.0.0.db.gz')
+[[ $(agents "$backup") == *first* ]] || fail "the backup misses an agent"
+passed "backup while feedme runs and is written to"
+
+started=$(docker inspect -f '{{.State.StartedAt}}' "$name-feedme-1")
+succeeds 'already running 1.0.0' deploy 1.0.0
+[ "$started" = "$(docker inspect -f '{{.State.StartedAt}}' "$name-feedme-1")" ] || fail "it restarted"
+passed "deploying what runs changes nothing"
+
+deploy 1.1.0 >"$work/one" & one=$!
+deploy 1.1.0 >"$work/two" & two=$!
+wait "$one" || true
+wait "$two" || true
+# The other one waits its turn, and gives up after a minute, which happens on a slow machine.
+cat "$work/one" "$work/two" >"$work/both"
+if [ "$(grep -c 'feedme: starting 1.1.0' "$work/both")" != 1 ] ||
+    ! grep -q 'feedme: running 1.1.0' "$work/both" ||
+    ! grep -qE 'already running 1.1.0|another deploy, backup or restore is running' "$work/both"; then
+    fail "the deploys were not one at a time: $(cat "$work/both")"
+fi
+runs 1.1.0
+[[ $(agents) == *first* ]] || fail "the upgrade lost data"
+passed "a good deploy, and one at a time"
+
+refuses 'refused: 1.0.0 is older than 1.1.0' deploy 1.0.0
+refuses 'refused: the image is not version 9.0.0' deploy 9.0.0
+runs 1.1.0
+passed "a downgrade and a wrong version are refused"
+
+add_agent before-unhealthy
+refuses 'rolled back to 1.1.0, which is healthy' deploy 1.2.0
+runs 1.1.0
+[[ $(agents) == *before-unhealthy* ]] || fail "the rollback lost data"
+passed "an unhealthy version is rolled back"
+
+# A database replaced earlier, still waiting to be archived: the rollback needs its place, not its loss.
+in_volume() { docker run --rm --user 65532:65532 -v "${name}_data:/data" "$python_image" "$@"; }
+in_volume python3 -c "
+import sqlite3
+sqlite3.connect('/data/feedme.db').backup(sqlite3.connect('/data/replaced.db'))"
+add_agent before-migration
+refuses 'put back the copy from before' deploy 1.3.0
+runs 1.1.0
+[[ $(agents) == *before-migration* ]] || fail "the restored database misses the last write"
+if docker run --rm -v "${name}_data:/data:ro" "$python_image" ls /data | grep -vx 'feedme.db\(-wal\|-shm\)\?'; then
+    fail "files left in the volume"
+fi
+! docker run --rm --user 65532:65532 -v "${name}_data:/data" "$python_image" python3 -c \
+    'import sqlite3; print(sqlite3.connect("/data/feedme.db").execute("SELECT name FROM sqlite_schema").fetchall())' |
+    grep -q left_behind || fail "the failed migration is still in the database"
+[ "$(host 'ls backups/replaced-* | wc -l')" = 2 ] || fail "a replaced database was not archived"
+[[ $(agents "$(host 'ls backups/replaced-* | head -n 1')") == *before-unhealthy* &&
+    $(agents "$(host 'ls backups/replaced-* | head -n 1')") != *before-migration* ]] ||
+    fail "the database replaced earlier was lost"
+[[ $(agents "$(host 'ls backups/replaced-* | tail -n 1')") == *before-migration* ]] ||
+    fail "the migrated database was not archived"
+passed "a failed migration is rolled back, database included, and an older replaced one kept"
+
+docker stop "$name-feedme-1" >/dev/null
+host "echo '1.2.0 ${releases[1.2.0]} 1.1.0 ${releases[1.1.0]} -' >deploying"
+succeeds 'interrupted' deploy 1.1.0
+runs 1.1.0
+passed "a deploy interrupted before the new version started is finished first"
+
+# interrupt <version>: deploys it and kills feedme-ctl once the new version runs. Then the new version
+# migrates, as far as feedme-ctl can tell, and takes a write.
+interrupt() {
+    deploy "$1" >/dev/null 2>&1 & local deploying=$!
+    until [ "$(running 2>/dev/null)" = "${releases[$1]} running" ]; do sleep 0.1; done
+    docker exec "$name-server" pkill -KILL -f "feedme-ctl deploy $1"
+    wait "$deploying" || true
+    host '[ -e deploying ]' || fail "the deploy was over before it could be interrupted"
+    for _ in $(seq 100); do curl -fs -o /dev/null "http://127.0.0.1:$port/healthz" && break; sleep 0.2; done
+    docker run --rm --user 65532:65532 -v "${name}_data:/data" "$python_image" python3 -c "
+import sqlite3
+database = sqlite3.connect('/data/feedme.db', timeout=30)
+database.execute('INSERT INTO schema_migrations VALUES (?, 0)', ('9000_$1',))
+database.commit()"
+    add_agent "written-on-${1//./-}"
+}
+# A replaced database that cannot be archived, and the way out that docs/operations.md gives.
+plant_damaged() { in_volume sh -c 'echo the only copy >/data/replaced.db'; }
+damaged_is_there() { [ "$(in_volume cat /data/replaced.db)" = 'the only copy' ] || fail "the only copy was lost"; }
+take_damaged_out() {
+    host 'rm -f backups/damaged.db; docker compose cp feedme:/data/replaced.db backups/damaged.db' >/dev/null 2>&1
+    [ "$(host 'cat backups/damaged.db')" = 'the only copy' ] || fail "the damaged database was not copied out"
+    docker run --rm --volume "${name}_data:/data" busybox:1.37 sh -c 'rm -f /data/replaced.db*'
+}
+volume_has() { docker run --rm -v "${name}_data:/data:ro" "$python_image" test -s "/data/$1"; }
+
+interrupt 1.4.0
+# A crash: Docker does not restart what `docker kill` stopped.
+docker run --rm --privileged --pid host busybox:1.37 \
+    kill -9 "$(docker inspect -f '{{.State.Pid}}' "$name-feedme-1")"
+for _ in $(seq 100); do [ "$(docker inspect -f '{{.RestartCount}}' "$name-feedme-1")" = 0 ] || break; sleep 0.2; done
+[ "$(docker inspect -f '{{.RestartCount}}' "$name-feedme-1")" != 0 ] || fail "it did not restart"
+succeeds 'running 1.5.0' deploy 1.5.0
+runs 1.5.0
+[[ $(agents) == *written-on-1-4-0* ]] || fail "finishing an interrupted deploy lost writes"
+passed "an interrupted deploy that served, and restarted, keeps its writes"
+
+interrupt 1.6.0
+docker stop "$name-feedme-1" >/dev/null
+refuses 'a person has to choose' deploy 1.7.0
+refuses 'a person has to choose' deploy 1.7.0
+[ "$(running)" = "${releases[1.6.0]} exited" ] || fail "it did not stop there: $(running)"
+if ! volume_has undo.db || ! volume_has feedme.db || ! host '[ -e deploying ]'; then
+    fail "it did not keep both databases"
+fi
+[[ $(agents) == *written-on-1-6-0* ]] || fail "it changed the database"
+plant_damaged
+refuses 'stopped, with nothing changed' ctl resolve back
+damaged_is_there
+if ! volume_has undo.db || ! host '[ -e deploying ]'; then fail "resolve back changed something"; fi
+take_damaged_out
+succeeds 'rolled back to 1.5.0' ctl resolve back
+runs 1.5.0
+[[ $(agents) != *written-on-1-6-0* && $(agents) == *written-on-1-4-0* ]] || fail "back is not the database from before"
+[[ $(agents "$(host 'ls backups/replaced-* | tail -n 1')") == *written-on-1-6-0* ]] || fail "back lost the writes"
+
+interrupt 1.6.0
+docker stop "$name-feedme-1" >/dev/null
+refuses 'a person has to choose' deploy 1.7.0
+succeeds 'kept 1.6.0, which is healthy' ctl resolve keep
+runs 1.6.0
+[[ $(agents) == *written-on-1-6-0* ]] || fail "keep lost the writes"
+[[ $(agents "$(host 'ls backups/undo-* | tail -n 1')") != *written-on-1-6-0* ]] || fail "keep lost the database from before"
+refuses 'nothing to choose' ctl resolve keep
+succeeds 'running 1.7.0' deploy 1.7.0
+passed "an interrupted deploy that does not answer is left to a person, who can keep it or go back"
+
+# --- Restore -----------------------------------------------------------------------------------------
+
+host "head -c 3000 $backup >backups/cut.db.gz; echo no | gzip >backups/other.db.gz"
+refuses 'not usable: nothing was changed' ctl restore backups/cut.db.gz
+refuses 'not usable: nothing was changed' ctl restore backups/other.db.gz
+plant_damaged
+started=$(docker inspect -f '{{.State.StartedAt}}' "$name-feedme-1")
+refuses 'stopped, with nothing changed' ctl restore "$backup"
+refuses 'stopped, with nothing changed' ctl deploy --allow-downgrade 1.0.0 "${releases[1.0.0]}"
+damaged_is_there
+# Nor by the tool itself, whoever calls it.
+docker exec -i "$name-server" cat /home/ubuntu/apps/feedme/bin/sqlite-tool.py >"$work/tool.py"
+refuses 'there is a replaced.db already' in_volume python3 -c "$(<"$work/tool.py")" swap feedme.db
+damaged_is_there
+runs 1.7.0
+[ "$started" = "$(docker inspect -f '{{.State.StartedAt}}' "$name-feedme-1")" ] || fail "feedme was stopped"
+take_damaged_out
+passed "a replaced database that cannot be archived is never overwritten"
+succeeds "restored" ctl restore "$backup"
+runs 1.7.0
+[[ $(agents) == *first* && $(agents) != *before-migration* ]] || fail "the backup is not what runs"
+[[ $(agents "$(host 'ls backups/replaced-* | tail -n 1')") == *before-migration* ]] ||
+    fail "the replaced database was not kept"
+succeeds "healthy" ctl status
+passed "restore, keeping the database it replaced"
+
+# --- A person's downgrade, and a dropped connection --------------------------------------------------
+
+succeeds 'running 1.0.0' ctl deploy --allow-downgrade 1.0.0 "${releases[1.0.0]}"
+runs 1.0.0
+passed "a person can go back a version"
+ssh_options=(-n)
+deploy 1.7.0 >"$work/dropped" 2>&1 & dropped=$!
+until grep -q pulling "$work/dropped"; do sleep 0.1; done
+kill "$dropped"
+for _ in $(seq 60); do host 'grep -q "^FEEDME_VERSION=1.7.0" .env && [ ! -e deploying ]' && break; sleep 0.5; done
+runs 1.7.0
+succeeds "healthy" ctl status
+passed "a deploy outlives its connection"
+
+# --- What it left alone ------------------------------------------------------------------------------
+
+for _ in 1 2; do ctl backup >/dev/null; sleep 1; done
+[ "$(host 'ls backups/daily-* | wc -l')" = 2 ] || fail "old backups were not removed"
+[ "$(docker image ls --digests -q "$registry" | wc -l)" -le 2 ] || fail "old images were not removed"
+docker image inspect "$dangling" >/dev/null || fail "an image that is not feedme's was removed"
+[ "$neighbour" = "$(docker inspect -f '{{.State.StartedAt}}' "$name-neighbour")" ] || fail "the neighbour restarted"
+docker image rm "$dangling" >/dev/null
+passed "old backups and images removed, the neighbours untouched"
