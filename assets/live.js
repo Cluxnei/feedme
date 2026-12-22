@@ -136,6 +136,7 @@
     if (!link || !viewer || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
     const href = link.getAttribute('href');
+    const line = link.closest('[data-live] [id]')?.id;
     const image = viewer.querySelector('img');
     viewer.querySelector('strong').textContent = image.alt = link.dataset.image;
     viewer.querySelector('a').href = image.src = href;
@@ -143,7 +144,10 @@
     viewer.onclose = () => {
       image.removeAttribute('src');
       // The browser gives the focus back, unless a live update replaced the link meanwhile.
-      if (!link.isConnected) document.querySelector(`a[data-image][href="${CSS.escape(href)}"]`)?.focus();
+      // The same image may be in the list of files too: look where it was opened from.
+      if (!link.isConnected) {
+        (document.getElementById(line) ?? document).querySelector(`a[data-image][href="${CSS.escape(href)}"]`)?.focus();
+      }
     };
   });
 
