@@ -81,6 +81,7 @@
 .page-list, .version-list { max-width: 760px; }
 .page-list li, .version-list li { display: grid; gap: 4px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
 .page-list .row, .version-list .what { min-width: 0; overflow-wrap: anywhere; }
+.version-list .compare { display: flex; gap: 14px; margin-left: auto; }
 .older { margin-top: 12px; }
 
 @media (max-width: 900px) {

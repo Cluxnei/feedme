@@ -71,9 +71,10 @@ pub fn version_list(items: &[VersionItem]) -> Html {
                     }
                     div.row {
                         (byline(item.who, html! {}, item.at))
-                        span.spacer {}
-                        @if let Some(href) = item.diff { a href=(href) { "O que mudou" } }
-                        @if let Some(href) = item.since { a href=(href) { "Comparar com a atual" } }
+                        span.compare {
+                            @if let Some(href) = item.diff { a href=(href) { "O que mudou" } }
+                            @if let Some(href) = item.since { a href=(href) { "Comparar com a atual" } }
+                        }
                     }
                 }
             }
