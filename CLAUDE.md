@@ -25,6 +25,7 @@ cargo run -- admin init --username ana --workspace casa   # once; password on st
 cargo run -- serve                                        # http://localhost:3000, components at /design
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
 cargo test --test service                                 # one of tests/*.rs; --lib for unit tests
+cargo test --test browser -- --ignored                    # assets/live.js in Chrome; needs its ChromeDriver
 scripts/seed-demo.py                                      # a realistic workspace, in either language; see its header
 uv run scripts/video/record.py                            # the demo videos and the README's; see its README.md
 scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 10 KB, gzipped
@@ -156,6 +157,7 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - Live updates keep the scroll of an element only if it has an `id`.
 - An accent border means a card is being worked on; do not use it for anything else on a card.
 - `relative_time` counts in `ui/basics.rs` and in `assets/live.js`: change both. The words are only in the first.
+- A change of `assets/live.js`, or of what it swaps, needs `tests/browser.rs`: what broke once is a scenario there.
 - An error of the web UI gets its page in `pages` (`web/error.rs`), which knows the reader's language.
 - `[[slug]]` links pages only where `ui::markdown::markdown_with_pages` renders the text, with
   `wiki::linked_pages` to resolve them. `wiki::text::OPTIONS` is how both sides parse markdown.

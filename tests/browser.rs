@@ -1,0 +1,689 @@
+//! assets/live.js in a real browser: what people would lose if it broke. Each of these did break once, or nearly.
+//!
+//! They need Chrome or Chromium and its ChromeDriver, so a plain `cargo test` leaves them out:
+//!
+//!     cargo test --test browser -- --ignored
+//!
+//! ChromeDriver is the one in CHROMEWEBDRIVER, where GitHub's runners say theirs is, or else on the PATH. It is
+//! driven over HTTP, with nothing in between. Waits are for something to happen, never for a time.
+
+mod common;
+
+use std::io::{BufRead, BufReader};
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use common::{PASSWORD, World};
+use feedme::service::board::cards;
+use feedme::service::{Actor, Role, auth};
+use serde_json::{Value, json};
+use tokio::runtime::Runtime;
+
+const PATIENCE: Duration = Duration::from_secs(15);
+/// How WebDriver names an element in JSON.
+const ELEMENT: &str = "element-6066-11e4-a52e-4f735466cecf";
+const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+fn client() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(60)))
+        .build()
+        .new_agent()
+}
+
+// ---- feedme, with an agent at work ----
+
+struct Site {
+    w: World,
+    /// Dropping it drops every connection, as a server that ends does.
+    runtime: Option<Runtime>,
+    address: SocketAddr,
+    agent_id: String,
+    token: String,
+    client: ureq::Agent,
+}
+
+impl Site {
+    fn new() -> Self {
+        let w = World::new();
+        let agent = w.agent("casa", "codex", Role::Member);
+        let mut site = Self {
+            w,
+            runtime: None,
+            address: "127.0.0.1:0".parse().unwrap(),
+            agent_id: agent.id,
+            token: agent.token,
+            client: client(),
+        };
+        site.start();
+        site
+    }
+
+    fn start(&mut self) {
+        let runtime = Runtime::new().unwrap();
+        let listener = runtime.block_on(async {
+            let start = Instant::now();
+            loop {
+                match tokio::net::TcpListener::bind(self.address).await {
+                    Ok(listener) => break listener,
+                    // Its connections from before may take a moment to go.
+                    Err(e) if start.elapsed() > PATIENCE => panic!("{e}"),
+                    Err(_) => tokio::time::sleep(Duration::from_millis(20)).await,
+                }
+            }
+        });
+        self.address = listener.local_addr().unwrap();
+        let service = self.w.router();
+        let service = service.into_make_service_with_connect_info::<SocketAddr>();
+        runtime.spawn(async move { axum::serve(listener, service).await });
+        self.runtime = Some(runtime);
+    }
+
+    fn stop(&mut self) {
+        self.runtime.take().unwrap().shutdown_background();
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!("http://{}{path}", self.address)
+    }
+
+    fn send(&self, method: &str, path: &str, body: &[u8]) -> Value {
+        let request = ureq::http::Request::builder()
+            .method(method)
+            .uri(self.url(&format!("/api/v1/workspaces/casa{path}")))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Content-Type", "application/json")
+            .body(body)
+            .unwrap();
+        let mut answer = self.client.run(request).unwrap();
+        let text = answer.body_mut().read_to_string().unwrap();
+        assert!(answer.status().is_success(), "{method} {path}: {text}");
+        serde_json::from_str(&text).unwrap_or(Value::Null)
+    }
+
+    /// What the agent does.
+    fn agent(&self, method: &str, path: &str, body: Value) -> Value {
+        self.send(method, path, body.to_string().as_bytes())
+    }
+
+    /// A new card, by its key and id.
+    fn card(&self, title: &str) -> (String, String) {
+        let card = self.agent("POST", "/cards", json!({ "title": title }));
+        let field = |name: &str| card[name].as_str().unwrap().to_owned();
+        (field("key"), field("id"))
+    }
+
+    fn comment(&self, card: &str, body: &str) {
+        self.agent(
+            "POST",
+            &format!("/cards/{card}/comments"),
+            json!({ "body": body }),
+        );
+    }
+}
+
+// ---- The browser ----
+
+struct Browser {
+    driver: Child,
+    session: String,
+    client: ureq::Agent,
+}
+
+impl Drop for Browser {
+    fn drop(&mut self) {
+        // The driver leaves the browser running if it is only killed.
+        let _ = self.client.delete(&self.session).call();
+        let _ = self.driver.kill();
+        let _ = self.driver.wait();
+    }
+}
+
+fn chromedriver() -> PathBuf {
+    let folder = std::env::var_os("CHROMEWEBDRIVER").map(PathBuf::from);
+    folder.unwrap_or_default().join("chromedriver")
+}
+
+impl Browser {
+    fn new() -> Self {
+        let mut driver = Command::new(chromedriver())
+            .arg("--port=0")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("these tests need ChromeDriver: see the top of tests/browser.rs");
+        let mut lines = BufReader::new(driver.stdout.take().unwrap()).lines();
+        let port = lines.by_ref().map(Result::unwrap).find_map(|line| {
+            let (_, port) = line.split_once("started successfully on port ")?;
+            port.trim_end_matches('.').parse::<u16>().ok()
+        });
+        std::thread::spawn(move || lines.for_each(drop));
+        let root = format!("http://127.0.0.1:{}", port.expect("ChromeDriver's port"));
+        let options = json!({
+            "args": [
+                "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
+                "--window-size=1280,900", "--lang=en-US", "--force-prefers-reduced-motion",
+            ],
+        });
+        let wanted = json!({"capabilities": {"alwaysMatch": {"goog:chromeOptions": options}}});
+        let mut browser = Self {
+            driver,
+            session: String::new(),
+            client: client(),
+        };
+        let new = browser.request("POST", format!("{root}/session"), &wanted);
+        let id = new["sessionId"].as_str().unwrap();
+        browser.session = format!("{root}/session/{id}");
+        browser
+    }
+
+    /// Signed in as ana, in English.
+    fn of(site: &Site) -> Self {
+        let browser = Self::new();
+        browser.open(&site.url("/healthz"));
+        let session = auth::log_in(&site.w.app, "ana", PASSWORD, "test").unwrap();
+        let cookie =
+            json!({"name": "feedme_session", "value": session, "path": "/", "httpOnly": true});
+        browser.post("cookie", &json!({ "cookie": cookie }));
+        browser
+    }
+
+    fn request(&self, method: &str, url: String, body: &Value) -> Value {
+        let request = ureq::http::Request::builder().method(method).uri(&url);
+        let request = request.header("Content-Type", "application/json");
+        let mut answer = match method {
+            "GET" => self.client.run(request.body(()).unwrap()),
+            _ => self.client.run(request.body(body.to_string()).unwrap()),
+        }
+        .unwrap();
+        let mut json: Value =
+            serde_json::from_str(&answer.body_mut().read_to_string().unwrap()).unwrap();
+        assert!(
+            answer.status().is_success(),
+            "{method} {url} {body}: {json}"
+        );
+        json["value"].take()
+    }
+
+    fn post(&self, path: &str, body: &Value) -> Value {
+        self.request("POST", format!("{}/{path}", self.session), body)
+    }
+
+    /// Of Chrome's own protocol.
+    fn chrome(&self, command: &str, params: Value) -> Value {
+        self.post(
+            "goog/cdp/execute",
+            &json!({ "cmd": command, "params": params }),
+        )
+    }
+
+    fn open(&self, url: &str) {
+        self.post("url", &json!({ "url": url }));
+    }
+
+    /// Opens a page, and waits until it follows what happens.
+    fn follow(&self, url: &str) {
+        self.open(url);
+        self.wait(
+            "the stream",
+            "document.documentElement.dataset.stream === 'on'",
+        );
+    }
+
+    /// The value of an expression in the page.
+    fn see(&self, expression: &str) -> Value {
+        let script = format!("return ({expression})");
+        self.post("execute/sync", &json!({ "script": script, "args": [] }))
+    }
+
+    fn run(&self, statements: &str) {
+        self.post("execute/sync", &json!({ "script": statements, "args": [] }));
+    }
+
+    fn holds(&self, expression: &str) -> bool {
+        self.see(&format!("!!({expression})")) == true
+    }
+
+    #[track_caller]
+    fn wait(&self, what: &str, expression: &str) {
+        let start = Instant::now();
+        while !self.holds(expression) {
+            if start.elapsed() > PATIENCE {
+                let page = self.see("document.body.innerText");
+                panic!(
+                    "{what} never came: {expression}\n{}",
+                    page.as_str().unwrap_or("")
+                );
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn find(&self, css: &str) -> String {
+        let found = self.post("element", &json!({"using": "css selector", "value": css}));
+        found[ELEMENT].as_str().unwrap().to_owned()
+    }
+
+    /// With the mouse: refused if something covers it.
+    fn click(&self, css: &str) {
+        self.post(&format!("element/{}/click", self.find(css)), &json!({}));
+    }
+
+    fn type_in(&self, css: &str, text: &str) {
+        self.post(
+            &format!("element/{}/value", self.find(css)),
+            &json!({ "text": text }),
+        );
+    }
+
+    /// A key, to whatever has the focus.
+    fn press(&self, key: &str) {
+        let actions = json!([{"type": "key", "id": "keyboard", "actions": [
+            {"type": "keyDown", "value": key}, {"type": "keyUp", "value": key},
+        ]}]);
+        self.post("actions", &json!({ "actions": actions }));
+    }
+
+    /// A page that is loaded again is another one: it forgets this.
+    fn mark(&self) {
+        self.run("window.mark = 'the same page'");
+    }
+
+    fn is_marked(&self) -> bool {
+        self.holds("window.mark === 'the same page'")
+    }
+}
+
+const TAB: &str = "\u{E004}";
+const ESCAPE: &str = "\u{E00C}";
+
+// ---- Live updates ----
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_board_follows_the_agents_and_stays_where_it_was() {
+    let site = Site::new();
+    for n in 0..12 {
+        site.card(&format!("Card {n}"));
+    }
+    let (key, id) = site.card("Move me");
+    let browser = Browser::of(&site);
+    // A phone, where a column fills the screen: a swap once took people back to the first one.
+    let phone = json!({"width": 390, "height": 800, "deviceScaleFactor": 1, "mobile": false});
+    browser.chrome("Emulation.setDeviceMetricsOverride", phone);
+    browser.follow(&site.url("/w/casa/board"));
+    browser.mark();
+    browser.run("const b = document.querySelector('#columns'); b.scrollTo({left: b.scrollWidth, behavior: 'instant'})");
+    let scrolled = browser.see("document.querySelector('#columns').scrollLeft");
+    assert!(scrolled.as_f64().unwrap() > 100.0, "{scrolled}");
+
+    site.agent("POST", "/cards/claim", json!({ "card": key }));
+    browser.wait(
+        "the claim",
+        &format!("document.querySelector('#card-{id}.working')"),
+    );
+    site.agent("POST", &format!("/cards/{key}/complete"), json!({}));
+    let last = "document.querySelector('.column:last-child')";
+    browser.wait(
+        "the move",
+        &format!("{last}.contains(document.querySelector('#card-{id}'))"),
+    );
+    assert_eq!(
+        browser.see("document.querySelector('#columns').scrollLeft"),
+        scrolled
+    );
+    // Only what is new is shown as new.
+    let (_, new) = site.card("Brand new");
+    browser.wait(
+        "the new card",
+        &format!("document.querySelector('#card-{new}.is-new')"),
+    );
+    assert!(!browser.holds(&format!("document.querySelector('#card-{id}.is-new')")));
+    assert!(browser.is_marked(), "the page was loaded again");
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_keyboard_s_focus_survives_an_update() {
+    let site = Site::new();
+    // Each comment links to the same agent twice: its avatar, which the keyboard skips, and its name.
+    let (key, _) = site.card("Talk");
+    for n in 0..3 {
+        site.comment(&key, &format!("comment {n}"));
+    }
+    let browser = Browser::of(&site);
+    browser.follow(&site.url(&format!("/w/casa/cards/{key}")));
+    let link = "[...document.querySelectorAll('.comment')][1].querySelector('header a[href]:not([tabindex=\"-1\"])')";
+    browser.run(&format!(
+        "{link}.focus(); window.before = document.activeElement"
+    ));
+    let place = "document.activeElement.closest('.comment')?.id + document.activeElement.getAttribute('href')
+        + document.activeElement.tabIndex";
+    let before = browser.see(place);
+
+    site.comment(&key, "one more");
+    browser.wait(
+        "the comment",
+        "document.querySelectorAll('.comment').length === 4",
+    );
+    assert!(
+        !browser.holds("window.before.isConnected"),
+        "nothing was swapped"
+    );
+    assert_eq!(browser.see(place), before);
+
+    // The same on the board, where the next Tab goes on from there.
+    let (_, first) = site.card("First");
+    let (_, second) = site.card("Second");
+    browser.follow(&site.url("/w/casa/board"));
+    browser.run(&format!(
+        "document.querySelector('#card-{first} a').focus()"
+    ));
+    let (_, third) = site.card("Third");
+    browser.wait(
+        "the card",
+        &format!("document.querySelector('#card-{third}')"),
+    );
+    let focused = "document.activeElement.closest('.card')?.id";
+    assert_eq!(browser.see(focused), format!("card-{first}"));
+    browser.press(TAB);
+    assert_eq!(browser.see(focused), format!("card-{second}"));
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn an_update_waits_for_who_is_using_what_it_would_replace() {
+    let site = Site::new();
+    // The boxes of a task list are disabled fields, which once held every update of the page back for ever.
+    let text = "Some words to select.\n\n- [x] done\n- [ ] open";
+    let card = json!({"title": "Plan", "description": text});
+    let card = site.agent("POST", "/cards", card);
+    let key = card["key"].as_str().unwrap();
+    let browser = Browser::of(&site);
+    browser.follow(&site.url(&format!("/w/casa/cards/{key}")));
+    assert!(browser.holds("document.querySelector('.card-page input[type=checkbox]:disabled')"));
+    let comments = "document.querySelectorAll('.comment').length";
+    // The other live part of the page, which the same events change.
+    let history = "document.querySelector('[data-live$=\"/history\"]').innerText.split('commented').length - 1";
+    site.comment(key, "first");
+    browser.wait(
+        "the first comment",
+        &format!("{comments} === 1 && {history} === 1"),
+    );
+
+    // Text being copied is not pulled away.
+    browser.run(
+        "getSelection().selectAllChildren(
+            [...document.querySelectorAll('.card-page p')].find((p) => p.innerText.includes('select')))",
+    );
+    site.comment(key, "second");
+    browser.wait("the history", &format!("{history} === 2"));
+    assert_eq!(
+        browser.see(comments),
+        1,
+        "the text was replaced while it was selected"
+    );
+    assert_eq!(
+        browser.see("getSelection().toString().trim()"),
+        "Some words to select."
+    );
+    browser.run("getSelection().removeAllRanges()");
+    browser.wait("the second comment", &format!("{comments} === 2"));
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_page_catches_up_after_the_server_was_away() {
+    let mut site = Site::new();
+    let browser = Browser::of(&site);
+    browser.follow(&site.url("/w/casa/board"));
+    let (_, before) = site.card("Before");
+    browser.wait(
+        "the first card",
+        &format!("document.querySelector('#card-{before}')"),
+    );
+    browser.mark();
+
+    site.stop();
+    browser.wait(
+        "the loss",
+        "document.documentElement.dataset.stream === 'off'",
+    );
+    // Nothing else happens after it is back, so that only catching up brings this one.
+    let new = json!({"title": "While you were away"});
+    let new = serde_json::from_value(new).unwrap();
+    let agent = Actor::agent(&site.agent_id);
+    let missed = cards::create(&site.w.app, &agent, "casa", new).unwrap().id;
+    site.start();
+    browser.wait(
+        "the missed card",
+        &format!("document.querySelector('#card-{missed}')"),
+    );
+    assert!(browser.is_marked(), "the page was loaded again");
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_page_whose_session_ended_says_so() {
+    let site = Site::new();
+    let browser = Browser::of(&site);
+    browser.follow(&site.url("/w/casa/board"));
+    browser.run("fetch('/w/casa/board').then(() => { window.ready = true; })");
+    browser.wait("an answer", "window.ready");
+    site.w.raw().execute("DELETE FROM sessions", []).unwrap();
+    // The stream ends by itself, or the next update finds out: either way they are not left with an old board.
+    site.card("Not for you");
+    browser.wait("the login page", "location.pathname === '/login'");
+}
+
+// ---- Writing ----
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn what_is_being_written_is_never_lost() {
+    let site = Site::new();
+    let (key, _) = site.card("Discuss");
+    let browser = Browser::of(&site);
+    let url = site.url(&format!("/w/casa/cards/{key}"));
+    let field = ".comment-form textarea";
+    let value = "document.querySelector('.comment-form textarea').value";
+    let drafts = "Object.keys(localStorage).filter((key) => key.startsWith('draft:')).length";
+    browser.follow(&url);
+    browser.type_in(field, "Half a thou");
+
+    // Agents go on commenting above it, and the box stays under the eyes, with the caret in it.
+    let top =
+        "Math.round(document.querySelector('.comment-form textarea').getBoundingClientRect().top)";
+    browser.run("document.querySelector('.comment-form textarea').scrollIntoView({block: 'center', behavior: 'instant'})");
+    let at = browser.see(top);
+    for n in 0..5 {
+        site.comment(
+            &key,
+            &format!("From an agent, {n}.\n\nWith\n\nsome\n\nheight."),
+        );
+    }
+    browser.wait(
+        "the comments",
+        "document.querySelectorAll('.comment').length === 5",
+    );
+    let moved = (browser.see(top).as_i64().unwrap() - at.as_i64().unwrap()).abs();
+    assert!(moved <= 2, "the box moved by {moved} pixels");
+    browser.press("g");
+    assert_eq!(browser.see(value), "Half a thoug");
+
+    // Gone and back: it is there, and says why.
+    browser.open(&site.url("/w/casa/board"));
+    browser.follow(&url);
+    assert_eq!(browser.see(value), "Half a thoug");
+    assert!(browser.holds("!document.querySelector('.comment-form .notice').hidden"));
+
+    // Posted: it is a comment, and the box is empty from now on.
+    browser.type_in(field, "ht, finished");
+    browser.click(".comment-form button.primary");
+    browser.wait("the comment", "location.hash.startsWith('#comment-')");
+    browser.wait(
+        "the text",
+        "document.querySelector(location.hash).innerText.includes('Half a thought, finished')",
+    );
+    assert_eq!(browser.see(drafts), 0);
+    browser.follow(&url);
+    assert_eq!(browser.see(value), "");
+
+    // Whoever comes to this browser next does not find it.
+    browser.type_in(field, "a secret");
+    assert_eq!(browser.see(drafts), 1);
+    browser.open(&site.url("/w/casa/board"));
+    browser.run("document.querySelector('form[action=\"/logout\"]').requestSubmit()");
+    browser.wait("the login page", "location.pathname === '/login'");
+    assert_eq!(browser.see(drafts), 0);
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn images_are_pasted_dropped_and_looked_at() {
+    let site = Site::new();
+    let (key, _) = site.card("Pictures");
+    let browser = Browser::of(&site);
+    browser.follow(&site.url(&format!("/w/casa/cards/{key}")));
+    browser.run(&format!(
+        "window.png = (name, more = 0) => new File([Uint8Array.from(atob('{PNG}'), (c) => c.charCodeAt()),
+            new Uint8Array(more)], name, {{ type: 'image/png' }});
+         window.give = (type, on, files, text) => {{
+            const data = new DataTransfer();
+            for (const file of files) data.items.add(file);
+            if (text) data.setData('text/plain', text);
+            const event = type === 'paste'
+                ? new ClipboardEvent(type, {{ clipboardData: data, bubbles: true, cancelable: true }})
+                : new DragEvent(type, {{ dataTransfer: data, bubbles: true, cancelable: true }});
+            on.dispatchEvent(event);
+            return event.defaultPrevented;
+         }};
+         window.box = document.querySelector('.comment-form textarea');
+         window.field = document.querySelector('.comment-form [type=file]');"
+    ));
+    let names = "[...field.files].map((file) => file.name).join()";
+    // Without an image, a comment needs text.
+    assert!(browser.holds("box.required && !box.form.checkValidity()"));
+    assert!(browser.holds("give('paste', box, [png('one.png')])"));
+    assert!(browser.holds("give('drop', box, [png('two.png')])"));
+    assert_eq!(browser.see(names), "one.png,two.png");
+    assert!(browser.holds("box.form.checkValidity()"));
+    // A picture that only comes along with text is left out, and one dropped elsewhere does not replace the page.
+    assert!(!browser.holds("give('paste', box, [png('of-the-text.png')], 'the text')"));
+    assert!(browser.holds("give('drop', document.querySelector('h2'), [png('missed.png')])"));
+    assert_eq!(browser.see(names), "one.png,two.png");
+    // Too much is said before it is sent.
+    browser.run("give('paste', box, [png('huge.png', Number(field.dataset.max))])");
+    assert_eq!(
+        browser.see("field.validationMessage"),
+        browser.see("field.dataset.tooLarge")
+    );
+    browser.run("field.value = ''; field.dispatchEvent(new Event('change', { bubbles: true })); give('paste', box, [png('one.png')])");
+    assert_eq!(browser.see("field.validationMessage"), "");
+
+    browser.click(".comment-form button.primary");
+    browser.wait("the comment", "location.hash.startsWith('#comment-')");
+    browser.wait(
+        "the stream",
+        "document.documentElement.dataset.stream === 'on'",
+    );
+    let image = ".comment a[data-image]";
+    browser.click(image);
+    browser.wait(
+        "the image",
+        "document.querySelector('.viewer[open] img')?.naturalWidth === 1",
+    );
+    // An update meanwhile replaces the link that it came from: the focus goes back to the one in its place.
+    browser.run("window.link = document.querySelector('.comment a[data-image]')");
+    site.comment(&key, "meanwhile");
+    browser.wait(
+        "the update",
+        "document.querySelectorAll('.comment').length === 2",
+    );
+    assert!(browser.holds("document.querySelector('.viewer[open]') && !link.isConnected"));
+    browser.press(ESCAPE);
+    browser.wait("the end", "!document.querySelector('.viewer[open]')");
+    assert!(
+        browser
+            .holds("document.activeElement === document.querySelector('.comment a[data-image]')")
+    );
+}
+
+// ---- What is shown once, copied and counted ----
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_token_is_copied_whole_and_not_made_again() {
+    let site = Site::new();
+    let browser = Browser::of(&site);
+    let session = auth::log_in(&site.w.app, "root", PASSWORD, "test").unwrap();
+    let cookie = json!({"name": "feedme_session", "value": session, "path": "/", "httpOnly": true});
+    browser.post("cookie", &json!({ "cookie": cookie }));
+    browser.open(&site.url("/w/casa/connect"));
+    browser.type_in("form input[name=name]", "newcomer");
+    browser.run("document.querySelector('main form input[name=name]').form.requestSubmit()");
+    browser.wait("the token", "document.querySelector('[data-once]')");
+    let tokens = || site.w.count("SELECT count(*) FROM agent_tokens");
+    let made = tokens();
+
+    // The clipboard is stood in for: a headless browser has none to read from.
+    browser.run(
+        "Object.defineProperty(navigator, 'clipboard', { configurable: true,
+            value: { writeText: async (text) => { window.copied = text; } } })",
+    );
+    let button = "[...document.querySelectorAll('.copy button')].find((b) => b.checkVisibility())";
+    let words = browser.see(&format!("{button}.textContent"));
+    browser.run(&format!("window.button = {button}; button.click()"));
+    browser.wait("the copy", "window.copied !== undefined");
+    assert!(
+        browser.holds("copied === button.previousElementSibling.textContent && copied.length > 20")
+    );
+    browser.wait("the word", "button.textContent === button.dataset.done");
+    browser.wait(
+        "the words again",
+        &format!("button.textContent === {words}"),
+    );
+
+    // Loading the page again is not sending the form again.
+    browser.post("refresh", &json!({}));
+    browser.wait("a page", "document.readyState === 'complete'");
+    assert_eq!(tokens(), made);
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn times_are_counted_as_the_server_counts_them() {
+    let site = Site::new();
+    // Around each change of unit. Some seconds on, so that the minute does not turn during the test.
+    let minutes = [
+        0, 1, 2, 59, 60, 61, 119, 120, 1439, 1440, 2879, 2880, 10079, 10080, 20000,
+    ];
+    for age in minutes {
+        let (_, id) = site.card(&format!("Of {age}"));
+        let sql = "UPDATE cards SET updated_at = (unixepoch() - ?1 * 60 - 10) * 1000 WHERE id = ?2";
+        site.w.raw().execute(sql, (age, id)).unwrap();
+    }
+    let browser = Browser::of(&site);
+    // The page counts every 30 seconds. Here, when it is told to.
+    let source = "const set = window.setInterval;
+        window.setInterval = (f, time) => { if (time === 30000) window.tick = f; else return set(f, time); }";
+    browser.chrome(
+        "Page.addScriptToEvaluateOnNewDocument",
+        json!({ "source": source }),
+    );
+    for language in ["en", "pt-BR"] {
+        browser.chrome("Network.enable", json!({}));
+        let headers = json!({"headers": {"Accept-Language": language}});
+        browser.chrome("Network.setExtraHTTPHeaders", headers);
+        browser.follow(&site.url("/w/casa/board"));
+        assert_eq!(browser.see("document.documentElement.lang"), language);
+        let words = "[...document.querySelectorAll('.card time')].map((time) => time.textContent)";
+        let server = browser.see(words);
+        assert_eq!(server.as_array().unwrap().len(), minutes.len());
+        browser.run("for (const time of document.querySelectorAll('.card time')) if (/\\d+ (min|h|d)|now|agora/.test(time.textContent)) time.textContent = '?'; tick()");
+        assert_eq!(browser.see(words), server, "{language}");
+    }
+}
