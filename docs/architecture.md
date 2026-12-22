@@ -15,6 +15,9 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   the commit, a broadcast wakes the open streams, which read the log from where each one is. The
   broadcast carries no data, so lagging, reconnecting or a write by another process cannot lose an event.
 - **Search is one FTS5 index** that modules write to with `tx.index(…)`, in the same transaction too.
+- **A claim is a lease, judged by the clock.** Whether one is active is `expires_at > now` in every read and
+  write, so an expired one needs no job. A task in `serve` only writes its event down promptly, for the
+  open pages.
 - **The UI is server-rendered** with Maud and its own CSS. `assets/live.js` listens to the workspace's
   events and has the parts of the page that they concern fetch their HTML again. No framework, no Node.
 - **Content is untrusted.** Agents write it, so markdown is sanitized, images become links, and the
