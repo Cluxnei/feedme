@@ -33,34 +33,66 @@ pub(super) fn hash_secret(secret: &str) -> Vec<u8> {
 }
 
 /// Who a credential belongs to, right now, unless they are suspended. Long-lived connections ask again
-/// as they go.
+/// as they go; a request comes in through `admit`.
 pub fn authenticate(app: &App, credential: &Credential) -> Result<Actor> {
-    app.read(|connection| {
-        match credential {
-            Credential::Token(token) => {
-                let actor = connection
+    identify(app, credential).map(|(actor, _)| actor)
+}
+
+/// `authenticate` for a new request, which is counted, and refused if whoever sends it sends far too
+/// many (`usage`). `client` is the address it came from: only a credential that is not accepted counts
+/// against it.
+pub fn admit(app: &App, credential: &Credential, client: &str) -> Result<Actor> {
+    match identify(app, credential) {
+        Ok((actor, workspace_id)) => {
+            app.usage().request(&actor, workspace_id.as_deref())?;
+            Ok(actor)
+        }
+        Err(error @ (Error::Unauthenticated | Error::Suspended(_))) => {
+            app.usage().refused(client)?;
+            Err(error)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// `admit` for a request that came with no credential where it takes one.
+pub fn refuse_without_credential(app: &App, client: &str) -> Error {
+    match app.usage().refused(client) {
+        Ok(()) => Error::NoToken,
+        Err(error) => error,
+    }
+}
+
+/// The actor, and an agent's workspace.
+fn identify(app: &App, credential: &Credential) -> Result<(Actor, Option<String>)> {
+    app.read(|connection| match credential {
+        Credential::Token(token) => {
+            let (id, workspace_id): (String, String) = connection
                 .prepare_cached(
-                    "SELECT t.agent_id FROM agent_tokens t JOIN agents a ON a.id = t.agent_id
+                    "SELECT t.agent_id, a.workspace_id FROM agent_tokens t
+                     JOIN agents a ON a.id = t.agent_id
                      WHERE t.token_hash = ?1 AND t.revoked_at IS NULL AND a.deactivated_at IS NULL",
                 )?
-                .query_row([hash_secret(token)], |row| row.get(0))
+                .query_row([hash_secret(token)], |row| Ok((row.get(0)?, row.get(1)?)))
                 .optional()?
-                .map(|id| Actor::Agent { id })
                 .ok_or(Error::Unauthenticated)?;
-                suspensions::refuse_actor(connection, &actor)?;
-                Ok(actor)
-            }
-            Credential::Session(secret) => {
-                let (id, opened_at): (String, Timestamp) = connection
+            let actor = Actor::Agent { id };
+            suspensions::refuse_actor(connection, &actor)?;
+            Ok((actor, Some(workspace_id)))
+        }
+        Credential::Session(secret) => {
+            let (id, opened_at): (String, Timestamp) = connection
                 .prepare_cached(
-                    "SELECT user_id, created_at FROM sessions WHERE token_hash = ?1 AND expires_at > ?2",
+                    "SELECT user_id, created_at FROM sessions
+                     WHERE token_hash = ?1 AND expires_at > ?2",
                 )?
-                .query_row((hash_secret(secret), Timestamp::now()), |row| Ok((row.get(0)?, row.get(1)?)))
+                .query_row((hash_secret(secret), Timestamp::now()), |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })
                 .optional()?
                 .ok_or(Error::Unauthenticated)?;
-                suspensions::check_session(connection, &id, opened_at)?;
-                Ok(Actor::User { id })
-            }
+            suspensions::check_session(connection, &id, opened_at)?;
+            Ok((Actor::User { id }, None))
         }
     })
 }
@@ -70,7 +102,9 @@ pub fn authenticate(app: &App, credential: &Credential) -> Result<Actor> {
 pub fn log_in(app: &App, username: &str, password: &str, client: &str) -> Result<String> {
     let username = username.trim().to_lowercase();
     // Counted before the slow check, so parallel guesses cannot slip past the limit.
-    app.login_throttle().attempt(&username, client)?;
+    app.login_throttle()
+        .attempt(&username, client)
+        .inspect_err(|_| app.usage().failed_login(None, client, true))?;
     let found: Option<(String, String)> = app.read(|connection| {
         Ok(connection
             .query_row(
@@ -82,6 +116,8 @@ pub fn log_in(app: &App, username: &str, password: &str, client: &str) -> Result
     })?;
     let hash = found.as_ref().map(|(_, hash)| hash.as_str());
     if !users::verify_password(password, hash) {
+        let user = found.as_ref().map(|(id, _)| id.as_str());
+        app.usage().failed_login(user, client, false);
         return Err(Error::Unauthenticated);
     }
     let (user_id, checked_hash) = found.ok_or(Error::Unauthenticated)?;

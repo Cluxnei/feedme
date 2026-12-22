@@ -13,6 +13,7 @@ use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 
 use super::{WebError, WebResult};
+use crate::http::client_address;
 use crate::page::PageRequest;
 use crate::service::users::{self, User};
 use crate::service::{Access, Actor, auth, auth::Credential, events, workspaces};
@@ -55,6 +56,7 @@ impl FromRequestParts<App> for Session {
     async fn from_request_parts(parts: &mut Parts, app: &App) -> WebResult<Self> {
         let here = parts.uri.path_and_query().map_or("/", |path| path.as_str());
         let login = || WebError::Login(here.to_owned());
+        let client = client_address(app, &parts.headers, &parts.extensions);
         let jar = CookieJar::from_headers(&parts.headers);
         let secret = jar.get(COOKIE).ok_or_else(login)?.value().to_owned();
         let csrf = csrf_token(&secret);
@@ -62,7 +64,7 @@ impl FromRequestParts<App> for Session {
         let found = {
             let credential = credential.clone();
             app.call(move |app| {
-                let actor = auth::authenticate(app, &credential)?;
+                let actor = auth::admit(app, &credential, &client)?;
                 let user = users::current(app, &actor)?.ok_or(Error::Unauthenticated)?;
                 Ok((actor, user))
             })
@@ -111,6 +113,7 @@ impl FromRequestParts<App> for Cx {
             .call(move |app| {
                 let since = events::latest_id(app, &actor, &slug)?;
                 let access = workspaces::get(app, &actor, &slug)?;
+                app.usage().visit(&access.workspace.id);
                 let all = PageRequest {
                     limit: Some(100),
                     cursor: None,

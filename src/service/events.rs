@@ -49,7 +49,10 @@ impl WriteTx<'_> {
     /// Records what this transaction does to the workspace. Call it in every service function that
     /// changes something: the event commits, or rolls back, with the change.
     pub fn record(&self, access: &Access, event: NewEvent) -> Result<i64> {
-        append(self, &access.actor, Some(&access.workspace.id), event)
+        let id = append(self, &access.actor, Some(&access.workspace.id), event)?;
+        let change = (access.actor.clone(), access.workspace.id.clone());
+        self.changes.borrow_mut().push(change);
+        Ok(id)
     }
 }
 

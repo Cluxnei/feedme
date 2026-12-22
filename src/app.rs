@@ -6,6 +6,7 @@ use tokio::sync::{broadcast, watch};
 
 use crate::db::{Db, WriteTx};
 use crate::service::throttle::Throttle;
+use crate::service::usage::{Limits, Usage};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone)]
@@ -17,6 +18,7 @@ pub struct Config {
     pub trust_proxy: bool,
     /// Where who is suspended can appeal: an email address, a link, or a few words.
     pub contact: Option<String>,
+    pub limits: Limits,
 }
 
 impl Config {
@@ -26,6 +28,7 @@ impl Config {
             secure_cookies: false,
             trust_proxy: false,
             contact: None,
+            limits: Limits::default(),
         }
     }
 }
@@ -42,12 +45,14 @@ struct Inner {
     changes: broadcast::Sender<Arc<str>>,
     shutdown: watch::Sender<bool>,
     login_throttle: Throttle,
+    usage: Usage,
 }
 
 impl App {
     pub fn open(config: Config) -> Result<Self> {
         Ok(Self(Arc::new(Inner {
             db: Db::open(&config.database)?,
+            usage: Usage::new(config.limits),
             config,
             changes: broadcast::Sender::new(256),
             shutdown: watch::Sender::new(false),
@@ -68,11 +73,15 @@ impl App {
 
     /// Runs `f` in one write transaction, then announces the events it recorded.
     pub fn write<T>(&self, f: impl FnOnce(&WriteTx) -> Result<T>) -> Result<T> {
-        let (value, mut touched) = self
+        let (value, committed) = self
             .0
             .db
             .write(f)
             .map_err(|error| self.say_whom_to_ask(error))?;
+        for (actor, workspace_id) in &committed.changes {
+            self.usage().wrote(actor, workspace_id);
+        }
+        let mut touched = committed.touched;
         touched.sort_unstable();
         touched.dedup();
         for workspace_id in touched {
@@ -112,6 +121,10 @@ impl App {
 
     pub fn shutdown_signal(&self) -> watch::Receiver<bool> {
         self.0.shutdown.subscribe()
+    }
+
+    pub(crate) fn usage(&self) -> &Usage {
+        &self.0.usage
     }
 
     pub(crate) fn login_throttle(&self) -> &Throttle {

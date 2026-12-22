@@ -42,7 +42,7 @@ pub enum Error {
     /// An edit made on a version that is no longer the current one.
     #[error("based on version {base}, but the current version is {current}")]
     Stale { base: i64, current: i64 },
-    #[error("too many attempts, try again in {retry_after} seconds")]
+    #[error("too many requests: wait {retry_after} seconds, then go on")]
     RateLimited { retry_after: u64 },
     #[error("internal error")]
     Internal(#[source] anyhow::Error),

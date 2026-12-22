@@ -42,11 +42,20 @@ impl IntoResponse for WebError {
             tracing::error!("{cause:#}");
         }
         let status = StatusCode::from_u16(error.status()).expect("a valid status");
+        let retry_after = match error {
+            Error::RateLimited { retry_after } => Some(retry_after),
+            _ => None,
+        };
         let notice = match error {
             Error::Suspended(notice) => Some(notice),
             _ => None,
         };
-        (status, Extension(Failure(notice))).into_response()
+        let mut response = (status, Extension(Failure(notice))).into_response();
+        if let Some(seconds) = retry_after {
+            let headers = response.headers_mut();
+            headers.insert(header::RETRY_AFTER, seconds.into());
+        }
+        response
     }
 }
 
@@ -105,6 +114,13 @@ fn page(lang: Language, status: StatusCode) -> Html {
             lang.pick(
                 "You do not have permission to do this. If you sent a form, reload the page and try again.",
                 "Você não tem permissão para isso. Se enviou um formulário, recarregue a página e tente de novo.",
+            ),
+        ),
+        StatusCode::TOO_MANY_REQUESTS => (
+            lang.pick("Too many requests", "Pedidos demais"),
+            lang.pick(
+                "Your account is asking for far more than usual. Wait a minute and reload the page.",
+                "Sua conta está fazendo muito mais pedidos do que o normal. Espere um minuto e recarregue a página.",
             ),
         ),
         StatusCode::INTERNAL_SERVER_ERROR => (
