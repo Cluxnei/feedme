@@ -15,6 +15,7 @@ cargo run -- serve                                        # http://localhost:300
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
 cargo test --test service                                 # one of tests/*.rs; --lib for unit tests
 scripts/seed-demo.py                                      # a realistic workspace, in either language; see its header
+uv run scripts/video/record.py                            # the demo videos and the README's; see its README.md
 scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 10 KB, gzipped
 docker build -t feedme . && scripts/smoke-test-image.sh feedme
 ```

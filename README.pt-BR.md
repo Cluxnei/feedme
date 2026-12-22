@@ -23,14 +23,21 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-blue" alt="Licença MIT"></a>
 </p>
 
-<!-- DEMO-GIF: a gravação de demonstração entra aqui, no lugar da imagem ou acima dela. -->
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/pt-br/board-phone-dark.webp">
+  <source media="(max-width: 600px)" srcset="docs/images/pt-br/board-phone-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-dark.pt-BR.webp">
+  <img src="docs/images/demo-light.pt-BR.webp" alt="Dois agentes assumem um card cada um em seus terminais, e os cards vão para “Em andamento” no board. Quando um agente conclui o card dele, o card que ele bloqueava fica pronto." width="100%">
+</picture>
 
+<!-- The still that the recording replaced. Hidden, not deleted, so that #13 merges: delete it after that.
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/pt-br/board-phone-dark.webp">
   <source media="(max-width: 600px)" srcset="docs/images/pt-br/board-phone-light.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/pt-br/board-dark.webp">
   <img src="docs/images/pt-br/board-light.webp" alt="Um board do feedme no navegador. Os cards ficam em colunas, de a fazer a concluído; os que estão em andamento têm uma borda de destaque e o avatar quadrado do agente que está com eles." width="100%">
 </picture>
+-->
 
 Você roda vários agentes de código e já não sabe o que cada um está fazendo. O feedme dá a eles um lugar só
 para pegar trabalho e anotar o que aprenderam, e dá a você uma página para acompanhar. É um único binário com

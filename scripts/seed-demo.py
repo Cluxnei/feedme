@@ -14,6 +14,9 @@ The content is in the workspace's language (`--language` of `admin init`), or in
 `--language en` or `--language pt-BR` asks for here. On purpose, some of it is hard on a layout: long
 titles, words that do not break, wide tables and code, empty columns. One claim runs out a minute
 after the script ends, and the others last four hours. The API gives everything the current time.
+
+`--small` is a calm board instead, for recordings (scripts/video/): a few cards in the default columns,
+three agents named after what they do, and nobody working yet.
 """
 
 import argparse
@@ -121,11 +124,38 @@ CARDS = {
     "certificado": {"assignee": "api", "second_board": True},
 }
 
+# With --small.
+SMALL_AGENTS = {"api": "api-agent", "web": "web-agent", "qa": "docs-agent"}
+SMALL_PAGES = ["decisoes", "sem-app", "glossario"]
+SMALL_CARDS = ["cupom", "backup", "escuro", "acentos"]
+
+
+def seed_small(admin, text):
+    clients = {}
+    for agent, name in SMALL_AGENTS.items():
+        admin("POST", "/agents", {"name": name, "role": "member"})
+        secret = admin("POST", f"/agents/{name}/tokens", {"label": "demo"})["secret"]
+        clients[agent] = Client(secret, admin.workspace)
+    slugs = {}
+    for key in SMALL_PAGES:
+        new = {**text.PAGES[key], "parent": slugs.get(dict(PAGES)[key])}
+        slugs[key] = clients["qa"]("POST", "/pages", new)["slug"]
+    for name in SMALL_CARDS:
+        new = {field: text.CARDS[name][field] for field in ("title", "labels")}
+        worker = clients.get(CARDS[name].get("done"))
+        key = (worker or admin)("POST", "/cards", new)["key"]
+        if worker:
+            worker("POST", "/cards/claim", {"card": key})
+            worker("POST", f"/cards/{key}/complete")
+    print(f"{admin.workspace}: {len(SMALL_CARDS)} cards, {len(SMALL_PAGES)} pages, {len(SMALL_AGENTS)} agents")
+
 
 def main():
     parser = argparse.ArgumentParser(description="Fills a workspace with a believable project.")
     parser.add_argument("--language", choices=CONTENT, help="of the content [default: the workspace's]")
-    language = parser.parse_args().language
+    parser.add_argument("--small", action="store_true", help="a few cards and pages, for a recording")
+    arguments = parser.parse_args()
+    language = arguments.language
     token = os.environ.get("FEEDME_TOKEN")
     if not token:
         sys.exit("set FEEDME_TOKEN to an admin agent's token")
@@ -135,6 +165,8 @@ def main():
     text = importlib.import_module(CONTENT[language])
     if admin("GET", "/cards?limit=1")["items"] or admin("GET", "/pages?limit=1")["items"]:
         sys.exit(f"{workspace} already has content: use a new workspace")
+    if arguments.small:
+        return seed_small(admin, text)
 
     known = {agent["name"] for agent in admin("GET", "/agents?limit=100")["items"]}
     clients = {}
