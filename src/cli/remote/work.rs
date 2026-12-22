@@ -142,9 +142,9 @@ fn watch(
         });
         match news.recv_timeout(patience) {
             Ok(News::Ended(status)) => {
-                let told_later = status.as_ref().ok().and_then(os::told_later);
+                // Whatever its exit code: a command may end well when it is told to stop.
                 if stopped.is_none()
-                    && let Some(patience) = told_later
+                    && let Some(patience) = os::TOLD_LATER
                     && let Ok(News::Stop(stop)) = news.recv_timeout(patience)
                 {
                     stopped = Some(stop);

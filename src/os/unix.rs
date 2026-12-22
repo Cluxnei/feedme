@@ -168,11 +168,9 @@ impl Group {
     pub fn let_go(&self) {}
 }
 
-/// How long to wait, after a command ended, for the reason to reach us too: we pass signals on, so
-/// we know it first.
-pub fn told_later(_: &ExitStatus) -> Option<Duration> {
-    None
-}
+/// How long to wait, after a command ended, for the reason to reach us too. Not needed: a signal is
+/// ours to pass on, or the terminal's, which sends it to both at once.
+pub const TOLD_LATER: Option<Duration> = None;
 
 /// The exit code that a shell would give for it.
 pub fn exit_code(status: ExitStatus) -> u8 {

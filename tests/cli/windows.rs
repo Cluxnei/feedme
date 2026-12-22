@@ -127,7 +127,12 @@ fn tell_a_console() {
     std::thread::sleep(Duration::from_millis(500));
 }
 
-/// A command that starts another, which does not stop when it is asked to.
+unsafe extern "system" fn end_well(_: u32) -> i32 {
+    std::process::exit(0)
+}
+
+/// A command that starts another, which does not stop when it is asked to. With `ENDS_WELL`, the
+/// first one does, at once and with 0.
 #[test]
 #[ignore = "a helper of the tests, which run it"]
 fn a_family() {
@@ -137,6 +142,10 @@ fn a_family() {
         println!("grandchild {}", std::process::id());
         std::thread::sleep(Duration::from_secs(60));
         return;
+    }
+    if std::env::var_os("ENDS_WELL").is_some() {
+        // SAFETY: as above.
+        unsafe { SetConsoleCtrlHandler(Some(end_well), 1) };
     }
     let [this, args @ ..] = helper("windows::a_family");
     let mut child = Command::new(this)
@@ -165,36 +174,50 @@ fn assert_ends(process: &OwnedHandle) {
     assert_eq!(ended, WAIT_OBJECT_0, "it is still running");
 }
 
-fn work_until(event: u32, code: i32) {
+fn work_until(event: u32, code: i32, ends_well: bool) {
     let s = Server::new();
     let cli = s.agent("codex", Role::Member);
     let key = cli.card("Work");
     let is_free = || cli.json(&["card", "show", &key])["claim"].is_null();
     let family = helper("windows::a_family");
-    let mut args = vec!["card", "work", &key, "--"];
+    let mut args = vec!["card", "work", &key, "--done", "--"];
     args.extend(family.iter().map(String::as_str));
-    let mut running = in_a_console(&mut cli.command(&args));
+    let mut command = cli.command(&args);
+    if ends_well {
+        command.env("ENDS_WELL", "1");
+    }
+    let mut running = in_a_console(&mut command);
     let grandchild = process(&wait_for(&running.out, "grandchild "));
     assert!(!is_free());
     running.tell(event);
     assert_eq!(running.code(), code);
     assert!(is_free());
+    let card = cli.json(&["card", "show", &key]);
+    assert_ne!(card["column"]["kind"], "done", "it was interrupted");
     assert_ends(&grandchild);
+}
+
+/// The console may tell the command first, which has then ended well before feedme knows why.
+#[test]
+fn work_that_ends_well_when_stopped_is_not_done() {
+    work_until(CTRL_C_EVENT, 130, true);
+    work_until(CTRL_BREAK_EVENT, 131, true);
+    work_until(CLOSE, 129, true);
 }
 
 #[test]
 fn work_releases_the_card_on_ctrl_c() {
-    work_until(CTRL_C_EVENT, 130);
+    work_until(CTRL_C_EVENT, 130, false);
 }
 
 #[test]
 fn work_releases_the_card_on_ctrl_break() {
-    work_until(CTRL_BREAK_EVENT, 131);
+    work_until(CTRL_BREAK_EVENT, 131, false);
 }
 
 #[test]
 fn work_releases_the_card_when_its_window_is_closed() {
-    work_until(CLOSE, 129);
+    work_until(CLOSE, 129, false);
 }
 
 #[test]
