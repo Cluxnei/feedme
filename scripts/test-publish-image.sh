@@ -71,6 +71,7 @@ grep 'still not found after 6 attempts' "$work/error"
 [ "$(wc -l <"$work/asked")" = 6 ] || fail "it did not stop at 6 attempts"
 missing 9.8.9
 # Any other failure is not tried again.
+# shellcheck disable=SC2016 # it is for the inner shell
 if scripts/retry-not-found.sh sh -c 'echo x >>"$0"; echo denied >&2; exit 3' "$work/tries" 2>/dev/null; then fail "hid a failure"; fi
 [ "$(wc -l <"$work/tries")" = 1 ] || fail "tried again after another failure"
 
