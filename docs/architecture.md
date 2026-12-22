@@ -14,6 +14,10 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
 - **Events commit with the change.** `tx.record(…)` appends to the log inside the write transaction. After
   the commit, a broadcast wakes the open streams, which read the log from where each one is. The
   broadcast carries no data, so lagging, reconnecting or a write by another process cannot lose an event.
+- **A refusal reaches a client that is still sending.** What a handler leaves of a request's body is read and
+  thrown away, up to 1 MB and 5 seconds, by one layer around the router (`src/http/unread.rs`). Closing the
+  connection on it instead resets the client's, which can lose the answer. Past the limits it is closed, so
+  a large upload that is refused is not read.
 - **The CLI's agent commands are a client of the API**, not of the service layer: they work from any machine,
   with a token. Only `serve` and `admin` open the database.
 - **Search is one FTS5 index** that modules write to with `tx.index(…)`, in the same transaction too.

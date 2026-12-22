@@ -516,6 +516,7 @@ dependencies = [
  "clap_complete",
  "futures-util",
  "getrandom 0.4.4",
+ "http-body",
  "http-body-util",
  "jiff 0.2.46",
  "maud",
