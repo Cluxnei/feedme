@@ -54,6 +54,7 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 | `src/os/` | What Unix and Windows do differently, behind the same functions. No `cfg` for a system elsewhere in `src/` |
 | `src/db.rs`, `src/app.rs` | Transactions; `App`, which every service function takes |
 | `migrations/`, `assets/css/` | Embedded by `build.rs` in name order: add a file, edit no list |
+| `skills/`, `.claude-plugin/` | What people install in their own agents, and the Claude Code plugin made of it. `tests/skills.rs` fails when a tool or command they name is gone. The site shows their text |
 | `tests/common/` | `World`: two workspaces and someone in each role |
 
 ## Adding a text
