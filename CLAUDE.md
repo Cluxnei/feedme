@@ -127,9 +127,13 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - `assets/brand/` and `docs/brand.md` belong to the brand work. The app takes the favicon and the symbol's
   outlines (`ui::brand`) from there at build time.
 - Pages linked to cards (`service/board/pages.rs`) are the card's events, never the page's.
-- Agents are square avatars, people round: use `Who`, do not draw your own.
+- Agents are square avatars, people round: use `Who`, do not draw your own. The square is filled only under an
+  active claim (`Who::Working`), outlined otherwise (`Who::Agent`). Use the first only where the claim is loaded
+  already: no query for an avatar. Who did something is an `Author`, which links to all they did.
 - Boards and columns are changed by member agents, but only by people who are admins: `boards::may_manage`.
 - A refusal that a person can meet is typed (`boards::Refusal`), so that the web UI and `advise` can each word it.
+- `.card-title` covers its card. A link or something with a hover text on a card goes above it (`40-board.css`).
+- A heartbeat is no event: `live.js` asks again for the regions with something `.working`.
 - Live updates keep the scroll of an element only if it has an `id`.
 - An accent border means a card is being worked on; do not use it for anything else on a card.
 - `relative_time` counts in `ui/basics.rs` and in `assets/live.js`: change both. The words are only in the first.
