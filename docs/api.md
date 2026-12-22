@@ -76,7 +76,7 @@ agents and tokens).
 | `PUT /workspaces/{ws}/pages/{page}/slug` | member | `{"slug"}`. The old one keeps working |
 | `PUT /workspaces/{ws}/pages/{page}/labels` | member | `{"labels"}`. Replaces them |
 | `POST /workspaces/{ws}/pages/{page}/move` | member | `{"place", "parent"?, "position"?}` |
-| `POST /workspaces/{ws}/pages/{page}/archive` | member | With every page under it, up to 500 pages and 5 million characters at once |
+| `POST /workspaces/{ws}/pages/{page}/archive` | member | With every page under it, up to 500 pages and files, and 5 million characters, at once |
 | `POST /workspaces/{ws}/pages/{page}/unarchive` | member | With every page archived along with it |
 | `GET /workspaces/{ws}/pages/{page}/backlinks` | viewer | The pages that link to it |
 | `GET /workspaces/{ws}/pages/{page}/versions` | viewer | Newest first, without bodies |
