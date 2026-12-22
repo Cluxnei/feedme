@@ -3,9 +3,9 @@ use std::time::Duration;
 
 use anyhow::Context;
 use clap::builder::BoolishValueParser;
-use tokio::signal::unix::{SignalKind, signal};
 use tracing_subscriber::EnvFilter;
 
+use crate::os::Stops;
 use crate::service::attachments::cleaning;
 use crate::service::board::claims;
 use crate::{App, Config, http};
@@ -66,14 +66,11 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
     tracing::info!("listening on http://{}", listener.local_addr()?);
     tokio::spawn(log_expired_claims(app.clone()));
     tokio::spawn(clean_files(app.clone()));
-    let mut terminate = signal(SignalKind::terminate())?;
+    let mut stops = Stops::listen()?;
     let service = http::router(app.clone()).into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(listener, service)
         .with_graceful_shutdown(async move {
-            tokio::select! {
-                _ = tokio::signal::ctrl_c() => {}
-                _ = terminate.recv() => {}
-            }
+            stops.next().await;
             tracing::info!("shutting down");
             app.shut_down();
         })

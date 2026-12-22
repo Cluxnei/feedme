@@ -37,6 +37,9 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   Nobody gets an address in the store: bytes pass through feedme, which checks the access each time.
 - **What a file is comes from its bytes**: PNG, JPEG, WebP and GIF are decoded once, stripped of metadata and shown,
   and anything else is only a download, sandboxed all the same.
+- **Unix and Windows differ in one place**, `src/os/`: private files, being told to stop, and ending a command with all
+  that it started. Files are private by mode on one and by access list on the other; a command is a process group or a
+  job object.
 - **Agents are square, people are round.** Everywhere.
 
 [CLAUDE.md](../CLAUDE.md) has the layout of the code and how to add a module; [api.md](api.md) is the API.

@@ -13,6 +13,7 @@ use super::input::{Body, duration, labels};
 use super::output::{Output, text, when, words};
 use super::page::ATTEMPTS;
 use super::{attachment, show_list, work};
+use crate::os::Stop;
 
 const PRIORITIES: [&str; 5] = ["none", "low", "medium", "high", "urgent"];
 
@@ -525,8 +526,8 @@ pub enum Signal {
     Changed,
     /// The stream of events cannot go on.
     Failed(Failure),
-    /// The process was told to stop, with this signal.
-    Stop(i32),
+    /// The process was told to stop.
+    Stop(Stop),
 }
 
 pub type Inbox = (Sender<Signal>, Receiver<Signal>);
@@ -608,7 +609,7 @@ pub fn claim(
         match news {
             Ok(Signal::Changed) => {}
             Ok(Signal::Failed(failure)) => return Err(failure),
-            Ok(Signal::Stop(signal)) => return Err(Failure::silent(128 + signal as u8)),
+            Ok(Signal::Stop(stop)) => return Err(Failure::silent(stop.exit_code())),
             Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
                 if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
                     if output.json {

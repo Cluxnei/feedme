@@ -1311,7 +1311,13 @@ async fn the_bridge_follows_the_rules_of_the_other_commands() {
     has(&run(refused, ping).await.1, &["--allow-http"]);
     let mut allowed = s.bridge(&agent.token);
     allowed.env("FEEDME_URL", &exposed).arg("--allow-http");
-    has(&run(allowed, ping).await.0, &["\"result\""]);
+    // Nothing answers at that address on Windows, but it was allowed to try.
+    let answer = if cfg!(windows) {
+        "cannot reach http://0.0.0.0"
+    } else {
+        "\"result\""
+    };
+    has(&run(allowed, ping).await.0, &[answer]);
 
     // What `feedme login` saved does for the variables that are missing.
     let saved = |command: &str| {

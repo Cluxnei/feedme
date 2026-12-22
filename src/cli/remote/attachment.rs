@@ -10,6 +10,7 @@ use super::failure::{Failure, Result};
 use super::http::{Client, Paging};
 use super::output::{Output, text, when};
 use super::show_list;
+use crate::os;
 
 /// The files to attach, for `card attach` and `page attach`.
 #[derive(clap::Args)]
@@ -193,8 +194,10 @@ fn get(client: &Client, output: Output, id: &str, to: Option<&Path>) -> Result<(
     if to.is_some() {
         options.write(true).create(true).truncate(true);
     } else {
-        let plain =
-            !own.is_empty() && !own.contains(['/', '\\']) && !own.contains(char::is_control);
+        let plain = !own.is_empty()
+            && !own.contains(['/', '\\'])
+            && !own.contains(char::is_control)
+            && os::is_file_name(own);
         if !plain || own.starts_with('.') {
             // A hidden one may be read by programs as their settings.
             return Err(Failure::usage(format!(

@@ -1,12 +1,12 @@
 //! Objects as files: `<root>/<workspace>/<attachment>`.
 
-use std::fs::{self, DirBuilder, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::{Object, Result, Store, StoreError, check_key};
+use crate::os;
 use crate::time::Timestamp;
 
 /// How the name of a file that is still being written starts. No key starts so.
@@ -41,22 +41,17 @@ impl Store for Directory {
         let path = self.path(key)?;
         let parent = path.parent().expect("a key is under the root");
         // Only for us, as the database is.
-        let mut directories = DirBuilder::new();
-        let made = directories.recursive(true).mode(0o700).create(parent);
-        made.map_err(StoreError::failed)?;
+        os::private_directory(parent).map_err(StoreError::failed)?;
         let partial = parent.join(format!("{PARTIAL}{}", crate::service::new_id()));
         let written = (|| {
-            let mut options = OpenOptions::new();
-            let mut file = options
-                .write(true)
-                .create_new(true)
-                .mode(0o600)
-                .open(&partial)?;
+            let mut file = os::private_file(&partial, true)?;
             file.write_all(bytes)?;
             // On the disk before the database says that it is there, whatever happens to the power.
             file.sync_all()?;
+            // Windows does not rename a file that is open.
+            drop(file);
             fs::rename(&partial, &path)?;
-            File::open(parent)?.sync_all()
+            os::sync_directory(parent)
         })();
         if written.is_err() {
             let _ = fs::remove_file(&partial);

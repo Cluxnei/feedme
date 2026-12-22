@@ -3,6 +3,7 @@
 mod common;
 
 use std::io::Cursor;
+#[cfg(unix)]
 use std::process::Command;
 use std::time::{Duration, SystemTime};
 
@@ -1118,6 +1119,8 @@ async fn a_file_is_only_for_who_is_in_the_workspace() {
 
 // ---- Backups ----
 
+// The server's tooling is for Linux only.
+#[cfg(unix)]
 /// deploy/bin/sqlite-tool.py as feedme-ctl runs it, but on this folder instead of the volume.
 fn sqlite_tool(data: &std::path::Path, arguments: &[&str], input: &[u8]) -> Vec<u8> {
     use std::io::Write;
@@ -1141,6 +1144,8 @@ fn sqlite_tool(data: &std::path::Path, arguments: &[&str], input: &[u8]) -> Vec<
     output.stdout
 }
 
+// The server's tooling is for Linux only.
+#[cfg(unix)]
 #[test]
 fn a_restored_database_finds_the_files_of_its_time() {
     let w = World::new();

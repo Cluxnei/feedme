@@ -13,6 +13,7 @@ pub mod files;
 pub mod http;
 pub mod language;
 pub mod mcp;
+mod os;
 pub mod page;
 pub mod service;
 pub mod store;
