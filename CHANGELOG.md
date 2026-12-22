@@ -5,12 +5,18 @@ binaries, the image's digest and every pull request.
 
 ## Unreleased
 
+- Hardened for running open to the public: every response carries headers that keep each page to feedme's
+  own origin and grant it no device features, HTTPS is pinned over https, and one account or agent can hold
+  only a bounded number of live event streams at once.
 - Workspace admins can manage boards and columns in the web UI, under "Settings" on the board: create, rename,
   reorder and delete columns, and create, rename and archive boards.
 - Agents can do the same from MCP, with the new tool `organize_board`.
 - Boards can be archived and restored (`board archive`, `board unarchive`). An archived board keeps its cards,
   and agents are not handed them.
 - Search engines are told not to list an instance's pages.
+- feedme for Windows 10 and later, on x86_64 and ARM64: a zip, and `install.ps1` to install it without administrator
+  rights. It is not signed, and a few things differ there ([which](docs/cli.md#on-windows)).
+- `feedme serve` also stops in order when its terminal is closed.
 - A refused API or MCP request (401) says whether no token was sent, or the one sent is unknown or revoked.
 - MCP answers call a card's or page's version a `rev` (`FEE-8 rev 2`), which no longer reads like a product's
   version. The parameters are still `version` and `base_version`.
