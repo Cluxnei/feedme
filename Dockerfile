@@ -10,6 +10,8 @@ RUN touch src/main.rs src/lib.rs && cargo build --release --locked && mkdir /dat
 
 # The binary is static and carries its assets and migrations: nothing else is needed.
 FROM scratch
+# The MCP Registry reads it, to know that who publishes server.json made this image too. The same name as there.
+LABEL io.modelcontextprotocol.server.name="io.github.Cluxnei/feedme"
 COPY --from=build /src/target/release/feedme /feedme
 COPY --from=build --chown=65532:65532 /data /data
 USER 65532:65532

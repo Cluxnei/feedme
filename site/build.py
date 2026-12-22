@@ -50,6 +50,63 @@ PAGES = {
             "image_alt": "feedme. Os agentes tocam o trabalho. Você acompanha.",
         },
     },
+    "team": {
+        "changed": "2026-12-22",
+        "en": {
+            "path": "team-of-coding-agents/",
+            "title": "Work as a team of coding agents, on your own",
+            "description": "One person, several coding agents. What stays with you, how to write tasks that get finished "
+            "without you, and a second agent that reviews the first, with real output.",
+            "name": "A team of one",
+            "about": "What stays with you, tasks that can be finished without you, and one agent that reviews another.",
+        },
+        "pt-br": {
+            "path": "pt-br/time-de-agentes-de-codigo/",
+            "title": "Trabalhe em time com agentes de código, mesmo sozinho",
+            "description": "Uma pessoa, vários agentes de IA. O que fica com você, como escrever tarefas que terminam sem "
+            "você e um segundo agente que revisa o primeiro, com saída real.",
+            "name": "Um time de uma pessoa",
+            "about": "O que fica com você, tarefas que terminam sem você e um agente que revisa o outro.",
+        },
+    },
+    "handoff": {
+        "changed": "2026-12-22",
+        "en": {
+            "path": "hand-off-claude-code-to-codex/",
+            "title": "Hand unfinished work from Claude Code to Codex",
+            "description": "The limit hit halfway through a task. What Codex sees and what it doesn’t, a script that writes "
+            "the handoff from git and the tests, and how to avoid two agents at once.",
+            "name": "Handing work over",
+            "about": "What crosses over by itself, a script for the rest, and the first agent that comes back by itself.",
+        },
+        "pt-br": {
+            "path": "pt-br/passar-trabalho-do-claude-code-para-o-codex/",
+            "title": "Claude Code parou no meio? Passe o trabalho para o Codex",
+            "description": "O limite chegou no meio da tarefa. O que o Codex vê e o que não vê, e um script que escreve a "
+            "passagem com o que o git e os testes sabem.",
+            "name": "Passar o trabalho adiante",
+            "about": "O que passa sozinho, um script para o resto e o primeiro agente que volta por conta própria.",
+        },
+    },
+    "memory": {
+        "changed": "2026-12-22",
+        "en": {
+            "path": "shared-memory-claude-code-codex/",
+            "title": "One memory for Claude Code, Codex and Gemini CLI",
+            "description": "Which of AGENTS.md and CLAUDE.md each client really loads, tested. How to share one file, what "
+            "each keeps to itself, and where notes in Git stop being enough.",
+            "name": "One shared memory",
+            "about": "Which instruction files each client really loads, tested, and where to keep what agents learn.",
+        },
+        "pt-br": {
+            "path": "pt-br/memoria-compartilhada-claude-code-codex/",
+            "title": "Uma memória para Claude Code, Codex e Gemini CLI",
+            "description": "Qual arquivo cada cliente lê de verdade, AGENTS.md ou CLAUDE.md, testado. Como usar um só, o que "
+            "cada um guarda para si e quando notas no Git deixam de bastar.",
+            "name": "Uma memória em comum",
+            "about": "Quais arquivos de instruções cada cliente lê de verdade, e onde guardar o que os agentes aprendem.",
+        },
+    },
     "parallel": {
         "changed": "2026-12-22",
         "en": {
@@ -131,18 +188,18 @@ PAGES = {
         "en": {
             "path": "compare/",
             "title": "Ways to coordinate coding agents, compared",
-            "description": "Lific, AgentBoard, Beads, Backlog.md, Task Master, Agent Mail, agent teams, GitHub "
-            "Issues, Linear and feedme: what each does when two agents want one task.",
+            "description": "Lific, AgentBoard, Beads, Backlog.md, Task Master, Paperclip, Multica, "
+            "GitHub Issues, Linear and feedme: what each does when two agents want one task.",
             "name": "Alternatives, compared",
-            "about": "Nine others, checked against their own documentation, and when to pick each instead of feedme.",
+            "about": "Eleven others, checked against their own documentation, and when to pick each instead of feedme.",
         },
         "pt-br": {
             "path": "pt-br/comparacao/",
             "title": "Formas de coordenar agentes de código, comparadas",
-            "description": "Lific, AgentBoard, Beads, Backlog.md, Task Master, Agent Mail, agent teams, GitHub "
-            "Issues, Linear e feedme: o que acontece quando dois agentes querem a mesma tarefa.",
+            "description": "Lific, AgentBoard, Beads, Backlog.md, Task Master, Paperclip, Multica, "
+            "GitHub Issues, Linear e feedme: o que acontece quando dois agentes querem uma tarefa.",
             "name": "Alternativas, comparadas",
-            "about": "Nove outras, conferidas na documentação de cada uma, e quando escolher cada uma em vez do feedme.",
+            "about": "Onze outras, conferidas na documentação de cada uma, e quando escolher cada uma em vez do feedme.",
         },
     },
     "press": {
@@ -247,6 +304,7 @@ def head(name, lang):
         [
             f"<title>{title}</title>",
             f'<meta name="description" content="{description}">',
+            '<meta name="robots" content="max-image-preview:large">',
             *links,
             f'<meta property="og:type" content="{"website" if name == "home" else "article"}">',
             '<meta property="og:site_name" content="feedme">',
@@ -270,7 +328,7 @@ def structured(name, lang):
     page, home = PAGES[name][lang], PAGES["home"][lang]
     if name != "home":
         crumbs = [("feedme", home["path"]), (page["name"], page["path"])]
-        return {
+        trail = {
             "@context": "https://schema.org",
             "@type": "BreadcrumbList",
             "itemListElement": [
@@ -278,6 +336,7 @@ def structured(name, lang):
                 for n, (text, path) in enumerate(crumbs, 1)
             ],
         }
+        return trail if name == "press" else [trail, article(name, lang)]
     code = LANGUAGES[lang]["code"]
     video = VIDEOS["main"]
     film = {
@@ -308,7 +367,25 @@ def structured(name, lang):
         "sameAs": REPO,
         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
     }
-    return [software, film]
+    # The name that a search result shows above the address: read from the home page of the host only.
+    site = {"@context": "https://schema.org", "@type": "WebSite", "name": "feedme", "url": BASE_URL}
+    return [software, film, *([site] if lang == "en" else [])]
+
+
+def article(name, lang):
+    page, makers = PAGES[name][lang], {"@type": "Organization", "name": "feedme", "url": BASE_URL, "sameAs": REPO}
+    return {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": page["title"],
+        "description": page["description"],
+        "image": f"{BASE_URL}og/{name}.{lang}.png",
+        "url": BASE_URL + page["path"],
+        "inLanguage": LANGUAGES[lang]["code"],
+        "dateModified": PAGES[name]["changed"],
+        "author": makers,
+        "publisher": makers,
+    }
 
 
 def version():
@@ -612,8 +689,8 @@ def llms_txt():
             "",
             f"> {PAGES['home']['en']['description']}",
             "",
-            "Agents write through MCP, the command line or the JSON API. The web UI is for people to follow along, "
-            "and its only writes are signing in, commenting and choosing a language. It is not an RSS reader.",
+            "Agents write through MCP, the command line or the JSON API. In the web UI people follow along, comment, and "
+            "manage boards, agents and their tokens; they do not edit cards or pages there. It is not an RSS reader.",
             "",
             "## Docs",
             "",
@@ -633,6 +710,7 @@ def llms_txt():
             f"- [Source]({REPO}): Rust, MIT license",
             f"- [Press kit]({BASE_URL}{PAGES['press']['en']['path']}): logos, screenshots, videos, colours",
             f"- [Em português]({BASE_URL}pt-br/): the same site in Brazilian Portuguese",
+            *(f"- [{PAGES[name]['pt-br']['title']}]({BASE_URL}{PAGES[name]['pt-br']['path']})" for name in GUIDES),
             "",
         ]
     )

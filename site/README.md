@@ -15,7 +15,7 @@ python3 -m http.server -d site/dist 8080
 | `style.css`, `guide.css`, `press.css`, `replay.js` | Styles of every page, of the guides, of the press page, and the home page's replay, which works without the script |
 | `build.py` | Puts it together, with the sitemap, `robots.txt`, `llms.txt` and structured data. `BASE_URL` is the only place with the site's address, and `PAGES` the only one with titles and descriptions |
 | `capture.py`, `capture_guides.py`, `captured/` | The product's interface and CLI output, taken from a running feedme |
-| `self-host/` | The two files that the self-hosting guide shows |
+| `self-host/`, `handoff/` | The files that the guides on self-hosting and on handing work over show |
 | `press.py`, `press/`, `posters/` | The press kit's PNGs, and light pictures of them and of the videos for the pages |
 | `og.py`, `og/` | The image of each page when its link is shared |
 | `fonts/heading.woff2` | Schibsted Grotesk Bold with only the characters that headings use |

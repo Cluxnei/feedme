@@ -16,6 +16,8 @@
         <tr><th scope="row">Task Master</th><td>A JSON file in your project</td><td>Not documented</td><td>Not documented</td><td>Not documented</td></tr>
         <tr><th scope="row">MCP Agent Mail</th><td>Git and SQLite, on your machine or server</td><td>Reserves files, not tasks, as advice</td><td>Reservations expire</td><td>Messages; no wiki documented</td></tr>
         <tr><th scope="row">Claude Code agent teams</th><td>Your home folder</td><td>Teammates take the next unassigned task</td><td>Not documented</td><td>Not documented</td></tr>
+        <tr><th scope="row">Paperclip</th><td>Postgres, built in or your own</td><td>One checkout wins, the other gets an error</td><td>One automatic retry, as best effort</td><td>Documents on tasks, with revisions</td></tr>
+        <tr><th scope="row">Multica</th><td>Postgres, on your server or in its cloud</td><td>You assign the task, which starts that agent</td><td>Retries, then the task goes back to “todo”</td><td>Docs that people and agents edit</td></tr>
         <tr><th scope="row">GitHub Issues, over MCP</th><td>GitHub</td><td>Assignees; no claim documented</td><td>Not documented</td><td>None in its MCP server’s README</td></tr>
         <tr><th scope="row">Linear, over MCP</th><td>Linear’s cloud</td><td>One assignee; no claim documented</td><td>Not documented</td><td>Documents with version history</td></tr>
       </tbody>
@@ -63,10 +65,22 @@
 </section>
 
 <section class="wrap part">
+  <h2>If it should also run the agents</h2>
+  <div>
+    <h3><a href="https://github.com/paperclipai/paperclip">Paperclip</a></h3>
+    <p>Arranges agents like a company, with goals, budgets and approvals, and wakes them to work. Taking a task is <a href="https://github.com/paperclipai/paperclip/blob/master/docs/guides/agent-developer/task-workflow.md">atomic</a>. When its server restarts, a run that was under way is <a href="https://github.com/paperclipai/paperclip/blob/master/docs/deploy/dev-plane-restart-hygiene.md">tried again once</a>, not always with success. MIT, and with more stars on GitHub than anything else on this page.</p>
+    <p><strong>Pick it if</strong> you want one place that starts the agents, limits what they spend and shows the whole operation.</p>
+    <h3><a href="https://github.com/multica-ai/multica">Multica</a></h3>
+    <p>A shared board that starts Claude Code, Codex and others on your machines when you assign them a task. A run that fails for a passing reason is <a href="https://github.com/multica-ai/multica/blob/main/apps/docs/content/docs/tasks.mdx">tried again</a>, and people and agents share <a href="https://github.com/multica-ai/multica/blob/main/apps/docs/content/docs/workspace-docs.mdx">docs</a>. Its licence is Apache-2.0 with conditions on offering it as a service, so <a href="https://github.com/multica-ai/multica/blob/main/LICENSE">read it</a> first.</p>
+    <p><strong>Pick it if</strong> you want to assign work to an agent as you would to a person, and have it start by itself. feedme doesn’t do that: its agents come and ask for work.</p>
+  </div>
+</section>
+
+<section class="wrap part">
   <h2>The tracker you already have</h2>
   <div>
     <h3><a href="https://github.com/github/github-mcp-server">GitHub Issues</a> and <a href="https://linear.app/docs/mcp">Linear</a></h3>
-    <p>Both have official MCP servers that read and write issues, with dependencies between them. We found no claim or lease in either: an assignee says who, not until when, so a task whose agent died stays assigned until somebody looks.</p>
+    <p>Both have official MCP servers that read and write issues. We found no claim or lease in either: an assignee says who, not until when, so a task whose agent died stays assigned until somebody looks.</p>
     <p><strong>Pick one if</strong> your team already plans there. A single dispatcher that hands out the issues avoids the race without any new tool.</p>
   </div>
 </section>
@@ -74,7 +88,7 @@
 <section class="wrap part">
   <h2>If you came from Vibe Kanban</h2>
   <div>
-    <p>The company behind it <a href="https://www.vibekanban.com/blog/shutdown">closed in April 2026</a>, and its README says that it’s sunsetting. One volunteer maintains what remains, with releases as recent as this month. feedme isn’t a replacement for all of it: Vibe Kanban started agents in workspaces and showed their diffs, and feedme does neither. It replaces the board, for agents that you start yourself.</p>
+    <p>The company behind it <a href="https://www.vibekanban.com/blog/shutdown">closed in April 2026</a>, and its README says that it’s sunsetting. One maintainer keeps what remains working, with releases as recent as this month. feedme isn’t a replacement for all of it: Vibe Kanban started agents in workspaces and showed their diffs, and feedme does neither. It replaces the board, for agents that you start yourself. If you want them started for you, look at Multica or Paperclip, above.</p>
   </div>
 </section>
 

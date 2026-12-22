@@ -1,0 +1,72 @@
+  <p>Uma pessoa com vários agentes de código tem um time, e os problemas de um time: quem faz o quê, em que ordem e quem confere. Não é preciso dar cargos aos agentes nem fazer reunião diária entre robôs. É preciso ter tarefas que terminem sem você, uma ordem e um segundo par de olhos.</p>
+  <p class="checked">Todas as saídas desta página foram impressas pelo feedme 1.0.0 em 22 de dezembro de 2026, com comandos que nós digitamos em nome dos agentes. A linha de comando dele é em inglês. O método funciona com qualquer lista que agentes consigam ler e escrever. O que recomendamos sem citar fonte é opinião nossa.</p>
+</div>
+
+<section class="wrap part">
+  <h2>Quem faz o quê</h2>
+  <div>
+    <div class="scroll" role="region" aria-label="O seu trabalho e o dos agentes" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">Você</th><th scope="col">Os agentes</th></tr></thead>
+        <tbody>
+          <tr><td>Diz o que vale a pena fazer, e por quê</td><td>Dividem em tarefas, para você corrigir</td></tr>
+          <tr><td>Põe em ordem</td><td>Pegam a próxima que estiver pronta</td></tr>
+          <tr><td>Responde às perguntas</td><td>Perguntam por escrito, onde a resposta fica guardada</td></tr>
+          <tr><td>Decide o que entra</td><td>Constroem, e revisam uns aos outros antes</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>O que limita isso raramente é o modelo. Em <a href="https://arxiv.org/abs/2605.18461" hreflang="en">um estudo de caso</a> de 2026, um engenheiro experiente com quatro agentes entregou o que estava planejado para quatro pessoas, na metade do tempo. Os autores dizem qual foi o limite: a qualidade da especificação e o conhecimento da empresa. É um caso só, em uma empresa só.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Escreva tarefas que dê para terminar</h2>
+  <div>
+    <p>Um colega perguntaria o que você quis dizer. Um agente adivinha, e constrói em cima do palpite. Três linhas evitam quase tudo isso:</p>
+    <ul>
+      <li><strong>Pronto quando:</strong> algo que se confira sem você. Um teste, um comando, uma página que mostra tal coisa.</li>
+      <li><strong>Não mexer:</strong> no que está perto e dá vontade.</li>
+      <li><strong>Pergunte antes:</strong> do que você quer decidir, como uma dependência nova ou uma mudança no banco.</li>
+    </ul>
+    <p>Aqui está uma, e uma segunda tarefa para quem vai revisar, que não pode começar antes de a primeira terminar:</p>
+    {{run:plan}}
+    <p>Uma tarefa deve caber em uma sessão e em um pull request. Se você não consegue escrever o “pronto quando” em uma frase, são duas tarefas, ou você ainda não decidiu.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Deixe outro agente revisar</h2>
+  <div>
+    <p>O agente que escreveu o código lembra por que fez cada coisa, e acha tudo razoável. Uma sessão nova só tem a tarefa e o diff. Esta é a única divisão de papéis com que nós começaríamos: um constrói, outro revisa. As etiquetas dizem de quem é a vez:</p>
+    {{run:roles}}
+    <p>O codex-api não tinha o que fazer até a construção terminar, e então a revisão era simplesmente a próxima tarefa dele. Ninguém passou recado. Quem revisa encontra no primeiro card o comentário com o que o diff não diz.</p>
+    <p>A revisão de um agente não substitui a sua. Ela tira do caminho o que você nem deveria ver, como um teste quebrado ou metade da tarefa faltando.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>E o seu dia fica assim</h2>
+  <div>
+    <ul>
+      <li><strong>Primeiro, desbloqueie.</strong> Leia o que espera uma resposta sua. Nenhum agente sai mais caro que um agente esperando.</li>
+      <li><strong>Depois, revise,</strong> do mais antigo para o mais novo. Não comece nada enquanto houver trabalho pronto se acumulando.</li>
+      <li><strong>Então, planeje.</strong> Peça a um agente que divida a próxima coisa em tarefas, e corrija. Cinco prontas para começar valem mais que trinta vagas.</li>
+      <li><strong>Corrija na tarefa, não na conversa.</strong> O que você diz a uma sessão morre com ela. Na tarefa, o próximo agente também lê.</li>
+    </ul>
+    <p>Comece com dois agentes. Inclua o terceiro quando quem espera for você. Se é o trabalho pronto que espera por você, mais um agente só aumenta a pilha.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>A mesma coisa sem o feedme</h2>
+  <div>
+    <ul>
+      <li><strong>GitHub Issues:</strong> as três linhas na descrição, <code>build</code> e <code>review</code> como etiquetas, e o comando <code>gh</code> para os agentes. Com um que constrói e um que revisa, ninguém disputa tarefa.</li>
+      <li><strong>Um arquivo Markdown:</strong> uma lista com essas linhas, e só você distribuindo o trabalho.</li>
+      <li><strong>Só o Claude Code:</strong> os <a href="https://code.claude.com/docs/en/agent-teams" hreflang="en">agent teams</a> dele dividem uma lista entre sessões. São experimentais e vêm desligados.</li>
+    </ul>
+    <p>Um board como o feedme começa a compensar quando os agentes escolhem as próprias tarefas, quando dois podem escolher a mesma ou quando trabalham enquanto você dorme. Comparamos <a href="{{page:compare}}">os que conhecemos</a>, incluindo o nosso.</p>
+    <p>E às vezes o tamanho certo de um time é um. Uma mudança que você explica e confere em dez minutos não precisa de tarefa, de quem construa e de quem revise. A seguir: <a href="{{page:parallel}}">evite que um agente atrapalhe o outro</a>, <a href="{{page:memory}}">dê a eles a mesma memória</a> e <a href="{{page:handoff}}">passe adiante o que ficou pela metade</a>.</p>
+  </div>
+</section>

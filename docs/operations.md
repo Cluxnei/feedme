@@ -87,6 +87,12 @@ approve it ([below](#who-can-release)).
    the new version goes in that one. **Until then they stay on the version before**: they are read on `main`, and
    their quickstart must name an image that exists. By hand, it is `scripts/set-readme-version.sh 1.2.3`.
 
+The [MCP Registry](https://registry.modelcontextprotocol.io) is told by hand, once a release's image is out: run
+[*MCP Registry*](../.github/workflows/mcp-registry.yml) with its version (`gh workflow run mcp-registry.yml -f
+version=1.2.3`). It publishes [server.json](../server.json) with that version in it, and needs no account or secret:
+the registry trusts this repository's workflows with the name `io.github.Cluxnei/feedme`. A published version cannot be
+changed or used again. Images before 1.1.0 lack the label that the registry asks for.
+
 For a version of your choice, or a pre-release, the changelog block of a pull request has the line
 `Release-As: 1.3.0-rc.1` below an entry; alone, release-please ignores it. After a pre-release, say the next version
 the same way: release-please would count on from it.
