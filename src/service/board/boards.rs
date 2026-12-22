@@ -154,7 +154,7 @@ pub fn get(app: &App, actor: &Actor, slug: &str, board: Option<&str>) -> Result<
     })
 }
 
-/// Creates a board with the three columns that a workspace's first one has.
+/// Creates a board with the three columns that a workspace's first one has, in its language.
 pub fn create(app: &App, actor: &Actor, slug: &str, name: &str) -> Result<Board> {
     app.write(|tx| {
         let access = open(tx, actor, slug)?;
@@ -167,18 +167,17 @@ pub fn create(app: &App, actor: &Actor, slug: &str, name: &str) -> Result<Board>
             (&id, &access.workspace.id, &name, now),
         )
         .map_err(|error| Error::on_duplicate(error, "this workspace has a board with this name"))?;
-        for (position, (name, kind)) in [
-            ("A fazer", Kind::Todo),
-            ("Em andamento", Kind::Doing),
-            ("Feito", Kind::Done),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        let columns: Vec<(i64, String, Kind)> = query_all(
+            tx,
+            "SELECT position, name, kind FROM default_columns WHERE language = ?1",
+            [access.workspace.language],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )?;
+        for (position, name, kind) in columns {
             tx.execute(
                 "INSERT INTO board_columns (id, board_id, name, kind, position, created_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                (new_id(), &id, name, kind, position as i64 + 1, now),
+                (new_id(), &id, name, kind, position, now),
             )?;
         }
         tx.record(

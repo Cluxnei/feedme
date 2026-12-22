@@ -1,11 +1,12 @@
 use maud::{DOCTYPE, Html, html};
 
-use super::PRODUCT;
+use super::{PRODUCT, basics::ago_words};
+use crate::Language;
 
 const VERSION: &str = env!("ASSET_VERSION");
 
-#[derive(Default)]
 pub struct Document<'a> {
+    pub lang: Language,
     pub title: &'a str,
     /// `light` or `dark` to force a theme; None follows the system.
     pub theme: Option<&'a str>,
@@ -13,11 +14,23 @@ pub struct Document<'a> {
     pub events: Option<String>,
 }
 
+impl<'a> Document<'a> {
+    /// A page that follows the system's theme, and no events.
+    pub fn new(lang: Language, title: &'a str) -> Self {
+        Self {
+            lang,
+            title,
+            theme: None,
+            events: None,
+        }
+    }
+}
+
 /// The whole HTML page around `body`.
 pub fn document(document: Document, body: Html) -> Html {
     html! {
         (DOCTYPE)
-        html lang="pt-BR" data-theme=[document.theme] {
+        html lang=(document.lang.code()) data-theme=[document.theme] {
             head {
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover";
@@ -28,7 +41,8 @@ pub fn document(document: Document, body: Html) -> Html {
                 link rel="stylesheet" href={ "/assets/app.css?v=" (VERSION) };
                 script src={ "/assets/live.js?v=" (VERSION) } defer {}
             }
-            body data-events=[document.events] { (body) }
+            // The script takes the words of relative times from here.
+            body data-events=[document.events] data-ago=(ago_words(document.lang).join("|")) { (body) }
         }
     }
 }

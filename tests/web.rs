@@ -27,6 +27,7 @@ impl<'w> Browser<'w> {
             .method(method)
             .uri(path)
             .header(header::COOKIE, cookies.join("; "))
+            .header(header::ACCEPT_LANGUAGE, "pt-BR")
             .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
             .body(Body::from(serde_urlencoded::to_string(form).unwrap()))
             .unwrap();

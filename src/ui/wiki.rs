@@ -3,21 +3,22 @@
 use maud::{Html, html};
 
 use super::{Sample, Who, avatar, relative_time, tag};
+use crate::Language;
 use crate::time::Timestamp;
 
 /// The way to a page, as (title, address), without the page itself.
-pub fn breadcrumb(steps: &[(&str, String)]) -> Html {
+pub fn breadcrumb(lang: Language, steps: &[(&str, String)]) -> Html {
     html! {
-        nav.crumbs aria-label="Caminho" {
+        nav.crumbs aria-label=(lang.pick("Path", "Caminho")) {
             ol { @for (title, href) in steps { li { a href=(href) { (title) } } } }
         }
     }
 }
 
 /// Who did something to a page, and when. `what` continues the sentence.
-pub fn byline(who: Who, what: Html, at: Timestamp) -> Html {
+pub fn byline(lang: Language, who: Who, what: Html, at: Timestamp) -> Html {
     html! {
-        span.byline { (avatar(who)) span { (who.name()) " " (what) } (relative_time(at)) }
+        span.byline { (avatar(lang, who)) span { (who.name()) " " (what) } (relative_time(lang, at)) }
     }
 }
 
@@ -31,7 +32,7 @@ pub struct PageItem<'a> {
     pub at: Timestamp,
 }
 
-pub fn page_list(items: &[PageItem]) -> Html {
+pub fn page_list(lang: Language, items: &[PageItem]) -> Html {
     html! {
         ul.page-list {
             @for item in items {
@@ -40,7 +41,7 @@ pub fn page_list(items: &[PageItem]) -> Html {
                         a href=(item.href) { (item.title) }
                         @for label in item.labels { (tag(label)) }
                     }
-                    (byline(item.who, html! {}, item.at))
+                    (byline(lang, item.who, html! {}, item.at))
                 }
             }
         }
@@ -59,21 +60,21 @@ pub struct VersionItem<'a> {
     pub at: Timestamp,
 }
 
-pub fn version_list(items: &[VersionItem]) -> Html {
+pub fn version_list(lang: Language, items: &[VersionItem]) -> Html {
     html! {
         ol.version-list {
             @for item in items {
                 li id={ "version-" (item.number) } {
                     div.row {
-                        a href=(item.href) { "Versão " (item.number) }
-                        @if item.since.is_none() { (tag("atual")) }
+                        a href=(item.href) { (lang.pick("Version ", "Versão ")) (item.number) }
+                        @if item.since.is_none() { (tag(lang.pick("current", "atual"))) }
                         span.what { (item.what) }
                     }
                     div.row {
-                        (byline(item.who, html! {}, item.at))
+                        (byline(lang, item.who, html! {}, item.at))
                         span.compare {
-                            @if let Some(href) = item.diff { a href=(href) { "O que mudou" } }
-                            @if let Some(href) = item.since { a href=(href) { "Comparar com a atual" } }
+                            @if let Some(href) = item.diff { a href=(href) { (lang.pick("What changed", "O que mudou")) } }
+                            @if let Some(href) = item.since { a href=(href) { (lang.pick("Compare with the current one", "Comparar com a atual")) } }
                         }
                     }
                 }
@@ -82,63 +83,72 @@ pub fn version_list(items: &[VersionItem]) -> Html {
     }
 }
 
-pub fn samples() -> Vec<Sample> {
+pub fn samples(lang: Language) -> Vec<Sample> {
     let ago = |minutes: i64| Timestamp::now().plus_seconds(-60 * minutes);
-    let labels = ["api".to_owned(), "relatório".to_owned()];
+    let labels = [
+        "api".to_owned(),
+        lang.pick("report", "relatório").to_owned(),
+    ];
     vec![
         (
-            "Caminho e autoria",
+            lang.pick("Path and authors", "Caminho e autoria"),
             html! {
-                (breadcrumb(&[("Wiki", "#".into()), ("Arquitetura", "#".into())]))
+                (breadcrumb(lang, &[("Wiki", "#".into()), (lang.pick("Architecture", "Arquitetura"), "#".into())]))
                 div.row {
-                    (byline(Who::Agent("codex-api"), html! { "criou" }, ago(3000)))
-                    (byline(Who::Human("Ana Lima"), html! { "mudou" }, ago(5)))
+                    (byline(lang, Who::Agent("codex-api"), html! { (lang.pick("created", "criou")) }, ago(3000)))
+                    (byline(lang, Who::Human("Ana Lima"), html! { (lang.pick("edited", "mudou")) }, ago(5)))
                 }
             },
         ),
         (
-            "Lista de páginas",
-            page_list(&[
-                PageItem {
-                    id: "a",
-                    title: "Relatório de carga",
-                    href: "#",
-                    labels: &labels,
-                    who: Who::Agent("codex-api"),
-                    at: ago(12),
-                },
-                PageItem {
-                    id: "b",
-                    title: "Ideias soltas",
-                    href: "#",
-                    labels: &[],
-                    who: Who::Human("Ana Lima"),
-                    at: ago(1600),
-                },
-            ]),
+            lang.pick("List of pages", "Lista de páginas"),
+            page_list(
+                lang,
+                &[
+                    PageItem {
+                        id: "a",
+                        title: lang.pick("Load report", "Relatório de carga"),
+                        href: "#",
+                        labels: &labels,
+                        who: Who::Agent("codex-api"),
+                        at: ago(12),
+                    },
+                    PageItem {
+                        id: "b",
+                        title: lang.pick("Loose ideas", "Ideias soltas"),
+                        href: "#",
+                        labels: &[],
+                        who: Who::Human("Ana Lima"),
+                        at: ago(1600),
+                    },
+                ],
+            ),
         ),
         (
-            "Versões",
-            version_list(&[
-                VersionItem {
-                    number: 2,
-                    href: "#",
-                    diff: Some("#"),
-                    since: None,
-                    what: html! { "Explica a reconexão" },
-                    who: Who::Agent("codex-api"),
-                    at: ago(12),
-                },
-                VersionItem {
-                    number: 1,
-                    href: "#",
-                    diff: None,
-                    since: Some("#"),
-                    what: html! {},
-                    who: Who::Human("Ana Lima"),
-                    at: ago(1600),
-                },
-            ]),
+            lang.pick("Versions", "Versões"),
+            version_list(
+                lang,
+                &[
+                    VersionItem {
+                        number: 2,
+                        href: "#",
+                        diff: Some("#"),
+                        since: None,
+                        what: html! { (lang.pick("Explains the reconnection", "Explica a reconexão")) },
+                        who: Who::Agent("codex-api"),
+                        at: ago(12),
+                    },
+                    VersionItem {
+                        number: 1,
+                        href: "#",
+                        diff: None,
+                        since: Some("#"),
+                        what: html! {},
+                        who: Who::Human("Ana Lima"),
+                        at: ago(1600),
+                    },
+                ],
+            ),
         ),
     ]
 }

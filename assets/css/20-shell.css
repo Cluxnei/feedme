@@ -55,7 +55,10 @@
 .shell nav a { color: var(--muted); }
 .shell nav a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .shell nav svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
-.me { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 0 0 0 8px; }
+.me { display: flex; align-items: center; gap: 8px; padding: 0 0 0 8px; }
+.me, .language { flex: none; }
+.shell .language { margin-top: auto; }
+.single .language { margin-top: 12px; text-align: center; }
 .me form { margin-left: auto; }
 
 .page-header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
@@ -94,7 +97,7 @@
     border-bottom: 1px solid var(--line);
     background: var(--bg);
   }
-  .app > .shell .me { margin: 0 0 0 auto; }
+  .app > .shell .language { margin: 0 0 0 auto; }
   .app > .shell .me .name { display: none; }
   .app > .shell nav {
     position: fixed;

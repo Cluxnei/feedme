@@ -1,0 +1,703 @@
+//! The web UI in English and in Brazilian Portuguese.
+
+mod common;
+
+use std::collections::BTreeSet;
+
+use axum::body::Body;
+use axum::http::{Request, Response, StatusCode, header};
+use common::{PASSWORD, World, text};
+use feedme::service::board::boards;
+use feedme::service::board::cards::{self, CardPatch, NewCard};
+use feedme::service::board::claims::{self, ClaimRequest};
+use feedme::service::board::{Priority, comments, pages};
+use feedme::service::{Actor, Role, auth, wiki, workspaces};
+use feedme::{App, Language};
+use serde_json::{Value, json};
+
+const LANGUAGES: [&str; 2] = ["en", "pt-BR"];
+
+fn session(w: &World, username: &str) -> String {
+    let secret = auth::log_in(&w.app, username, PASSWORD, "test").unwrap();
+    format!("feedme_session={secret}")
+}
+
+async fn send(
+    w: &World,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: String,
+) -> Response<Body> {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    w.send(request.body(Body::from(body)).unwrap()).await
+}
+
+async fn get(w: &World, path: &str, headers: &[(&str, &str)]) -> (StatusCode, String) {
+    let response = send(w, "GET", path, headers, String::new()).await;
+    (response.status(), text(response).await)
+}
+
+fn csrf(page: &str) -> &str {
+    let (_, rest) = page.split_once("name=\"csrf\" value=\"").unwrap();
+    rest.split_once('"').unwrap().0
+}
+
+fn in_language(page: &str, code: &str) -> bool {
+    page.contains(&format!("<html lang=\"{code}\""))
+}
+
+// ---- The choice ----
+
+#[tokio::test]
+async fn a_choice_wins_over_the_browser_which_wins_over_english() {
+    let w = World::new();
+    for (cookie, accepted, expected) in [
+        (None, None, "en"),
+        (None, Some("fr"), "en"),
+        (None, Some("pt-BR,en;q=0.5"), "pt-BR"),
+        (Some("en"), Some("pt-BR"), "en"),
+        (Some("pt-BR"), Some("en"), "pt-BR"),
+        (Some("pt-BR"), None, "pt-BR"),
+        // Not a language: as if there were none.
+        (Some("xx"), Some("pt-BR"), "pt-BR"),
+    ] {
+        let cookie = cookie.map(|code| format!("feedme_language={code}"));
+        let mut headers = Vec::new();
+        headers.extend(cookie.as_deref().map(|value| ("cookie", value)));
+        headers.extend(accepted.map(|value| ("accept-language", value)));
+        // Before login, on an error page, and on /design.
+        for path in ["/login", "/nothing", "/design"] {
+            let (_, page) = get(&w, path, &headers).await;
+            assert!(in_language(&page, expected), "{path} {headers:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_switcher_works_before_and_after_login() {
+    let w = World::new();
+    let form = |csrf: &str, language: &str, next: &str| {
+        let fields = [("csrf", csrf), ("language", language), ("next", next)];
+        serde_urlencoded::to_string(fields).unwrap()
+    };
+    let choose = |cookie: String, form: String| {
+        let w = &w;
+        async move { send(w, "POST", "/login/language", &[("cookie", &cookie)], form).await }
+    };
+
+    let login = send(
+        &w,
+        "GET",
+        "/login?next=%2Fw%2Fcasa%2Fwiki",
+        &[],
+        String::new(),
+    )
+    .await;
+    let cookie = login.headers()[header::SET_COOKIE].to_str().unwrap();
+    let before = cookie.split(';').next().unwrap().to_owned();
+    let page = text(login).await;
+    // It leads back to where the login was going.
+    assert!(page.contains("name=\"next\" value=\"/login?next=%2Fw%2Fcasa%2Fwiki\""));
+    assert!(page.contains("value=\"pt-BR\" lang=\"pt-BR\">Português</button>"));
+    let before_token = csrf(&page).to_owned();
+
+    let after = session(&w, "ana");
+    let (_, page) = get(&w, "/w/casa/search?q=a", &[("cookie", &after)]).await;
+    assert!(page.contains("name=\"next\" value=\"/w/casa/search?q=a\""));
+    let after_token = csrf(&page).to_owned();
+
+    // Someone who logged in may still have the login form's cookie, and the other way round.
+    let both = format!("{before}; {after}");
+    for (cookie, token) in [
+        (&before, &before_token),
+        (&after, &after_token),
+        (&both, &before_token),
+        (&both, &after_token),
+    ] {
+        let chosen = choose(cookie.clone(), form(token, "pt-BR", "/w/casa/search?q=a")).await;
+        assert_eq!(chosen.status(), StatusCode::SEE_OTHER);
+        assert_eq!(chosen.headers()[header::LOCATION], "/w/casa/search?q=a");
+        let set = chosen.headers()[header::SET_COOKIE].to_str().unwrap();
+        for part in [
+            "feedme_language=pt-BR",
+            "HttpOnly",
+            "Path=/",
+            "Max-Age=31536000",
+        ] {
+            assert!(set.contains(part), "{part} in {set}");
+        }
+    }
+
+    let elsewhere = choose(after.clone(), form(&after_token, "en", "//evil.example")).await;
+    assert_eq!(elsewhere.headers()[header::LOCATION], "/");
+    let unknown = choose(after.clone(), form(&after_token, "xx", "/")).await;
+    assert_eq!(unknown.status(), StatusCode::BAD_REQUEST);
+    // The token of no cookie at all is one that anybody can work out.
+    let guessed = feedme_token_of("");
+    for (cookie, token) in [
+        (after, "x"),
+        (String::new(), "x"),
+        (String::new(), &guessed),
+    ] {
+        let refused = choose(cookie, form(token, "pt-BR", "/")).await;
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+        assert!(!refused.headers().contains_key(header::SET_COOKIE));
+    }
+}
+
+fn feedme_token_of(cookie: &str) -> String {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    use sha2::{Digest, Sha256};
+    URL_SAFE_NO_PAD.encode(Sha256::digest(format!("csrf:{cookie}")))
+}
+
+#[tokio::test]
+async fn a_fragment_keeps_the_language_of_its_page() {
+    let w = World::new();
+    let session = session(&w, "ana");
+    // Portuguese was chosen in another tab, after this page was opened in English.
+    let cookie = format!("{session}; feedme_language=pt-BR");
+    let headers = [("cookie", cookie.as_str()), ("accept-language", "pt-BR")];
+    let (_, fragment) = get(&w, "/w/casa/board/columns", &headers).await;
+    assert!(fragment.contains("Nenhum card"));
+    let page = [headers[0], headers[1], ("x-page-language", "en")];
+    let (_, fragment) = get(&w, "/w/casa/board/columns", &page).await;
+    assert!(fragment.contains("No cards") && !fragment.contains("Nenhum card"));
+
+    // The script says so, and has no words of its own.
+    let (_, script) = get(&w, "/assets/live.js", &[]).await;
+    assert!(script.contains("'X-Page-Language': root.lang"));
+    assert!(!script.contains("agora") && !script.contains("min ago"));
+    for (code, words) in [
+        ("en", "now|{} min ago|{} h ago|{} d ago"),
+        ("pt-BR", "agora|há {} min|há {} h|há {} d"),
+    ] {
+        let headers = [("cookie", session.as_str()), ("accept-language", code)];
+        let (_, page) = get(&w, "/w/casa/board", &headers).await;
+        assert!(page.contains(&format!("data-ago=\"{words}\"")));
+    }
+}
+
+#[tokio::test]
+async fn refusals_speak_the_language_too() {
+    let w = World::new();
+    let session = session(&w, "ana");
+    for (code, missing, invalid) in [
+        ("en", "Page not found", "Invalid request"),
+        ("pt-BR", "Página não encontrada", "Pedido inválido"),
+    ] {
+        let headers = [("cookie", session.as_str()), ("accept-language", code)];
+        for (path, status, title) in [
+            ("/nothing", StatusCode::NOT_FOUND, missing),
+            ("/w/loja/board", StatusCode::NOT_FOUND, missing),
+            // Refused by axum, before any handler.
+            ("/w/casa/activity?limit=x", StatusCode::BAD_REQUEST, invalid),
+            ("/login/language", StatusCode::METHOD_NOT_ALLOWED, invalid),
+        ] {
+            let response = send(&w, "GET", path, &headers, String::new()).await;
+            assert_eq!(response.status(), status, "{path}");
+            let kind = &response.headers()[header::CONTENT_TYPE];
+            assert_eq!(kind, "text/html; charset=utf-8", "{path}");
+            let page = text(response).await;
+            assert!(in_language(&page, code) && page.contains(title), "{page}");
+        }
+    }
+    // Only the script reads the stream: its errors stay JSON.
+    let (_, error) = get(&w, "/w/loja/events", &[("cookie", &session)]).await;
+    assert!(error.starts_with('{'), "{error}");
+}
+
+#[tokio::test]
+async fn the_login_says_what_went_wrong_in_the_language() {
+    for (code, expired, wrong, throttled) in [
+        (
+            "en",
+            "The form expired. Try again.",
+            "Wrong username or password.",
+            "Too many attempts. Try again in 15 min.",
+        ),
+        (
+            "pt-BR",
+            "O formulário expirou. Tente de novo.",
+            "Usuário ou senha incorretos.",
+            "Muitas tentativas. Tente de novo em 15 min.",
+        ),
+    ] {
+        let w = World::new();
+        let form = |token: &str| {
+            serde_urlencoded::to_string([("csrf", token), ("username", "ana"), ("password", "x")])
+                .unwrap()
+        };
+        let refused = send(
+            &w,
+            "POST",
+            "/login",
+            &[("accept-language", code)],
+            form("x"),
+        )
+        .await;
+        let page = text(refused).await;
+        assert!(in_language(&page, code) && page.contains(expired), "{page}");
+
+        let headers = [("accept-language", code), ("cookie", "feedme_login=secret")];
+        let form = form(&feedme_token_of("secret"));
+        for attempt in 0..6 {
+            let answer = text(send(&w, "POST", "/login", &headers, form.clone()).await).await;
+            let words = if attempt < 5 { wrong } else { throttled };
+            assert!(answer.contains(words), "{words} in {answer}");
+        }
+    }
+}
+
+// ---- Every text ----
+
+/// What a page says: its texts, and the attributes that are read out or shown on hover. Without
+/// what is marked as being in a language of its own, as the switcher is.
+fn texts(html: &str) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    let mut own_language = false;
+    for piece in html.split('<').skip(1) {
+        let (tag, text) = piece.split_once('>').unwrap_or((piece, ""));
+        for name in ["title", "aria-label", "placeholder"] {
+            if let Some((_, rest)) = tag.split_once(&format!(" {name}=\"")) {
+                found.insert(rest.split('"').next().unwrap().trim().to_owned());
+            }
+        }
+        if !tag.starts_with('/') {
+            own_language = !tag.starts_with("html") && tag.contains(" lang=\"");
+        }
+        if !own_language {
+            let text = text.trim();
+            found.insert(text.strip_suffix(" · feedme").unwrap_or(text).to_owned());
+        }
+    }
+    found.retain(|text| text.chars().any(char::is_alphabetic));
+    found
+}
+
+/// Texts that are the same in both languages. What people wrote in the test's world has `zz`.
+fn may_be_shared(text: &str) -> bool {
+    const SHARED: &[&str] = &[
+        "Board",
+        "Boards",
+        "Wiki",
+        "Cards",
+        "card",
+        "item",
+        "Workspaces",
+        "admin",
+        "feedme",
+        "Design system",
+        // A workspace's columns are its own data.
+        "To do",
+        "In progress",
+        "Done",
+        // What follows a `zz` that the search marks.
+        "-label",
+        "-missing]]",
+        "-top]]",
+        // From World.
+        "Casa",
+        "casa",
+        "loja",
+        "outsider",
+        "Loja",
+        "ana",
+        "root",
+        "test",
+    ];
+    // The end of a sentence with a version, and the durations.
+    let short = text.chars().filter(|c| c.is_alphabetic()).count() <= 2;
+    let duration = text
+        .trim_end_matches("min")
+        .trim_end()
+        .parse::<u32>()
+        .is_ok();
+    let known = || text.split(" › ").all(|part| SHARED.contains(&part));
+    text.contains("zz") || short || duration || known()
+}
+
+/// A workspace with something for every part of every page to say.
+fn furnish(w: &World) -> Vec<String> {
+    let (app, root): (&App, &Actor) = (&w.app, &w.root);
+    workspaces::create(app, root, "zz", "zz home", Language::English).unwrap();
+    workspaces::create(app, root, "zz-bare", "zz bare", Language::English).unwrap();
+    feedme::service::members::set(app, root, "zz", "ana", Role::Viewer).unwrap();
+    let bot = w.agent("zz", "zz-bot", Role::Member).actor;
+    let late = w.agent("zz", "zz-late", Role::Member).actor;
+    boards::create(app, root, "zz", "zz second").unwrap();
+    let card = |title: &str, priority: Priority, description: &str| {
+        let new = NewCard {
+            title: title.into(),
+            description: description.into(),
+            priority,
+            labels: vec!["zz-label".into()],
+            ..NewCard::default()
+        };
+        cards::create(app, root, "zz", new).unwrap().key
+    };
+    let main = card("zz main", Priority::High, "zz [[zz-missing]]");
+    let base = card("zz base", Priority::Low, "");
+    let lost = card("zz lost", Priority::Urgent, "");
+    let done = card("zz done", Priority::Medium, "");
+    let update = |key: &str, patch: CardPatch| {
+        cards::update(app, root, "zz", key, patch).unwrap();
+    };
+    cards::add_blocker(app, root, "zz", &main, &base).unwrap();
+    for _ in 0..51 {
+        comments::create(app, root, "zz", &main, "zz".into()).unwrap();
+    }
+    let edited = comments::create(app, root, "zz", &main, "zz".into()).unwrap();
+    comments::edit(app, root, "zz", &main, &edited.id, "zz 2".into()).unwrap();
+    comments::create(app, root, "zz", &base, "zz".into()).unwrap();
+    let assigned = CardPatch {
+        assignee: Some(Some("root".into())),
+        ..CardPatch::default()
+    };
+    update(&main, assigned);
+    let claim = |actor: &Actor, key: &str| {
+        let request = ClaimRequest {
+            card: Some(key.into()),
+            ..ClaimRequest::default()
+        };
+        claims::claim(app, actor, "zz", request).unwrap();
+    };
+    claim(&late, &lost);
+    w.raw()
+        .execute("UPDATE card_claims SET expires_at = 1", [])
+        .unwrap();
+    claim(&bot, &base);
+    claim(&bot, &done);
+    claims::complete(app, &bot, "zz", &done).unwrap();
+
+    let page = |title: &str, body: &str, parent: Option<&str>, place| {
+        let new = wiki::NewPage {
+            title: title.into(),
+            body: body.into(),
+            parent: parent.map(Into::into),
+            place,
+            ..wiki::NewPage::default()
+        };
+        wiki::create(app, root, "zz", new).unwrap().slug
+    };
+    let top = page("zz top", "zz", None, wiki::Place::Wiki);
+    let child = page("zz child", "zz [[zz-top]]", Some(&top), wiki::Place::Wiki);
+    page("zz loose", "", None, wiki::Place::Loose);
+    let old = page("zz old", "zz", None, wiki::Place::Wiki);
+    for (base_version, title) in [(1, "zz top"), (2, "zz summit"), (3, "zz top")] {
+        let edit = wiki::Edit {
+            base_version,
+            title: Some(title.into()),
+            append: Some("zz more".into()),
+            ..wiki::Edit::default()
+        };
+        wiki::edit(app, root, "zz", &top, edit).unwrap();
+    }
+    let how = wiki::Restore {
+        base_version: 4,
+        summary: None,
+    };
+    wiki::restore(app, root, "zz", &top, 1, how).unwrap();
+    pages::link(app, root, "zz", &base, &top).unwrap();
+    wiki::archive(app, root, "zz", &old).unwrap();
+    pages::link(app, root, "zz", &main, &child).unwrap();
+
+    let mut paths: Vec<String> = [
+        "board",
+        "board/columns",
+        "wiki",
+        "wiki/recent",
+        "wiki/tree",
+        "pages",
+        "pages?list=true",
+        "activity",
+        "activity?limit=3",
+        "activity/feed",
+        "search",
+        "search?q=zz",
+        "search?q=nope",
+        "search?q=zz&limit=1",
+    ]
+    .iter()
+    .map(|path| format!("/w/zz/{path}"))
+    .collect();
+    for key in [&main, &base, &lost, &done] {
+        for part in ["", "/content", "/history"] {
+            paths.push(format!("/w/zz/cards/{key}{part}"));
+        }
+    }
+    for slug in [&top, &child, &old, &"zz-loose".to_owned()] {
+        for part in [
+            "",
+            "/content",
+            "/cards",
+            "/versions",
+            "/versions/list",
+            "/versions/1",
+            "/diff",
+        ] {
+            paths.push(format!("/w/zz/pages/{slug}{part}"));
+        }
+    }
+    for part in [
+        "diff?to=2",
+        "diff?to=3",
+        "diff?from=1&to=3",
+        "versions/2",
+        "versions?limit=2",
+    ] {
+        paths.push(format!("/w/zz/pages/{top}/{part}"));
+    }
+    // Pages with nothing to show, and those outside a workspace.
+    for path in ["board", "wiki", "pages", "activity?actor=nobody"] {
+        paths.push(format!("/w/zz-bare/{path}"));
+    }
+    for path in [
+        "/workspaces",
+        "/design",
+        "/login",
+        "/nothing",
+        "/login/language",
+    ] {
+        paths.push(path.into());
+    }
+    paths
+}
+
+/// Follows a list to its second page, whose links differ.
+fn next_page(html: &str) -> Option<String> {
+    let at = html.find("cursor=").or_else(|| html.find("?comments="))?;
+    let start = html[..at].rfind("href=\"")? + 6;
+    let href = html[start..].split('"').next()?;
+    Some(href.replace("&amp;", "&"))
+}
+
+#[tokio::test]
+async fn every_page_is_whole_in_both_languages() {
+    let w = World::new();
+    let mut paths = furnish(&w);
+    let users = [
+        session(&w, "root"),
+        session(&w, "ana"),
+        session(&w, "outsider"),
+    ];
+    // The viewer sees a card without the form. Who is in no workspace gets an empty picker.
+    let mut visits: Vec<(usize, String)> = paths.drain(..).map(|path| (0, path)).collect();
+    visits.extend([(1, "/w/zz/cards/ZZ-1".into()), (2, "/workspaces".into())]);
+    visits.push((3, "/login".into()));
+    let mut problems = BTreeSet::new();
+    let mut seen = 0;
+    while let Some((user, path)) = visits.pop() {
+        let cookie = users.get(user).map_or("", String::as_str);
+        let mut said = Vec::new();
+        for code in LANGUAGES {
+            let headers = [("cookie", cookie), ("accept-language", code)];
+            let (status, html) = get(&w, &path, &headers).await;
+            assert!(!status.is_server_error(), "{path}");
+            assert!(
+                !html.starts_with("<!") || in_language(&html, code),
+                "{path}"
+            );
+            if code == "en"
+                && !path.contains("cursor=")
+                && !path.contains("comments=")
+                && let Some(next) = next_page(&html)
+            {
+                visits.push((user, next));
+            }
+            said.push(texts(&html));
+        }
+        seen += 1;
+        for shared in said[0].intersection(&said[1]) {
+            // /design has sample names and code: only its Portuguese is looked for, below.
+            if path != "/design" && !may_be_shared(shared) {
+                problems.insert(format!("{path}: {shared:?} is the same in both"));
+            }
+        }
+        let accented = |c: char| "ãõçáéíóúâêôàÃÕÇÁÉÍÓÚÂÊÔÀ".contains(c);
+        for text in &said[0] {
+            if text.contains(accented) {
+                problems.insert(format!("{path}: {text:?} in English"));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+    assert!(seen > 70, "{seen}");
+}
+
+#[tokio::test]
+async fn design_shows_either_language() {
+    let w = World::new();
+    let reader = [("accept-language", "pt-BR")];
+    let (_, portuguese) = get(&w, "/design?theme=dark", &reader).await;
+    let (_, english) = get(&w, "/design?theme=dark&language=en", &reader).await;
+    assert!(in_language(&portuguese, "pt-BR") && in_language(&english, "en"));
+    assert!(english.contains("data-theme=\"dark\""));
+    assert!(english.contains("href=\"/design?language=pt-BR&amp;theme=dark\""));
+    // The sample contents that do not depend on the language.
+    let shared: BTreeSet<_> = texts(&english)
+        .intersection(&texts(&portuguese))
+        .filter(|text| !may_be_shared(text))
+        .cloned()
+        .collect();
+    let expected = [
+        "Ana Lima",
+        "Avatar",
+        "Login",
+        "Markdown",
+        "Rui Costa",
+        "accent",
+        "api",
+        "bug",
+        "codex-api",
+        "docker run -v feedme:/data -p 3000:3000 feedme",
+        "feedme serve",
+        "infra",
+        "line",
+        "login",
+        "muted",
+        "surface",
+        "text",
+        "throttle.rs",
+        "volume",
+    ];
+    assert_eq!(shared, expected.map(String::from).into());
+}
+
+// ---- Sentences ----
+
+/// The text of an activity, without its tags, its avatar and its time.
+fn sentence(html: &str, id: i64) -> String {
+    let (_, item) = html.split_once(&format!("id=\"event-{id}\"")).unwrap();
+    let (_, item) = item.split_once("<p>").unwrap();
+    let (item, _) = item.split_once("</p>").unwrap();
+    let words: String = item
+        .split('<')
+        .map(|piece| piece.split_once('>').map_or(piece, |(_, text)| text))
+        .collect();
+    words
+}
+
+#[tokio::test]
+async fn activity_sentences_are_whole_in_each_language() {
+    let w = World::new();
+    let card = |more: Value| {
+        let mut payload = json!({ "key": "X-1", "title": "Pix" });
+        payload
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        payload
+    };
+    let change = |changes: Value| card(json!({ "changes": changes }));
+    let moved = json!({ "from": "A", "to": "B" });
+    let other = json!({ "blocker": { "key": "X-2", "title": "QR" } });
+    let linked = json!({ "page": { "id": "p", "title": "Guia" } });
+    let page = |from: Value, to: Value| json!({ "title": "P", "from": from, "to": to });
+    let under = |id: &str| json!({ "place": "wiki", "parent": { "id": id, "title": id } });
+    let top = json!({ "place": "wiki", "parent": null });
+    #[rustfmt::skip]
+    let cases = [
+        ("workspace", "created", json!({"name": "W"}), "created the workspace W", "criou o workspace W"),
+        ("workspace", "renamed", json!({"from": "V", "name": "W"}), "renamed the workspace from V to W", "renomeou o workspace de V para W"),
+        ("workspace", "card_prefix_changed", json!({"from": "A", "prefix": "B"}), "changed the prefix of the cards from A to B", "mudou o prefixo dos cards de A para B"),
+        ("member", "added", json!({"name": "Rui", "role": "viewer"}), "added Rui as viewer", "adicionou Rui como leitor"),
+        ("member", "removed", json!({"name": "Rui"}), "removed Rui from the workspace", "removeu Rui do workspace"),
+        ("member", "role_changed", json!({"name": "Rui", "from": "viewer", "role": "member"}), "changed the role of Rui from viewer to member", "mudou o papel de Rui de leitor para membro"),
+        ("agent", "created", json!({"name": "bot", "role": "member"}), "created the agent bot as member", "criou o agente bot como membro"),
+        ("agent", "deactivated", json!({"name": "bot"}), "deactivated the agent bot", "desativou o agente bot"),
+        ("token", "created", json!({"label": "cli", "agent": "bot"}), "created the token cli for bot", "criou o token cli para bot"),
+        ("token", "revoked", json!({"label": "cli", "agent": "bot"}), "revoked the token cli of bot", "revogou o token cli de bot"),
+        ("board", "created", json!({"name": "B"}), "created the board B", "criou o board B"),
+        ("board", "renamed", json!({"from": "A", "name": "B"}), "renamed the board from A to B", "renomeou o board de A para B"),
+        ("column", "created", json!({"name": "C", "board": "B"}), "created the column C on the board B", "criou a coluna C do board B"),
+        ("column", "renamed", json!({"from": "D", "name": "C", "board": "B"}), "renamed the column from D to C on the board B", "renomeou a coluna de D para C do board B"),
+        ("column", "reordered", json!({"name": "C", "board": "B"}), "reordered the column C on the board B", "mudou a ordem da coluna C do board B"),
+        ("column", "deleted", json!({"name": "C", "board": "B"}), "deleted the column C from the board B", "excluiu a coluna C do board B"),
+        ("card", "created", card(json!({"column": "A"})), "created X-1 Pix in A", "criou X-1 Pix em A"),
+        ("card", "updated", change(json!({"title": {}})), "changed the title of X-1 Pix", "mudou o título de X-1 Pix"),
+        ("card", "updated", change(json!({"title": {}, "description": {}, "labels": {}})), "changed the title, the description and the labels of X-1 Pix", "mudou o título, a descrição e as etiquetas de X-1 Pix"),
+        ("card", "updated", change(json!({"priority": {"from": "none", "to": "urgent"}, "assignee": {"from": null, "to": "bot"}})), "changed the priority (none → urgent) and the assignee (no one → bot) of X-1 Pix", "mudou a prioridade (nenhuma → urgente) e o responsável (ninguém → bot) de X-1 Pix"),
+        ("card", "moved", card(moved.clone()), "moved X-1 Pix from A to B", "moveu X-1 Pix de A para B"),
+        ("card", "reordered", card(json!({"column": "A"})), "reordered X-1 Pix in A", "mudou a ordem de X-1 Pix em A"),
+        ("card", "archived", card(json!({})), "archived X-1 Pix", "arquivou X-1 Pix"),
+        ("card", "restored", card(json!({})), "restored X-1 Pix from the archive", "tirou X-1 Pix do arquivo"),
+        ("card", "claimed", card(json!({})), "claimed X-1 Pix", "começou a trabalhar em X-1 Pix"),
+        ("card", "claimed", card(moved.clone()), "claimed X-1 Pix and moved it from A to B", "começou a trabalhar em X-1 Pix, movido de A para B"),
+        ("card", "released", card(json!({})), "released X-1 Pix", "liberou X-1 Pix"),
+        ("card", "released", card(json!({"agent_id": "a", "agent": "bot"})), "released X-1 Pix, which was claimed by bot", "liberou X-1 Pix, que estava com bot"),
+        ("card", "completed", card(moved), "completed X-1 Pix and moved it from A to B", "concluiu X-1 Pix, movido de A para B"),
+        ("card", "claim_expired", card(json!({})), "went silent and lost X-1 Pix: the claim expired", "ficou sem sinal e perdeu X-1 Pix: o claim expirou"),
+        ("card", "claim_expired", card(json!({"expired_at": "2026-12-01T00:00:00Z"})), "went silent and lost X-1 Pix: the claim expired 1 Dec 2026", "ficou sem sinal e perdeu X-1 Pix: o claim expirou 01/12/2026"),
+        ("card", "commented", card(json!({})), "commented on X-1 Pix", "comentou em X-1 Pix"),
+        ("card", "comment_edited", card(json!({})), "edited a comment on X-1 Pix", "editou um comentário em X-1 Pix"),
+        ("card", "blocked", card(other.clone()), "marked X-1 Pix as blocked by X-2 QR", "marcou X-1 Pix como bloqueado por X-2 QR"),
+        ("card", "unblocked", card(other), "marked X-1 Pix as no longer blocked by X-2 QR", "removeu o bloqueio de X-1 Pix por X-2 QR"),
+        ("card", "page_linked", card(linked.clone()), "linked the page Guia to X-1 Pix", "vinculou a página Guia a X-1 Pix"),
+        ("card", "page_unlinked", card(linked), "unlinked the page Guia from X-1 Pix", "desvinculou a página Guia de X-1 Pix"),
+        ("page", "created", json!({"title": "P"}), "created the page P", "criou a página P"),
+        ("page", "created", json!({"title": "P", "place": "loose"}), "created the loose page P", "criou a página P, solta"),
+        ("page", "created", json!({"title": "P", "parent": {"title": "Q"}}), "created the page P in Q", "criou a página P em Q"),
+        ("page", "edited", json!({"title": "P", "version": 2, "summary": "S"}), "edited the page P (version 2): S", "mudou a página P (versão 2): S"),
+        ("page", "edited", json!({"title": "P", "version": 2, "previous_title": "O"}), "edited the page O, now P (version 2)", "mudou a página O, agora P (versão 2)"),
+        ("page", "restored", json!({"title": "P", "version": 3, "restored_from": 1}), "restored version 1 of P (version 3)", "restaurou a versão 1 de P (versão 3)"),
+        ("page", "renamed", json!({"title": "P", "from": "a", "to": "b"}), "changed the address of P from a to b", "mudou o endereço de P de a para b"),
+        ("page", "labeled", json!({"title": "P", "to": ["x", "y"]}), "labelled P with x, y", "etiquetou P com x, y"),
+        ("page", "labeled", json!({"title": "P", "to": []}), "removed the labels of P", "tirou as etiquetas de P"),
+        ("page", "moved", page(top.clone(), json!({"place": "loose"})), "took P out of the tree", "tirou P da árvore"),
+        ("page", "moved", page(under("Q"), under("Q")), "reordered P in the tree", "mudou a ordem de P na árvore"),
+        ("page", "moved", page(top.clone(), under("Q")), "moved P to Q", "moveu P para Q"),
+        ("page", "moved", page(under("Q"), top), "moved P to the top of the tree", "moveu P para o topo da árvore"),
+        ("page", "archived", json!({"title": "P", "descendants": 0}), "archived P", "arquivou P"),
+        ("page", "archived", json!({"title": "P", "descendants": 1}), "archived P and one page below it", "arquivou P e uma página abaixo dela"),
+        ("page", "unarchived", json!({"title": "P", "descendants": 2}), "unarchived P and 2 pages below it", "desarquivou P e 2 páginas abaixo dela"),
+    ];
+    let raw = w.raw();
+    let mut expected = Vec::new();
+    for (kind, verb, payload, english, portuguese) in &cases {
+        raw.execute(
+            "INSERT INTO events (workspace_id, actor_kind, verb, subject_type, subject_id, payload, created_at)
+             SELECT id, 'system', ?1, ?2, 'subject', ?3, unixepoch() * 1000 FROM workspaces WHERE slug = 'casa'",
+            (verb, kind, payload.to_string()),
+        )
+        .unwrap();
+        expected.push((raw.last_insert_rowid(), [english, portuguese]));
+    }
+    let session = session(&w, "ana");
+    for (n, code) in LANGUAGES.into_iter().enumerate() {
+        let headers = [("cookie", session.as_str()), ("accept-language", code)];
+        let (_, feed) = get(&w, "/w/casa/activity?limit=100", &headers).await;
+        for (id, sentences) in &expected {
+            assert_eq!(sentence(&feed, *id), format!("feedme {}", sentences[n]));
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_card_does_not_name_itself_in_its_history() {
+    let w = World::new();
+    let new = NewCard {
+        title: "Pix".into(),
+        ..NewCard::default()
+    };
+    let key = cards::create(&w.app, &w.ana, "casa", new).unwrap().key;
+    comments::create(&w.app, &w.ana, "casa", &key, "oi".into()).unwrap();
+    let session = session(&w, "rui");
+    for (code, sentences) in [
+        ("en", ["created the card in ", "commented on the card"]),
+        ("pt-BR", ["criou o card em ", "comentou no card"]),
+    ] {
+        let headers = [("cookie", session.as_str()), ("accept-language", code)];
+        let (_, history) = get(&w, &format!("/w/casa/cards/{key}/history"), &headers).await;
+        for sentence in sentences {
+            assert!(history.contains(sentence), "{sentence} in {history}");
+        }
+    }
+}

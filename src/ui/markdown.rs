@@ -2,6 +2,7 @@ use maud::{Html, html};
 use pulldown_cmark::{CowStr, Event, LinkType, Options, Parser, Tag, TagEnd};
 
 use super::Sample;
+use crate::Language;
 use crate::service::wiki::text::OPTIONS;
 
 /// Renders markdown written by anyone, agents included, as safe HTML.
@@ -9,7 +10,7 @@ use crate::service::wiki::text::OPTIONS;
 /// Raw HTML shows as text. An image becomes a link to it: loading it would let whoever wrote the
 /// text learn who reads it. The result is sanitized all the same.
 pub fn markdown(source: &str) -> Html {
-    render(source, OPTIONS - Options::ENABLE_WIKILINKS, |_| None)
+    render(source, OPTIONS - Options::ENABLE_WIKILINKS, "", |_| None)
 }
 
 /// Where a `[[name]]` leads.
@@ -20,11 +21,25 @@ pub struct PageLink {
 
 /// `markdown` with `[[name]]` and `[[name|text]]` as links to the pages that `page` finds. Without
 /// a text, a link says the page's title. One to a page that does not exist is marked.
-pub fn markdown_with_pages(source: &str, page: impl Fn(&str) -> Option<PageLink>) -> Html {
-    render(source, OPTIONS, page)
+pub fn markdown_with_pages(
+    lang: Language,
+    source: &str,
+    page: impl Fn(&str) -> Option<PageLink>,
+) -> Html {
+    let missing = lang.pick(
+        r#"<span class="missing" title="This page does not exist">"#,
+        r#"<span class="missing" title="Esta página não existe">"#,
+    );
+    render(source, OPTIONS, missing, page)
 }
 
-fn render(source: &str, options: Options, page: impl Fn(&str) -> Option<PageLink>) -> Html {
+/// `missing` opens what marks a link to a page that does not exist.
+fn render(
+    source: &str,
+    options: Options,
+    missing: &str,
+    page: impl Fn(&str) -> Option<PageLink>,
+) -> Html {
     let mut events = Vec::new();
     // What closes each open link. A `[[name]]` may close as something else.
     let mut open = Vec::new();
@@ -50,7 +65,7 @@ fn render(source: &str, options: Options, page: impl Fn(&str) -> Option<PageLink
                         (start, Event::End(TagEnd::Link), title.into())
                     }
                     None => (
-                        Event::InlineHtml(MISSING.into()),
+                        Event::InlineHtml(missing.into()),
                         Event::InlineHtml("</span>".into()),
                         name,
                     ),
@@ -93,8 +108,6 @@ fn render(source: &str, options: Options, page: impl Fn(&str) -> Option<PageLink
     html! { div.markdown { (Html::from_already_escaped(clean)) } }
 }
 
-const MISSING: &str = r#"<span class="missing" title="Esta página não existe">"#;
-
 fn link<'a>(dest_url: CowStr<'a>, title: CowStr<'a>) -> Tag<'a> {
     Tag::Link {
         link_type: LinkType::Inline,
@@ -105,6 +118,26 @@ fn link<'a>(dest_url: CowStr<'a>, title: CowStr<'a>) -> Tag<'a> {
 }
 
 const SAMPLE: &str = "\
+## How to publish
+
+Run the server with `feedme serve` and a **volume** for the data. See the [documentation](https://example.com).
+
+- [x] Small image
+- [ ] Unprivileged user
+
+> The token is shown once.
+
+```sh
+docker run -v feedme:/data -p 3000:3000 feedme
+```
+
+| Role | Can |
+|---|---|
+| viewer | read |
+| member | read and change content |
+";
+
+const SAMPLE_PORTUGUESE: &str = "\
 ## Como publicar
 
 Rode o servidor com `feedme serve` e um **volume** para os dados. Veja a [documentação](https://example.com).
@@ -124,23 +157,30 @@ docker run -v feedme:/data -p 3000:3000 feedme
 | membro | ler e mudar conteúdo |
 ";
 
-pub fn samples() -> Vec<Sample> {
+pub fn samples(lang: Language) -> Vec<Sample> {
     let page = |name: &str| {
-        (name == "autenticacao").then(|| PageLink {
+        (name == "auth").then(|| PageLink {
             href: "#".into(),
-            title: "Autenticação".into(),
+            title: lang.pick("Authentication", "Autenticação").into(),
         })
     };
-    let links = "Veja [[autenticacao]], [[autenticacao|como entrar]] e [[limites]].";
+    let links = lang.pick(
+        "See [[auth]], [[auth|how to log in]] and [[limits]].",
+        "Veja [[auth]], [[auth|como entrar]] e [[limites]].",
+    );
     vec![
-        ("Markdown", markdown(SAMPLE)),
-        ("Links entre páginas", markdown_with_pages(links, page)),
+        ("Markdown", markdown(lang.pick(SAMPLE, SAMPLE_PORTUGUESE))),
+        (
+            lang.pick("Links between pages", "Links entre páginas"),
+            markdown_with_pages(lang, links, page),
+        ),
     ]
 }
 
 #[cfg(test)]
 mod tests {
     use super::{PageLink, markdown, markdown_with_pages};
+    use crate::Language::English;
 
     #[test]
     fn is_sanitized() {
@@ -164,7 +204,7 @@ mod tests {
                 title: "A <b>page</b>".into(),
             })
         };
-        markdown_with_pages(source, page).into_string()
+        markdown_with_pages(English, source, page).into_string()
     }
 
     #[test]

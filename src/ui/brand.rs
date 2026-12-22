@@ -1,6 +1,7 @@
 use maud::{Html, html};
 
 use super::Sample;
+use crate::Language;
 
 // The outlines of assets/brand/symbol-light.svg: `SYMBOL_AGENT` and `SYMBOL_HUMAN`.
 include!(concat!(env!("OUT_DIR"), "/brand.rs"));
@@ -16,6 +17,6 @@ pub fn symbol() -> Html {
     }
 }
 
-pub fn samples() -> Vec<Sample> {
-    vec![("Símbolo", symbol())]
+pub fn samples(lang: Language) -> Vec<Sample> {
+    vec![(lang.pick("Symbol", "Símbolo"), symbol())]
 }

@@ -1,6 +1,7 @@
 use maud::{Html, html};
 
 use super::Sample;
+use crate::Language;
 
 pub struct Node<'a> {
     pub id: &'a str,
@@ -11,8 +12,8 @@ pub struct Node<'a> {
 }
 
 /// The wiki's tree of pages. Branches fold, and start open.
-pub fn tree(nodes: &[Node]) -> Html {
-    html! { nav.tree aria-label="Páginas" { (branch(nodes)) } }
+pub fn tree(lang: Language, nodes: &[Node]) -> Html {
+    html! { nav.tree aria-label=(lang.pick("Pages", "Páginas")) { (branch(nodes)) } }
 }
 
 fn branch(nodes: &[Node]) -> Html {
@@ -37,7 +38,7 @@ fn branch(nodes: &[Node]) -> Html {
     }
 }
 
-pub fn samples() -> Vec<Sample> {
+pub fn samples(lang: Language) -> Vec<Sample> {
     let leaf = |id, title, current| Node {
         id,
         title,
@@ -48,15 +49,18 @@ pub fn samples() -> Vec<Sample> {
     let nodes = [
         Node {
             children: vec![
-                leaf("a1", "Autenticação", true),
+                leaf("a1", lang.pick("Authentication", "Autenticação"), true),
                 Node {
-                    children: vec![leaf("a2a", "Reconexão", false)],
-                    ..leaf("a2", "Eventos ao vivo", false)
+                    children: vec![leaf("a2a", lang.pick("Reconnection", "Reconexão"), false)],
+                    ..leaf("a2", lang.pick("Live events", "Eventos ao vivo"), false)
                 },
             ],
-            ..leaf("a", "Arquitetura", false)
+            ..leaf("a", lang.pick("Architecture", "Arquitetura"), false)
         },
-        leaf("b", "Decisões", false),
+        leaf("b", lang.pick("Decisions", "Decisões"), false),
     ];
-    vec![("Árvore da wiki", tree(&nodes))]
+    vec![(
+        lang.pick("Tree of the wiki", "Árvore da wiki"),
+        tree(lang, &nodes),
+    )]
 }

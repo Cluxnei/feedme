@@ -18,7 +18,7 @@ use crate::service::users::{self, User};
 use crate::service::{Access, Actor, auth, auth::Credential, events, workspaces};
 use crate::ui::layout::{Document, document};
 use crate::ui::shell::{Nav, Shell, navigation};
-use crate::{App, Error};
+use crate::{App, Error, Language};
 
 pub const COOKIE: &str = "feedme_session";
 
@@ -83,18 +83,23 @@ impl FromRequestParts<App> for Session {
 /// The context of a page under `/w/{ws}`: a session with access to that workspace. A handler that
 /// takes one cannot be reached by anybody else.
 pub struct Cx {
+    pub lang: Language,
     pub session: Session,
     pub access: Access,
     /// The workspaces to switch to, as (slug, name).
     workspaces: Vec<(String, String)>,
     /// The newest event when the page began to render: its live updates start there.
     since: i64,
+    /// The address asked for.
+    here: String,
 }
 
 impl FromRequestParts<App> for Cx {
     type Rejection = WebError;
 
     async fn from_request_parts(parts: &mut Parts, app: &App) -> WebResult<Self> {
+        let Ok(lang) = Language::from_request_parts(parts, app).await;
+        let here = parts.uri.path_and_query().map(ToString::to_string);
         let session = Session::from_request_parts(parts, app).await?;
         let Path(mut path) = parts
             .extract::<Path<HashMap<String, String>>>()
@@ -115,6 +120,8 @@ impl FromRequestParts<App> for Cx {
             })
             .await?;
         Ok(Self {
+            lang,
+            here: here.unwrap_or_default(),
             session,
             access,
             workspaces: workspaces
@@ -141,20 +148,21 @@ impl Cx {
     pub fn page(&self, title: &str, current: Nav, content: Html) -> Html {
         let workspace = &self.access.workspace;
         let shell = Shell {
+            lang: self.lang,
             workspace: (&workspace.slug, &workspace.name),
             workspaces: &self.workspaces,
             user: &self.session.user.display_name,
             csrf: &self.session.csrf,
             current,
+            here: &self.here,
         };
         document(
             Document {
-                title: &format!("{title} · {}", workspace.name),
-                theme: None,
                 events: Some(format!("{}?since={}", self.path("events"), self.since)),
+                ..Document::new(self.lang, &format!("{title} · {}", workspace.name))
             },
             html! {
-                a.skip href="#main" { "Pular para o conteúdo" }
+                a.skip href="#main" { (self.lang.pick("Skip to content", "Pular para o conteúdo")) }
                 div.app {
                     (navigation(&shell))
                     main #main { (content) }

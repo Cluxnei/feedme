@@ -9,13 +9,15 @@ use super::events::{NewEvent, append};
 use super::{check_handle, check_text, new_id, query_all};
 use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
-use crate::{App, Error, Result};
+use crate::{App, Error, Language, Result};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Workspace {
     pub id: String,
     pub slug: String,
     pub name: String,
+    /// Of the columns that its new boards start with.
+    pub language: Language,
     pub created_at: Timestamp,
 }
 
@@ -24,20 +26,29 @@ fn from_row(row: &Row) -> rusqlite::Result<Workspace> {
         id: row.get(0)?,
         slug: row.get(1)?,
         name: row.get(2)?,
-        created_at: row.get(3)?,
+        language: row.get(3)?,
+        created_at: row.get(4)?,
     })
 }
 
 /// Unchecked: only for `Access::require`.
 pub(super) fn find(connection: &Connection, slug: &str) -> Result<Option<Workspace>> {
     Ok(connection
-        .prepare_cached("SELECT id, slug, name, created_at FROM workspaces WHERE slug = ?1")?
+        .prepare_cached(
+            "SELECT id, slug, name, language, created_at FROM workspaces WHERE slug = ?1",
+        )?
         .query_row([slug], from_row)
         .optional()?)
 }
 
 /// Creates a workspace. A user who creates one becomes its first admin.
-pub fn create(app: &App, actor: &Actor, slug: &str, name: &str) -> Result<Workspace> {
+pub fn create(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    name: &str,
+    language: Language,
+) -> Result<Workspace> {
     app.write(|tx| {
         require_instance_admin(tx, actor)?;
         check_handle("slug", slug)?;
@@ -45,14 +56,17 @@ pub fn create(app: &App, actor: &Actor, slug: &str, name: &str) -> Result<Worksp
             id: new_id(),
             slug: slug.to_owned(),
             name: check_text("name", name, 80)?,
+            language,
             created_at: Timestamp::now(),
         };
         tx.execute(
-            "INSERT INTO workspaces (id, slug, name, created_at) VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO workspaces (id, slug, name, language, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
             (
                 &workspace.id,
                 &workspace.slug,
                 &workspace.name,
+                workspace.language,
                 workspace.created_at,
             ),
         )
@@ -112,7 +126,7 @@ pub fn list(app: &App, actor: &Actor, page: &PageRequest) -> Result<Page<Workspa
     app.read(|connection| {
         let rows = query_all(
             connection,
-            "SELECT w.id, w.slug, w.name, w.created_at FROM workspaces w
+            "SELECT w.id, w.slug, w.name, w.language, w.created_at FROM workspaces w
              WHERE (?1 IS NULL OR w.slug > ?1) AND (
                  ?2 = 'system'
                  OR (?2 = 'user' AND w.id IN

@@ -8,7 +8,8 @@ use axum::{Router, routing::get};
 use maud::{Html, html};
 use serde::Deserialize;
 
-use super::{Cx, WebResult, board};
+use super::activity::back_to_latest;
+use super::{Cx, WebResult, activity, board};
 use crate::page::{Page, PageRequest};
 use crate::service::Actor;
 use crate::service::board::cards::Link;
@@ -22,7 +23,7 @@ use crate::ui::shell::{Nav, page_header};
 use crate::ui::tree::{Node, tree};
 use crate::ui::wiki::{PageItem, VersionItem, breadcrumb, byline, page_list, version_list};
 use crate::ui::{Who, diff, empty_state, live_region, tag};
-use crate::{App, Error, Result};
+use crate::{App, Error, Language, Result};
 
 pub fn router() -> Router<App> {
     Router::new()
@@ -106,7 +107,7 @@ fn render_tree(cx: &Cx, pages: &[TreeNode], here: Here) -> Html {
     hrefs(cx.slug(), pages, &mut addresses);
     let nodes = nodes(pages, &mut addresses.iter().map(String::as_str), here);
     html! {
-        @if nodes.is_empty() { p.muted { "Nenhuma página na árvore." } } @else { (tree(&nodes)) }
+        @if nodes.is_empty() { p.muted { (cx.lang.pick("No pages in the tree.", "Nenhuma página na árvore.")) } } @else { (tree(cx.lang, &nodes)) }
     }
 }
 
@@ -120,9 +121,19 @@ async fn side_tree(
     Ok(render_tree(&cx, &pages, here))
 }
 
+fn recent_changes(lang: Language) -> &'static str {
+    lang.pick("Recent changes", "Mudanças recentes")
+}
+
+/// The pages outside the tree.
+fn loose_pages(lang: Language) -> &'static str {
+    lang.pick("Loose pages", "Páginas soltas")
+}
+
 /// A page of the wiki: `content` with the tree beside it. On a narrow screen the tree opens over
 /// the content, except at the wiki's home, where it comes first.
 async fn frame(app: &App, cx: &Cx, title: &str, here: Here<'_>, content: Html) -> WebResult<Html> {
+    let lang = cx.lang;
     let pages = call(app, cx, wiki::tree).await?;
     let query = match here {
         Here::Page(id) => format!("?current={id}"),
@@ -131,15 +142,15 @@ async fn frame(app: &App, cx: &Cx, title: &str, here: Here<'_>, content: Html) -
     let current = |place| (here == place).then_some("page");
     let content = html! {
         // Above the tree too, which comes before the content on a narrow screen.
-        @if here == Here::Home { (page_header(title, true)) }
+        @if here == Here::Home { (page_header(lang, title, true)) }
         div class={ "wiki" @if here == Here::Home { " home" } } {
             @if here != Here::Home {
-                button.wiki-open type="button" popovertarget="wiki-side" { "Páginas" }
+                button.wiki-open type="button" popovertarget="wiki-side" { (lang.pick("Pages", "Páginas")) }
             }
             div.wiki-side #wiki-side popover {
                 ul.wiki-places {
-                    li { a href=(cx.path("wiki")) aria-current=[current(Here::Home)] { "Mudanças recentes" } }
-                    li { a href=(cx.path("pages")) aria-current=[current(Here::Loose)] { "Páginas soltas" } }
+                    li { a href=(cx.path("wiki")) aria-current=[current(Here::Home)] { (recent_changes(lang)) } }
+                    li { a href=(cx.path("pages")) aria-current=[current(Here::Loose)] { (loose_pages(lang)) } }
                 }
                 (live_region(
                     &cx.path(&format!("wiki/tree{query}")),
@@ -172,7 +183,7 @@ fn render_list(cx: &Cx, pages: &[PageInfo]) -> Html {
             at: page.updated_at,
         })
         .collect();
-    page_list(&items)
+    page_list(cx.lang, &items)
 }
 
 async fn load_recent(app: &App, cx: &Cx) -> WebResult<Html> {
@@ -186,11 +197,17 @@ async fn load_recent(app: &App, cx: &Cx) -> WebResult<Html> {
     .await?;
     Ok(if recent.items.is_empty() {
         empty_state(
-            "A wiki ainda está vazia",
-            html! { "As páginas que os agentes escreverem aparecem aqui, em árvore." },
+            cx.lang
+                .pick("The wiki is still empty", "A wiki ainda está vazia"),
+            html! {
+                (cx.lang.pick(
+                    "The pages that agents write appear here, as a tree.",
+                    "As páginas que os agentes escreverem aparecem aqui, em árvore.",
+                ))
+            },
         )
     } else {
-        html! { h2.wiki-heading { "Mudanças recentes" } (render_list(cx, &recent.items)) }
+        html! { h2.wiki-heading { (recent_changes(cx.lang)) } (render_list(cx, &recent.items)) }
     })
 }
 
@@ -219,6 +236,7 @@ async fn loose(
     Query(request): Query<PageRequest>,
     Query(Fragment { list }): Query<Fragment>,
 ) -> WebResult<Html> {
+    let lang = cx.lang;
     let newest = request.cursor.is_none();
     let pages = call(&app, &cx, move |app, actor, ws| {
         let filter = Filter {
@@ -232,33 +250,38 @@ async fn loose(
     let content = html! {
         @if pages.items.is_empty() {
             (empty_state(
-                "Nenhuma página solta",
-                html! { "Relatórios e notas que não estão na árvore aparecem aqui." },
+                lang.pick("No loose pages", "Nenhuma página solta"),
+                html! {
+                    (lang.pick(
+                        "Reports and notes that are not in the tree appear here.",
+                        "Relatórios e notas que não estão na árvore aparecem aqui.",
+                    ))
+                },
             ))
         } @else {
             (render_list(&cx, &pages.items))
-            (older(&base, &pages))
+            (older(lang, &base, &pages))
         }
     };
     if list {
         return Ok(content);
     }
     let content = html! {
-        (page_header("Páginas soltas", newest))
+        (page_header(lang, loose_pages(lang), newest))
         @if newest {
             (live_region(&format!("{base}?list=true"), &["page"], content))
         } @else {
             (content)
-            p { a href=(base) { "Voltar ao mais recente" } }
+            p { a href=(base) { (back_to_latest(lang)) } }
         }
     };
-    frame(&app, &cx, "Páginas soltas", Here::Loose, content).await
+    frame(&app, &cx, loose_pages(lang), Here::Loose, content).await
 }
 
-fn older<T>(base: &str, page: &Page<T>) -> Html {
+fn older<T>(lang: Language, base: &str, page: &Page<T>) -> Html {
     html! {
         @if let Some(cursor) = &page.next_cursor {
-            p.older { a href={ (base) "?cursor=" (cursor) } { "Mais antigas" } }
+            p.older { a href={ (base) "?cursor=" (cursor) } { (activity::older(lang)) } }
         }
     }
 }
@@ -274,9 +297,15 @@ struct Loaded {
 }
 
 /// A text of the workspace as HTML, with its links to pages. Cards and comments use it too.
-pub(super) fn render_body(app: &App, actor: &Actor, ws: &str, body: &str) -> Result<Html> {
+pub(super) fn render_body(
+    lang: Language,
+    app: &App,
+    actor: &Actor,
+    ws: &str,
+    body: &str,
+) -> Result<Html> {
     let pages = wiki::linked_pages(app, actor, ws, body)?;
-    Ok(markdown_with_pages(body, |name| {
+    Ok(markdown_with_pages(lang, body, |name| {
         pages.get(&slugify(name)).map(|page| PageLink {
             href: page_url(ws, &page.slug),
             title: page.title.clone(),
@@ -285,6 +314,7 @@ pub(super) fn render_body(app: &App, actor: &Actor, ws: &str, body: &str) -> Res
 }
 
 async fn load(app: &App, cx: &Cx, page: String) -> WebResult<Loaded> {
+    let lang = cx.lang;
     call(app, cx, move |app, actor, ws| {
         let page = wiki::get(app, actor, ws, &page, View::Full)?;
         let id = &page.info.id;
@@ -293,7 +323,7 @@ async fn load(app: &App, cx: &Cx, page: String) -> WebResult<Loaded> {
             cursor: None,
         };
         let body = match &page.content {
-            Content::Body(body) => render_body(app, actor, ws, body)?,
+            Content::Body(body) => render_body(lang, app, actor, ws, body)?,
             _ => html! {},
         };
         Ok(Loaded {
@@ -310,35 +340,42 @@ async fn load(app: &App, cx: &Cx, page: String) -> WebResult<Loaded> {
 fn way(cx: &Cx, info: &PageInfo, ancestors: &[PageRef]) -> Html {
     let mut steps = match info.place {
         Place::Wiki => vec![("Wiki", cx.path("wiki"))],
-        Place::Loose => vec![("Páginas soltas", cx.path("pages"))],
+        Place::Loose => vec![(loose_pages(cx.lang), cx.path("pages"))],
     };
     for page in ancestors {
         steps.push((&page.title, page_url(cx.slug(), &page.slug)));
     }
-    breadcrumb(&steps)
+    breadcrumb(cx.lang, &steps)
 }
 
 fn render_page(cx: &Cx, loaded: &Loaded) -> Html {
+    let lang = cx.lang;
     let info = &loaded.page.info;
     let url = page_url(cx.slug(), &info.slug);
     let backlinks = &loaded.backlinks;
     html! {
         (way(cx, info, &loaded.ancestors))
-        (page_header(&info.title, true))
+        (page_header(lang, &info.title, true))
         div.page-meta {
-            (byline(who(&info.author), html! { "criou" }, info.created_at))
+            (byline(lang, who(&info.author), html! { (lang.pick("created", "criou")) }, info.created_at))
             @if info.version > 1 {
-                (byline(who(&info.updated_by), html! { "mudou" }, info.updated_at))
+                (byline(lang, who(&info.updated_by), html! { (lang.pick("edited", "mudou")) }, info.updated_at))
             }
             a href={ (url) "/versions" } {
-                @if info.version == 1 { "1 versão" } @else { (info.version) " versões" }
+                @if info.version == 1 { (lang.pick("1 version", "1 versão")) }
+                @else { (info.version) (lang.pick(" versions", " versões")) }
             }
             @for label in &info.labels { (tag(label)) }
         }
         @if info.archived_at.is_some() {
-            p.notice { "Esta página está arquivada: saiu da árvore e da busca, e não recebe mudanças." }
+            p.notice {
+                (lang.pick(
+                    "This page is archived: it is out of the tree and the search, and takes no changes.",
+                    "Esta página está arquivada: saiu da árvore e da busca, e não recebe mudanças.",
+                ))
+            }
         }
-        @if info.size == 0 { p.muted { "Esta página ainda não tem texto." } } @else { (loaded.body) }
+        @if info.size == 0 { p.muted { (lang.pick("This page has no text yet.", "Esta página ainda não tem texto.")) } } @else { (loaded.body) }
         // Of its own, so that the work on the board does not swap the text under who reads it.
         (live_region(
             &format!("{}/cards", page_url(cx.slug(), &info.id)),
@@ -347,12 +384,12 @@ fn render_page(cx: &Cx, loaded: &Loaded) -> Html {
         ))
         @if !backlinks.items.is_empty() {
             section.around {
-                h2 { "Citada em" }
+                h2 { (lang.pick("Linked from", "Citada em")) }
                 ul.inline {
                     @for page in &backlinks.items {
                         li { a href=(page_url(cx.slug(), &page.slug)) { (page.title) } }
                     }
-                    @if backlinks.next_cursor.is_some() { li.muted { "e outras" } }
+                    @if backlinks.next_cursor.is_some() { li.muted { (lang.pick("and others", "e outras")) } }
                 }
             }
         }
@@ -362,7 +399,7 @@ fn render_page(cx: &Cx, loaded: &Loaded) -> Html {
 fn render_cards(cx: &Cx, cards: &[Link]) -> Html {
     html! {
         @if !cards.is_empty() {
-            section.around { h2 { "Cards" } (board::card_links(cx.slug(), cards)) }
+            section.around { h2 { (cx.lang.pick("Cards", "Cards")) } (board::card_links(cx.lang, cx.slug(), cards)) }
         }
     }
 }
@@ -406,9 +443,9 @@ async fn show_cards(
 // ---- Versions ----
 
 /// What a version did, in its author's words if there are any.
-fn what(version: &VersionInfo) -> Html {
+fn what(lang: Language, version: &VersionInfo) -> Html {
     html! {
-        @if let Some(number) = version.restored_from { "Restaurou a versão " (number) }
+        @if let Some(number) = version.restored_from { (lang.pick("Restored version ", "Restaurou a versão ")) (number) }
         @if version.restored_from.is_some() && version.summary.is_some() { ": " }
         @if let Some(summary) = &version.summary { (summary) }
     }
@@ -461,14 +498,14 @@ fn render_versions(cx: &Cx, history: &History) -> Html {
             href,
             diff: (version.version > 1).then_some(diff),
             since: (version.version != current).then_some(since),
-            what: what(version),
+            what: what(cx.lang, version),
             who: who(&version.author),
             at: version.created_at,
         })
         .collect();
     html! {
-        (version_list(&items))
-        (older(&format!("{url}/versions"), versions))
+        (version_list(cx.lang, &items))
+        (older(cx.lang, &format!("{url}/versions"), versions))
     }
 }
 
@@ -478,6 +515,7 @@ async fn versions(
     Path((_, page)): Path<(String, String)>,
     Query(request): Query<PageRequest>,
 ) -> WebResult<Html> {
+    let lang = cx.lang;
     let newest = request.cursor.is_none();
     let history = load_versions(&app, &cx, page, request).await?;
     let info = &history.info;
@@ -486,16 +524,19 @@ async fn versions(
     let list = render_versions(&cx, &history);
     let content = html! {
         (way(&cx, info, &ancestors))
-        (page_header("Versões", newest))
+        (page_header(lang, lang.pick("Versions", "Versões"), newest))
         @if newest {
             @let url = format!("{}/versions/list", page_url(cx.slug(), &info.id));
             (live_region(&url, &["page"], list))
         } @else {
             (list)
-            p { a href={ (page_url(cx.slug(), &info.slug)) "/versions" } { "Voltar ao mais recente" } }
+            p { a href={ (page_url(cx.slug(), &info.slug)) "/versions" } { (back_to_latest(lang)) } }
         }
     };
-    let title = format!("Versões de {}", info.title);
+    let title = lang.pick(
+        format!("Versions of {}", info.title),
+        format!("Versões de {}", info.title),
+    );
     frame(&app, &cx, &title, Here::Page(&info.id), content).await
 }
 
@@ -513,12 +554,13 @@ async fn version(
     cx: Cx,
     Path((_, page, version)): Path<(String, String, String)>,
 ) -> WebResult<Html> {
+    let lang = cx.lang;
     let number: i64 = version.parse().map_err(|_| Error::NotFound("version"))?;
     let (info, mut ancestors, version, body) = call(&app, &cx, move |app, actor, ws| {
         let info = wiki::get(app, actor, ws, &page, View::Outline)?.info;
         let ancestors = wiki::ancestors(app, actor, ws, &info.id)?;
         let version = wiki::version(app, actor, ws, &info.id, number)?;
-        let body = render_body(app, actor, ws, &version.body)?;
+        let body = render_body(lang, app, actor, ws, &version.body)?;
         Ok((info, ancestors, version.info, body))
     })
     .await?;
@@ -526,22 +568,33 @@ async fn version(
     ancestors.push((&info).into());
     let content = html! {
         (way(&cx, &info, &ancestors))
-        (page_header(&version.title, false))
+        (page_header(lang, &version.title, false))
         div.page-meta {
-            (byline(who(&version.author), html! { "salvou a versão " (number) }, version.created_at))
-            a href={ (url) "/versions" } { "Todas as versões" }
-            @if number > 1 { a href={ (url) "/diff?to=" (number) } { "O que mudou" } }
+            (byline(lang, who(&version.author), html! { (lang.pick("saved version ", "salvou a versão ")) (number) }, version.created_at))
+            a href={ (url) "/versions" } { (lang.pick("All versions", "Todas as versões")) }
+            @if number > 1 { a href={ (url) "/diff?to=" (number) } { (lang.pick("What changed", "O que mudou")) } }
         }
         @if number != info.version {
             p.notice {
-                "Esta é uma versão antiga. "
-                a href=(url) { "Ver a atual" } " ou "
-                a href={ (url) "/diff?from=" (number) "&to=" (info.version) } { "comparar com ela" } "."
+                @let since = format!("{url}/diff?from={number}&to={}", info.version);
+                (lang.pick(
+                    html! {
+                        "This is an old version. " a href=(url) { "See the current one" }
+                        " or " a href=(since) { "compare with it" } "."
+                    },
+                    html! {
+                        "Esta é uma versão antiga. " a href=(url) { "Ver a atual" }
+                        " ou " a href=(since) { "comparar com ela" } "."
+                    },
+                ))
             }
         }
         (body)
     };
-    let title = format!("{}, versão {number}", version.title);
+    let title = lang.pick(
+        format!("{}, version {number}", version.title),
+        format!("{}, versão {number}", version.title),
+    );
     frame(&app, &cx, &title, Here::Page(&info.id), content).await
 }
 
@@ -557,11 +610,12 @@ async fn compare(
     Path((_, page)): Path<(String, String)>,
     Query(Range { from, to }): Query<Range>,
 ) -> WebResult<Html> {
+    let lang = cx.lang;
     let (info, mut ancestors, found, changes) = call(&app, &cx, move |app, actor, ws| {
         let info = wiki::get(app, actor, ws, &page, View::Outline)?.info;
         let ancestors = wiki::ancestors(app, actor, ws, &info.id)?;
         let found = wiki::compare(app, actor, ws, &info.id, from, to)?;
-        let changes = diff::diff(found.old_body(), &found.to.body);
+        let changes = diff::diff(lang, found.old_body(), &found.to.body);
         Ok((info, ancestors, found, changes))
     })
     .await?;
@@ -574,22 +628,36 @@ async fn compare(
     // Only between neighbours does stepping through the history make sense.
     let step = from + 1 == to;
     let heading = match (step, from) {
-        (true, 1..) => format!("O que mudou na versão {to}"),
-        (_, 0) => format!("Tudo até a versão {to}"),
-        _ => format!("Da versão {from} à {to}"),
+        (true, 1..) => lang.pick(
+            format!("What changed in version {to}"),
+            format!("O que mudou na versão {to}"),
+        ),
+        (_, 0) => lang.pick(
+            format!("Everything up to version {to}"),
+            format!("Tudo até a versão {to}"),
+        ),
+        _ => lang.pick(
+            format!("From version {from} to {to}"),
+            format!("Da versão {from} à {to}"),
+        ),
     };
     let content = html! {
         (way(&cx, &info, &ancestors))
-        (page_header(&heading, false))
+        (page_header(lang, &heading, false))
         div.page-meta {
-            (byline(who(&new.author), html! { "salvou a versão " a href={ (url) "/versions/" (to) } { (to) } }, new.created_at))
-            a href={ (url) "/versions" } { "Todas as versões" }
-            @if step && to > 1 { a href={ (url) "/diff?to=" (to - 1) } { "Mudança anterior" } }
-            @if step && to < found.current { a href={ (url) "/diff?to=" (to + 1) } { "Próxima mudança" } }
+            (byline(lang, who(&new.author), html! { (lang.pick("saved version ", "salvou a versão ")) a href={ (url) "/versions/" (to) } { (to) } }, new.created_at))
+            a href={ (url) "/versions" } { (lang.pick("All versions", "Todas as versões")) }
+            @if step && to > 1 { a href={ (url) "/diff?to=" (to - 1) } { (lang.pick("Previous change", "Mudança anterior")) } }
+            @if step && to < found.current { a href={ (url) "/diff?to=" (to + 1) } { (lang.pick("Next change", "Próxima mudança")) } }
         }
-        @if step && (new.summary.is_some() || new.restored_from.is_some()) { p.page-meta { (what(new)) } }
+        @if step && (new.summary.is_some() || new.restored_from.is_some()) { p.page-meta { (what(lang, new)) } }
         @if let Some(old) = old.filter(|old| old.title != new.title) {
-            p.retitled { "O título mudou de " em { (old.title) } " para " em { (new.title) } "." }
+            p.retitled {
+                (lang.pick(
+                    html! { "The title changed from " em { (old.title) } " to " em { (new.title) } "." },
+                    html! { "O título mudou de " em { (old.title) } " para " em { (new.title) } "." },
+                ))
+            }
         }
         (changes)
     };
@@ -600,45 +668,63 @@ async fn compare(
 // ---- In the feed and the search ----
 
 /// This module's events in the activity feed, continuing "<name> …". None if not its own.
-pub fn describe(ws: &str, event: &Event) -> Option<Html> {
+pub fn describe(lang: Language, ws: &str, event: &Event) -> Option<Html> {
     if event.subject.kind != "page" {
         return None;
     }
     let payload = &event.payload;
     let text = |key: &str| payload[key].as_str().unwrap_or("?");
+    let em = |key: &str| html! { em { (text(key)) } };
     let url = page_url(ws, &event.subject.id);
     let page = html! { a href=(url) { (text("title")) } };
     let number = payload["version"].as_i64().unwrap_or(1);
-    let version = html! { a href={ (url) "/diff?to=" (number) } { "versão " (number) } };
-    let summary = html! { @if let Some(summary) = payload["summary"].as_str() { ": " (summary) } };
-    let below = html! {
-        @match payload["descendants"].as_i64().unwrap_or(0) {
-            0 => {},
-            1 => { " e uma página abaixo dela" },
-            n => { " e " (n) " páginas abaixo dela" },
-        }
+    // `(version 2): why`, which ends the sentence about a version.
+    let version = html! {
+        "(" a href={ (url) "/diff?to=" (number) } { (lang.pick("version ", "versão ")) (number) } ")"
+        @if let Some(summary) = payload["summary"].as_str() { ": " (summary) }
+    };
+    let below = match payload["descendants"].as_i64().unwrap_or(0) {
+        0 => html! {},
+        1 => html! { (lang.pick(" and one page below it", " e uma página abaixo dela")) },
+        n => lang.pick(
+            html! { " and " (n) " pages below it" },
+            html! { " e " (n) " páginas abaixo dela" },
+        ),
     };
     Some(match event.verb.as_str() {
-        "created" => html! {
-            "criou a página " (page)
-            @if let Some(parent) = payload["parent"]["title"].as_str() { " em " em { (parent) } }
-            @if payload["place"] == "loose" { ", solta" }
+        "created" => match payload["parent"]["title"].as_str() {
+            Some(parent) => lang.pick(
+                html! { "created the page " (page) " in " em { (parent) } },
+                html! { "criou a página " (page) " em " em { (parent) } },
+            ),
+            None if payload["place"] == "loose" => lang.pick(
+                html! { "created the loose page " (page) },
+                html! { "criou a página " (page) ", solta" },
+            ),
+            None => lang.pick(
+                html! { "created the page " (page) },
+                html! { "criou a página " (page) },
+            ),
         },
-        "edited" => html! {
-            @if payload["previous_title"].is_string() {
-                "mudou a página " em { (text("previous_title")) } ", agora " (page)
-            } @else {
-                "mudou a página " (page)
-            }
-            " (" (version) ")" (summary)
-        },
-        "restored" => html! {
-            "restaurou a versão " (payload["restored_from"].as_i64().unwrap_or(0)) " de " (page)
-            " (" (version) ")" (summary)
-        },
-        "renamed" => html! {
-            "mudou o endereço de " (page) " de " em { (text("from")) } " para " em { (text("to")) }
-        },
+        "edited" if payload["previous_title"].is_string() => lang.pick(
+            html! { "edited the page " (em("previous_title")) ", now " (page) " " (version) },
+            html! { "mudou a página " (em("previous_title")) ", agora " (page) " " (version) },
+        ),
+        "edited" => lang.pick(
+            html! { "edited the page " (page) " " (version) },
+            html! { "mudou a página " (page) " " (version) },
+        ),
+        "restored" => {
+            let old = payload["restored_from"].as_i64().unwrap_or(0);
+            lang.pick(
+                html! { "restored version " (old) " of " (page) " " (version) },
+                html! { "restaurou a versão " (old) " de " (page) " " (version) },
+            )
+        }
+        "renamed" => lang.pick(
+            html! { "changed the address of " (page) " from " (em("from")) " to " (em("to")) },
+            html! { "mudou o endereço de " (page) " de " (em("from")) " para " (em("to")) },
+        ),
         "labeled" => {
             let labels: Vec<&str> = payload["to"]
                 .as_array()
@@ -646,29 +732,57 @@ pub fn describe(ws: &str, event: &Event) -> Option<Html> {
                 .flatten()
                 .filter_map(|label| label.as_str())
                 .collect();
-            html! {
-                @if labels.is_empty() { "tirou as etiquetas de " (page) }
-                @else { "etiquetou " (page) " com " em { (labels.join(", ")) } }
+            let names = html! { em { (labels.join(", ")) } };
+            if labels.is_empty() {
+                lang.pick(
+                    html! { "removed the labels of " (page) },
+                    html! { "tirou as etiquetas de " (page) },
+                )
+            } else {
+                lang.pick(
+                    html! { "labelled " (page) " with " (names) },
+                    html! { "etiquetou " (page) " com " (names) },
+                )
             }
         }
         "moved" => {
             let (from, to) = (&payload["from"], &payload["to"]);
-            html! {
-                @if to["place"] == "loose" { "tirou " (page) " da árvore" }
-                @else if from["place"] == to["place"] && from["parent"]["id"] == to["parent"]["id"] {
-                    "mudou a ordem de " (page) " na árvore"
-                }
-                @else if let Some(parent) = to["parent"]["title"].as_str() { "moveu " (page) " para " em { (parent) } }
-                @else { "moveu " (page) " para o topo da árvore" }
+            let same_parent = from["parent"]["id"] == to["parent"]["id"];
+            if to["place"] == "loose" {
+                lang.pick(
+                    html! { "took " (page) " out of the tree" },
+                    html! { "tirou " (page) " da árvore" },
+                )
+            } else if from["place"] == to["place"] && same_parent {
+                lang.pick(
+                    html! { "reordered " (page) " in the tree" },
+                    html! { "mudou a ordem de " (page) " na árvore" },
+                )
+            } else if let Some(parent) = to["parent"]["title"].as_str() {
+                lang.pick(
+                    html! { "moved " (page) " to " em { (parent) } },
+                    html! { "moveu " (page) " para " em { (parent) } },
+                )
+            } else {
+                lang.pick(
+                    html! { "moved " (page) " to the top of the tree" },
+                    html! { "moveu " (page) " para o topo da árvore" },
+                )
             }
         }
-        "archived" => html! { "arquivou " (page) (below) },
-        "unarchived" => html! { "desarquivou " (page) (below) },
+        "archived" => lang.pick(
+            html! { "archived " (page) (below) },
+            html! { "arquivou " (page) (below) },
+        ),
+        "unarchived" => lang.pick(
+            html! { "unarchived " (page) (below) },
+            html! { "desarquivou " (page) (below) },
+        ),
         _ => return None,
     })
 }
 
 /// What this module's search results are called, and where they open. None if not its own.
-pub fn link(ws: &str, kind: &str, id: &str) -> Option<(&'static str, String)> {
-    (kind == "page").then(|| ("página", page_url(ws, id)))
+pub fn link(lang: Language, ws: &str, kind: &str, id: &str) -> Option<(&'static str, String)> {
+    (kind == "page").then(|| (lang.pick("page", "página"), page_url(ws, id)))
 }

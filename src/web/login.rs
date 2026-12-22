@@ -14,11 +14,12 @@ use super::{CsrfForm, Session, WebResult};
 use crate::http::client_address;
 use crate::service::auth;
 use crate::ui::layout::{Document, document};
-use crate::ui::login::login_form;
-use crate::{App, Error};
+use crate::ui::login::{login_form, wrong_login};
+use crate::ui::shell::language_switch;
+use crate::{App, Error, Language};
 
 /// Identifies the browser before it has a session, so that the login form has a CSRF token too.
-const LOGIN_COOKIE: &str = "feedme_login";
+pub(super) const LOGIN_COOKIE: &str = "feedme_login";
 
 /// Each check takes 19 MiB and a core for a moment: do not let a burst take them all.
 static PASSWORD_CHECKS: Semaphore = Semaphore::const_new(4);
@@ -29,7 +30,7 @@ pub fn router() -> Router<App> {
         .route("/logout", post(log_out))
 }
 
-fn cookie(
+pub(super) fn cookie(
     app: &App,
     name: &'static str,
     value: String,
@@ -45,7 +46,7 @@ fn cookie(
 }
 
 /// A path on this site, or the start page: never a redirect elsewhere.
-fn local_path(next: &str) -> &str {
+pub(super) fn local_path(next: &str) -> &str {
     let elsewhere =
         next.starts_with("//") || next.contains(['\\']) || next.contains(char::is_control);
     if next.starts_with('/') && !elsewhere {
@@ -55,14 +56,16 @@ fn local_path(next: &str) -> &str {
     }
 }
 
-fn page(csrf: &str, username: &str, next: &str, error: Option<&str>) -> Html {
-    let form = login_form(csrf, username, next, error);
+fn page(lang: Language, csrf: &str, username: &str, next: &str, error: Option<&str>) -> Html {
+    let form = login_form(lang, csrf, username, next, error);
+    let query = serde_urlencoded::to_string([("next", next)]).unwrap_or_default();
     document(
-        Document {
-            title: "Entrar",
-            ..Document::default()
+        Document::new(lang, lang.pick("Log in", "Entrar")),
+        html! {
+            main.single {
+                div { (form) (language_switch(lang, csrf, &format!("/login?{query}"))) }
+            }
         },
-        html! { main.single { (form) } },
     )
 }
 
@@ -74,6 +77,7 @@ struct Next {
 
 /// The form, with the cookie its token derives from.
 fn fresh_form(
+    lang: Language,
     app: &App,
     jar: CookieJar,
     username: &str,
@@ -84,7 +88,7 @@ fn fresh_form(
         Some(cookie) => cookie.value().to_owned(),
         None => auth::new_secret()?,
     };
-    let markup = page(&csrf_token(&secret), username, next, error);
+    let markup = page(lang, &csrf_token(&secret), username, next, error);
     let jar = jar.add(cookie(
         app,
         LOGIN_COOKIE,
@@ -96,6 +100,7 @@ fn fresh_form(
 }
 
 async fn show(
+    lang: Language,
     State(app): State<App>,
     session: Result<Session, super::WebError>,
     jar: CookieJar,
@@ -104,7 +109,7 @@ async fn show(
     if session.is_ok() {
         return Ok(Redirect::to(local_path(&next)).into_response());
     }
-    Ok(fresh_form(&app, jar, "", &next, None)?.into_response())
+    Ok(fresh_form(lang, &app, jar, "", &next, None)?.into_response())
 }
 
 #[derive(Deserialize)]
@@ -116,6 +121,7 @@ struct Login {
 }
 
 async fn log_in(
+    lang: Language,
     State(app): State<App>,
     jar: CookieJar,
     headers: HeaderMap,
@@ -130,8 +136,11 @@ async fn log_in(
         Err(error @ Error::BadRequest(_)) => return Err(error.into()),
         // The cookie went away while the form was open, or this is not our form.
         _ => {
-            let error = Some("O formulário expirou. Tente de novo.");
-            let form = fresh_form(&app, jar, "", "", error)?;
+            let error = Some(lang.pick(
+                "The form expired. Try again.",
+                "O formulário expirou. Tente de novo.",
+            ));
+            let form = fresh_form(lang, &app, jar, "", "", error)?;
             return Ok((StatusCode::FORBIDDEN, form).into_response());
         }
     };
@@ -157,22 +166,23 @@ async fn log_in(
             let jar = jar.add(session);
             return Ok((jar, Redirect::to(local_path(&next))).into_response());
         }
-        Err(Error::Unauthenticated) => (
-            StatusCode::UNAUTHORIZED,
-            "Usuário ou senha incorretos.".to_owned(),
-            None,
-        ),
+        Err(Error::Unauthenticated) => {
+            (StatusCode::UNAUTHORIZED, wrong_login(lang).to_owned(), None)
+        }
         Err(Error::RateLimited { retry_after }) => (
             StatusCode::TOO_MANY_REQUESTS,
-            format!(
-                "Muitas tentativas. Tente de novo em {} min.",
-                retry_after.div_ceil(60)
-            ),
+            {
+                let minutes = retry_after.div_ceil(60);
+                lang.pick(
+                    format!("Too many attempts. Try again in {minutes} min."),
+                    format!("Muitas tentativas. Tente de novo em {minutes} min."),
+                )
+            },
             Some([(header::RETRY_AFTER, retry_after)]),
         ),
         Err(error) => return Err(error.into()),
     };
-    let form = fresh_form(&app, jar, &username, &next, Some(&error))?;
+    let form = fresh_form(lang, &app, jar, &username, &next, Some(&error))?;
     Ok((status, retry_after, form).into_response())
 }
 

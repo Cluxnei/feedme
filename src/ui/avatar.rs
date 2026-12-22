@@ -1,6 +1,7 @@
 use maud::{Html, html};
 
 use super::{PRODUCT, Sample};
+use crate::Language;
 
 /// Whose avatar. The shape tells agents from people at a glance: agents square, people round.
 #[derive(Clone, Copy)]
@@ -35,11 +36,11 @@ fn initials(name: &str) -> String {
     }
 }
 
-pub fn avatar(who: Who) -> Html {
+pub fn avatar(lang: Language, who: Who) -> Html {
     let (class, kind) = match who {
-        Who::Human(_) => ("avatar human", "pessoa"),
-        Who::Agent(_) => ("avatar agent", "agente"),
-        Who::System => ("avatar system", "sistema"),
+        Who::Human(_) => ("avatar human", lang.pick("human", "pessoa")),
+        Who::Agent(_) => ("avatar agent", lang.pick("agent", "agente")),
+        Who::System => ("avatar system", lang.pick("system", "sistema")),
     };
     let label = format!("{} ({kind})", who.name());
     html! {
@@ -47,14 +48,14 @@ pub fn avatar(who: Who) -> Html {
     }
 }
 
-pub fn samples() -> Vec<Sample> {
+pub fn samples(lang: Language) -> Vec<Sample> {
     vec![(
         "Avatar",
         html! {
             div.row {
-                (avatar(Who::Agent("codex-api"))) span { "codex-api" }
-                (avatar(Who::Human("Ana Lima"))) span { "Ana Lima" }
-                (avatar(Who::System)) span { (PRODUCT) }
+                (avatar(lang, Who::Agent("codex-api"))) span { "codex-api" }
+                (avatar(lang, Who::Human("Ana Lima"))) span { "Ana Lima" }
+                (avatar(lang, Who::System)) span { (PRODUCT) }
             }
         },
     )]

@@ -4,12 +4,12 @@ use maud::{Html, html};
 use serde::Deserialize;
 
 use super::{Cx, WebResult, board, wiki};
-use crate::App;
 use crate::page::PageRequest;
 use crate::service::search::{self, Hit};
 use crate::ui::empty_state;
 use crate::ui::search::{search_form, search_result};
 use crate::ui::shell::{Nav, page_header};
+use crate::{App, Language};
 
 pub fn router() -> Router<App> {
     Router::new().route("/w/{ws}/search", get(show))
@@ -31,31 +31,60 @@ async fn show(
     let found = app
         .call(move |app| search::search(app, &actor, &slug, &query, None, &page))
         .await?;
+    let lang = cx.lang;
+    let title = lang.pick("Search", "Buscar");
     let content = html! {
-        (page_header("Buscar", false))
-        (search_form(&cx.path("search"), &q))
+        (page_header(lang, title, false))
+        (search_form(lang, &cx.path("search"), &q))
         @if q.trim().is_empty() {
-            (empty_state("O que você procura?", html! { "A busca cobre tudo neste workspace." }))
+            (empty_state(
+                lang.pick("What are you looking for?", "O que você procura?"),
+                html! {
+                    (lang.pick(
+                        "Search covers everything in this workspace.",
+                        "A busca cobre tudo neste workspace.",
+                    ))
+                },
+            ))
         } @else if found.items.is_empty() {
-            (empty_state("Nada encontrado", html! { "Nenhum resultado para “" (q) "”." }))
+            (empty_state(
+                lang.pick("Nothing found", "Nada encontrado"),
+                lang.pick(
+                    html! { "No results for “" (q) "”." },
+                    html! { "Nenhum resultado para “" (q) "”." },
+                ),
+            ))
         } @else {
-            ol.results { @for hit in &found.items { (result(cx.slug(), hit)) } }
+            ol.results { @for hit in &found.items { (result(lang, cx.slug(), hit)) } }
             @if let Some(cursor) = &found.next_cursor {
                 @let query = serde_urlencoded::to_string([("q", &q), ("cursor", cursor)]);
-                p { a href={ (cx.path("search")) "?" (query.unwrap_or_default()) } { "Mais resultados" } }
+                p { a href={ (cx.path("search")) "?" (query.unwrap_or_default()) } { (lang.pick("More results", "Mais resultados")) } }
             }
         }
     };
-    Ok(cx.page("Buscar", Nav::Search, content))
+    Ok(cx.page(title, Nav::Search, content))
 }
 
 /// Each module says what its kind is called and where it opens.
-fn result(ws: &str, hit: &Hit) -> Html {
-    let (kind, href) = board::link(ws, &hit.kind, &hit.id)
-        .or_else(|| wiki::link(ws, &hit.kind, &hit.id))
+fn result(lang: Language, ws: &str, hit: &Hit) -> Html {
+    let (kind, href) = board::link(lang, ws, &hit.kind, &hit.id)
+        .or_else(|| wiki::link(lang, ws, &hit.kind, &hit.id))
         .unwrap_or_else(|| match hit.kind.as_str() {
-            "agent" => ("agente", format!("/w/{ws}/activity?actor={}", hit.id)),
-            _ => ("item", format!("/w/{ws}/activity?subject_id={}", hit.id)),
+            "agent" => (
+                lang.pick("agent", "agente"),
+                format!("/w/{ws}/activity?actor={}", hit.id),
+            ),
+            _ => (
+                lang.pick("item", "item"),
+                format!("/w/{ws}/activity?subject_id={}", hit.id),
+            ),
         });
-    search_result(Some(&href), &hit.title, kind, &hit.snippet, hit.updated_at)
+    search_result(
+        lang,
+        Some(&href),
+        &hit.title,
+        kind,
+        &hit.snippet,
+        hit.updated_at,
+    )
 }

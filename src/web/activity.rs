@@ -3,12 +3,12 @@ use axum::{Router, routing::get};
 use maud::{Html, html};
 
 use super::{Cx, WebResult, board, wiki};
-use crate::App;
 use crate::page::{Page, PageRequest};
 use crate::service::events::{self, Event, Filter};
 use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::shell::{Nav, page_header};
 use crate::ui::{Who, empty_state, live_region};
+use crate::{App, Language};
 
 pub fn router() -> Router<App> {
     Router::new()
@@ -31,13 +31,14 @@ async fn show(
         // An older page does not change.
         html! {
             (content)
-            p { a href=(feed_url(&cx, "activity", &filter, None)) { "Voltar ao mais recente" } }
+            p { a href=(feed_url(&cx, "activity", &filter, None)) { (back_to_latest(cx.lang)) } }
         }
     };
+    let title = cx.lang.pick("Activity", "Atividade");
     Ok(cx.page(
-        "Atividade",
+        title,
         Nav::Activity,
-        html! { (page_header("Atividade", newest)) (content) },
+        html! { (page_header(cx.lang, title, newest)) (content) },
     ))
 }
 
@@ -71,22 +72,38 @@ fn feed_url(cx: &Cx, path: &str, filter: &Filter, cursor: Option<&str>) -> Strin
 }
 
 fn render(cx: &Cx, filter: &Filter, list: &Page<Event>) -> Html {
+    let lang = cx.lang;
     if list.items.is_empty() {
         return empty_state(
-            "Nenhuma atividade",
-            html! { "O que agentes e pessoas fizerem neste workspace aparece aqui na hora." },
+            lang.pick("No activity", "Nenhuma atividade"),
+            html! {
+                (lang.pick(
+                    "What agents and humans do in this workspace appears here as it happens.",
+                    "O que agentes e pessoas fizerem neste workspace aparece aqui na hora.",
+                ))
+            },
         );
     }
     html! {
         (activity_list(html! {
             @for event in &list.items {
-                (activity_item(event.id, who(event), describe(cx.slug(), event), event.created_at))
+                (activity_item(lang, event.id, who(event), describe(lang, cx.slug(), event), event.created_at))
             }
         }))
         @if let Some(cursor) = &list.next_cursor {
-            p { a href=(feed_url(cx, "activity", filter, Some(cursor))) { "Mais antigas" } }
+            p { a href=(feed_url(cx, "activity", filter, Some(cursor))) { (older(lang)) } }
         }
     }
+}
+
+/// From an older page of a list to its first.
+pub fn back_to_latest(lang: Language) -> &'static str {
+    lang.pick("Back to the latest", "Voltar ao mais recente")
+}
+
+/// To the next page of a list.
+pub fn older(lang: Language) -> &'static str {
+    lang.pick("Older", "Mais antigas")
 }
 
 /// Whose avatar and name an event shows.
@@ -100,48 +117,67 @@ pub fn who(event: &Event) -> Who<'_> {
 
 /// What happened, continuing "<name> …". Each module describes its own events; one nobody
 /// describes still shows, by its raw names.
-fn describe(ws: &str, event: &Event) -> Html {
-    board::describe(ws, event)
-        .or_else(|| wiki::describe(ws, event))
-        .or_else(|| describe_admin(event))
+///
+/// A sentence is written whole in each language: they differ in order, gender and prepositions.
+fn describe(lang: Language, ws: &str, event: &Event) -> Html {
+    board::describe(lang, ws, event)
+        .or_else(|| wiki::describe(lang, ws, event))
+        .or_else(|| describe_admin(lang, event))
         .unwrap_or_else(|| html! { (event.subject.kind) ": " (event.verb) })
 }
 
 /// A stored role in the words of the UI.
-fn role_label(role: &str) -> &str {
+fn role_label(lang: Language, role: &str) -> &str {
     match role {
-        "admin" => "admin",
-        "member" => "membro",
-        "viewer" => "leitor",
+        "admin" => lang.pick("admin", "admin"),
+        "member" => lang.pick("member", "membro"),
+        "viewer" => lang.pick("viewer", "leitor"),
         other => other,
     }
 }
 
-fn describe_admin(event: &Event) -> Option<Html> {
+fn describe_admin(lang: Language, event: &Event) -> Option<Html> {
     let text = |key: &str| event.payload[key].as_str().unwrap_or("?");
-    let role = |key: &str| role_label(text(key));
+    let em = |key: &str| html! { em { (text(key)) } };
+    let role = |key: &str| role_label(lang, text(key));
+    let name = em("name");
     Some(match (event.subject.kind.as_str(), event.verb.as_str()) {
-        ("workspace", "created") => html! { "criou o workspace " em { (text("name")) } },
-        ("workspace", "renamed") => {
-            html! { "renomeou o workspace de " em { (text("from")) } " para " em { (text("name")) } }
-        }
-        ("member", "added") => {
-            html! { "adicionou " em { (text("name")) } " como " (role("role")) }
-        }
-        ("member", "removed") => html! { "removeu " em { (text("name")) } " do workspace" },
-        ("agent", "created") => {
-            html! { "criou o agente " em { (text("name")) } " como " (role("role")) }
-        }
-        ("agent", "deactivated") => html! { "desativou o agente " em { (text("name")) } },
-        ("member" | "agent", "role_changed") => {
-            html! { "mudou o papel de " em { (text("name")) } " de " (role("from")) " para " (role("role")) }
-        }
-        ("token", "created") => {
-            html! { "criou o token " em { (text("label")) } " para " em { (text("agent")) } }
-        }
-        ("token", "revoked") => {
-            html! { "revogou o token " em { (text("label")) } " de " em { (text("agent")) } }
-        }
+        ("workspace", "created") => lang.pick(
+            html! { "created the workspace " (name) },
+            html! { "criou o workspace " (name) },
+        ),
+        ("workspace", "renamed") => lang.pick(
+            html! { "renamed the workspace from " (em("from")) " to " (name) },
+            html! { "renomeou o workspace de " (em("from")) " para " (name) },
+        ),
+        ("member", "added") => lang.pick(
+            html! { "added " (name) " as " (role("role")) },
+            html! { "adicionou " (name) " como " (role("role")) },
+        ),
+        ("member", "removed") => lang.pick(
+            html! { "removed " (name) " from the workspace" },
+            html! { "removeu " (name) " do workspace" },
+        ),
+        ("agent", "created") => lang.pick(
+            html! { "created the agent " (name) " as " (role("role")) },
+            html! { "criou o agente " (name) " como " (role("role")) },
+        ),
+        ("agent", "deactivated") => lang.pick(
+            html! { "deactivated the agent " (name) },
+            html! { "desativou o agente " (name) },
+        ),
+        ("member" | "agent", "role_changed") => lang.pick(
+            html! { "changed the role of " (name) " from " (role("from")) " to " (role("role")) },
+            html! { "mudou o papel de " (name) " de " (role("from")) " para " (role("role")) },
+        ),
+        ("token", "created") => lang.pick(
+            html! { "created the token " (em("label")) " for " (em("agent")) },
+            html! { "criou o token " (em("label")) " para " (em("agent")) },
+        ),
+        ("token", "revoked") => lang.pick(
+            html! { "revoked the token " (em("label")) " of " (em("agent")) },
+            html! { "revogou o token " (em("label")) " de " (em("agent")) },
+        ),
         _ => return None,
     })
 }
