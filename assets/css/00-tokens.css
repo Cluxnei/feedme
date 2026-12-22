@@ -8,7 +8,8 @@
   --accent: light-dark(#b8450f, #ff9a5c);
   --ok: light-dark(#2c7a4b, #6fce94);
   --on-accent: light-dark(#fff, #161614);
-  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  /* Accent text goes on it: any stronger, and the light theme falls under 4.5:1. */
+  --accent-soft: color-mix(in srgb, var(--accent) 8%, transparent);
   --ok-soft: color-mix(in srgb, var(--ok) 14%, transparent);
   /* The edge of what is small or can be typed in, where --line is too faint. */
   --edge: color-mix(in srgb, var(--muted) 60%, var(--surface));

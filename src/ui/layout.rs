@@ -24,7 +24,7 @@ pub fn document(document: Document, body: Html) -> Html {
                 title { (document.title) " · " (PRODUCT) }
                 meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)";
                 meta name="theme-color" content="#161614" media="(prefers-color-scheme: dark)";
-                link rel="icon" href={ "/assets/icon.svg?v=" (VERSION) } type="image/svg+xml";
+                link rel="icon" href={ "/assets/favicon.svg?v=" (VERSION) } type="image/svg+xml";
                 link rel="stylesheet" href={ "/assets/app.css?v=" (VERSION) };
                 script src={ "/assets/live.js?v=" (VERSION) } defer {}
             }

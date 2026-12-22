@@ -36,7 +36,22 @@ fn main() {
         .collect();
     let js = fs::read_to_string("assets/live.js").unwrap();
     let mut hasher = DefaultHasher::new();
-    (&css, &js).hash(&mut hasher);
+    let favicon = fs::read_to_string("assets/brand/favicon.svg").unwrap();
+    (&css, &js, &favicon).hash(&mut hasher);
     println!("cargo:rustc-env=ASSET_VERSION={:016x}", hasher.finish());
     fs::write(out.join("app.css"), css).unwrap();
+
+    // The symbol goes inline in the pages, to take their colours: only its outlines are needed.
+    let symbol = fs::read_to_string("assets/brand/symbol-light.svg").unwrap();
+    let outlines: Vec<&str> = symbol
+        .split(" d=\"")
+        .skip(1)
+        .map(|rest| rest.split('"').next().unwrap())
+        .collect();
+    let [agent, human] = outlines[..] else {
+        panic!("assets/brand/symbol-light.svg should have two paths");
+    };
+    let brand =
+        format!("const SYMBOL_AGENT: &str = {agent:?};\nconst SYMBOL_HUMAN: &str = {human:?};\n");
+    fs::write(out.join("brand.rs"), brand).unwrap();
 }

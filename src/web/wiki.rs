@@ -8,9 +8,10 @@ use axum::{Router, routing::get};
 use maud::{Html, html};
 use serde::Deserialize;
 
-use super::{Cx, WebResult};
+use super::{Cx, WebResult, board};
 use crate::page::{Page, PageRequest};
 use crate::service::Actor;
+use crate::service::board::cards::Link;
 use crate::service::events::{Event, EventActor};
 use crate::service::wiki::text::slugify;
 use crate::service::wiki::{
@@ -31,6 +32,7 @@ pub fn router() -> Router<App> {
         .route("/w/{ws}/pages", get(loose))
         .route("/w/{ws}/pages/{page}", get(show))
         .route("/w/{ws}/pages/{page}/content", get(show_content))
+        .route("/w/{ws}/pages/{page}/cards", get(show_cards))
         .route("/w/{ws}/pages/{page}/versions", get(versions))
         .route("/w/{ws}/pages/{page}/versions/list", get(versions_list))
         .route("/w/{ws}/pages/{page}/versions/{version}", get(version))
@@ -38,7 +40,7 @@ pub fn router() -> Router<App> {
 }
 
 /// The address of a page, by its slug, a former slug or its id.
-fn page_url(ws: &str, page: &str) -> String {
+pub(super) fn page_url(ws: &str, page: &str) -> String {
     format!("/w/{ws}/pages/{page}")
 }
 
@@ -128,6 +130,8 @@ async fn frame(app: &App, cx: &Cx, title: &str, here: Here<'_>, content: Html) -
     };
     let current = |place| (here == place).then_some("page");
     let content = html! {
+        // Above the tree too, which comes before the content on a narrow screen.
+        @if here == Here::Home { (page_header(title, true)) }
         div class={ "wiki" @if here == Here::Home { " home" } } {
             @if here != Here::Home {
                 button.wiki-open type="button" popovertarget="wiki-side" { "Páginas" }
@@ -193,7 +197,6 @@ async fn load_recent(app: &App, cx: &Cx) -> WebResult<Html> {
 async fn home(State(app): State<App>, cx: Cx) -> WebResult<Html> {
     let recent = load_recent(&app, &cx).await?;
     let content = html! {
-        (page_header("Wiki", true))
         (live_region(&cx.path("wiki/recent"), &["page"], recent))
     };
     frame(&app, &cx, "Wiki", Here::Home, content).await
@@ -336,16 +339,30 @@ fn render_page(cx: &Cx, loaded: &Loaded) -> Html {
             p.notice { "Esta página está arquivada: saiu da árvore e da busca, e não recebe mudanças." }
         }
         @if info.size == 0 { p.muted { "Esta página ainda não tem texto." } } @else { (loaded.body) }
+        // Of its own, so that the work on the board does not swap the text under who reads it.
+        (live_region(
+            &format!("{}/cards", page_url(cx.slug(), &info.id)),
+            &["card"],
+            render_cards(cx, &loaded.page.cards),
+        ))
         @if !backlinks.items.is_empty() {
-            section.backlinks {
+            section.around {
                 h2 { "Citada em" }
-                ul {
+                ul.inline {
                     @for page in &backlinks.items {
                         li { a href=(page_url(cx.slug(), &page.slug)) { (page.title) } }
                     }
                     @if backlinks.next_cursor.is_some() { li.muted { "e outras" } }
                 }
             }
+        }
+    }
+}
+
+fn render_cards(cx: &Cx, cards: &[Link]) -> Html {
+    html! {
+        @if !cards.is_empty() {
+            section.around { h2 { "Cards" } (board::card_links(cx.slug(), cards)) }
         }
     }
 }
@@ -373,6 +390,17 @@ async fn show_content(
     Path((_, page)): Path<(String, String)>,
 ) -> WebResult<Html> {
     Ok(render_page(&cx, &load(&app, &cx, page).await?))
+}
+
+async fn show_cards(
+    State(app): State<App>,
+    cx: Cx,
+    Path((_, page)): Path<(String, String)>,
+) -> WebResult<Html> {
+    let page = call(&app, &cx, move |app, actor, ws| {
+        wiki::get(app, actor, ws, &page, View::Outline)
+    });
+    Ok(render_cards(&cx, &page.await?.cards))
 }
 
 // ---- Versions ----
@@ -561,7 +589,7 @@ async fn compare(
         }
         @if step && (new.summary.is_some() || new.restored_from.is_some()) { p.page-meta { (what(new)) } }
         @if let Some(old) = old.filter(|old| old.title != new.title) {
-            p.page-meta { "O título mudou de " em { (old.title) } " para " em { (new.title) } "." }
+            p.retitled { "O título mudou de " em { (old.title) } " para " em { (new.title) } "." }
         }
         (changes)
     };

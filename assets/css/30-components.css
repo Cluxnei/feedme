@@ -29,6 +29,11 @@
 .status.blocked::before { height: 2px; vertical-align: 3px; border-radius: 0; background: currentColor; }
 .status.done { color: var(--ok); }
 
+/* The state and the tag stay beside the first line of a long title. */
+.links { display: grid; gap: 4px; }
+.links .row { flex-wrap: nowrap; align-items: baseline; }
+.links a { min-width: 0; overflow-wrap: anywhere; }
+
 .empty { max-width: 380px; margin: 0 auto; padding: 40px 16px; color: var(--muted); text-align: center; text-wrap: balance; }
 .empty-title { margin-bottom: 4px; color: var(--text); font-weight: 600; }
 
@@ -52,6 +57,7 @@
 
 .login { display: grid; gap: 12px; width: 280px; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .login h1 { display: flex; align-items: center; gap: 8px; }
+.login .symbol { width: 20px; height: 20px; }
 .login label { display: grid; gap: 4px; font-weight: 600; }
 .login input { font-weight: 400; }
 .error { padding: 6px 8px; border: 1px solid var(--accent); border-radius: 4px; color: var(--accent); }

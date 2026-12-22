@@ -7,6 +7,7 @@ pub mod activity;
 pub mod avatar;
 pub mod basics;
 pub mod board;
+pub mod brand;
 pub mod comment;
 pub mod diff;
 pub mod layout;
@@ -19,7 +20,7 @@ pub mod tree;
 pub mod wiki;
 
 pub use avatar::{Who, avatar};
-pub use basics::{Status, empty_state, relative_time, status, tag};
+pub use basics::{CardLink, Status, card_link, empty_state, page_link, relative_time, status, tag};
 pub use live::live_region;
 pub use markdown::markdown;
 
@@ -34,6 +35,7 @@ pub type Sample = (&'static str, Html);
 /// Everything on /design, in order. A module adds its components to its own file's `samples`.
 pub fn samples() -> Vec<Sample> {
     [
+        brand::samples(),
         shell::samples(),
         avatar::samples(),
         basics::samples(),

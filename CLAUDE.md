@@ -13,6 +13,7 @@ cargo run -- admin init --username ana --workspace casa   # once; password on st
 cargo run -- serve                                        # http://localhost:3000, components at /design
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
 cargo test --test service                                 # one of tests/*.rs; --lib for unit tests
+scripts/seed-demo.py                                      # a realistic workspace, over the API; see its header
 scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 10 KB, gzipped
 docker build -t feedme . && scripts/smoke-test-image.sh feedme
 ```
@@ -80,7 +81,9 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - The CSP forbids inline scripts and styles, `style=""` included.
 - Markdown goes through `ui::markdown`; nothing else may use `Html::from_already_escaped`.
 - The product's name in the UI is `ui::PRODUCT`; do not write it out.
-- `assets/brand/` and `docs/brand.md` belong to the brand work.
+- `assets/brand/` and `docs/brand.md` belong to the brand work. The app takes the favicon and the symbol's
+  outlines (`ui::brand`) from there at build time.
+- Pages linked to cards (`service/board/pages.rs`) are the card's events, never the page's.
 - Agents are square avatars, people round: use `Who`, do not draw your own.
 - An accent border means a card is being worked on; do not use it for anything else on a card.
 - `relative_time`'s wording is in `ui/basics.rs` and in `assets/live.js`: change both.

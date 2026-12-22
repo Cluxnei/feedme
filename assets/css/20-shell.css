@@ -1,5 +1,5 @@
 .app { display: grid; grid-template-columns: 184px minmax(0, 1fr); min-height: 100dvh; }
-.app > main { padding: 16px 20px 32px; }
+.app > main { --gutter: 20px; padding: 16px var(--gutter) 32px; }
 .shell {
   display: flex;
   flex-direction: column;
@@ -9,7 +9,9 @@
 }
 .app > .shell { position: sticky; top: 0; height: 100dvh; }
 .shell .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mark { flex: none; width: 14px; height: 14px; border-radius: 3px; background: var(--accent); }
+.symbol { flex: none; width: 16px; height: 16px; }
+.symbol .agent { fill: var(--accent); }
+.symbol .human { fill: var(--text); }
 .switcher {
   anchor-name: --switcher;
   display: flex;
@@ -52,7 +54,7 @@
 .shell nav { display: grid; gap: 1px; }
 .shell nav a { color: var(--muted); }
 .shell nav a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.shell svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
+.shell nav svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
 .me { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 0 0 0 8px; }
 .me form { margin-left: auto; }
 
@@ -78,8 +80,10 @@
 .picker form { justify-content: space-between; }
 
 @media (max-width: 640px) {
+  /* What gets the focus, or is linked to, must not end up under the two bars. */
+  html { scroll-padding-block: 60px 72px; }
   .app { display: block; }
-  .app > main { padding: 12px 12px calc(68px + env(safe-area-inset-bottom)); }
+  .app > main { --gutter: 12px; padding: 12px var(--gutter) calc(68px + env(safe-area-inset-bottom)); }
   .app > .shell {
     z-index: 1;
     flex-direction: row;

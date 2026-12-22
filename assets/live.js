@@ -108,6 +108,13 @@
     follow();
   }
 
+  // ---- Keyboard ----
+
+  // Browsers leave a focused card where it is as long as a bit of its column shows.
+  document.addEventListener('keyup', ({ key }) => {
+    if (key === 'Tab') document.activeElement.closest('.card')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+
   // ---- Relative times, worded as ui::relative_time does ----
 
   setInterval(() => {

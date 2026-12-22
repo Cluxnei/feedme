@@ -7,7 +7,7 @@ use crate::App;
 pub fn router() -> Router<App> {
     let css = include_str!(concat!(env!("OUT_DIR"), "/app.css"));
     let js = include_str!("../../assets/live.js");
-    let icon = include_str!("../../assets/icon.svg");
+    let favicon = include_str!("../../assets/brand/favicon.svg");
     Router::new()
         .route("/assets/app.css", get(async || asset("text/css", css)))
         .route(
@@ -15,8 +15,13 @@ pub fn router() -> Router<App> {
             get(async || asset("text/javascript", js)),
         )
         .route(
-            "/assets/icon.svg",
-            get(async || asset("image/svg+xml", icon)),
+            "/assets/favicon.svg",
+            get(async || {
+                // It has a style of its own, to follow the system's theme.
+                let policy = "default-src 'none'; style-src 'unsafe-inline'";
+                let headers = [(header::CONTENT_SECURITY_POLICY, policy)];
+                (headers, asset("image/svg+xml", favicon))
+            }),
         )
 }
 
