@@ -176,8 +176,14 @@ passed "deploying what runs changes nothing"
 
 deploy 1.1.0 >"$work/one" & one=$!
 deploy 1.1.0 >"$work/two" & two=$!
-wait "$one" "$two"
-sort "$work/one" "$work/two" | grep -q 'already running 1.1.0' || fail "the deploys were not one at a time"
+wait "$one" || true
+wait "$two" || true
+# The other one waits its turn, and gives up after a minute, which happens on a slow machine.
+cat "$work/one" "$work/two" >"$work/both"
+[ "$(grep -c 'feedme: starting 1.1.0' "$work/both")" = 1 ] &&
+    grep -q 'feedme: running 1.1.0' "$work/both" &&
+    grep -qE 'already running 1.1.0|another deploy, backup or restore is running' "$work/both" ||
+    fail "the deploys were not one at a time: $(cat "$work/both")"
 runs 1.1.0
 [[ $(agents) == *first* ]] || fail "the upgrade lost data"
 passed "a good deploy, and one at a time"
