@@ -1,11 +1,5 @@
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    match feedme::cli::run() {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("error: {error:#}");
-            ExitCode::FAILURE
-        }
-    }
+    feedme::cli::run()
 }

@@ -14,6 +14,8 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
 - **Events commit with the change.** `tx.record(…)` appends to the log inside the write transaction. After
   the commit, a broadcast wakes the open streams, which read the log from where each one is. The
   broadcast carries no data, so lagging, reconnecting or a write by another process cannot lose an event.
+- **The CLI's agent commands are a client of the API**, not of the service layer: they work from any machine,
+  with a token. Only `serve` and `admin` open the database.
 - **Search is one FTS5 index** that modules write to with `tx.index(…)`, in the same transaction too.
 - **A claim is a lease, judged by the clock.** Whether one is active is `expires_at > now` in every read and
   write, so an expired one needs no job. A task in `serve` only writes its event down promptly, for the

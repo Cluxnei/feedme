@@ -1,0 +1,1063 @@
+//! The commands for agents: the real binary, against a real server in another process.
+
+mod common;
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::mpsc::{Receiver, channel};
+use std::time::{Duration, Instant};
+
+use common::World;
+use feedme::service::Role;
+use rustix::process::{Pid, Signal, kill_process};
+use serde_json::{Value, json};
+
+const FEEDME: &str = env!("CARGO_BIN_EXE_feedme");
+const SOON: Duration = Duration::from_secs(10);
+
+struct Server {
+    w: World,
+    child: Child,
+    address: String,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+fn serve(w: &World, address: &str) -> (Child, String) {
+    let mut child = Command::new(FEEDME)
+        .args(["serve", "--listen", address, "--db"])
+        .arg(w.dir.path().join("test.db"))
+        .env("RUST_LOG", "info")
+        .env("NO_COLOR", "1")
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let line = lines.next().unwrap().unwrap();
+    let (_, address) = line.split_once("http://").expect("where it listens");
+    let address = address.trim().to_owned();
+    std::thread::spawn(move || lines.for_each(drop));
+    (child, address)
+}
+
+impl Server {
+    fn new() -> Self {
+        let w = World::new();
+        let (child, address) = serve(&w, "127.0.0.1:0");
+        Self { w, child, address }
+    }
+
+    fn stop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+
+    fn start(&mut self) {
+        (self.child, _) = serve(&self.w, &self.address);
+    }
+
+    fn agent(&self, name: &str, role: Role) -> Cli {
+        let token = self.w.agent("casa", name, role).token;
+        Cli {
+            url: Some(format!("http://{}", self.address)),
+            token: Some(token),
+            home: self.w.dir.path().join(name),
+        }
+    }
+
+    fn member(&self) -> Cli {
+        self.agent("codex", Role::Member)
+    }
+
+    fn sql(&self, sql: &str) {
+        self.w.raw().execute(sql, []).unwrap();
+    }
+
+    fn expire_claims(&self) {
+        self.sql("UPDATE card_claims SET expires_at = 1000");
+    }
+}
+
+/// The command line, as one agent has it set up.
+#[derive(Clone)]
+struct Cli {
+    url: Option<String>,
+    token: Option<String>,
+    home: PathBuf,
+}
+
+struct Ran {
+    code: i32,
+    out: String,
+    err: String,
+}
+
+impl From<Output> for Ran {
+    fn from(output: Output) -> Self {
+        Self {
+            code: output.status.code().expect("it was not killed"),
+            out: String::from_utf8(output.stdout).unwrap(),
+            err: String::from_utf8(output.stderr).unwrap(),
+        }
+    }
+}
+
+impl Ran {
+    #[track_caller]
+    fn exits(self, code: i32) -> Self {
+        assert_eq!(self.code, code, "out: {}\nerr: {}", self.out, self.err);
+        self
+    }
+
+    #[track_caller]
+    fn says(self, text: &str) -> Self {
+        assert!(self.err.contains(text), "{text:?} is not in {:?}", self.err);
+        self
+    }
+}
+
+impl Cli {
+    fn command(&self, args: &[&str]) -> Command {
+        let mut command = Command::new(FEEDME);
+        command.args(args).env_clear().env("HOME", &self.home);
+        command.env("PATH", std::env::var_os("PATH").unwrap());
+        for (name, value) in [("FEEDME_URL", &self.url), ("FEEDME_TOKEN", &self.token)] {
+            if let Some(value) = value {
+                command.env(name, value);
+            }
+        }
+        command.stdin(Stdio::null());
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        command
+    }
+
+    fn run(&self, args: &[&str]) -> Ran {
+        self.command(args).output().unwrap().into()
+    }
+
+    fn pipe(&self, args: &[&str], input: &str) -> Ran {
+        let mut child = self.command(args).stdin(Stdio::piped()).spawn().unwrap();
+        // It may refuse before it reads.
+        let _ = child.stdin.take().unwrap().write_all(input.as_bytes());
+        child.wait_with_output().unwrap().into()
+    }
+
+    #[track_caller]
+    fn ok(&self, args: &[&str]) -> String {
+        self.run(args).exits(0).out
+    }
+
+    /// Runs it with `--json` and parses the answer.
+    #[track_caller]
+    fn json(&self, args: &[&str]) -> Value {
+        let out = self.ok(&[&["--json"], args].concat_after_noun());
+        serde_json::from_str(&out).unwrap_or_else(|_| panic!("not JSON: {out}"))
+    }
+
+    /// Creates a card and returns its key.
+    #[track_caller]
+    fn card(&self, title: &str) -> String {
+        let card = self.json(&["card", "create", title]);
+        card["key"].as_str().unwrap().to_owned()
+    }
+
+    fn start(&self, args: &[&str]) -> Running {
+        let mut child = self.command(args).spawn().unwrap();
+        let out = read_lines(child.stdout.take().unwrap());
+        let err = read_lines(child.stderr.take().unwrap());
+        Running { child, out, err }
+    }
+}
+
+/// `--json` goes after the command, where people write it.
+trait AfterNoun {
+    fn concat_after_noun(&self) -> Vec<&'static str>;
+}
+
+impl AfterNoun for [&[&str]; 2] {
+    fn concat_after_noun(&self) -> Vec<&'static str> {
+        let mut args: Vec<&str> = self[1].to_vec();
+        args.insert(1, self[0][0]);
+        // Leaked: a test's arguments, once each.
+        args.into_iter()
+            .map(|arg| &*Box::leak(arg.to_owned().into_boxed_str()))
+            .collect()
+    }
+}
+
+/// A command that is still going.
+struct Running {
+    child: Child,
+    out: Receiver<String>,
+    err: Receiver<String>,
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn read_lines(from: impl Read + Send + 'static) -> Receiver<String> {
+    let (sender, receiver) = channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(from).lines() {
+            if sender.send(line.unwrap()).is_err() {
+                return;
+            }
+        }
+    });
+    receiver
+}
+
+/// The first line with this text, dropping the ones before.
+#[track_caller]
+fn wait_for(lines: &Receiver<String>, text: &str) -> String {
+    let mut seen = Vec::new();
+    loop {
+        match lines.recv_timeout(SOON) {
+            Ok(line) if line.contains(text) => return line,
+            Ok(line) => seen.push(line),
+            Err(_) => panic!("{text:?} never came, only {seen:?}"),
+        }
+    }
+}
+
+impl Running {
+    fn signal(&self, signal: Signal) {
+        kill_process(Pid::from_child(&self.child), signal).unwrap();
+    }
+
+    #[track_caller]
+    fn code(&mut self) -> i32 {
+        let start = Instant::now();
+        while start.elapsed() < SOON {
+            if let Some(status) = self.child.try_wait().unwrap() {
+                return status.code().expect("it was not killed");
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        panic!("it is still running");
+    }
+}
+
+/// Polls, for what another process does in its own time.
+#[track_caller]
+fn eventually(what: &str, check: impl Fn() -> bool) {
+    let start = Instant::now();
+    while !check() {
+        assert!(start.elapsed() < SOON, "never: {what}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn login_checks_and_keeps_the_token() {
+    let s = Server::new();
+    let env = s.member();
+    let token = env.token.clone().unwrap();
+    let url = env.url.clone().unwrap();
+    let cli = Cli {
+        url: None,
+        token: None,
+        ..env.clone()
+    };
+    let file = cli.home.join(".config/feedme/config.json");
+
+    cli.run(&["whoami"]).exits(2).says("feedme login");
+    cli.pipe(&["login"], &token).exits(2).says("--url");
+    cli.pipe(&["login", "--url", &url], "fdm_wrong\n").exits(6);
+    assert!(!file.exists(), "a token that does not work is not kept");
+
+    let done = cli.pipe(&["login", "--url", &url], &format!("{token}\n"));
+    let done = done.exits(0);
+    assert!(done.out.contains("codex in casa"), "{}", done.out);
+    assert!(!done.out.contains(&token) && !done.err.contains(&token));
+    let mode = |path: &std::path::Path| path.metadata().unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&file), 0o600);
+    assert_eq!(mode(file.parent().unwrap()), 0o700);
+    assert!(cli.ok(&["whoami"]).starts_with("codex (member) in casa"));
+
+    // Again over a file that others could read.
+    std::fs::set_permissions(&file, PermissionsExt::from_mode(0o644)).unwrap();
+    cli.pipe(&["login", "--url", &url], &token).exits(0);
+    assert_eq!(mode(&file), 0o600);
+
+    // The environment wins, but the saved token stays with its server.
+    let elsewhere = Cli {
+        url: Some("http://127.0.0.1:1".into()),
+        ..cli.clone()
+    };
+    elsewhere
+        .run(&["whoami"])
+        .exits(6)
+        .says("saved token is for");
+    let other = Cli {
+        token: Some(s.w.agent("casa", "other", Role::Viewer).token),
+        ..cli
+    };
+    assert!(other.ok(&["whoami"]).starts_with("other (viewer)"));
+}
+
+#[test]
+fn exit_codes_and_errors() {
+    let s = Server::new();
+    let cli = s.member();
+    let key = cli.card("One");
+
+    cli.run(&["card", "nonsense"]).exits(2);
+    cli.run(&["card", "show", "CARD-99"]).exits(3);
+    cli.run(&["card", "claim", "--next", "--label", "none"])
+        .exits(5);
+    cli.run(&["card", "done", &key]).exits(4).says("no claim");
+    cli.run(&["card", "edit", &key, "--title", ""])
+        .exits(2)
+        .says("title");
+    cli.run(&["agent", "create", "new"]).exits(6);
+    let viewer = s.agent("viewer", Role::Viewer);
+    viewer.run(&["card", "create", "No"]).exits(6);
+
+    let with = |url: &str, token: Option<&str>| Cli {
+        url: Some(url.into()),
+        token: token.map(Into::into),
+        home: cli.home.clone(),
+    };
+    let url = cli.url.clone().unwrap();
+    with(&url, Some("fdm_no")).run(&["whoami"]).exits(6);
+    with(&url, None)
+        .run(&["whoami"])
+        .exits(6)
+        .says("FEEDME_TOKEN");
+    let nobody = with("http://127.0.0.1:1", Some("t"));
+    nobody.run(&["whoami"]).exits(7).says("cannot reach");
+    let far = with("http://feedme.invalid", Some("t"));
+    far.run(&["whoami"]).exits(2).says("--allow-http");
+    far.run(&["whoami", "--allow-http"]).exits(7);
+
+    // With --json, errors are JSON too, on stderr, and stdout has nothing but answers.
+    let missing = cli.run(&["card", "show", "CARD-99", "--json"]).exits(3);
+    let error: Value = serde_json::from_str(&missing.err).unwrap();
+    assert_eq!(
+        error,
+        json!({ "error": { "code": "not_found", "message": "card not found" } })
+    );
+    assert_eq!(missing.out, "");
+    let none = cli.run(&["card", "claim", "--next", "--label", "x", "--json"]);
+    let none = none.exits(5);
+    assert_eq!(none.out, "{\"card\":null}\n");
+    assert!(none.err.contains("nothing_ready"));
+
+    // So are those about the arguments, wherever `--json` is among them.
+    for args in [
+        &["card", "create", "--json"][..],
+        &["--json", "card", "list"],
+        &["card", "create", "x", "--priority", "huge", "--json"],
+        &["card", "list", "--json", "--nonsense"],
+        &["card", "list", "--json", "--claimed", "--unclaimed"],
+        &["card", "--json"],
+    ] {
+        let refused = cli.run(args).exits(2);
+        assert_eq!(refused.out, "", "{args:?}");
+        let error: Value = serde_json::from_str(&refused.err).unwrap();
+        assert_eq!(error["error"]["code"], "usage", "{args:?}");
+        let message = error["error"]["message"].as_str().unwrap();
+        assert!(!message.is_empty() && !message.starts_with("error:"));
+    }
+    let plain = cli.run(&["card", "work", "--", "x", "--json"]).exits(2);
+    assert!(plain.err.starts_with("error: "), "{}", plain.err);
+    let help = cli.ok(&["card", "list", "--json", "--help"]);
+    assert!(help.contains("Usage:"));
+    assert!(cli.ok(&["--version"]).starts_with("feedme "));
+}
+
+#[test]
+fn a_redirect_does_not_get_the_token() {
+    let s = Server::new();
+    let to = s.member().url.unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.read(&mut [0; 4096]);
+        let answer = format!("HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\n\r\n");
+        stream.write_all(answer.as_bytes()).unwrap();
+    });
+    let cli = Cli {
+        url: Some(url),
+        ..s.agent("other", Role::Member)
+    };
+    cli.run(&["whoami"]).exits(1).says("redirects to");
+}
+
+#[test]
+fn cards_from_creation_to_the_archive() {
+    let s = Server::new();
+    let cli = s.member();
+    let long = "Steps:\n\n- one\n- \"two\" ção\n";
+    let args = ["card", "create", "Limit logins", "--body-file", "-"];
+    let more = ["--labels", "api,web", "--priority", "high", "--json"];
+    let made = cli.pipe(&[&args[..], &more].concat(), long).exits(0);
+    let made: Value = serde_json::from_str(&made.out).unwrap();
+    let key = made["key"].as_str().unwrap();
+    assert_eq!(made["description"], long);
+    assert_eq!(made["labels"], json!(["api", "web"]));
+
+    let shown = cli.ok(&["card", "show", key]);
+    assert!(
+        shown.starts_with(&format!("{key} Limit logins\n")),
+        "{shown}"
+    );
+    assert!(shown.contains("priority: high\n") && shown.ends_with(long));
+    assert!(!shown.contains('\x1b'), "no colour in a pipe");
+
+    let second = cli.card("Second");
+    cli.ok(&["card", "block", &second, "--by", key]);
+    let list = cli.ok(&["card", "list"]);
+    assert!(
+        list.contains(&format!("{second} Second [A fazer], blocked by {key}")),
+        "{list}"
+    );
+    let ready = cli.json(&["card", "list", "--ready"]);
+    assert_eq!(ready["items"].as_array().unwrap().len(), 1);
+    assert_eq!(ready["next_cursor"], Value::Null);
+    cli.ok(&["card", "unblock", &second, "--by", key]);
+
+    let first = cli.run(&["card", "list", "--limit", "1"]).exits(0);
+    let cursor = first
+        .err
+        .split_whitespace()
+        .skip_while(|word| *word != "--cursor");
+    let cursor = cursor.clone().nth(1).unwrap().trim_end_matches(',');
+    let rest = cli.ok(&["card", "list", "--cursor", cursor]);
+    assert!(rest.starts_with(&second), "{rest}");
+    let all = cli.json(&["card", "list", "--all"]);
+    assert_eq!(all["items"].as_array().unwrap().len(), 2);
+
+    let edited = cli.ok(&[
+        "card",
+        "edit",
+        key,
+        "--add-labels",
+        "Urgent",
+        "--remove-labels",
+        "web",
+    ]);
+    assert!(edited.contains("#api #urgent"), "{edited}");
+    let edited = cli.ok(&[
+        "card",
+        "edit",
+        key,
+        "--title",
+        "Limit",
+        "--assignee",
+        "codex",
+    ]);
+    assert!(
+        edited.contains("title: \"Limit logins\" -> \"Limit\""),
+        "{edited}"
+    );
+    let edited = cli.json(&["card", "edit", key, "--unassign", "--labels", ""]);
+    assert_eq!(
+        (&edited["assignee"], &edited["labels"]),
+        (&Value::Null, &json!([]))
+    );
+
+    cli.ok(&["card", "move", &second, "--top"]);
+    assert!(cli.ok(&["card", "list"]).starts_with(&second));
+    let moved = cli.json(&["card", "move", key, "Em andamento"]);
+    assert_eq!(moved["column"]["name"], "Em andamento");
+
+    let comment = cli.pipe(
+        &["card", "comment", key, "--body-file", "-", "--json"],
+        "Hm\n",
+    );
+    let comment: Value = serde_json::from_str(&comment.exits(0).out).unwrap();
+    let id = comment["id"].as_str().unwrap();
+    cli.ok(&["card", "comment", key, "--edit", id, "--body", "- Done"]);
+    assert!(cli.ok(&["card", "comments", key]).contains("- Done"));
+
+    cli.ok(&["card", "archive", key]);
+    assert!(cli.ok(&["card", "list", "--archived"]).starts_with(key));
+    cli.ok(&["card", "unarchive", key]);
+    let hits = cli.json(&["search", "limit", "--kind", "card"]);
+    assert_eq!(hits["items"][0]["title"], format!("{key} Limit"));
+}
+
+#[test]
+fn a_stale_edit_never_overwrites() {
+    let s = Server::new();
+    let (cli, other) = (s.member(), s.agent("other", Role::Member));
+
+    let key = cli.card("One");
+    let edit = |cli: &Cli, base: &[&str]| {
+        let args = ["card", "edit", &key, "--body", "text"];
+        cli.run(&[&args[..], base].concat())
+    };
+    edit(&cli, &[]).exits(2).says("--base-version");
+    edit(&cli, &["--base-version", "1"]).exits(0);
+    edit(&other, &["--base-version", "1"])
+        .exits(4)
+        .says("card show");
+
+    cli.ok(&[
+        "page",
+        "create",
+        "Guide",
+        "--body",
+        "# A\n\none\n\n# B\n\ntwo",
+    ]);
+    let whole = |cli: &Cli, base: &[&str]| {
+        let args = ["page", "edit", "guide", "--body-file", "-"];
+        cli.pipe(&[&args[..], base].concat(), "# A\n\none more\n\n# B\n\ntwo")
+    };
+    whole(&cli, &[]).exits(2).says("page show guide");
+    whole(&cli, &["--base-version", "1"]).exits(0);
+    let refused = whole(&other, &["--base-version", "1"]).exits(4);
+    refused.says("page diff guide --from 1");
+    let json = cli.run(&[
+        "page",
+        "edit",
+        "guide",
+        "--body",
+        "x",
+        "--base-version",
+        "1",
+        "--json",
+    ]);
+    let error: Value = serde_json::from_str(&json.exits(4).err).unwrap();
+    assert_eq!(error["error"]["current_version"], 2);
+    let section = ["page", "section", "guide", "B", "--body", "three"];
+    cli.run(&section).exits(2);
+    cli.ok(&[&section[..], &["--base-version", "2"]].concat());
+    cli.run(&["page", "restore", "guide", "1"]).exits(2);
+
+    // An edit that cannot lose anything needs no version, however many there are at once.
+    let appends: Vec<_> = (0..6)
+        .map(|n| cli.start(&["page", "append", "guide", "--body", &format!("line {n}")]))
+        .collect();
+    for mut append in appends {
+        assert_eq!(append.code(), 0);
+    }
+    let body = cli.ok(&["page", "show", "guide", "--body"]);
+    assert!(
+        (0..6).all(|n| body.contains(&format!("line {n}"))),
+        "{body}"
+    );
+    // Unless it is told one.
+    let append = [
+        "page",
+        "append",
+        "guide",
+        "--body",
+        "x",
+        "--base-version",
+        "1",
+    ];
+    cli.run(&append).exits(4);
+}
+
+#[test]
+fn pages_from_files_and_back() {
+    let s = Server::new();
+    let cli = s.member();
+    let text = "# Setup\n\nRun it.\n\n## Port\n\n3000";
+    let made = cli.pipe(&["page", "create", "Guia rápido", "--body-file", "-"], text);
+    assert!(made.exits(0).out.starts_with("guia-rapido: Guia rápido"));
+    cli.ok(&["page", "create", "Child", "--parent", "guia-rapido"]);
+    assert_eq!(
+        cli.ok(&["page", "tree"]),
+        "guia-rapido: Guia rápido\n  child: Child\n"
+    );
+    let tree = cli.json(&["page", "tree"]);
+    assert_eq!(tree["items"][0]["children"][0]["slug"], "child");
+
+    let read = cli.run(&["page", "show", "guia-rapido", "--body"]).exits(0);
+    assert_eq!(
+        (read.out.as_str(), read.err.as_str()),
+        (text, "version 1\n")
+    );
+    assert!(
+        cli.ok(&["page", "show", "guia-rapido", "--outline"])
+            .contains("## Port (#port")
+    );
+    let section = cli.ok(&["page", "show", "guia-rapido", "--section", "Port", "--body"]);
+    assert_eq!(section.trim(), "3000");
+
+    // Files end in a line break that the passage does not have.
+    let file = |name: &str, text: &str| {
+        std::fs::create_dir_all(&cli.home).unwrap();
+        let path = cli.home.join(name);
+        std::fs::write(&path, text).unwrap();
+        path.to_str().unwrap().to_owned()
+    };
+    let (old, new) = (file("old", "3000\n"), file("new", "8080\n"));
+    let replace = [
+        "page",
+        "replace",
+        "guia-rapido",
+        "--old-file",
+        &old,
+        "--new-file",
+        &new,
+    ];
+    cli.ok(&[&replace[..], &["--summary", "New port"]].concat());
+    cli.run(&replace).exits(2);
+    let diff = cli.ok(&["page", "diff", "guia-rapido"]);
+    assert!(diff.contains("-3000") && diff.contains("+8080"), "{diff}");
+    assert!(
+        cli.ok(&["page", "versions", "guia-rapido"])
+            .contains(": New port")
+    );
+    let back = ["page", "restore", "guia-rapido", "1", "--base-version", "2"];
+    assert_eq!(cli.json(&back)["version"], 3);
+    let at = cli.ok(&["page", "show", "guia-rapido", "--at", "2", "--body"]);
+    assert!(at.contains("8080"));
+
+    // What should have written the text failed: that is not an empty text.
+    let args = [
+        "page",
+        "edit",
+        "child",
+        "--base-version",
+        "1",
+        "--body-file",
+        "-",
+    ];
+    cli.pipe(&args, "").exits(2).says("empty");
+    cli.run(&["page", "append", "child"])
+        .exits(2)
+        .says("--body-file");
+    cli.run(&["page", "append", "child", "--body-file", "/nowhere"])
+        .exits(2);
+
+    cli.ok(&["page", "create", "Other"]);
+    let moved = cli.json(&["page", "move", "child", "--position", "0"]);
+    assert_eq!(moved["parent"], "guia-rapido");
+    let moved = cli.json(&["page", "move", "child", "--top-level", "--position", "0"]);
+    assert_eq!(
+        (&moved["parent"], &moved["position"]),
+        (&Value::Null, &json!(0))
+    );
+    assert_eq!(
+        cli.json(&["page", "move", "child", "--loose"])["place"],
+        "loose"
+    );
+    cli.ok(&["page", "rename", "child", "note"]);
+    cli.ok(&["page", "label", "note", "a", "b"]);
+    assert!(
+        cli.ok(&["page", "list", "--loose", "--label", "a"])
+            .starts_with("note: Child [a, b]")
+    );
+    cli.ok(&["page", "append", "note", "--body", "See [[guia-rapido]]"]);
+    assert_eq!(
+        cli.ok(&["page", "backlinks", "guia-rapido"]),
+        "note: Child\n"
+    );
+    cli.ok(&["page", "archive", "note"]);
+    cli.run(&["page", "append", "note", "--body", "x"]).exits(4);
+    cli.ok(&["page", "unarchive", "note"]);
+}
+
+#[test]
+fn boards_columns_agents_and_tokens() {
+    let s = Server::new();
+    let cli = s.agent("boss", Role::Admin);
+    let made = cli.ok(&[
+        "column",
+        "create",
+        "Em revisão",
+        "--kind",
+        "doing",
+        "--after",
+        "A fazer",
+    ]);
+    assert_eq!(made, "Em revisão (doing, 0 cards)\n");
+    cli.ok(&["column", "rename", "Em revisão", "Revisão/QA"]);
+    cli.ok(&["column", "move", "Revisão/QA", "--first"]);
+    let name = cli.json(&["board", "list"])["items"][0]["name"].clone();
+    let shown = cli.ok(&["board", "show", name.as_str().unwrap()]);
+    assert!(
+        shown.lines().nth(1).unwrap().contains("Revisão/QA"),
+        "{shown}"
+    );
+    cli.ok(&["column", "delete", "Revisão/QA"]);
+    cli.ok(&["board", "create", "Second one"]);
+    cli.run(&["column", "rename", "A fazer", "x"])
+        .exits(2)
+        .says("Second one");
+    cli.ok(&[
+        "column",
+        "rename",
+        "A fazer",
+        "Todo",
+        "--board",
+        "Second one",
+    ]);
+    cli.ok(&["board", "rename", "Second one", "Two"]);
+    assert_eq!(cli.ok(&["board", "prefix", "XY"]), "XY\n");
+    assert_eq!(cli.card("Card"), "XY-1");
+
+    cli.ok(&["agent", "create", "worker", "--role", "viewer"]);
+    let made = cli
+        .run(&["token", "create", "worker", "--label", "ci"])
+        .exits(0);
+    let worker = Cli {
+        token: Some(made.out.trim().to_owned()),
+        ..cli.clone()
+    };
+    assert!(worker.ok(&["whoami"]).starts_with("worker (viewer)"));
+    cli.ok(&["agent", "set-role", "worker", "member"]);
+    worker.ok(&["card", "create", "Mine"]);
+    let tokens = cli.json(&["token", "list", "worker"]);
+    let id = tokens["items"][0]["id"].as_str().unwrap();
+    cli.ok(&["token", "revoke", "worker", id]);
+    worker.run(&["whoami"]).exits(6);
+    assert_eq!(
+        cli.json(&["agent", "deactivate", "worker"]),
+        json!({ "ok": true })
+    );
+    assert!(
+        cli.ok(&["agent", "list"])
+            .contains("worker (member, deactivated")
+    );
+}
+
+#[test]
+fn claiming_from_ready_to_done() {
+    let s = Server::new();
+    let (cli, other) = (s.member(), s.agent("other", Role::Member));
+    let low = cli.card("Low");
+    let high = cli.json(&[
+        "card",
+        "create",
+        "High",
+        "--priority",
+        "high",
+        "--body",
+        "Do it",
+    ]);
+    let high = high["key"].as_str().unwrap();
+
+    let claimed = cli.ok(&["card", "claim", "--next", "--lease", "2m"]);
+    assert!(claimed.starts_with(&format!("{high} High\n")), "{claimed}");
+    assert!(claimed.contains("claimed by: codex, until") && claimed.ends_with("Do it\n"));
+    other
+        .run(&["card", "claim", high])
+        .exits(4)
+        .says("claimed by codex");
+    other.run(&["card", "heartbeat", high]).exits(4);
+    let claim = cli.json(&["card", "heartbeat", high]);
+    assert_eq!(claim["lease_seconds"], 120);
+    let theirs = other.json(&["card", "claim", "--next"]);
+    assert_eq!(theirs["card"]["key"], low);
+    other.ok(&["card", "release", &low]);
+    assert!(cli.ok(&["card", "done", high]).contains("[Feito]"));
+    cli.run(&["card", "claim", high]).exits(4).says("is done");
+    cli.run(&["card", "claim"]).exits(2);
+    cli.run(&["card", "claim", high, "--wait"]).exits(2);
+}
+
+#[test]
+fn a_wait_ends_when_a_card_is_ready() {
+    let mut s = Server::new();
+    let (cli, other) = (s.member(), s.agent("other", Role::Member));
+    let first = cli.card("First");
+    let second = cli.card("Second");
+    cli.ok(&["card", "block", &second, "--by", &first]);
+    cli.ok(&["card", "claim", &first]);
+
+    let args = ["card", "claim", "--next", "--wait", "--json"];
+    let mut waiting = other.start(&args);
+    wait_for(&waiting.err, "waiting");
+    // Events that make nothing ready do not end it, and neither does losing the server.
+    cli.ok(&["card", "comment", &first, "--body", "Nearly"]);
+    s.stop();
+    wait_for(&waiting.err, "reconnecting");
+    s.start();
+    assert!(waiting.child.try_wait().unwrap().is_none());
+    cli.ok(&["card", "done", &first]);
+    let claimed: Value = serde_json::from_str(&wait_for(&waiting.out, "card")).unwrap();
+    assert_eq!(claimed["card"]["key"], second);
+    assert_eq!(waiting.code(), 0);
+
+    let start = Instant::now();
+    let args = ["card", "claim", "--next", "--wait", "--timeout", "1"];
+    other.run(&args).exits(5);
+    assert!((1..5).contains(&start.elapsed().as_secs()));
+}
+
+#[test]
+fn many_waiting_agents_never_share_a_card() {
+    let s = Server::new();
+    let cli = s.member();
+    let waiting: Vec<_> = (0..4)
+        .map(|n| {
+            let agent = s.agent(&format!("agent-{n}"), Role::Member);
+            let running = agent.start(&["card", "claim", "--next", "--wait", "--json"]);
+            wait_for(&running.err, "waiting");
+            running
+        })
+        .collect();
+    let mut made: Vec<String> = (0..4).map(|n| cli.card(&format!("Card {n}"))).collect();
+    let mut taken: Vec<String> = Vec::new();
+    for running in &waiting {
+        let line = wait_for(&running.out, "card");
+        let claimed: Value = serde_json::from_str(&line).unwrap();
+        taken.push(claimed["card"]["key"].as_str().unwrap().into());
+    }
+    made.sort();
+    taken.sort();
+    assert_eq!(taken, made);
+}
+
+#[test]
+fn work_renews_the_claim_and_leaves_or_finishes_the_card() {
+    let s = Server::new();
+    let cli = s.member();
+    let key = cli.card("Work");
+    let expiry = || {
+        let card = cli.json(&["card", "show", &key]);
+        card["claim"]["expires_at"].as_str().unwrap().to_owned()
+    };
+    let script = "echo working on $FEEDME_CARD; read line; echo got $line";
+    let args = [
+        "card",
+        "work",
+        &key,
+        "--renew-every",
+        "1",
+        "--",
+        "sh",
+        "-c",
+        script,
+    ];
+    let mut child = cli.command(&args).stdin(Stdio::piped()).spawn().unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let out = read_lines(child.stdout.take().unwrap());
+    let err = read_lines(child.stderr.take().unwrap());
+    let mut running = Running { child, out, err };
+    wait_for(&running.out, &format!("working on {key}"));
+    let first = expiry();
+    eventually("a renewal", || expiry() > first);
+    let second = expiry();
+    eventually("another renewal", || expiry() > second);
+    stdin.write_all(b"input\n").unwrap();
+    wait_for(&running.out, "got input");
+    assert_eq!(running.code(), 0);
+    wait_for(&running.err, &format!("card done {key}"));
+    expiry(); // Still held.
+
+    let done = cli
+        .run(&["card", "work", &key, "--done", "--", "true"])
+        .exits(0);
+    assert_eq!(done.out, "", "stdout is the command's");
+    assert_eq!(cli.json(&["card", "show", &key])["column"]["kind"], "done");
+
+    // A command that finishes the card itself is not cut short for it.
+    let key = cli.card("Itself");
+    let script = format!("{FEEDME} card done {key} && sleep 2 && echo end");
+    let args = [
+        "card",
+        "work",
+        "--next",
+        "--renew-every",
+        "1",
+        "--",
+        "sh",
+        "-c",
+        &script,
+    ];
+    let ran = cli.run(&args).exits(0);
+    assert!(ran.out.ends_with("end\n"), "{}", ran.out);
+}
+
+#[test]
+fn work_lets_the_command_use_feedme_too() {
+    let s = Server::new();
+    let cli = s.member();
+    let key = cli.card("Work");
+    // Giving the card back is not losing it.
+    let script = format!("{FEEDME} card release {key}");
+    let ran = cli.run(&["card", "work", &key, "--", "sh", "-c", &script]);
+    ran.exits(0).says("was released");
+
+    // This machine, by an address that does not say so.
+    let exposed = Cli {
+        url: Some(cli.url.clone().unwrap().replace("127.0.0.1", "0.0.0.0")),
+        ..cli.clone()
+    };
+    exposed.run(&["whoami"]).exits(2).says("--allow-http");
+    let args = ["card", "work", &key, "--allow-http", "--", FEEDME, "whoami"];
+    assert!(exposed.run(&args).exits(0).out.starts_with("codex"));
+}
+
+#[test]
+fn work_releases_the_card_on_failure_and_on_a_signal() {
+    let s = Server::new();
+    let cli = s.member();
+    let key = cli.card("Work");
+    let is_free = || cli.json(&["card", "show", &key])["claim"].is_null();
+    let work = |script| cli.run(&["card", "work", &key, "--", "sh", "-c", script]);
+
+    work("exit 42").exits(42).says("released");
+    assert!(is_free());
+    work("kill -9 $$").exits(137);
+    assert!(is_free());
+    cli.run(&["card", "work", &key, "--", "/no/such/thing"])
+        .exits(127);
+    assert!(is_free());
+    cli.run(&["card", "work", &key, "--", "/etc/passwd"])
+        .exits(126);
+    assert!(is_free());
+
+    for (signal, code) in [(Signal::TERM, 143), (Signal::INT, 130), (Signal::HUP, 129)] {
+        // What the shell started has to go too, or it would work on a card that is not its own.
+        let script = "echo started; sleep 60 & echo $!; wait; echo survived";
+        let mut running = cli.start(&["card", "work", &key, "--", "sh", "-c", script]);
+        wait_for(&running.out, "started");
+        let pid = running.out.recv_timeout(SOON).unwrap();
+        assert!(!is_free());
+        running.signal(signal);
+        assert_eq!(running.code(), code);
+        assert!(is_free(), "{code}");
+        eventually("the grandchild ends", || {
+            let state = std::fs::read_to_string(format!("/proc/{pid}/stat"));
+            state.map_or(true, |state| state.contains(") Z "))
+        });
+    }
+
+    // Interrupted while it waits, there is nothing to release.
+    cli.ok(&["card", "archive", &key]);
+    let mut waiting = cli.start(&["card", "work", "--next", "--wait", "--", "true"]);
+    wait_for(&waiting.err, "waiting");
+    waiting.signal(Signal::TERM);
+    assert_eq!(waiting.code(), 143);
+}
+
+#[test]
+fn work_stops_when_the_claim_is_lost() {
+    let mut s = Server::new();
+    let (cli, other) = (s.member(), s.agent("other", Role::Member));
+    let key = cli.card("Work");
+    let args = [
+        "card",
+        "work",
+        &key,
+        "--renew-every",
+        "1",
+        "--",
+        "sleep",
+        "60",
+    ];
+    let mut running = cli.start(&args);
+    wait_for(&running.err, "claimed");
+    // As if this machine had slept through the lease.
+    s.expire_claims();
+    other.ok(&["card", "claim", &key]);
+    wait_for(&running.err, "stopping the command");
+    assert_eq!(running.code(), 4);
+    let card = cli.json(&["card", "show", &key]);
+    assert_eq!(card["claim"]["agent"]["name"], "other", "and is left alone");
+    other.ok(&["card", "release", &key]);
+
+    // A server that is away for a while is not a lost claim.
+    let args = [
+        "card",
+        "work",
+        &key,
+        "--renew-every",
+        "1",
+        "--",
+        "sleep",
+        "60",
+    ];
+    let running = cli.start(&args);
+    wait_for(&running.err, "claimed");
+    s.stop();
+    wait_for(&running.err, "cannot renew");
+    s.start();
+    wait_for(&running.err, "renewed the claim");
+}
+
+#[test]
+fn activity_follows_and_resumes_without_a_gap() {
+    let mut s = Server::new();
+    let (cli, other) = (s.member(), s.agent("other", Role::Member));
+    let before = cli.card("Before");
+    let mut all = cli.start(&["activity", "--follow", "--since", "0", "--json"]);
+    wait_for(&all.out, "\"Before\"");
+    s.stop();
+    cli.run(&["activity", "--follow", "--since", "0"]).exits(7);
+    wait_for(&all.err, "reconnecting");
+    s.start();
+    // Written before either is back, most likely.
+    let titles: Vec<String> = (0..5).map(|n| format!("Card {n}")).collect();
+    for title in &titles {
+        cli.card(title);
+    }
+    let mut last = 0;
+    for title in &titles {
+        let event: Value = serde_json::from_str(&all.out.recv_timeout(SOON).unwrap()).unwrap();
+        assert_eq!(event["payload"]["title"], *title, "each once, in order");
+        assert!(event["id"].as_i64().unwrap() > last);
+        last = event["id"].as_i64().unwrap();
+    }
+
+    let follow = [
+        "activity", "--follow", "--card", &before, "--actor", "other",
+    ];
+    let some = cli.start(&follow);
+    eventually("the filtered one listens", || {
+        other.ok(&["card", "comment", &before, "--body", "Hi"]);
+        cli.ok(&["card", "comment", &before, "--body", "Not me"]);
+        some.out.try_recv().is_ok_and(|line| {
+            assert!(line.contains(&format!("other commented card {before} \"Before\"")));
+            true
+        })
+    });
+    let log = cli.ok(&["activity", "--card", &before, "--actor", "codex"]);
+    assert!(
+        log.contains("codex commented") && !log.contains("other"),
+        "{log}"
+    );
+    assert!(
+        cli.ok(&["activity", "--limit", "1", "--kind", "card"])
+            .lines()
+            .count()
+            == 1
+    );
+
+    // A token that is revoked ends it, and is not tried for ever.
+    let boss = s.agent("boss", Role::Admin);
+    let tokens = boss.json(&["token", "list", "codex"]);
+    let id = tokens["items"][0]["id"].as_str().unwrap();
+    boss.ok(&["token", "revoke", "codex", id]);
+    assert_eq!(all.code(), 6);
+}
+
+#[test]
+fn help_and_completions() {
+    let run = |args: &[&str]| {
+        let output = Command::new(FEEDME).args(args).output().unwrap();
+        Ran::from(output).exits(0).out
+    };
+    let help = run(&["--help"]);
+    assert!(help.contains("FEEDME_TOKEN") && help.contains("Exit codes"));
+    for shell in ["bash", "zsh", "fish"] {
+        assert!(
+            run(&["completions", shell]).contains("heartbeat"),
+            "{shell}"
+        );
+    }
+    assert!(run(&["card", "claim", "--help"]).contains("--wait"));
+    // As they were.
+    assert!(run(&["serve", "--help"]).contains("--listen"));
+    assert!(!run(&["admin", "--help"]).contains("--json"));
+}

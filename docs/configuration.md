@@ -11,9 +11,11 @@
 | | `RUST_LOG` | `info` | Log filter |
 
 `feedme mcp`, the [bridge for agents](mcp.md#clients-that-only-run-commands), runs beside the agent and
-takes only these:
+takes only these, as do the [agents' commands](cli.md):
 
 | Option | Environment | |
 |---|---|---|
 | `--url` | `FEEDME_URL` | The server's address, without `/mcp` |
 | | `FEEDME_TOKEN` | The agent's token. Not an option, since other users of the machine can see those |
+| `--allow-http` | `FEEDME_ALLOW_HTTP` | Allow plain `http://` to another machine, where the token can be read on the way |
+| | `FEEDME_CONFIG` | The file that `feedme login` writes, read for what is not set above |
