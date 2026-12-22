@@ -18,7 +18,7 @@ use super::{schema, text};
 use crate::page::{Page, PageRequest};
 use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
 use crate::service::board::claims::{self, ClaimRequest};
-use crate::service::board::{Kind, Place, Priority, boards, comments};
+use crate::service::board::{Kind, Place, Priority, boards, comments, pages};
 use crate::service::wiki::{
     self, Content, Edit, Move, NewPage, NewSection, Replace, Restore, View,
 };
@@ -112,7 +112,7 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "get_card",
             Reads,
-            "One card in full: description, claim, blockers and latest comments.",
+            "One card in full: description, claim, blockers, linked pages and latest comments.",
             get_card,
         ),
         tool(
@@ -124,9 +124,10 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "update_card",
             Changes(true),
-            "Change a card's fields, move or archive it, or add or remove a blocker. What you leave \
-             out stays. While another agent holds the card, only labels, priority and place can \
-             change. To finish a card you hold use update_claim.",
+            "Change a card's fields, move or archive it, add or remove a blocker, or link or unlink \
+             a page. What you leave out stays. While another agent holds the card, its title, \
+             description, assignee, column, blockers and archiving cannot change. To finish a card \
+             you hold use update_claim.",
             update_card,
         ),
         tool(
@@ -206,6 +207,13 @@ pub fn advise(tool: &str, error: &Error) -> String {
         Error::NotFound("version") => "activity with `page` lists its versions",
         Error::NotFound("board" | "column") => "overview lists the boards and their columns",
         Error::NotFound("blocker") => "get_card lists the blockers it has",
+        Error::NotFound("link") => "get_card lists the pages it has",
+        Error::Invalid { field: "card", .. } => "search or list_cards finds its key",
+        Error::Conflict(message)
+            if tool == "update_card" && message.starts_with("this page is archived") =>
+        {
+            "organize_page archived=false brings it back"
+        }
         Error::Invalid {
             field: "section", ..
         } => "read_page with outline=true lists the headings",
@@ -576,6 +584,10 @@ struct UpdateCard {
     add_blocker: Option<String>,
     /// Goes alone, with `card`
     remove_blocker: Option<String>,
+    /// Slug of a page about this card. Goes alone, with `card`
+    link_page: Option<String>,
+    /// Goes alone, with `card`
+    unlink_page: Option<String>,
 }
 
 fn update_card(call: &Call, args: UpdateCard) -> Result<String> {
@@ -602,18 +614,28 @@ fn update_card(call: &Call, args: UpdateCard) -> Result<String> {
         || patch.column.is_some()
         || patch.place.is_some()
         || patch.archived.is_some();
-    let card = match (args.add_blocker, args.remove_blocker) {
-        (None, None) if patches => cards::update(app, actor, ws, &args.card, patch)?,
-        (Some(blocker), None) if !patches => {
-            cards::add_blocker(app, actor, ws, &args.card, &blocker)?
+    let links = (
+        args.add_blocker,
+        args.remove_blocker,
+        args.link_page,
+        args.unlink_page,
+    );
+    let key = args.card.as_str();
+    let card = match links {
+        (None, None, None, None) if patches => cards::update(app, actor, ws, key, patch)?,
+        (Some(blocker), None, None, None) if !patches => {
+            cards::add_blocker(app, actor, ws, key, &blocker)?
         }
-        (None, Some(blocker)) if !patches => {
-            cards::remove_blocker(app, actor, ws, &args.card, &blocker)?
+        (None, Some(blocker), None, None) if !patches => {
+            cards::remove_blocker(app, actor, ws, key, &blocker)?
         }
-        (None, None) => return Err(bad("say what to change")),
+        (None, None, Some(page), None) if !patches => pages::link(app, actor, ws, key, &page)?,
+        (None, None, None, Some(page)) if !patches => pages::unlink(app, actor, ws, key, &page)?,
+        (None, None, None, None) => return Err(bad("say what to change")),
         _ => {
             return Err(bad(
-                "nothing was changed: add_blocker and remove_blocker each go in a call of their own",
+                "nothing was changed: add_blocker, remove_blocker, link_page and unlink_page each \
+                 go in a call of their own",
             ));
         }
     };
@@ -822,6 +844,7 @@ fn read_page(call: &Call, args: ReadPage) -> Result<String> {
     };
     let read = wiki::get(app, actor, ws, page, view)?;
     let mut head = text::page(&read.info);
+    text::page_cards(&mut head, &read.cards);
     let body = match read.content {
         Content::Body(body) if body.is_empty() => "empty".into(),
         Content::Body(body) => body,
@@ -850,6 +873,8 @@ struct CreatePage {
     position: Option<usize>,
     /// A report or note outside the tree
     loose: Option<bool>,
+    /// Key of a card to link it to, such as the one it reports on
+    card: Option<String>,
 }
 
 fn create_page(call: &Call, args: CreatePage) -> Result<String> {
@@ -861,7 +886,7 @@ fn create_page(call: &Call, args: CreatePage) -> Result<String> {
         place: wiki_place(args.loose.unwrap_or(false)),
         parent: args.parent,
         position: args.position,
-        card: None,
+        card: args.card,
     };
     let page = wiki::create(call.app, call.actor, call.ws, new)?;
     Ok(text::page(&page))

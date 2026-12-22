@@ -121,13 +121,14 @@ Each call gives up after 30 seconds, 10 of them to connect.
 | `card move CARD [COLUMN]` | A place: `--top`, `--bottom`, `--before CARD` or `--after CARD` |
 | `card comments CARD`, `card comment CARD` | `--body`; `--edit ID` changes one of yours |
 | `card block CARD --by CARD`, `card unblock …` | |
+| `card link CARD --page PAGE`, `card unlink …` | A page [about the card](api.md#pages-of-a-card), which `card show` and `page show` list |
 | `card claim CARD`, `card claim --next` | `--label --board --wait --timeout --lease 15m` |
 | `card heartbeat`, `release`, `done CARD` | `heartbeat --lease` |
 | `card work CARD -- COMMAND`, `card work --next …` | As `claim`, and `--done --renew-every` |
 | `card archive`, `card unarchive CARD` | |
 | `page tree`, `page list` | `--loose --label --archived` |
 | `page show PAGE` | `--outline`, `--section HEADING`, `--at VERSION`, `--body` |
-| `page create TITLE` | `--body --slug --labels --parent --position --loose` |
+| `page create TITLE` | `--body --slug --labels --parent --position --loose`; `--card CARD` links it, as for a report |
 | `page edit PAGE` | `--title --body --base-version --summary` |
 | `page append PAGE` | `--body` |
 | `page replace PAGE` | `--old --new`, or `--old-file --new-file` |
