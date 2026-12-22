@@ -462,17 +462,17 @@ fn an_archived_board_keeps_its_cards_out_of_the_way() {
 
     // Its card can be read, but is not listed, ready, claimed, or joined by others.
     assert!(!get(&w, &there).ready);
-    assert_eq!(keys(&w, CardFilter::default()), [here.clone()]);
+    assert_eq!(keys(&w, CardFilter::default()), [here.as_str()]);
     let on = |board: &str| CardFilter {
         board: Some(board.into()),
         ..CardFilter::default()
     };
-    assert_eq!(keys(&w, on("Outro")), [there.clone()]);
+    assert_eq!(keys(&w, on("Outro")), [there.as_str()]);
     let in_column = CardFilter {
         column: Some(other.columns[1].id.clone()),
         ..CardFilter::default()
     };
-    assert_eq!(keys(&w, in_column), [there.clone()]);
+    assert_eq!(keys(&w, in_column), [there.as_str()]);
     assert_eq!(cards::count_available(app, &bot, "casa").unwrap(), 1);
     assert_eq!(code(claim(&w, &bot, this(&there))), "conflict");
     let column = &other.columns[0].id;
