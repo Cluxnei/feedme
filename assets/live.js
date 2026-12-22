@@ -144,9 +144,9 @@
     if (location.pathname === '/login') history.replaceState(null, '', form.action);
     const field = form.elements.body;
     const key = `draft:${author}:${form.getAttribute('action')}`;
-    const notice = form.querySelector('[hidden]');
+    const notice = form.querySelector('.notice');
     const draft = localStorage[key];
-    if (notice && draft && draft !== field.value) {
+    if (notice.hidden && draft && draft !== field.value) {
       field.value = draft;
       notice.hidden = false;
       // Straight back from the login page, or in another language: go on where they were.
@@ -155,7 +155,10 @@
     }
     field.addEventListener('input', () => {
       if (field.value) localStorage[key] = field.value;
-      else delete localStorage[key];
+      else {
+        delete localStorage[key];
+        notice.hidden = true;
+      }
     });
     form.addEventListener('submit', () => { sessionStorage.sent = `${location.href} ${key}`; });
   }
