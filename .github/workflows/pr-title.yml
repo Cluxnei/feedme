@@ -9,10 +9,7 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: pr-title-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
+# No `concurrency`: a push and an edit at the same time would leave a cancelled run of a required check.
 jobs:
   title:
     runs-on: ubuntu-latest
