@@ -16,6 +16,7 @@ pub mod markdown;
 pub mod search;
 pub mod shell;
 pub mod tree;
+pub mod wiki;
 
 pub use avatar::{Who, avatar};
 pub use basics::{Status, empty_state, relative_time, status, tag};
@@ -40,6 +41,7 @@ pub fn samples() -> Vec<Sample> {
         markdown::samples(),
         tree::samples(),
         diff::samples(),
+        wiki::samples(),
         activity::samples(),
         comment::samples(),
         search::samples(),
