@@ -205,7 +205,6 @@ fi
     grep -q left_behind || fail "the failed migration is still in the database"
 passed "a failed migration is rolled back, database included"
 
-deploy 1.0.0 >/dev/null 2>&1 || true
 docker stop "$name-feedme-1" >/dev/null
 host "echo '1.2.0 ${releases[1.2.0]} 1.1.0 ${releases[1.1.0]} -' >deploying"
 succeeds 'interrupted' deploy 1.1.0
