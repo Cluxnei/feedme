@@ -1,5 +1,8 @@
 //! Comments on cards, in markdown. A comment is edited by its author only, and never deleted.
 
+use std::collections::HashMap;
+
+use pulldown_cmark::{Event, Parser, TagEnd};
 use rusqlite::{Connection, OptionalExtension, Row};
 use serde::Serialize;
 use serde_json::json;
@@ -9,11 +12,13 @@ use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
 use crate::service::search::Entry;
+use crate::service::wiki::text::OPTIONS;
 use crate::service::{new_id, query_all};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 
 const BODY_MAX: usize = 20_000;
+const OPENING_MAX: usize = 140;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Comment {
@@ -100,6 +105,79 @@ pub fn list(
     })
 }
 
+/// How the comments with these ids begin, as they are now, by id. One query however many they are.
+/// The ones of other workspaces, or with nothing to read, are left out.
+pub fn openings(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    ids: &[&str],
+) -> Result<HashMap<String, String>> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let rows = query_all(
+            connection,
+            "SELECT cc.id, substr(cc.body, 1, 2000)
+             FROM card_comments cc JOIN cards c ON c.id = cc.card_id
+             WHERE c.workspace_id = ?1 AND cc.id IN (SELECT value FROM json_each(?2))",
+            (&access.workspace.id, json!(ids).to_string()),
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        )?;
+        let openings = rows
+            .into_iter()
+            .map(|(id, body)| (id, opening(&body)))
+            .filter(|(_, line)| !line.is_empty());
+        Ok(openings.collect())
+    })
+}
+
+/// The first line of a markdown text that says something, without its marks, cut near `OPENING_MAX`.
+fn opening(body: &str) -> String {
+    let mut line = String::new();
+    for event in Parser::new_ext(body, OPTIONS) {
+        match event {
+            Event::Text(text) | Event::Code(text) => {
+                let ends = text.trim_start().contains('\n');
+                line.push_str(if ends {
+                    text.trim_start().lines().next().unwrap_or("")
+                } else {
+                    &text
+                });
+                if !ends {
+                    continue;
+                }
+            }
+            Event::SoftBreak | Event::HardBreak => {}
+            Event::End(
+                TagEnd::Emphasis
+                | TagEnd::Strong
+                | TagEnd::Strikethrough
+                | TagEnd::Link
+                | TagEnd::Image,
+            ) => continue,
+            Event::End(_) => {}
+            _ => continue,
+        }
+        if !line.trim().is_empty() {
+            break;
+        }
+    }
+    let line = line.trim();
+    let Some((end, _)) = line.char_indices().nth(OPENING_MAX) else {
+        return line.to_owned();
+    };
+    // Between words, unless the last one is so long that little would be left.
+    let cut = &line[..end];
+    let cut = match cut.rfind(' ') {
+        Some(space) if space > end / 2 => &cut[..space],
+        _ => cut,
+    };
+    format!("{}…", cut.trim_end_matches([' ', ',', '.', ':', ';']))
+}
+
 pub fn create(app: &App, actor: &Actor, slug: &str, card: &str, body: String) -> Result<Comment> {
     app.write(|tx| {
         let access = open(tx, actor, slug)?;
@@ -152,4 +230,39 @@ pub fn edit(
         )?;
         find(tx, &card.id, &comment.id)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::opening;
+
+    #[test]
+    fn the_opening_is_the_first_line_in_plain_text() {
+        for (body, line) in [
+            ("Done.", "Done."),
+            ("\n\n## The **result**\n\nIt works", "The result"),
+            (
+                "See `a.rs` and [the docs](https://x.y)\nthen more",
+                "See a.rs and the docs",
+            ),
+            ("- [ ] first\n- second", "first"),
+            ("```sh\ncargo test\ncargo fmt\n```", "cargo test"),
+            ("| a | b |\n|---|---|\n| c | d |", "a"),
+            ("<!-- note -->\n\n***\n\nafter", "after"),
+            ("***", ""),
+        ] {
+            assert_eq!(opening(body), line, "{body}");
+        }
+    }
+
+    #[test]
+    fn a_long_opening_is_cut_between_words() {
+        let cut = opening(&"ação ".repeat(60));
+        assert!(
+            cut.ends_with("ação…") && cut.chars().count() <= 141,
+            "{cut}"
+        );
+        assert_eq!(opening(&"é".repeat(300)), format!("{}…", "é".repeat(140)));
+        assert_eq!(opening(&"é".repeat(140)), "é".repeat(140));
+    }
 }

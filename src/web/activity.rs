@@ -2,13 +2,16 @@ use axum::extract::{Query, State};
 use axum::{Router, routing::get};
 use maud::{Html, html};
 
+use std::collections::HashMap;
+
 use super::{Cx, WebResult, board, wiki};
 use crate::page::{Page, PageRequest};
-use crate::service::events::{self, Event, Filter};
+use crate::service::board::comments;
+use crate::service::events::{self, Event, EventActor, Filter};
 use crate::ui::activity::{activity_item, activity_list};
-use crate::ui::shell::{Nav, page_header};
-use crate::ui::{Who, empty_state, live_region};
-use crate::{App, Language};
+use crate::ui::shell::{Nav, page_header_with};
+use crate::ui::{Author, Who, empty_state, live_region};
+use crate::{App, Language, Result};
 
 pub fn router() -> Router<App> {
     Router::new()
@@ -34,12 +37,35 @@ async fn show(
             p { a href=(feed_url(&cx, "activity", &filter, None)) { (back_to_latest(cx.lang)) } }
         }
     };
-    let title = cx.lang.pick("Activity", "Atividade");
+    let whose = whose(&app, &cx, &filter).await?;
+    let title = match &whose {
+        Some(EventActor { name, .. }) => cx.lang.pick(
+            format!("Activity of {name}"),
+            format!("Atividade de {name}"),
+        ),
+        None => cx.lang.pick("Activity", "Atividade").to_owned(),
+    };
+    let all = html! {
+        @if filter.actor.is_some() || filter.subject_type.is_some() || filter.subject_id.is_some() {
+            a.action href=(cx.path("activity")) { (cx.lang.pick("All activity", "Toda a atividade")) }
+        }
+    };
     Ok(cx.page(
-        title,
+        &title,
         Nav::Activity,
-        html! { (page_header(cx.lang, title, newest)) (content) },
+        html! { (page_header_with(cx.lang, &title, newest, all)) (content) },
     ))
+}
+
+/// Who the page is about, if it is about someone.
+async fn whose(app: &App, cx: &Cx, filter: &Filter) -> WebResult<Option<EventActor>> {
+    let Some(id) = filter.actor.clone() else {
+        return Ok(None);
+    };
+    let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
+    Ok(app
+        .call(move |app| events::find_actor(app, &actor, &slug, &id))
+        .await?)
 }
 
 /// The newest page of the list alone, for the live region.
@@ -48,12 +74,28 @@ async fn feed(State(app): State<App>, cx: Cx, Query(filter): Query<Filter>) -> W
     Ok(render(&cx, &filter, &list))
 }
 
-async fn load(app: &App, cx: &Cx, filter: &Filter, page: PageRequest) -> WebResult<Page<Event>> {
+/// A page of events, and how the comments they tell of begin.
+struct Loaded {
+    events: Page<Event>,
+    quotes: HashMap<String, String>,
+}
+
+async fn load(app: &App, cx: &Cx, filter: &Filter, page: PageRequest) -> WebResult<Loaded> {
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
     let filter = filter.clone();
     Ok(app
-        .call(move |app| events::list(app, &actor, &slug, &filter, &page))
+        .call(move |app| -> Result<_> {
+            let events = events::list(app, &actor, &slug, &filter, &page)?;
+            let ids: Vec<&str> = events.items.iter().filter_map(comment_id).collect();
+            let quotes = comments::openings(app, &actor, &slug, &ids)?;
+            Ok(Loaded { events, quotes })
+        })
         .await?)
+}
+
+/// The comment that an event is about, if it is about one.
+fn comment_id(event: &Event) -> Option<&str> {
+    event.payload["comment_id"].as_str()
 }
 
 fn feed_url(cx: &Cx, path: &str, filter: &Filter, cursor: Option<&str>) -> String {
@@ -71,8 +113,9 @@ fn feed_url(cx: &Cx, path: &str, filter: &Filter, cursor: Option<&str>) -> Strin
     format!("{}{separator}{query}", cx.path(path))
 }
 
-fn render(cx: &Cx, filter: &Filter, list: &Page<Event>) -> Html {
+fn render(cx: &Cx, filter: &Filter, loaded: &Loaded) -> Html {
     let lang = cx.lang;
+    let list = &loaded.events;
     if list.items.is_empty() {
         return empty_state(
             lang.pick("No activity", "Nenhuma atividade"),
@@ -87,7 +130,9 @@ fn render(cx: &Cx, filter: &Filter, list: &Page<Event>) -> Html {
     html! {
         (activity_list(html! {
             @for event in &list.items {
-                (activity_item(lang, event.id, who(event), describe(lang, cx.slug(), event), event.created_at))
+                @let quote = comment_id(event).and_then(|id| loaded.quotes.get(id));
+                @let what = describe(lang, cx.slug(), event);
+                (activity_item(lang, event.id, &by(cx.slug(), event), what, quote.map(String::as_str), event.created_at))
             }
         }))
         @if let Some(cursor) = &list.next_cursor {
@@ -106,12 +151,33 @@ pub fn older(lang: Language) -> &'static str {
     lang.pick("Older", "Mais antigas")
 }
 
+/// All that someone did in the workspace.
+pub fn path_of(ws: &str, id: &str) -> String {
+    format!("/w/{ws}/activity?actor={id}")
+}
+
 /// Whose avatar and name an event shows.
-pub fn who(event: &Event) -> Who<'_> {
-    match event.actor.kind.as_str() {
-        "user" => Who::Human(&event.actor.name),
-        "agent" => Who::Agent(&event.actor.name),
+pub fn by<'a>(ws: &str, event: &'a Event) -> Author<'a> {
+    author(ws, &event.actor)
+}
+
+/// The same, for whatever else has an `EventActor`.
+pub fn author<'a>(ws: &str, actor: &'a EventActor) -> Author<'a> {
+    let who = match actor.kind.as_str() {
+        "user" => Who::Human(&actor.name),
+        "agent" => Who::Agent(&actor.name),
         _ => Who::System,
+    };
+    Author {
+        who,
+        href: actor.id.as_ref().map(|id| path_of(ws, id)),
+    }
+}
+
+/// Someone named inside a sentence. Without a link if the event does not tell their id.
+pub fn named(ws: &str, name: &str, id: Option<&str>) -> Html {
+    html! {
+        em { @if let Some(id) = id { a.who href=(path_of(ws, id)) { (name) } } @else { (name) } }
     }
 }
 
@@ -122,7 +188,7 @@ pub fn who(event: &Event) -> Who<'_> {
 fn describe(lang: Language, ws: &str, event: &Event) -> Html {
     board::describe(lang, ws, event)
         .or_else(|| wiki::describe(lang, ws, event))
-        .or_else(|| describe_admin(lang, event))
+        .or_else(|| describe_admin(lang, ws, event))
         .unwrap_or_else(|| html! { (event.subject.kind) ": " (event.verb) })
 }
 
@@ -136,11 +202,15 @@ fn role_label(lang: Language, role: &str) -> &str {
     }
 }
 
-fn describe_admin(lang: Language, event: &Event) -> Option<Html> {
+fn describe_admin(lang: Language, ws: &str, event: &Event) -> Option<Html> {
     let text = |key: &str| event.payload[key].as_str().unwrap_or("?");
     let em = |key: &str| html! { em { (text(key)) } };
     let role = |key: &str| role_label(lang, text(key));
-    let name = em("name");
+    let name = match event.subject.kind.as_str() {
+        "member" | "agent" => named(ws, text("name"), Some(&event.subject.id)),
+        _ => em("name"),
+    };
+    let agent = named(ws, text("agent"), event.payload["agent_id"].as_str());
     Some(match (event.subject.kind.as_str(), event.verb.as_str()) {
         ("workspace", "created") => lang.pick(
             html! { "created the workspace " (name) },
@@ -182,12 +252,12 @@ fn describe_admin(lang: Language, event: &Event) -> Option<Html> {
             html! { "mudou o papel de " (name) " de " (role("from")) " para " (role("role")) },
         ),
         ("token", "created") => lang.pick(
-            html! { "created the token " (em("label")) " for " (em("agent")) },
-            html! { "criou o token " (em("label")) " para " (em("agent")) },
+            html! { "created the token " (em("label")) " for " (agent) },
+            html! { "criou o token " (em("label")) " para " (agent) },
         ),
         ("token", "revoked") => lang.pick(
-            html! { "revoked the token " (em("label")) " of " (em("agent")) },
-            html! { "revogou o token " (em("label")) " de " (em("agent")) },
+            html! { "revoked the token " (em("label")) " of " (agent) },
+            html! { "revogou o token " (em("label")) " de " (agent) },
         ),
         _ => return None,
     })

@@ -218,8 +218,9 @@ async fn pages_show_only_ones_own_workspaces() {
     }
 
     let (_, activity) = browser.get("/w/casa/activity").await;
-    assert!(activity.contains("criou o agente <em>codex</em> como membro"));
-    assert!(activity.contains("<em>codex</em> de membro para leitor"));
+    assert!(activity.contains("criou o agente <em><a class=\"who\""));
+    assert!(activity.contains(">codex</a></em> como membro"));
+    assert!(activity.contains(">codex</a></em> de membro para leitor"));
     assert!(activity.contains("&lt;b&gt;Casa") && !activity.contains("<b>Casa"));
     assert!(activity.contains("data-live=\"/w/casa/activity/feed\""));
     // The live region swaps in exactly what the page rendered.

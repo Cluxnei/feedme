@@ -32,6 +32,14 @@ pub struct Claim {
     pub expiry_logged: bool,
 }
 
+impl Claim {
+    /// When the agent claimed the card or last renewed the claim. A renewal writes the lease and the
+    /// end that it gives together, so this holds when the lease changes too.
+    pub fn last_sign(&self) -> Timestamp {
+        self.expires_at.plus_seconds(-self.lease_seconds)
+    }
+}
+
 fn check_lease(seconds: i64) -> Result<i64> {
     if LEASE_BOUNDS.contains(&seconds) {
         return Ok(seconds);
