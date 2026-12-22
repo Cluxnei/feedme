@@ -27,7 +27,7 @@ Do not edit these by hand. Change the constants at the top of [`build.py`](../as
 
 - Keep clear space of a quarter of the symbol's width on every side.
 - Smallest size: 16 px for the symbol, 20 px high for the lockup.
-- Keep the square in the text colour and the circle in the accent. In one colour, both take the same one.
+- The square takes the accent and the circle the text colour, as in the product UI: agents are accent-filled squares, humans neutral circles. In one colour, both take the same one.
 - Do not fill the open part, rotate or outline the shapes, add effects, or put the symbol on a photo.
 - The square always means an agent and the circle always means a human, in illustrations too.
 

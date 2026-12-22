@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <style>.a{fill:#23221e}.h{fill:#b8450f}@media(prefers-color-scheme:dark){.a{fill:#eceae3}.h{fill:#ff9a5c}}</style>
+  <style>.a{fill:#b8450f}.h{fill:#23221e}@media(prefers-color-scheme:dark){.a{fill:#ff9a5c}.h{fill:#eceae3}}</style>
   <path class="a" d="M0 12H8A12 12 0 0 0 20 24V32H0Z"/>
   <path class="h" d="M8 12A12 12 0 1 1 20 24V12Z"/>
 </svg>

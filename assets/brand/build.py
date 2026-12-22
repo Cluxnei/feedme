@@ -18,6 +18,7 @@ Renaming the product is a change to NAME. Everything else follows.
 
 import io
 from html import escape
+from math import ceil, floor
 from pathlib import Path
 
 import pathops
@@ -36,7 +37,8 @@ DARK = {"bg": "#161614", "text": "#eceae3", "line": "#33322d", "accent": "#ff9a5
 THEMES = {"light": LIGHT, "dark": DARK}
 
 # Symbol, on a 32-unit grid. All edges are even, so they land on whole pixels at 16 px.
-# The square is the agent, the circle the human, the gap the workspace they share.
+# The square is the agent (accent), the circle the human (text colour), as in the product UI.
+# The gap is the workspace they share.
 SQUARE = "M0 12H8A12 12 0 0 0 20 24V32H0Z"
 CIRCLE = "M8 12A12 12 0 1 1 20 24V12Z"
 
@@ -62,7 +64,7 @@ def num(value):
 
 
 def outline(text, size, weight, x=0.0, y=0.0, tracking=0.0):
-    """Shapes text and returns (path data, advance width), baseline-left at x, y."""
+    """Shapes text and returns (path data, advance width, bounds), baseline-left at x, y."""
     font = hb.Font(FACE)
     font.set_variations({"wght": weight})
     buf = hb.Buffer()
@@ -80,7 +82,7 @@ def outline(text, size, weight, x=0.0, y=0.0, tracking=0.0):
     path.simplify(fix_winding=True)
     svg = SVGPathPen(None, ntos=num)
     path.draw(svg)
-    return svg.getCommands(), pen_x - tracking * size - x
+    return svg.getCommands(), pen_x - tracking * size - x, path.bounds
 
 
 def wordmark(size, x=0.0, y=0.0):
@@ -93,16 +95,16 @@ def fit(draw, size, limit):
 
 
 def symbol(c, x=0, y=0, size=32):
-    shapes = f'<path fill="{c["text"]}" d="{SQUARE}"/>\n  <path fill="{c["accent"]}" d="{CIRCLE}"/>'
+    shapes = f'<path fill="{c["accent"]}" d="{SQUARE}"/>\n  <path fill="{c["text"]}" d="{CIRCLE}"/>'
     if (x, y, size) == (0, 0, 32):
         return shapes
     shapes = shapes.replace("\n  ", "\n    ")
     return f'<g transform="translate({num(x)} {num(y)}) scale({num(size / 32)})">\n    {shapes}\n  </g>'
 
 
-def svg(w, h, *body, title=NAME):
+def svg(w, h, *body, title=NAME, origin=(0, 0)):
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {num(w)} {num(h)}" '
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{num(origin[0])} {num(origin[1])} {num(w)} {num(h)}" '
         f'width="{num(w)}" height="{num(h)}" role="img" aria-label="{escape(title)}">\n  '
         + "\n  ".join(body)
         + "\n</svg>\n"
@@ -126,13 +128,16 @@ def write(name, content):
     print(f"{path.stat().st_size:>7}  {name}")
 
 
-def lockup(c):
+def signature(c, with_symbol):
+    """The wordmark, with or without the symbol, on a canvas grown to hold whatever NAME draws."""
     # Baseline sits on the symbol's bottom edge; x-height meets the square's top edge.
-    word, width = wordmark(38, 44, 32)
-    return svg(44 + width, 32 + LOCKUP_DESCENT, symbol(c), f'<path fill="{c["text"]}" d="{word}"/>')
-
-
-LOCKUP_DESCENT = 10 if set(NAME) & set("gjpqy") else 1
+    start = 44 if with_symbol else 0
+    word, width, bounds = wordmark(38, start, 32)
+    left, top = min(0, floor(bounds[0])), min(0, floor(bounds[1]))
+    right, bottom = max(start + width, ceil(bounds[2])), max(32, ceil(bounds[3]))
+    shapes = [symbol(c)] if with_symbol else []
+    shapes.append(f'<path fill="{c["text"]}" d="{word}"/>')
+    return svg(right - left, bottom - top, *shapes, origin=(left, top))
 
 
 def wrap(text, size, weight, limit):
@@ -185,9 +190,9 @@ def hero(c, w, h, pad, mark, sizes):
     )
 
 
-def concept_svg(name, square, accent):
+def concept_svg(name, agent, human):
     a, b = CONCEPTS[name]
-    return svg(32, 32, f'<path fill="{square}" d="{a}"/>', f'<path fill="{accent}" d="{b}"/>', title=name)
+    return svg(32, 32, f'<path fill="{agent}" d="{a}"/>', f'<path fill="{human}" d="{b}"/>', title=name)
 
 
 def concept_sheet(name):
@@ -195,7 +200,7 @@ def concept_sheet(name):
     sheet = Image.new("RGB", (1040, 320))
     for i, c in enumerate((LIGHT, DARK)):
         panel = Image.new("RGB", (520, 320), c["bg"])
-        source = concept_svg(name, c["text"], c["accent"])
+        source = concept_svg(name, c["accent"], c["text"])
         small = png(source, 16, 16)
         for image, at in (
             (png(source, 256, 256), (32, 32)),
@@ -211,20 +216,16 @@ def concept_sheet(name):
 def main():
     for theme, c in THEMES.items():
         write(f"symbol-{theme}.svg", svg(32, 32, symbol(c)))
-        write(f"lockup-{theme}.svg", lockup(c))
-        word, width = wordmark(38, 0, 32)
-        write(
-            f"wordmark-{theme}.svg",
-            svg(width, 32 + LOCKUP_DESCENT, f'<path fill="{c["text"]}" d="{word}"/>'),
-        )
+        write(f"lockup-{theme}.svg", signature(c, with_symbol=True))
+        write(f"wordmark-{theme}.svg", signature(c, with_symbol=False))
         write(f"banner-{theme}.svg", hero(c, 1280, 320, 64, 192, (112, 34, 22)))
 
     write("symbol-mono.svg", svg(32, 32, f'<path fill="currentColor" d="{SQUARE}{CIRCLE}"/>'))
 
     favicon = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">\n'
-        f'  <style>.a{{fill:{LIGHT["text"]}}}.h{{fill:{LIGHT["accent"]}}}'
-        f'@media(prefers-color-scheme:dark){{.a{{fill:{DARK["text"]}}}.h{{fill:{DARK["accent"]}}}}}</style>\n'
+        f'  <style>.a{{fill:{LIGHT["accent"]}}}.h{{fill:{LIGHT["text"]}}}'
+        f'@media(prefers-color-scheme:dark){{.a{{fill:{DARK["accent"]}}}.h{{fill:{DARK["text"]}}}}}</style>\n'
         f'  <path class="a" d="{SQUARE}"/>\n  <path class="h" d="{CIRCLE}"/>\n</svg>\n'
     )
     assert len(favicon.encode()) < 1024, "favicon.svg must stay under 1 KB"
@@ -236,7 +237,7 @@ def main():
     write("avatar.png", png(avatar, 512, 512).convert("RGB"))
 
     for name in CONCEPTS:
-        write(f"concepts/{name}.svg", concept_svg(name, LIGHT["text"], LIGHT["accent"]))
+        write(f"concepts/{name}.svg", concept_svg(name, LIGHT["accent"], LIGHT["text"]))
         write(f"concepts/{name}.png", concept_sheet(name))
 
 
