@@ -123,7 +123,7 @@ approved a release pull request, a collaborator can press the button; a push aft
 | Environment `release` | Deployment branches: `main` only. Variable `RELEASE_APP_CLIENT_ID`, secret `RELEASE_APP_PRIVATE_KEY` |
 | Ruleset on creating tags | Every tag, not only `v*`. May bypass it: the admin and the app |
 | Ruleset on moving and deleting tags | Every tag. May bypass it: the admin |
-| Ruleset on `main` | A pull request, one approval, code owners, the checks `check`, `image`, `scripts` and `title` |
+| Ruleset on `main` | A pull request, one approval, code owners, the checks `check`, `image`, `scripts` and `title`. *Dismiss stale pull request approvals when new commits are pushed* and *Require approval of the most recent reviewable push*: without them, a collaborator could change a release pull request after its approval |
 | Squash merges | Title: the pull request's. Message: blank |
 | Labels | `autorelease: pending` and `autorelease: tagged` exist |
 | *Allow GitHub Actions to create and approve pull requests* | Off |
