@@ -2,6 +2,8 @@
 # Pushes the multi-arch image, from binaries that are already built: the runtime stage of the Dockerfile,
 # with its build stage replaced by a directory. Prints the image's digest.
 #
+# 1.2.3 also becomes 1.2, 1 and latest. A version with a suffix, like 1.2.3-rc.1, moves none of them.
+#
 # Usage: scripts/publish-image.sh <repository> <version> <directory>, which holds
 # feedme-x86_64-unknown-linux-musl.tar.gz and feedme-aarch64-unknown-linux-musl.tar.gz.
 set -euo pipefail
@@ -28,5 +30,17 @@ for platform in amd64:x86_64 arm64:aarch64; do
         --output "type=image,name=$repository,push-by-digest=true,name-canonical=true,push=true" >&2
     digests+=("$repository@$(jq -er '."containerimage.digest"' "$work/$arch.json")")
 done
-docker buildx imagetools create --builder "$builder" -t "$repository:$version" "${digests[@]}" >&2
-docker buildx imagetools inspect --builder "$builder" "$repository:$version" --format '{{.Manifest.Digest}}'
+
+tags=("$version")
+if [[ $version != *-* ]]; then tags+=("${version%.*}" "${version%%.*}" latest); fi
+docker buildx imagetools create --builder "$builder" "${tags[@]/#/--tag=$repository:}" "${digests[@]}" >&2
+
+digest=
+for tag in "${tags[@]}"; do
+    found=$(docker buildx imagetools inspect --builder "$builder" "$repository:$tag" --format '{{.Manifest.Digest}}')
+    if [ "$found" != "${digest:=$found}" ]; then
+        echo "$repository:$tag is $found, not $digest" >&2
+        exit 1
+    fi
+done
+echo "$digest"

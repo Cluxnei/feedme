@@ -1,7 +1,7 @@
 [
  {
   "command": "feedme card comment CAS-4 --body 'Feito: 5 tentativas por usuário e endereço, 30 por endereço. Os números estão em [[limites-de-login]].'",
-  "output": "commented on CAS-4 (01a29bde-58f9-7744-a423-22b2d393dbf5)\n"
+  "output": "commented on CAS-4 (01a29d98-a5bd-70dc-a774-fdedbcf78c40)\n"
  },
  {
   "command": "feedme card done CAS-4",

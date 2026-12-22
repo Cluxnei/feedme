@@ -41,8 +41,9 @@
 .activity-list { max-width: 760px; }
 .activity { display: flex; align-items: flex-start; gap: 8px; padding: 7px 4px; border-bottom: 1px solid var(--line); }
 .activity p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-/* A name moves to the next line whole rather than breaking at its hyphens. */
-.activity :is(strong, em) { display: inline-block; max-width: 100%; }
+/* A name moves to the next line whole rather than breaking at its hyphens. Not the titles in `em`: a line can
+   break after an inline-block, even before the comma that follows it. */
+.activity strong { display: inline-block; max-width: 100%; }
 .activity-list + p { margin-top: 12px; }
 
 .comment { display: flex; gap: 8px; max-width: 760px; padding: 8px 0; }

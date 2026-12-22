@@ -17,7 +17,7 @@ python3 -m http.server -d site/dist 8080
 
 The budget is 30 KB for a page's HTML, CSS, JS and font, and 3 KB for JS, gzipped.
 
-**Before launch**, check what `grep -rn VERIFY-V1 site/*.html` finds against v1, and take the interface again:
+When the product's look or the CLI's output changes, take the interface again:
 
 ```sh
 cargo build && uv run site/capture.py && python3 site/build.py --check

@@ -47,14 +47,16 @@ while the server runs.
 
 ## Releasing
 
-1. Set `version` in `Cargo.toml` (and `Cargo.lock`, with `cargo check`), and merge that to `main`.
+1. Set `version` in `Cargo.toml` (and `Cargo.lock`, with `cargo check`), say what is new in
+   [CHANGELOG.md](../CHANGELOG.md), and merge that to `main`.
 2. Tag that commit and push the tag: `git tag v1.2.3 && git push origin v1.2.3`.
 
 [release.yml](../.github/workflows/release.yml) then runs CI's checks, builds static binaries for Linux
 and binaries for macOS, on x86_64 and aarch64 each, and publishes a GitHub Release with them, their
-`SHA256SUMS` and `install.sh`, and the image `ghcr.io/cluxnei/feedme:1.2.3`. It refuses a tag that is not
-on `main` or not the version in `Cargo.toml`. A version with a suffix (`1.2.3-rc.1`) is a pre-release, and
-is never deployed by itself.
+`SHA256SUMS` and `install.sh`, and the image `ghcr.io/cluxnei/feedme:1.2.3`, which is also `1.2`, `1` and
+`latest`. It refuses a tag that is not on `main` or not the version in `Cargo.toml`. A version with a suffix
+(`1.2.3-rc.1`) is a pre-release: it moves none of those three, and is never deployed by itself. They follow the
+last release made, so one of an older line would take them back.
 
 Archives and image carry a provenance attestation, which says which workflow run built them from which commit:
 
@@ -102,8 +104,8 @@ VERSION=1.2.3                 # the release to start with
 The zone's SSL/TLS mode should already be *Full (strict)* for the other sites; do not change it for this one.
 *Undo:* delete the record.
 
-**2. Make the image public** (GitHub, once, after the first release). A new package on ghcr.io is private, and
-the server pulls without a login: *Packages → feedme → Package settings → Change visibility → Public*.
+**2. Make the image public** (GitHub, once; done for `ghcr.io/cluxnei/feedme`). A new package on ghcr.io is
+private, and the server pulls without a login: *Packages → feedme → Package settings → Change visibility → Public*.
 *Undo:* a public package cannot be made private again; it can be deleted.
 
 **3. Files.** Creates `~/apps/feedme` and nothing else. Use the release's tag, not `main`.

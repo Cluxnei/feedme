@@ -41,8 +41,9 @@ PASSWORD = "only for this capture"
 STORIES = {
     "en": {
         "port": 3201,
+        "language": "en",
         "workspace": ("home", "Home"),
-        "columns": ("To do", "In progress", "Done"),
+        "comments": "Comments",
         "limit": "Limit login attempts by address",
         "limit_body": "`POST /login` takes as many guesses as anyone cares to send.\n\n"
         "- Answer `429` with `Retry-After` past the limit\n- Write the numbers down in [[login-limits]]",
@@ -70,8 +71,9 @@ STORIES = {
     },
     "pt-br": {
         "port": 3202,
+        "language": "pt-BR",
         "workspace": ("casa", "Casa"),
-        "columns": ("A fazer", "Em andamento", "Feito"),
+        "comments": "Comentários",
         "limit": "Limitar tentativas de login por endereço",
         "limit_body": "`POST /login` aceita quantos palpites alguém quiser mandar.\n\n"
         "- Responder `429` com `Retry-After` acima do limite\n- Anotar os números em [[limites-de-login]]",
@@ -100,16 +102,13 @@ STORIES = {
 }
 
 # What a page that is not the app has no use for: links to nowhere, ids that would repeat, and scripts' hooks.
-CLEAN = """([html, selector, lang]) => {
+CLEAN = """([html, selector]) => {
   const root = new DOMParser().parseFromString(html, 'text/html');
   const found = [...root.querySelectorAll(selector)];
   if (!found.length) throw new Error('nothing matches ' + selector);
   for (const top of found)
     for (const el of [top, ...top.querySelectorAll('*')])
       for (const name of ['id', 'href', 'title', 'tabindex']) el.removeAttribute(name);
-  for (const top of found)
-    for (const el of top.querySelectorAll('.card-title, .column h2, .comment p, .activity a, .activity em'))
-      if (lang !== 'pt-br') el.lang = lang;
   return found.map((el) => el.outerHTML).join('\\n');
 }"""
 
@@ -168,19 +167,20 @@ class Story:
 
     def keep(self, name, path, selector):
         html = self.browser.request.get(self.url + path).text()
-        clean = self.page.evaluate(CLEAN, [html, selector, self.lang])
+        clean = self.page.evaluate(CLEAN, [html, selector])
         (self.out / f"{name}.html").write_text(clean + "\n")
 
     def keep_step(self, step, card):
         self.keep(f"step-{step}-board", f"{self.base}/board", "div.board")
-        self.keep(f"step-{step}-comments", f"{self.base}/cards/{card}", "[aria-label='Comentários']")
+        self.keep(f"step-{step}-comments", f"{self.base}/cards/{card}", f"[aria-label='{self.text['comments']}']")
 
     def shoot(self, chromium, name, path, *viewports):
         """Screenshots in both themes, in a wide and in a narrow window."""
         state = self.browser.storage_state()
         for size, (width, height) in zip(("wide", "narrow"), viewports):
             context = chromium.new_context(
-                viewport={"width": width, "height": height}, device_scale_factor=2, storage_state=state
+                viewport={"width": width, "height": height}, device_scale_factor=2, storage_state=state,
+                locale=self.text["language"],
             )
             page = context.new_page()
             page.set_default_timeout(60_000)
@@ -197,7 +197,7 @@ class Story:
         self.base = f"/w/{slug}"
         self.at(1570)
         self.admin("init", "--username", "ana", "--display-name", "Ana Lima", "--workspace", slug,
-                   "--workspace-name", name, stdin=PASSWORD + "\n")  # fmt: skip
+                   "--workspace-name", name, "--language", t["language"], stdin=PASSWORD + "\n")  # fmt: skip
         for agent in ("codex-api", "claude-web", "gemini-docs"):
             role = "admin" if agent == "gemini-docs" else "member"
             printed = self.admin("create-agent", "--workspace", slug, "--name", agent, "--as", "ana", "--role", role)
@@ -213,7 +213,10 @@ class Story:
                     break
                 except OSError:
                     time.sleep(0.1)
-            self.browser = chromium.new_context()
+            # The header too: `request` does not send the locale.
+            self.browser = chromium.new_context(
+                locale=t["language"], extra_http_headers={"Accept-Language": t["language"]}
+            )
             self.browser.set_default_timeout(60_000)
             self.page = self.browser.new_page()
             self.tell(chromium)
@@ -231,10 +234,6 @@ class Story:
         page.wait_for_url("**/w/**")
 
         # Yesterday: the board and the first pages.
-        for old, new in zip(("A fazer", "Em andamento", "Feito"), t["columns"]):
-            if old != new:
-                self.cli(docs, "column", "rename", old, new)
-
         def create(title, *args):
             return self.json(docs, "card", "create", title, *args)["key"]
 
