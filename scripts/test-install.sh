@@ -8,13 +8,20 @@ work=$(mktemp -d)
 trap 'kill "$server" 2>/dev/null || true; rm -rf "$work"' EXIT
 fail() { echo "FAILED: $*" >&2; exit 1; }
 
-mkdir -p "$work"/site/{latest/download,download/v1.2.3,download/v6.6.6} "$work/home"
+mkdir -p "$work"/site/{latest/download,download/v1.2.3,download/v5.5.5,download/v6.6.6} "$work/home"
 cp "$dist"/feedme-*.tar.gz "$dist/SHA256SUMS" "$work/site/latest/download"
 cp "$dist"/feedme-*.tar.gz "$dist/SHA256SUMS" "$work/site/download/v1.2.3"
 cp "$dist/SHA256SUMS" "$work/site/download/v6.6.6"
 for archive in "$dist"/feedme-*.tar.gz; do
     (cat "$archive"; echo tampered) >"$work/site/download/v6.6.6/${archive##*/}"
 done
+# Binaries that arrive whole and do not run.
+printf '#!/bin/sh\nexit 1\n' >"$work/feedme"
+chmod +x "$work/feedme"
+for archive in "$dist"/feedme-*.tar.gz; do
+    tar -czf "$work/site/download/v5.5.5/${archive##*/}" -C "$work" feedme
+    echo "$(shasum -a 256 "$work/site/download/v5.5.5/${archive##*/}" | cut -d ' ' -f 1)  ${archive##*/}"
+done >"$work/site/download/v5.5.5/SHA256SUMS"
 port=18970
 python3 -m http.server "$port" --bind 127.0.0.1 --directory "$work/site" >/dev/null 2>&1 &
 server=$!
@@ -32,5 +39,8 @@ grep 'checksum of .* does not match' "$work/error"
 [ -z "$(ls -A "$work/tampered")" ] || fail "left files behind"
 if FEEDME_VERSION=4.0.4 sh scripts/install.sh 2>"$work/error"; then fail "installed nothing"; fi
 grep 'cannot download' "$work/error"
+if FEEDME_VERSION=5.5.5 sh scripts/install.sh 2>"$work/error"; then fail "installed a binary that does not run"; fi
+grep 'does not run on this machine' "$work/error"
+"$HOME/.local/bin/feedme" --version || fail "the one that was installed is gone"
 [ "$(ls -A "$HOME/.local/bin")" = feedme ] || fail "left files behind"
 echo "ok: install.sh"

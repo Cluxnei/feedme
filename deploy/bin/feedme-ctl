@@ -67,6 +67,18 @@ tool() {
         "$FEEDME_SQLITE_IMAGE" python3 -I -c "$(<"$bin/sqlite-tool.py")" "$@"
 }
 
+# Is database $1 in the volume? 0 is yes, 1 is no, and 2 is that it cannot be told: Docker did not run the
+# tool, say. Never read that as a no: it would leave a migrated database to a version that does not know it.
+database_exists() {
+    local status=0
+    tool exists "$1" || status=$?
+    case $status in
+        0) return 0 ;;
+        3) return 1 ;;
+        *) return 2 ;;
+    esac
+}
+
 # Is image $1 what runs, and answering? Returns 2 when it runs but does not answer.
 healthy() {
     local container state
@@ -108,15 +120,22 @@ answers() {
 # Always a new container: wait_healthy reads its restart count, which must not include older ones.
 start() { compose up -d --force-recreate feedme; }
 
-# Records what Compose is to run, in one write.
+# Records what Compose is to run, in one write. When it fails, .env is as it was: do not start feedme then.
 set_release() {
     local new
+    if ! new=$(mktemp .env.XXXXXX); then
+        say "cannot write .env"
+        return 1
+    fi
+    # grep's 1 is only that there were no other settings.
+    if ! { { grep -vE '^FEEDME_(VERSION|IMAGE|PREVIOUS)=' .env || [ $? = 1 ]; } &&
+        printf 'FEEDME_VERSION=%s\nFEEDME_IMAGE=%s\nFEEDME_PREVIOUS=%s\n' "$@"; } >"$new" ||
+        ! mv -- "$new" .env; then
+        rm -f -- "$new"
+        say "cannot write .env"
+        return 1
+    fi
     FEEDME_VERSION=$1 FEEDME_IMAGE=$2 FEEDME_PREVIOUS=$3
-    new=$(mktemp .env.XXXXXX) || return 1
-    {
-        grep -vE '^FEEDME_(VERSION|IMAGE|PREVIOUS)=' .env
-        printf 'FEEDME_VERSION=%s\nFEEDME_IMAGE=%s\nFEEDME_PREVIOUS=%s\n' "$@"
-    } >"$new" && mv -- "$new" .env
 }
 
 # Removes feedme's images other than the running one and the one before it. By name, never a prune.
@@ -162,12 +181,17 @@ archive_replaced() {
 # One that could not be archived then may be the only copy, and the next swap needs its place. Before
 # feedme is stopped for anything that may swap: archive it now, or go no further.
 clear_replaced() {
-    has_data && tool exists replaced.db || return 0
+    local found=0
+    has_data || return 0
+    database_exists replaced.db || found=$?
+    [ "$found" != 1 ] || return 0
+    [ "$found" = 0 ] || die "stopped, with nothing changed: cannot tell whether there is a replaced.db in the volume"
     say "a database replaced earlier was never backed up: doing it first"
     archive_replaced
-    if tool exists replaced.db; then
+    found=0
+    database_exists replaced.db || found=$?
+    [ "$found" = 1 ] ||
         die "stopped, with nothing changed: see 'A replaced database that cannot be backed up' in docs/operations.md"
-    fi
 }
 
 # --- Deploy ------------------------------------------------------------------------------------------
@@ -187,18 +211,29 @@ accept_new() {
     remove_old_images || true
 }
 
+stopped_half_way() {
+    say "feedme is down and needs a person: see 'A rollback that stopped half way' in docs/operations.md"
+}
+
 # The previous version again, with the database from before if the new one migrated it. Only for a version
 # that failed as it started, or when a person asks: it takes away what was written since.
+# Where it stops half way, `deploying` stays, so that `resolve back` can go on from there.
 roll_back() {
-    local before after
+    local before after found=0
     compose stop feedme || true
     if [ -z "$old_image" ]; then
-        set_release '' '' ''
+        set_release '' '' '' || return 1
         rm -f deploying
         say "there is no previous version to go back to: feedme is stopped"
         return 1
     fi
-    if tool exists undo.db; then
+    database_exists undo.db || found=$?
+    if [ "$found" = 2 ]; then
+        say "CANNOT TELL WHETHER $new_version MIGRATED THE DATABASE: $old_version was not started on it"
+        stopped_half_way
+        return 1
+    fi
+    if [ "$found" = 0 ]; then
         # Unreadable counts as changed.
         before=$(tool migrations undo.db) || before=
         after=$(tool migrations feedme.db) || after=unreadable
@@ -212,7 +247,11 @@ roll_back() {
             return 1
         fi
     fi
-    set_release "$old_version" "$old_image" "$old_previous"
+    if ! set_release "$old_version" "$old_image" "$old_previous"; then
+        say "COULD NOT GO BACK TO $old_version: .env still names another version, so nothing was started"
+        stopped_half_way
+        return 1
+    fi
     start || true
     rm -f deploying
     if ! wait_healthy "$old_image"; then
@@ -276,7 +315,7 @@ finish_interrupted() {
 }
 
 resolve() {
-    local new_version new_image old_version old_image old_previous
+    local new_version new_image old_version old_image old_previous found=0
     [ -f deploying ] || die "no deploy was interrupted: there is nothing to choose"
     read_marker
     if [ "$1" = back ]; then
@@ -285,7 +324,9 @@ resolve() {
         roll_back
         return
     fi
-    if tool exists undo.db; then
+    database_exists undo.db || found=$?
+    [ "$found" != 2 ] || die "stopped, with nothing changed: cannot tell whether there is an undo.db in the volume"
+    if [ "$found" = 0 ]; then
         backup_database undo undo.db || die "the database from before could not be backed up: nothing was changed"
     fi
     accept_new

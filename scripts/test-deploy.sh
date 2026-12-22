@@ -224,6 +224,7 @@ passed "an unhealthy version is rolled back"
 
 # A database replaced earlier, still waiting to be archived: the rollback needs its place, not its loss.
 in_volume() { docker run --rm --user 65532:65532 -v "${name}_data:/data" "$python_image" "$@"; }
+volume_has() { docker run --rm -v "${name}_data:/data:ro" "$python_image" test -s "/data/$1"; }
 in_volume python3 -c "
 import sqlite3
 sqlite3.connect('/data/feedme.db').backup(sqlite3.connect('/data/replaced.db'))"
@@ -244,6 +245,56 @@ fi
 [[ $(agents "$(host 'ls backups/replaced-* | tail -n 1')") == *before-migration* ]] ||
     fail "the migrated database was not archived"
 passed "a failed migration is rolled back, database included, and an older replaced one kept"
+
+# break_command <command> <condition>: on the host, it fails when the condition holds, until mended.
+# feedme-ctl looks in /usr/local/sbin first.
+break_command() {
+    docker exec -i "$name-server" bash -c "cat >/usr/local/sbin/$1 && chmod 755 /usr/local/sbin/$1" <<BROKEN
+#!/bin/bash
+if $2; then echo "broken by the test" >&2; exit 125; fi
+PATH=/usr/local/bin:/usr/bin:/bin exec $1 "\$@"
+BROKEN
+}
+mend() { docker exec "$name-server" rm "/usr/local/sbin/$1"; }
+# stopped_at <version>: it runs nothing, and the deploy of that version is still there to be resolved.
+stopped_at() {
+    [ "$(running)" = "${releases[$1]} exited" ] || fail "it did not stop there: $(running)"
+    host "grep -q '^$1 ' deploying && grep -qx FEEDME_VERSION=$1 .env" || fail "it did not stay at $1"
+    [ -z "$(host 'ls -A | grep "^\.env\."')" ] || fail "left a half-written .env"
+}
+migrated() {
+    [[ $(in_volume python3 -c 'import sqlite3; print(sqlite3.connect("/data/feedme.db").execute("SELECT name FROM sqlite_schema").fetchall())') == *left_behind* ]]
+}
+
+add_agent before-broken-docker
+# shellcheck disable=SC2016 # it is for the shell over there
+break_command docker '[ "${*: -2:1}" = exists ] && [ -e /home/ubuntu/apps/feedme/deploying ]'
+refuses 'CANNOT TELL WHETHER 1.3.0 MIGRATED THE DATABASE' deploy 1.3.0
+stopped_at 1.3.0
+if ! volume_has undo.db || ! migrated; then fail "it changed the databases"; fi
+refuses 'cannot tell whether there is a replaced.db' ctl resolve back
+refuses 'cannot tell whether there is an undo.db' ctl resolve keep
+stopped_at 1.3.0
+volume_has undo.db || fail "the database from before was lost"
+mend docker
+succeeds 'put back the copy from before' ctl resolve back
+runs 1.1.0
+[[ $(agents) == *before-broken-docker* ]] || fail "the restored database misses the last write"
+! migrated || fail "the failed migration is still in the database"
+passed "a rollback that cannot see the volume starts nothing, and can be finished"
+
+add_agent before-broken-env
+# shellcheck disable=SC2016 # it is for the shell over there
+break_command mv '[ "${*: -1}" = .env ] && grep -qx FEEDME_VERSION=1.1.0 "${*: -2:1}"'
+refuses 'COULD NOT GO BACK TO 1.1.0' deploy 1.3.0
+stopped_at 1.3.0
+mend mv
+succeeds 'rolled back to 1.1.0' ctl resolve back
+runs 1.1.0
+host "grep -qx FEEDME_PORT=$port .env" || fail "a setting was lost"
+[[ $(agents) == *before-broken-env* ]] || fail "the restored database misses the last write"
+! migrated || fail "the failed migration is still in the database"
+passed "a rollback that cannot write .env starts nothing, and can be finished"
 
 docker stop "$name-feedme-1" >/dev/null
 host "echo '1.2.0 ${releases[1.2.0]} 1.1.0 ${releases[1.1.0]} -' >deploying"
@@ -275,7 +326,6 @@ take_damaged_out() {
     [ "$(host 'cat backups/damaged.db')" = 'the only copy' ] || fail "the damaged database was not copied out"
     docker run --rm --volume "${name}_data:/data" busybox:1.37 sh -c 'rm -f /data/replaced.db*'
 }
-volume_has() { docker run --rm -v "${name}_data:/data:ro" "$python_image" test -s "/data/$1"; }
 
 interrupt 1.4.0
 # A crash: Docker does not restart what `docker kill` stopped.
