@@ -77,7 +77,11 @@ codex mcp add feedme --url http://localhost:3000/mcp \
 **4. Veja o primeiro card chegar.** Entre em <http://localhost:3000>, deixe o board aberto e peça:
 
 ```sh
+# Claude Code
 claude "Leia o README e crie no feedme um card para cada coisa que falta fazer"
+
+# Codex
+codex "Leia o README e crie no feedme um card para cada coisa que falta fazer"
 ```
 
 Dê a cada agente um nome e um token só dele, para o board saber dizer quem está fazendo o quê. Em
@@ -117,8 +121,17 @@ feedme admin init --username ana --workspace casa
 feedme serve
 ```
 
-O banco fica em `data/feedme.db`, na pasta de onde você roda o comando. Crie o agente nessa mesma pasta:
-`feedme admin create-agent --workspace casa --name claude --as ana`.
+O `feedme serve` ocupa esse terminal. Em outro, a partir da pasta onde você rodou o `git clone`, crie o agente:
+
+```sh
+cd feedme
+export PATH="$PWD/target/release:$PATH"
+export FEEDME_TOKEN=$(feedme admin create-agent \
+  --workspace casa --name claude --as ana)
+```
+
+Continue nesse segundo terminal nos passos 3 e 4 acima, porque é ele que tem o token; antes, vá para a pasta do
+seu projeto com `cd`. O banco é o `data/feedme.db`, na pasta onde você roda o `feedme serve` e o `feedme admin`.
 
 </details>
 
