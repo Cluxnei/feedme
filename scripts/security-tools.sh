@@ -76,11 +76,12 @@ for tool in "$@"; do
         echo "$sha256  $work/$asset" | shasum -a 256 -c - >/dev/null # macOS
     fi
     case $asset in
-        *.zip) unzip -q "$work/$asset" "$member" -d "$work" ;;
+        # Git for Windows has no unzip, and its tar knows no zip; the one of Windows does.
+        *.zip) (cd "$work" && "$SYSTEMROOT/System32/tar.exe" -xf "$asset" "$member") ;;
         *) tar -xzf "$work/$asset" -C "$work" "$member" ;;
     esac
-    # A program that is running cannot be written over, only replaced.
-    install -m 755 "$work/$member" "$dir/.$tool.new"
     case $member in *.exe) tool=$tool.exe ;; esac
-    mv -f "$dir/.${tool%.exe}.new" "$dir/$tool"
+    # A program that is running cannot be written over, only replaced.
+    install -m 755 "$work/$member" "$dir/.new-$tool"
+    mv -f "$dir/.new-$tool" "$dir/$tool"
 done
