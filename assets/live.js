@@ -100,7 +100,10 @@
     source.onerror = () => {
       root.dataset.stream = 'off';
       // The browser reconnects by itself, resuming with Last-Event-ID, unless it was refused.
-      if (source.readyState === EventSource.CLOSED) retry = setTimeout(connect, 5000);
+      if (source.readyState !== EventSource.CLOSED) return;
+      retry = setTimeout(connect, 5000);
+      // No event will come to say why: asking does, if the session ended.
+      regions().forEach(refresh);
     };
     source.onmessage = ({ data, lastEventId }) => {
       last = lastEventId;

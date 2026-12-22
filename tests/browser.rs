@@ -465,6 +465,20 @@ fn a_page_catches_up_after_the_server_was_away() {
     assert!(browser.is_marked(), "the page was loaded again");
 }
 
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_page_whose_session_ended_says_so() {
+    let site = Site::new();
+    let browser = Browser::of(&site);
+    browser.follow(&site.url("/w/casa/board"));
+    browser.run("fetch('/w/casa/board').then(() => { window.ready = true; })");
+    browser.wait("an answer", "window.ready");
+    site.w.raw().execute("DELETE FROM sessions", []).unwrap();
+    // The stream is refused from then on, so no event says that there is something to ask for.
+    site.card("Not for you");
+    browser.wait("the login page", "location.pathname === '/login'");
+}
+
 // ---- Writing ----
 
 #[test]
