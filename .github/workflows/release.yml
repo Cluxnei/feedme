@@ -305,7 +305,7 @@ jobs:
         timeout-minutes: 5
         run: |
           (cd dist && sha256sum --check --strict SHA256SUMS)
-          unzip "dist/feedme-$ARCH-windows.zip" -d feedme
+          powershell -NoProfile -Command "Expand-Archive dist/feedme-$ARCH-windows.zip feedme"
           feedme/feedme.exe --version
           export FEEDME_DB=feedme/data/feedme.db
           echo 'a test password' | feedme/feedme.exe admin init --username root --workspace smoke
