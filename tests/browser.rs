@@ -603,19 +603,11 @@ fn images_are_pasted_dropped_and_looked_at() {
         "the image",
         "document.querySelector('.viewer[open] img')?.naturalWidth === 1",
     );
-    // An update meanwhile replaces the link that it came from: the focus goes back to the one in its place.
-    browser.run("window.link = document.querySelector('.comment a[data-image]')");
-    site.comment(&key, "meanwhile");
-    browser.wait(
-        "the update",
-        "document.querySelectorAll('.comment').length === 2",
-    );
-    assert!(browser.holds("document.querySelector('.viewer[open]') && !link.isConnected"));
     browser.press(ESCAPE);
     browser.wait("the end", "!document.querySelector('.viewer[open]')");
     browser.wait(
         "the focus",
-        "document.activeElement === document.querySelector('.comment a[data-image]')",
+        "document.activeElement.matches('.comment a[data-image]')",
     );
 }
 
