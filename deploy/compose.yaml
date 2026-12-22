@@ -1,0 +1,37 @@
+# feedme on a shared host. Installed as ~/apps/feedme/compose.yaml; settings are in .env beside it.
+# `bin/feedme-ctl deploy` changes the image: see docs/operations.md.
+name: ${FEEDME_PROJECT:-feedme}
+
+services:
+  feedme:
+    # By digest, so what runs is exactly what the release attested.
+    image: ${FEEDME_IMAGE:?nothing is deployed yet}
+    restart: unless-stopped
+    ports:
+      # Loopback only: nginx is the way in, and the app trusts the client address it sends.
+      - "127.0.0.1:${FEEDME_PORT:-8950}:3000"
+    environment:
+      FEEDME_SECURE_COOKIES: "true"
+      FEEDME_TRUST_PROXY: "true"
+      RUST_LOG: ${RUST_LOG:-info}
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs:
+      # SQLite spills large sorts here; the image has no other writable directory.
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${FEEDME_MEMORY:-384m}
+    # The same as mem_limit: no swap, which the host has little of.
+    memswap_limit: ${FEEDME_MEMORY:-384m}
+    pids_limit: 128
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  data:

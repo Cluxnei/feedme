@@ -1,0 +1,115 @@
+# Puts a release on the server, through the `production` environment, which holds the secrets and whatever
+# approval it asks for. By hand with a version; or after a release, when the repository variable
+# DEPLOY_AFTER_RELEASE is `true`. The server's side is deploy/bin/feedme-ctl: docs/operations.md.
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A released version, like 1.2.3
+        required: true
+  # Not `release`: one made with a workflow's own token starts nothing. This runs main's copy of the file, so
+  # the environment can be closed to every other ref.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Before anyone is asked to approve, and without access to the server.
+  verify:
+    if: >-
+      github.event_name == 'workflow_dispatch' || (
+        vars.DEPLOY_AFTER_RELEASE == 'true' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        !contains(github.event.workflow_run.head_branch, '-'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      packages: read
+      attestations: read
+    outputs:
+      version: ${{ steps.image.outputs.version }}
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - id: image
+        name: Find the image, and check that our release workflow built it from this tag
+        env:
+          # The tag, for a run started by one. Neither is trusted: both are matched below.
+          REQUESTED: ${{ inputs.version || github.event.workflow_run.head_branch }}
+          REPOSITORY: ghcr.io/cluxnei/feedme
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${REQUESTED#v}
+          if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Not a version."
+            exit 1
+          fi
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          digest=$(docker buildx imagetools inspect "$REPOSITORY:$version" --format '{{.Manifest.Digest}}')
+          gh attestation verify "oci://$REPOSITORY@$digest" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+            --source-ref "refs/tags/v$version" --deny-self-hosted-runners
+          {
+            echo "version=$version"
+            echo "image=$REPOSITORY@$digest"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: ${{ vars.FEEDME_URL }}
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      IMAGE: ${{ needs.verify.outputs.image }}
+    steps:
+      # Address, user and host key are secrets as well as the key: this log is public, and only secrets
+      # are masked in it. The alias keeps the address out of ssh's own messages.
+      - name: Ask the server to deploy it
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+          REMOTE_USER: ${{ secrets.DEPLOY_USER }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
+        run: |
+          for name in HOST REMOTE_USER KEY HOST_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::A secret of the production environment is missing (see docs/operations.md): $name"
+              exit 1
+            fi
+          done
+          umask 077
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          printf '%s\n' "$KEY" >"$work/key"
+          # "ssh-ed25519 AAAA…", as the server's own .pub file has it.
+          printf 'feedme %s\n' "$HOST_KEY" >"$work/known_hosts"
+          ssh -F none -T -n -i "$work/key" -p "$PORT" -l "$REMOTE_USER" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 \
+            -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$work/known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null -o HostKeyAlias=feedme -o LogLevel=ERROR \
+            "$HOST" "deploy $VERSION $IMAGE"
+      # The server has already checked itself. This is the way in, which a rollback would not fix.
+      - name: Ask the public address
+        env:
+          URL: ${{ vars.FEEDME_URL }}
+        run: |
+          if [ -n "$URL" ] && ! curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -m 10 "$URL/healthz"; then
+            echo "::warning::feedme $VERSION is healthy on the server, but $URL does not answer."
+          fi

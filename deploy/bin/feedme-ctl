@@ -1,0 +1,366 @@
+#!/bin/bash
+# Deploys, backs up and restores feedme on its host. Installed in ~/apps/feedme/bin; needs Docker with
+# Compose, curl and flock, and no root. It touches feedme's compose project, its images and this directory.
+#
+#   feedme-ctl deploy [--allow-downgrade] <version> <image>@sha256:<digest>
+#   feedme-ctl backup              a verified copy of the running database, in backups/
+#   feedme-ctl restore <file>      puts a backup in place of the database
+#   feedme-ctl status
+#   feedme-ctl ssh                 what the deploy key is limited to, in authorized_keys: runs
+#                                  "deploy <version> <image>@sha256:<digest>" and nothing else
+set -euo pipefail
+export LC_ALL=C PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+
+self=$(readlink -f -- "$0")
+bin=$(dirname -- "$self")
+cd -- "$bin/.."
+
+FEEDME_PROJECT=feedme
+FEEDME_REPOSITORY=ghcr.io/cluxnei/feedme
+FEEDME_PORT=8950
+FEEDME_KEEP_BACKUPS=7
+FEEDME_HEALTH_TIMEOUT=60
+FEEDME_MIN_FREE_MB=1024
+FEEDME_IMAGE='' FEEDME_VERSION='' FEEDME_PREVIOUS=''
+# Docker's official Python image, for its sqlite3 module. Pinned: it reads the whole database.
+FEEDME_SQLITE_IMAGE=python:3.14-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193
+[ -f .env ] || { echo "feedme-ctl: no .env in $PWD" >&2; exit 1; }
+# shellcheck source=/dev/null
+. ./.env
+
+# These lines reach whoever asked, which for a deploy is a public CI log: nothing private in them.
+# Everything else a deploy or restore prints stays in logs/.
+say() { echo "feedme: $*"; }
+die() { say "$*"; exit 1; }
+
+# --- Arguments ---------------------------------------------------------------------------------------
+
+version_pattern='(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})(-[0-9A-Za-z]{1,16}(\.[0-9A-Za-z]{1,16}){0,3})?'
+
+check_release() {
+    [[ $1 =~ ^$version_pattern$ ]] || die "refused: not a version"
+    [[ $2 == "$FEEDME_REPOSITORY@sha256:"* && ${2#*@sha256:} =~ ^[0-9a-f]{64}$ ]] ||
+        die "refused: not a digest of $FEEDME_REPOSITORY"
+}
+
+# Is $1 older than $2? A pre-release comes before its release, which is what ~ means to sort -V.
+older() {
+    [ "$1" != "$2" ] &&
+        [ "$(printf '%s\n' "${1/-/\~}" "${2/-/\~}" | sort -V | head -n 1)" = "${1/-/\~}" ]
+}
+
+# --- Docker ------------------------------------------------------------------------------------------
+
+compose() { docker compose --project-directory "$PWD" --env-file .env -f compose.yaml "$@"; }
+
+has_data() { docker volume inspect "${FEEDME_PROJECT}_data" >/dev/null 2>&1; }
+
+# sqlite-tool.py on the data volume. No log driver: a backup goes through stdout, and Docker would
+# write it to the disk a second time.
+tool() {
+    docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+        --memory 256m --pids-limit 32 --log-driver none --user 65532:65532 \
+        --env "MIN_FREE_MB=$FEEDME_MIN_FREE_MB" --volume "${FEEDME_PROJECT}_data:/data" \
+        "$FEEDME_SQLITE_IMAGE" python3 -I -c "$(<"$bin/sqlite-tool.py")" "$@"
+}
+
+# Is image $1 what runs, and answering? Returns 2 when it runs but does not answer.
+healthy() {
+    local container state
+    container=$(compose ps -aq feedme) && [ -n "$container" ] || return 1
+    state=$(docker inspect -f '{{.Config.Image}} {{.State.Status}}' "$container") || return 1
+    [ "$state" = "$1 running" ] || return 1
+    curl -fs -m 3 -o /dev/null "http://127.0.0.1:$FEEDME_PORT/healthz" || return 2
+}
+
+# Three good answers in a row, a second apart, within the timeout. One that has crashed will not get
+# better by waiting, so that is an answer too.
+wait_healthy() {
+    local deadline=$((SECONDS + FEEDME_HEALTH_TIMEOUT)) good=0 status container
+    container=$(compose ps -aq feedme) && [ -n "$container" ] || return 1
+    while [ "$SECONDS" -lt "$deadline" ]; do
+        [ "$(docker inspect -f '{{.RestartCount}}' "$container")" = 0 ] || return 1
+        status=0
+        healthy "$1" || status=$?
+        case $status in
+            0) good=$((good + 1)); [ "$good" -lt 3 ] || return 0 ;;
+            2) good=0 ;;
+            *) return 1 ;;
+        esac
+        sleep 1
+    done
+    return 1
+}
+
+# Records what Compose is to run, in one write.
+set_release() {
+    local new
+    FEEDME_VERSION=$1 FEEDME_IMAGE=$2 FEEDME_PREVIOUS=$3
+    new=$(mktemp .env.XXXXXX) || return 1
+    {
+        grep -vE '^FEEDME_(VERSION|IMAGE|PREVIOUS)=' .env
+        printf 'FEEDME_VERSION=%s\nFEEDME_IMAGE=%s\nFEEDME_PREVIOUS=%s\n' "$@"
+    } >"$new" && mv -- "$new" .env
+}
+
+# Removes feedme's images other than the running one and the one before it. By name, never a prune.
+remove_old_images() {
+    local image
+    docker image ls --digests --format '{{.Repository}}@{{.Digest}}' "$FEEDME_REPOSITORY" | sort -u |
+        while read -r image; do
+            case $image in
+                "$FEEDME_IMAGE" | "$FEEDME_PREVIOUS" | *'<none>') ;;
+                *) docker image rm "$image" || true ;;
+            esac
+        done
+}
+
+# --- Backups -----------------------------------------------------------------------------------------
+
+# backup_database <kind> [database]: into backups/, keeping the newest of each kind.
+backup_database() {
+    local kind=$1 file
+    mkdir -p backups
+    rm -f backups/*.part
+    file=backups/$kind-$(date -u +%Y%m%dT%H%M%SZ)-${FEEDME_VERSION:-unknown}.db.gz
+    # The tool checks the copy's integrity; gzip's checksum, that all of it arrived.
+    if ! tool backup "${2:-feedme.db}" >"$file.part" || ! gzip -t "$file.part"; then
+        rm -f "$file.part"
+        return 1
+    fi
+    mv -- "$file.part" "$file" || return 1
+    say "backup: $file"
+    find backups -maxdepth 1 -name "$kind-*.db.gz" | sort -r | tail -n "+$((FEEDME_KEEP_BACKUPS + 1))" |
+        while read -r file; do rm -f -- "$file"; done
+}
+
+# The database that was swapped out may hold changes made since: keep it as a backup.
+archive_replaced() {
+    if backup_database replaced replaced.db; then
+        tool remove replaced.db || true
+    else
+        say "the database that was replaced could not be backed up; it is replaced.db in the volume"
+    fi
+}
+
+# --- Deploy ------------------------------------------------------------------------------------------
+
+# While a release is being switched, `deploying` says from what to what, so that a deploy cut short by a
+# reboot is finished or undone by the next one.
+settle() {
+    local old_version old_image old_previous new_version new_image
+    read -r new_version new_image old_version old_image old_previous <deploying
+    [ "$old_image" != - ] || old_version='' old_image=''
+    [ "$old_previous" != - ] || old_previous=''
+
+    if wait_healthy "$new_image"; then
+        if [ "$old_image" = "$new_image" ]; then old_image=$old_previous; fi
+        set_release "$new_version" "$new_image" "$old_image"
+        rm -f deploying
+        tool remove undo.db || true
+        remove_old_images || true
+        say "running $new_version"
+        return 0
+    fi
+
+    say "$new_version is not healthy"
+    compose logs --no-color --tail 100 feedme 2>&1 | sed 's/^/  | /' || true
+    compose stop feedme || true
+    if [ -z "$old_image" ]; then
+        set_release '' '' ''
+        rm -f deploying
+        say "there is no previous version to go back to: feedme is stopped"
+        return 1
+    fi
+    if tool exists undo.db; then
+        local before after
+        # Unreadable counts as changed.
+        before=$(tool migrations undo.db) || before=
+        after=$(tool migrations feedme.db) || after=unreadable
+        if [ "$before" = "$after" ]; then
+            tool remove undo.db || true
+        elif tool swap undo.db; then
+            say "it had migrated the database: put back the copy from before"
+            archive_replaced
+        else
+            say "IT HAD MIGRATED THE DATABASE, AND THE COPY FROM BEFORE COULD NOT BE PUT BACK"
+        fi
+    fi
+    set_release "$old_version" "$old_image" "$old_previous"
+    compose up -d feedme || true
+    rm -f deploying
+    if wait_healthy "$old_image"; then
+        remove_old_images || true
+        say "rolled back to $old_version, which is healthy"
+    else
+        say "ROLLED BACK TO $old_version, BUT IT IS NOT HEALTHY: feedme is down and needs a person"
+    fi
+    return 1
+}
+
+finish_interrupted() {
+    [ -f deploying ] || return 0
+    say "an earlier deploy was interrupted: finishing it first"
+    settle || true
+}
+
+deploy() {
+    local version=$1 image=$2 downgrade=$3 label free
+    finish_interrupted
+    if [ "$image" = "$FEEDME_IMAGE" ] && [ "$version" = "$FEEDME_VERSION" ] && healthy "$image"; then
+        say "already running $version"
+        return 0
+    fi
+    if [ -n "$FEEDME_VERSION" ] && [ -z "$downgrade" ] && older "$version" "$FEEDME_VERSION"; then
+        die "refused: $version is older than $FEEDME_VERSION, which is running"
+    fi
+    free=$(df --output=avail -m . | tail -n 1)
+    [ "$free" -ge "$FEEDME_MIN_FREE_MB" ] || die "not enough free disk"
+
+    say "pulling $version"
+    timeout 300 docker pull -q "$image" || die "cannot pull the image"
+    # A digest says nothing of its version, and the order of versions is what stops a downgrade.
+    label=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image")
+    if [ "$label" != "$version" ]; then
+        remove_old_images || true
+        die "refused: the image is not version $version"
+    fi
+    docker image inspect "$FEEDME_SQLITE_IMAGE" >/dev/null 2>&1 ||
+        timeout 300 docker pull -q "$FEEDME_SQLITE_IMAGE" || die "cannot pull the SQLite tool"
+
+    if [ -n "$FEEDME_IMAGE" ] && has_data; then
+        backup_database deploy || die "the backup failed: nothing was changed"
+        tool remove undo.db incoming.db
+    fi
+
+    printf '%s %s %s %s %s\n' "$version" "$image" "${FEEDME_VERSION:--}" "${FEEDME_IMAGE:--}" \
+        "${FEEDME_PREVIOUS:--}" >deploying.new
+    mv deploying.new deploying
+    say "starting $version"
+    # Whatever fails here, settle sees that the new image is not running and goes back. The second copy
+    # is taken with feedme stopped, so that going back loses nothing written since the backup.
+    if [ -z "$FEEDME_IMAGE" ] || { compose stop feedme && tool snapshot; }; then
+        if set_release "$version" "$image" "$FEEDME_PREVIOUS"; then compose up -d feedme || true; fi
+    fi
+    settle
+}
+
+# --- Restore -----------------------------------------------------------------------------------------
+
+restore() {
+    local file=$1 current unknown
+    finish_interrupted
+    [ -n "$FEEDME_IMAGE" ] || die "deploy a version first: the one in the backup's name, or a later one"
+    tool receive <"$file" || die "this backup is not usable: nothing was changed"
+    # A version does not know what a later one did to the database. An unreadable database cannot say.
+    if current=$(tool migrations feedme.db); then
+        unknown=$(comm -13 <(sort <<<"$current") <(tool migrations incoming.db | sort))
+        if [ -n "$unknown" ]; then
+            tool remove incoming.db
+            die "this backup is from a later version than the one running: deploy that one first"
+        fi
+    fi
+    compose stop feedme || die "feedme does not stop: nothing was changed"
+    if ! tool swap incoming.db; then
+        compose up -d feedme || true
+        die "the backup could not be put in place: the database is as it was"
+    fi
+    compose up -d feedme || true
+    if wait_healthy "$FEEDME_IMAGE"; then
+        archive_replaced
+        say "restored $(basename -- "$file")"
+        return 0
+    fi
+    say "feedme is not healthy on this backup: putting the database back"
+    compose logs --no-color --tail 100 feedme 2>&1 | sed 's/^/  | /' || true
+    compose stop feedme || true
+    tool unswap || say "THE DATABASE COULD NOT BE PUT BACK: it is replaced.db in the volume"
+    compose up -d feedme || true
+    wait_healthy "$FEEDME_IMAGE" || say "FEEDME IS NOT HEALTHY EITHER WAY: it needs a person"
+    return 1
+}
+
+# --- Commands ----------------------------------------------------------------------------------------
+
+# One deploy, backup or restore at a time.
+lock() {
+    exec 9>.lock
+    flock -w "$1" 9 || die "another deploy, backup or restore is running"
+}
+
+# Runs a command in a session of its own, showing what it says: a dropped connection or a cancelled
+# workflow must not leave feedme half switched.
+detached() {
+    local log pid status=0
+    mkdir -p logs
+    find logs -name '*.log' | sort -r | tail -n +20 | while read -r log; do rm -f -- "$log"; done
+    log=logs/$(date -u +%Y%m%dT%H%M%SZ)-$$-$1.log
+    : >"$log"
+    FEEDME_DETACHED=1 setsid "$self" "$@" </dev/null >"$log" 2>&1 &
+    pid=$!
+    tail -n +1 -f --pid="$pid" "$log" | grep --line-buffered '^feedme: ' || true
+    wait "$pid" || status=$?
+    [ "$status" = 0 ] || say "failed; the server has the details in $log"
+    return "$status"
+}
+
+usage() {
+    sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p}' "$self" >&2
+    exit 2
+}
+
+command=${1-}
+[ $# = 0 ] || shift
+case $command in
+    ssh)
+        # One line, two arguments, each fully matched. Nothing here is evaluated by a shell.
+        request=${SSH_ORIGINAL_COMMAND-}
+        [[ $request =~ ^deploy\ ([0-9A-Za-z.-]+)\ ([0-9a-z./:@-]+)$ ]] ||
+            die "refused: this key can only deploy a release"
+        version=${BASH_REMATCH[1]} image=${BASH_REMATCH[2]}
+        check_release "$version" "$image"
+        detached deploy "$version" "$image"
+        ;;
+    deploy)
+        downgrade=
+        if [ "${1-}" = --allow-downgrade ]; then downgrade=1; shift; fi
+        [ $# = 2 ] || usage
+        check_release "$1" "$2"
+        if [ -z "${FEEDME_DETACHED-}" ]; then
+            detached deploy ${downgrade:+--allow-downgrade} "$1" "$2"
+        else
+            lock 60
+            # Again: another deploy may have finished while this one waited.
+            # shellcheck source=/dev/null
+            . ./.env
+            deploy "$1" "$2" "$downgrade"
+        fi
+        ;;
+    restore)
+        [ $# = 1 ] || usage
+        [ -f "$1" ] || die "no such file: $1 (paths are relative to $PWD)"
+        if [ -z "${FEEDME_DETACHED-}" ]; then
+            detached restore "$1"
+        else
+            lock 60
+            # shellcheck source=/dev/null
+            . ./.env
+            restore "$1"
+        fi
+        ;;
+    backup)
+        lock 900
+        # shellcheck source=/dev/null
+        . ./.env
+        [ -n "$FEEDME_IMAGE" ] || die "nothing is deployed yet"
+        backup_database daily || die "the backup failed"
+        ;;
+    status)
+        say "version ${FEEDME_VERSION:-none}, image ${FEEDME_IMAGE:-none}"
+        if [ -f deploying ]; then say "a deploy is under way, or was interrupted"; fi
+        if [ -z "$FEEDME_IMAGE" ] || ! healthy "$FEEDME_IMAGE"; then die "not healthy"; fi
+        say "healthy"
+        ;;
+    *) usage ;;
+esac

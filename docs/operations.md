@@ -14,7 +14,7 @@ feedme admin set-member --workspace loja --username rui --role member
 feedme admin create-agent --workspace casa --name codex-api --as ana   # prints its token, once
 ```
 
-In a container, run them with `docker exec -it feedme /feedme admin …` (`-i` alone to pipe a password).
+In a container, run them with `docker exec -it <container> /feedme admin …` (`-i` alone to pipe a password).
 
 An agent that is an admin of its workspace can also manage members, agents and tokens through the
 [API](api.md), which is where tokens are revoked.
@@ -31,12 +31,224 @@ too (`created_by` in the agent list says whose each one is).
   long-lived.
 - `/healthz` answers 200 while the database does.
 
-## Backups and upgrades
+[deploy/nginx/feedme.conf](../deploy/nginx/feedme.conf) does all of this for nginx behind Cloudflare.
 
-Everything is in one SQLite file. Back it up with `sqlite3 feedme.db ".backup copy.db"`, not by copying
-the file while the server runs. In a container the file is in the `/data` volume and there is no
-`sqlite3`: run it from the host or another container that mounts the volume.
+## Upgrades
 
-A new version applies its migrations when it starts. They only go forward, so back up first.
+A new version applies its migrations when it starts. They only go forward, so back up first; the deploy
+below does. Run one server per database: throttling and live updates live in its memory.
 
-Run one server per database: throttling and live updates live in its memory.
+Without the deploy below, back up with `sqlite3 feedme.db ".backup copy.db"`, never by copying the file
+while the server runs.
+
+## Releasing
+
+1. Set `version` in `Cargo.toml` (and `Cargo.lock`, with `cargo check`), and merge that to `main`.
+2. Tag that commit and push the tag: `git tag v1.2.3 && git push origin v1.2.3`.
+
+[release.yml](../.github/workflows/release.yml) then runs CI's checks, builds static binaries for Linux
+and binaries for macOS, on x86_64 and aarch64 each, and publishes a GitHub Release with them, their
+`SHA256SUMS` and `install.sh`, and the image `ghcr.io/cluxnei/feedme:1.2.3`. It refuses a tag that is not
+on `main` or not the version in `Cargo.toml`. A version with a suffix (`1.2.3-rc.1`) is a pre-release, and
+is never deployed by itself.
+
+Archives and image carry a provenance attestation, which says which workflow run built them from which commit:
+
+```sh
+gh attestation verify feedme-x86_64-unknown-linux-musl.tar.gz --repo Cluxnei/feedme
+gh attestation verify oci://ghcr.io/cluxnei/feedme:1.2.3 --repo Cluxnei/feedme
+```
+
+A pull request that touches how releases are built runs all of it except publishing.
+
+## Deploying to a server
+
+For a host shared with other sites, with Docker, Compose, nginx, certbot and Cloudflare already there.
+Everything of feedme's is in `~/apps/feedme`, one nginx site and two systemd units. Nothing below restarts a
+service or touches another site.
+
+[deploy.yml](../.github/workflows/deploy.yml) checks that the release workflow built the image, then asks the
+server for it over SSH. The key it uses can do one thing: `feedme-ctl ssh`, which accepts
+`deploy <version> ghcr.io/cluxnei/feedme@sha256:<digest>` and refuses versions older than the one running. On
+the server, [feedme-ctl](../deploy/bin/feedme-ctl):
+
+1. pulls the image and checks that it is the version asked for;
+2. backs up the database while feedme runs, and checks the copy;
+3. stops feedme, takes a second copy so that nothing written since is lost, and starts the new version;
+4. waits for `/healthz`. If it does not come: starts the previous version again, with the copy from step 3
+   if migrations ran;
+5. removes feedme's own images, except this one and the previous one.
+
+feedme is down from step 3 until the new version answers, normally a few seconds.
+
+### First-time set-up
+
+Do these in order. On the server, use the login user that is in the `docker` group. Set these first, in every
+shell you use there:
+
+```sh
+DOMAIN=feedme.example.com     # yours
+VERSION=1.2.3                 # the release to start with
+```
+
+**1. DNS record** (Cloudflare dashboard). An `A` record for the domain with the server's address, proxied.
+The zone's SSL/TLS mode should already be *Full (strict)* for the other sites; do not change it for this one.
+*Undo:* delete the record.
+
+**2. Make the image public** (GitHub, once, after the first release). A new package on ghcr.io is private, and
+the server pulls without a login: *Packages → feedme → Package settings → Change visibility → Public*.
+*Undo:* a public package cannot be made private again; it can be deleted.
+
+**3. Files.** Creates `~/apps/feedme` and nothing else. Use the release's tag, not `main`.
+
+```sh
+curl -fsS -o /dev/null http://127.0.0.1:8950/; [ $? = 7 ] && echo "port 8950 is free"
+git clone -c advice.detachedHead=false --depth 1 --branch "v$VERSION" https://github.com/Cluxnei/feedme ~/feedme-source
+mkdir -p ~/apps/feedme && chmod 700 ~/apps/feedme
+cp -r ~/feedme-source/deploy/bin ~/feedme-source/deploy/compose.yaml ~/apps/feedme/
+cp -n ~/feedme-source/deploy/env.example ~/apps/feedme/.env
+```
+
+If the port is taken, change `FEEDME_PORT` in `~/apps/feedme/.env`, and both `proxy_pass` lines in step 7.
+*Undo:* `rm -r ~/feedme-source ~/apps/feedme`, before step 4. After it, that also deletes the backups.
+
+**4. Start feedme.** Pulls the image and a small Python one (for SQLite), and creates the container, its
+network and the volume `feedme_data`. Only 127.0.0.1 can reach it. The digest is in the release's notes.
+
+```sh
+~/apps/feedme/bin/feedme-ctl deploy "$VERSION" ghcr.io/cluxnei/feedme@sha256:…
+~/apps/feedme/bin/feedme-ctl status
+```
+
+*Undo:* `cd ~/apps/feedme && docker compose down`. Adding `--volumes` deletes the database too.
+
+**5. First user and workspace.** Writes them to the database. It prompts for the password.
+
+```sh
+cd ~/apps/feedme && docker compose exec feedme /feedme admin init --username ana --workspace casa
+```
+
+*Undo:* step 4's, with `--volumes`, then step 4 again.
+
+**6. nginx, port 80 only, and the certificate.** Adds one site that answers only for this domain. The part for
+443 waits, since nginx refuses a certificate that does not exist.
+
+```sh
+grep -E 'real_ip_header|set_real_ip_from' /etc/nginx/snippets/cloudflare-realip.conf
+sed "/^# https:/,\$d; s/FEEDME_DOMAIN/$DOMAIN/g" ~/feedme-source/deploy/nginx/feedme.conf |
+    sudo tee /etc/nginx/sites-available/feedme >/dev/null
+sudo ln -s ../sites-available/feedme /etc/nginx/sites-enabled/feedme
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+The first command has to show `real_ip_header CF-Connecting-IP` and Cloudflare's ranges: login throttling
+depends on them. If `nginx -t` fails, nothing was reloaded: undo, and look at what it says.
+*Undo:* `sudo rm /etc/nginx/sites-enabled/feedme /etc/nginx/sites-available/feedme && sudo nginx -t && sudo systemctl reload nginx`.
+
+```sh
+sudo certbot certonly --webroot -w /var/www/certbot -d "$DOMAIN" \
+    --deploy-hook 'nginx -t && systemctl reload nginx'
+```
+
+This creates `/etc/letsencrypt/live/$DOMAIN`, which certbot's own timer renews. If it fails with a 5xx,
+Cloudflare is probably sending port 80 to https ("Always Use HTTPS"): make an exception for
+`/.well-known/acme-challenge/*` on this host name.
+*Undo:* `sudo certbot delete --cert-name "$DOMAIN"`, after undoing step 7.
+
+**7. nginx, whole.** Replaces that file with the complete one. feedme is public from here on.
+
+```sh
+sed "s/FEEDME_DOMAIN/$DOMAIN/g" ~/feedme-source/deploy/nginx/feedme.conf |
+    sudo tee /etc/nginx/sites-available/feedme >/dev/null
+sudo nginx -t && sudo systemctl reload nginx
+curl -fsS "https://$DOMAIN/healthz"
+```
+
+*Undo:* the first undo of step 6.
+
+**8. Daily backup.** Installs a timer that runs `feedme-ctl backup` as you, around 04:15.
+
+```sh
+sudo cp ~/feedme-source/deploy/systemd/feedme-backup@.* /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now "feedme-backup@$USER.timer"
+sudo systemctl start "feedme-backup@$USER.service" && ls -l ~/apps/feedme/backups
+```
+
+*Undo:* `sudo systemctl disable --now "feedme-backup@$USER.timer" && sudo rm /etc/systemd/system/feedme-backup@.* && sudo systemctl daemon-reload`.
+
+**9. The deploy key.** On your own computer, make a key for this and nothing else:
+
+```sh
+ssh-keygen -t ed25519 -N '' -C feedme-deploy -f feedme-deploy
+```
+
+On the server, add its public half as **one line** that limits it. Keep the session you are in open until you have
+logged in from another one.
+
+```sh
+cp ~/.ssh/authorized_keys ~/.ssh/authorized_keys.before-feedme
+[ -z "$(tail -c 1 ~/.ssh/authorized_keys)" ] || echo >>~/.ssh/authorized_keys
+echo "restrict,command=\"$HOME/apps/feedme/bin/feedme-ctl ssh\" ssh-ed25519 AAAA… feedme-deploy" >>~/.ssh/authorized_keys
+```
+
+From your computer, `ssh -i feedme-deploy -o IdentitiesOnly=yes <user>@<server> id` must answer
+`feedme: refused: this key can only deploy a release`. *Undo:* delete that line.
+
+**10. GitHub** (*Settings → Environments → New environment*, `production`). Under *Deployment branches and
+tags* choose *Selected*, and add only `main`: otherwise any branch could change the workflow and use the
+secrets. Add yourself as a required reviewer if each deploy should wait for you. Then its secrets. They are
+not variables, because this repository's logs are public and only secrets are masked:
+
+| Secret | |
+|---|---|
+| `DEPLOY_HOST` | The server's own address. Not the domain, which is Cloudflare |
+| `DEPLOY_USER` | The user of step 9 |
+| `DEPLOY_PORT` | Only if SSH is not on 22 |
+| `DEPLOY_SSH_KEY` | The whole private file `feedme-deploy`; then delete it from your computer |
+| `DEPLOY_HOST_KEY` | On the server: `cut -d ' ' -f 1,2 /etc/ssh/ssh_host_ed25519_key.pub`. Read it there, over a session you trust, not with `ssh-keyscan` |
+
+And its variable `FEEDME_URL`, like `https://feedme.example.com`, for the link and a last check.
+To deploy each release by itself, also set the **repository** variable `DEPLOY_AFTER_RELEASE` to `true`
+(*Settings → Secrets and variables → Actions → Variables*). *Undo:* delete the environment.
+
+**11. Try it.** *Actions → Deploy → Run workflow*, on `main`, with the version that is running. It must end with
+`feedme: already running`, having changed nothing. Then `rm -rf ~/feedme-source` on the server.
+
+### Day to day
+
+- **Deploy**: *Actions → Deploy → Run workflow*. The log shows each step; the rest of the output stays in
+  `~/apps/feedme/logs`, because it may name people.
+- **Administer**: `cd ~/apps/feedme && docker compose exec feedme /feedme admin …`.
+- **Settings**: edit `~/apps/feedme/.env`, then `cd ~/apps/feedme && docker compose up -d`.
+- **Go back a version** that is healthy but wrong: the key cannot, a person can, with
+  `~/apps/feedme/bin/feedme-ctl deploy --allow-downgrade <version> <image>@sha256:<digest>`. If the newer version
+  had migrated the database, then restore the `deploy-…` backup that was made when it was deployed. What was
+  written since is then only in the `replaced-…` backup.
+- **Change `feedme-ctl`, the Compose file or nginx's**: a deploy never does, so that the key cannot. Copy them
+  from the release's tag as in steps 3 and 7.
+- **The key leaked**: delete its line from `authorized_keys`, and do step 9 and its secret again.
+
+### Backups and restoring
+
+`~/apps/feedme/backups` keeps the last 7 (`FEEDME_KEEP_BACKUPS`) of each kind: `daily-…`; `deploy-…`, from
+before each deploy; and `replaced-…`, a database that a restore or a rollback took out. Each name has the time in
+UTC and the version that wrote it. Each is a whole SQLite database, gzipped, whose integrity was checked. They
+hold password hashes and everything people wrote, and they are **on the same disk as the database**: copy them to
+another machine, too.
+
+```sh
+cd ~/apps/feedme
+systemctl list-timers 'feedme-backup@*'      # when it last ran, and when it will
+bin/feedme-ctl backup                         # one now
+bin/feedme-ctl restore backups/daily-20270131T041500Z-1.2.3.db.gz
+```
+
+A restore checks the file before it touches anything, stops feedme, swaps the database, and waits for
+`/healthz`; if feedme does not come up, it puts the previous database back. *Undo:* restore the `replaced-…`
+file it names. Everything written since the backup is gone from feedme, and what was revoked since is valid again:
+check tokens, members and passwords.
+
+On a new server: steps 3 and 4 with the version in the backup's name, or a later one; then restore.
+
+`scripts/test-deploy.sh <image>` tests all of this against containers, and CI runs it.
