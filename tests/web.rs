@@ -93,9 +93,11 @@ async fn logs_in_and_out() {
     assert_eq!(entered.status(), StatusCode::SEE_OTHER);
     assert_eq!(location(&entered), "/w/casa/search?q=a");
     let set = entered.headers().get_all(header::SET_COOKIE);
-    let mut set = set.iter().map(|cookie| cookie.to_str().unwrap());
-    let cookie = set.find(|cookie| cookie.starts_with("feedme_session"));
-    let cookie = cookie.unwrap();
+    let set: Vec<&str> = set.iter().map(|cookie| cookie.to_str().unwrap()).collect();
+    let [cookie, device] = set[..] else {
+        panic!("{set:?}")
+    };
+    assert!(cookie.starts_with("feedme_session=") && device.starts_with("feedme_device="));
     assert!(
         cookie.contains("HttpOnly") && cookie.contains("SameSite=Lax"),
         "{cookie}"

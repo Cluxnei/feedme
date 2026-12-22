@@ -1,6 +1,6 @@
 use axum::extract::{Query, RawForm, State};
 use axum::http::{Extensions, HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::response::{AppendHeaders, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Router, http::header};
 use axum_extra::extract::CookieJar;
@@ -174,8 +174,10 @@ async fn log_in(
             session.set_max_age(time::Duration::days(auth::SESSION_DAYS));
             let mut device = cookie(&app, DEVICE_COOKIE, device, "/login", SameSite::Strict);
             device.set_max_age(time::Duration::days(DEVICE_DAYS));
-            let jar = jar.add(session).add(device);
-            return Ok((jar, Redirect::to(local_path(&next))).into_response());
+            // Not through the jar, which has no order: the same login gets the same answer.
+            let set = [session, device].map(|cookie| (header::SET_COOKIE, cookie.to_string()));
+            let to = Redirect::to(local_path(&next));
+            return Ok((AppendHeaders(set), to).into_response());
         }
         Err(Error::Unauthenticated) => {
             (StatusCode::UNAUTHORIZED, wrong_login(lang).to_owned(), None)
