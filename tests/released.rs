@@ -145,7 +145,11 @@ fn assert_sound(db: &Connection, name: &str) {
 }
 
 /// A migration that means to change what was there says so here, with the reason: `(table, column)`.
-const CHANGED_ON_PURPOSE: &[(&str, &str)] = &[];
+const CHANGED_ON_PURPOSE: &[(&str, &str)] = &[
+    // 0103_card_texts: a card's comments left its entry of the search index, and have their own. The searches of
+    // before are made again below, and find the same.
+    ("search_entries", "body"),
+];
 
 #[test]
 fn a_database_of_every_release_is_upgraded_with_everything_in_it() {
@@ -176,7 +180,8 @@ fn a_database_of_every_release_is_upgraded_with_everything_in_it() {
             assert_sound(&new, name);
             for (table, columns, was) in &before {
                 let is = rows(&new, table, columns);
-                if table == "schema_migrations" {
+                // A migration adds its own name, and may add entries to the index.
+                if matches!(table.as_str(), "schema_migrations" | "search_entries") {
                     assert!(was.iter().all(|row| is.contains(row)), "{name}: {table}");
                 } else {
                     assert_eq!(&is, was, "{name}: {table}");
@@ -258,6 +263,24 @@ impl Comparison {
                     }
                 }
             }
+            // There may be events that there were not. The recorded ones are among them, in the same order.
+            (Value::Array(was), Value::Array(is)) if self.replay && at.contains("/events") => {
+                let kind =
+                    |event: &Value| (event["verb"].clone(), event["subject"]["type"].clone());
+                let mut now = is.iter();
+                for was in was {
+                    match now.find(|is| kind(is) == kind(was)) {
+                        Some(is) => self.compare(&format!("{at}[]"), was, is),
+                        // Pushed out of the page by newer ones.
+                        None if is.len() == 100 => break,
+                        None => {
+                            let (verb, subject) = kind(was);
+                            self.differences
+                                .insert(format!("{at}: no event {subject} {verb}"));
+                        }
+                    }
+                }
+            }
             (Value::Array(was), Value::Array(is)) => {
                 if was.len() != is.len() {
                     let lengths = format!("{at} has {} items, and had {}", is.len(), was.len());
@@ -277,6 +300,8 @@ impl Comparison {
             }
             (Value::String(was), Value::String(is))
                 if self.replay && is_time(was) && is_time(is) => {}
+            // An excerpt to read, from wherever the words are found.
+            (Value::String(_), Value::String(_)) if field == "snippet" => {}
             // Of an event.
             (Value::Number(_), Value::Number(_)) if self.replay && field == "id" => {}
             _ if was == is => {}
@@ -470,13 +495,14 @@ fn new_instance(dir: &TempDir, release: &Release) -> (App, HashMap<String, Strin
     let ana = user("ana", Some("Ana Líma"), true);
     user("rui", None, false);
     for slug in ["casa", "loja"] {
+        // As the command line does without a name.
         workspaces::create(&app, &ana, slug, slug, Language::English).unwrap();
     }
-    members::set(&app, &ana, "casa", "rui", Role::Viewer).unwrap();
+    members::set(&app, &Actor::System, "casa", "rui", Role::Viewer).unwrap();
     let mut tokens = HashMap::new();
     for (slug, name) in [("casa", "maestro"), ("loja", "vendas")] {
         agents::create(&app, &ana, slug, name, Role::Admin).unwrap();
-        let token = tokens::create(&app, &ana, slug, name, "first")
+        let token = tokens::create(&app, &ana, slug, name, "cli")
             .unwrap()
             .secret;
         tokens.insert(name.to_owned(), token);
