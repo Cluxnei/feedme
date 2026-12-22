@@ -1,0 +1,6 @@
+[
+ {
+  "command": "feedme card claim --next",
+  "output": "HOM-4 Limit login attempts by address\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\npriority: high\nlabels: api, security\nclaimed by: codex-api, until 2026-12-22T03:53:29Z\nblocks: HOM-5\n\n`POST /login` takes as many guesses as anyone cares to send.\n\n- Answer `429` with `Retry-After` past the limit\n- Write the numbers down in [[login-limits]]\n"
+ }
+]
