@@ -11,9 +11,9 @@ cp target/video/feedme-readme-en-light.webp docs/images/demo-light.webp     # an
 
 | Film | | |
 |---|---|---|
-| `main` | 1920×1080, 53 to 58 s | An agent claims, writes a wiki page, answers a comment and completes; the blocked card is ready |
+| `main` | 1920×1080, about 57 s | An agent claims, writes a wiki page, answers a comment and completes; the blocked card is ready |
 | `race` | 1080×1920, about 18 s | Two agents ask for the same card at the same moment |
-| `reply` | 1080×1920, about 20 s | You comment, the agent answers |
+| `reply` | 1080×1920, 21 to 23 s | You comment, the agent answers |
 | `readme` | Animated WebP, 1600 px wide, about 13 s, light and dark | The README's animation |
 
 Each is made in English and in Portuguese, in `target/video/`, which git ignores: the video, a poster and a
