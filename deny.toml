@@ -1,0 +1,44 @@
+# What feedme may depend on. Checked by .github/workflows/security.yml: docs/operations.md, "Security checks".
+
+[graph]
+# Every dependency of every target and feature, dev ones included.
+all-features = true
+
+[advisories]
+# Vulnerabilities, and crates that are unmaintained, unsound or yanked. An exception names its advisory and ends its
+# reason with "until YYYY-MM-DD": the workflow fails once that day has passed.
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Licences that let feedme stay MIT: permissive ones, and nothing with copyleft.
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "CDLA-Permissive-2.0", # webpki-roots: Mozilla's list of certificate authorities, as data
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+# Mozilla's licence covers only its own files, which stay under it: the rest of the binary stays MIT. Per crate, so
+# that another one is looked at first. Both come with ammonia, the HTML sanitiser.
+exceptions = [
+    { crate = "cssparser", allow = ["MPL-2.0"] },
+    { crate = "dtoa-short", allow = ["MPL-2.0"] },
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
