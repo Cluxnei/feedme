@@ -89,7 +89,7 @@ pub fn ancestors(app: &App, actor: &Actor, slug: &str, page: &str) -> Result<Vec
                  UNION ALL
                  SELECT p.parent_id, up.distance + 1 FROM pages p JOIN up ON p.id = up.id
              )
-             SELECT p.id, p.slug, v.title FROM up
+             SELECT p.id, p.slug, v.title, p.archived_at IS NOT NULL FROM up
              JOIN pages p ON p.id = up.id
              JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
              ORDER BY up.distance DESC",
@@ -206,6 +206,7 @@ impl Target {
                     id: parent.id,
                     slug: parent.slug,
                     title: parent.title,
+                    archived: false,
                 })
             }
         };

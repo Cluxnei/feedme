@@ -15,6 +15,7 @@ use crate::service::board::boards::{self, Board, Column, ColumnPatch, NewColumn}
 use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard, Summary};
 use crate::service::board::claims::{self, Claim, ClaimRequest};
 use crate::service::board::comments::{self, Comment};
+use crate::service::board::pages;
 use crate::{App, Error};
 
 pub fn router() -> Router<App> {
@@ -52,6 +53,10 @@ pub fn router() -> Router<App> {
         .route(
             "/workspaces/{ws}/cards/{card}/blockers/{blocker}",
             put(add_blocker).delete(remove_blocker),
+        )
+        .route(
+            "/workspaces/{ws}/cards/{card}/pages/{page}",
+            put(link_page).delete(unlink_page),
         )
         .route(
             "/workspaces/{ws}/cards/{card}/comments",
@@ -297,6 +302,24 @@ async fn remove_blocker(
     let unblocked =
         app.call(move |app| cards::remove_blocker(app, &caller.actor, &ws, &card, &blocker));
     Ok(Json(unblocked.await?))
+}
+
+async fn link_page(
+    State(app): State<App>,
+    caller: Caller,
+    Path((ws, card, page)): Path<(String, String, String)>,
+) -> ApiResult<Json<Card>> {
+    let linked = app.call(move |app| pages::link(app, &caller.actor, &ws, &card, &page));
+    Ok(Json(linked.await?))
+}
+
+async fn unlink_page(
+    State(app): State<App>,
+    caller: Caller,
+    Path((ws, card, page)): Path<(String, String, String)>,
+) -> ApiResult<Json<Card>> {
+    let unlinked = app.call(move |app| pages::unlink(app, &caller.actor, &ws, &card, &page));
+    Ok(Json(unlinked.await?))
 }
 
 async fn list_comments(

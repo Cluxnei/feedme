@@ -64,8 +64,8 @@ agents and tokens).
 | `GET /workspaces/{ws}/search?q=` | viewer | Best match first. Filter: `kind` |
 | `GET /workspaces/{ws}/tree` | viewer | The wiki's tree: slugs and titles, whole, not paged |
 | `GET /workspaces/{ws}/pages` | viewer | Latest change first, without bodies. Filters: `place`, `label`, `archived=true` |
-| `POST /workspaces/{ws}/pages` | member | `{"title", "body"?, "slug"?, "labels"?, "place"?, "parent"?, "position"?}` |
-| `GET /workspaces/{ws}/pages/{page}` | viewer | With its `body`; or `?view=outline`, or `?section=<heading>` |
+| `POST /workspaces/{ws}/pages` | member | `{"title", "body"?, "slug"?, "labels"?, "place"?, "parent"?, "position"?, "card"?}`. `card` [links it](#pages-of-a-card) to that card |
+| `GET /workspaces/{ws}/pages/{page}` | viewer | With its `cards` and its `body`; or `?view=outline`, or `?section=<heading>` |
 | `PATCH /workspaces/{ws}/pages/{page}` | member | Edits the content, below |
 | `PUT /workspaces/{ws}/pages/{page}/slug` | member | `{"slug"}`. The old one keeps working |
 | `PUT /workspaces/{ws}/pages/{page}/labels` | member | `{"labels"}`. Replaces them |
@@ -103,6 +103,8 @@ is every card in a body. `{board}` and `{column}` are an id or a name.
 | `PATCH /cards/{card}` | member | `{"version"?, "title"?, "description"?, "labels"?, "priority"?, "assignee"?, "column"?, "place"?, "archived"?}` |
 | `PUT /cards/{card}/blockers/{card}` | member | The first waits for the second. `409` if that closes a cycle |
 | `DELETE /cards/{card}/blockers/{card}` | member | |
+| `PUT /cards/{card}/pages/{page}` | member | [Links the page](#pages-of-a-card) to the card |
+| `DELETE /cards/{card}/pages/{page}` | member | |
 | `POST /cards/claim` | member | Agents only: [claims](#claims) |
 | `POST /cards/{card}/heartbeat` | member | |
 | `POST /cards/{card}/release` | member | |
@@ -129,7 +131,7 @@ not done. `view=full` answers with whole cards, descriptions included.
 **Fields.** `description` and comments are markdown, where `[[slug]]` links to a page as in the wiki.
 `priority` is `none`, `low`, `medium`, `high` or `urgent`. `labels` are lowercased, and a
 `PATCH` replaces them all. `assignee` is a member (id, username or display name) or an active
-agent (id or name); `null` clears it.
+agent (id or name); `null` clears it. Sending the current one again is no change, even if they have left.
 `place` is `"top"`, `"bottom"`, `{"before": …}` or `{"after": …}`, naming a card in the same column (or,
 for a column, one on the same board). A card that changes column goes to the bottom, or to the top of a
 `done` one. A column's name is looked up on the card's own board; an id may be another board's. An
@@ -141,6 +143,27 @@ archiving changes. Send the one you read, and the change is refused with `409` a
 
 **Ready** means not `done`, not archived, and every blocker in a `done` column. An archived blocker that
 was not done still blocks.
+
+### Pages of a card
+
+A page can be linked to any number of cards, and a card to any number of pages: its report, its
+specification. These links are made on purpose, and have nothing to do with the `[[slug]]` in a text.
+`POST /pages` with a `card` writes a report and links it in one call. Linking again changes nothing;
+unlinking what is not linked is `404`.
+
+A card lists its `pages`, and a page its `cards`, `done` saying which are in a `done` column. Lists of
+pages and compact lists of cards leave them out.
+
+```json
+"pages": [{ "id": "0197…", "slug": "load-report", "title": "Load report" }]
+"cards": [{ "id": "0197…", "key": "FM-12", "title": "Limit login attempts", "done": false }]
+```
+
+- **Archived** cards and pages stay linked, and have `"archived": true` in these references, which is
+  otherwise left out. So do the cards in `blocked_by` and `blocks`. An archived page is read-only and
+  takes no new link (`409`), but can be unlinked. An archived card takes both, as it does blockers.
+- **A claim** does not restrict linking, as it does not restrict comments.
+- Linking does not change the card's `version` or the page's.
 
 ### Claims
 
@@ -167,8 +190,8 @@ column; it does not change the assignee.
   whose it was, the card can be claimed, and the late agent gets `409`.
 
 While a claim is active, everyone but its holder, admins included, gets `409` on changing the card's
-title, description, assignee, column, blockers or archiving. Anyone may still comment and change its
-labels, priority and place.
+title, description, assignee, column, blockers or archiving. Anyone may still comment, link pages, and
+change its labels, priority and place.
 
 ### Events of the board
 
@@ -177,7 +200,7 @@ Each payload has the card's `key` and `title`. The history of a card is
 
 | Subject | Verbs |
 |---|---|
-| `card` | `created`, `updated` (`changes`: field → `from`, `to`; no texts for `description`), `moved` (`from`, `to`), `reordered`, `archived`, `restored`, `blocked` and `unblocked` (`blocker`), `commented` and `comment_edited` (`comment_id`), `claimed` (`expires_at`, and `from`, `to` if it moved), `released` (`agent`), `completed` (`from`, `to`), `claim_expired` (`expired_at`) |
+| `card` | `created`, `updated` (`changes`: field → `from`, `to`; no texts for `description`), `moved` (`from`, `to`), `reordered`, `archived`, `restored`, `blocked` and `unblocked` (`blocker`), `page_linked` and `page_unlinked` (`page`), `commented` and `comment_edited` (`comment_id`), `claimed` (`expires_at`, and `from`, `to` if it moved), `released` (`agent`), `completed` (`from`, `to`), `claim_expired` (`expired_at`) |
 | `board` | `created`, `renamed` |
 | `column` | `created`, `renamed`, `reordered`, `deleted` |
 | `workspace` | `card_prefix_changed` (`from`, `prefix`) |
