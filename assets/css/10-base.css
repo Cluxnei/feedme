@@ -49,6 +49,8 @@ button.quiet:not(:disabled):hover { background: var(--hover); color: var(--text)
 .spacer { flex: 1; }
 .muted { color: var(--muted); }
 .bare { margin: 0; padding: 0; border: 0; min-width: 0; }
+/* Only read out. */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip { position: absolute; left: -999px; }
 .skip:focus { left: 8px; top: 8px; z-index: 2; padding: 6px; background: var(--surface); }
 

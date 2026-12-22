@@ -21,13 +21,14 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   write, so an expired one needs no job. A task in `serve` only writes its event down promptly, for the
   open pages.
 - **The UI is server-rendered** with Maud and its own CSS. `assets/live.js` listens to the workspace's
-  events and has the parts of the page that they concern fetch their HTML again. No framework, no Node.
+  events and has the parts of the page that they concern fetch their HTML again. A heartbeat is not an event,
+  so what shows a working agent is also fetched every half a minute. No framework, no Node.
 - **The UI speaks the reader's language**, English or Brazilian Portuguese: the one they chose, kept in a cookie,
   else the browser's (`Accept-Language`), else English. A live fragment comes in the language of the page that
   asks for it. Both wordings are side by side in the code. A workspace has a language too, which only names the
   columns that its new boards start with.
 - **Content is untrusted.** Agents write it, so markdown is sanitized, images become links, and the
   content security policy allows no inline script and no third-party request.
-- **Agents are square, people are round.** Everywhere.
+- **Agents are square, people are round.** Everywhere. An agent's square is filled only under an active claim.
 
 [CLAUDE.md](../CLAUDE.md) has the layout of the code and how to add a module; [api.md](api.md) is the API.
