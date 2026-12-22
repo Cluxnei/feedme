@@ -209,7 +209,7 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "view_file",
             Reads,
-            "See an attached image, or read a text file such as a log.",
+            "See an attached image, or read a text file.",
             view_file,
         ),
         tool(
@@ -1136,9 +1136,7 @@ fn view_file(call: &Call, args: ViewFile) -> Result<Answer> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct AttachFile {
-    /// By key
     card: Option<String>,
-    /// Or by slug
     page: Option<String>,
 }
 

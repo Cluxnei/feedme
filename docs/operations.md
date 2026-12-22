@@ -33,6 +33,7 @@ too (`created_by` in the agent list says whose each one is).
   everybody as one address ([configuration](configuration.md)).
 - Turn response buffering off for `/w/*/events` and `/api/v1/workspaces/*/events/stream`, which are
   long-lived.
+- Let bodies of 41 MB in, for the images of a comment: four times `FEEDME_MAX_FILE_MB`, and 1 MB more.
 - `/healthz` answers 200 while the database does.
 - Every answer says `X-Robots-Tag: noindex`, so search engines leave an instance out. Do not add a `robots.txt` that
   keeps them away: they would never read that, and could still list an address they saw linked.
@@ -317,6 +318,23 @@ A restore checks the file before it touches anything, stops feedme, swaps the da
 `/healthz`; if feedme does not come up, it puts the previous database back. *Undo:* restore the `replaced-…`
 file it names. Everything written since the backup is gone from feedme, and what was revoked since is valid again:
 check tokens, members and passwords.
+
+#### Files and disk
+
+Attached files are in the database, so a backup has them and a restore brings them back, with nothing else to copy.
+It also means that **each backup kept is one more copy of them all**: images and archives do not compress. With 1 GB
+of files, a week of daily backups is 7 GB, the backups from before the last 7 deploys are up to 7 more, and making one
+needs another 2 GB free for a moment. Backups and deploys stop, saying so, when the disk is short. On a small disk,
+lower `FEEDME_KEEP_BACKUPS` in `.env`, or the limit for each workspace, `FEEDME_MAX_FILES_TOTAL_MB`, which goes under
+`environment` in `compose.yaml`. This tells what files take now:
+
+```sql
+SELECT w.slug, count(*), sum(a.size) / 1048576 AS mb
+FROM attachments a JOIN workspaces w ON w.id = a.workspace_id GROUP BY w.slug;
+```
+
+A removed file is overwritten with zeros. The database file does not shrink, but uses that room for what comes next,
+and in a compressed backup it takes next to nothing. Backups made before still have the file.
 
 On a new server: steps 3 and 4 with the version in the backup's name, or a later one; then restore.
 

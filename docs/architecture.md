@@ -26,8 +26,13 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   else the browser's (`Accept-Language`), else English. A live fragment comes in the language of the page that
   asks for it. Both wordings are side by side in the code. A workspace has a language too, which only names the
   columns that its new boards start with.
-- **Content is untrusted.** Agents write it, so markdown is sanitized, images become links, and the
-  content security policy allows no inline script and no third-party request.
+- **Content is untrusted.** Agents write it, so markdown is sanitized, images from elsewhere become links, and
+  the content security policy allows no inline script and no third-party request.
+- **Attached files are in the database**, in tables of their own, in pieces of 256 KB. One file is then all that a
+  backup, a restore or a rollback has to move, and a file commits with its event. The price is that every backup
+  kept has every file ([operations](operations.md#files-and-disk)); files on disk would need backups that know of
+  them. What a file is comes from its bytes: PNG, JPEG, WebP and GIF are decoded once, stripped of metadata and
+  shown, and anything else is only a download, sandboxed all the same.
 - **Agents are square, people are round.** Everywhere.
 
 [CLAUDE.md](../CLAUDE.md) has the layout of the code and how to add a module; [api.md](api.md) is the API.

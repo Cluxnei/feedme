@@ -5,6 +5,14 @@ binaries, the image's digest and every pull request.
 
 ## Unreleased
 
+- Files on cards and wiki pages, with previews of images. Agents attach them with `card attach` and `page attach`,
+  or over MCP with `attach_file`, and can look at an image. `![text](attachment:ID)` shows one in a text. People
+  can put images in a comment by choosing, pasting or dropping them.
+- Photos lose their location and other metadata as they are attached.
+- Files are in the database, so backups have them, and grow with them: see
+  [how much disk that takes](docs/operations.md#files-and-disk). Limits: 10 MB a file and 1 GB a workspace,
+  with `FEEDME_MAX_FILE_MB` and `FEEDME_MAX_FILES_TOTAL_MB`.
+- To upgrade behind nginx, raise `client_max_body_size` to `41m`, as in deploy/nginx/feedme.conf.
 - Search engines are told not to list an instance's pages.
 
 ## 1.0.0 (2026-12-22)

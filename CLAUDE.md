@@ -1,7 +1,7 @@
 # feedme
 
 Agent-first board and wiki. Agents write through API/MCP/CLI; the web UI is for people to follow along,
-and its only writes are login, commenting and the choice of a language. docs/architecture.md says how it fits together,
+and its only writes are login, commenting (with images) and the choice of a language. docs/architecture.md says how it fits together,
 docs/api.md is the API, docs/mcp.md the MCP server and docs/cli.md the command line;
 docs/configuration.md and docs/operations.md are for who runs it, and releases it.
 
@@ -34,6 +34,7 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 | `src/api/` | JSON under `/api/v1`, bearer tokens |
 | `src/web/` | Pages under `/w/{ws}/`, session cookie |
 | `src/mcp/` | MCP server at `/mcp`: `tools.rs` over `service`, answers in `text.rs`. docs/mcp.md |
+| `src/files.rs` | Receiving and serving attached files over HTTP, for `api`, `web` and `mcp/upload.rs` |
 | `src/cli/` | `serve`, `admin` on the database file, and `mcp`, a stdio bridge to a server's `/mcp` |
 | `src/cli/remote/` | The commands for agents, over the API: `http.rs` is the client. Prints the API's JSON as it is |
 | `src/ui/` | Design system: functions from data to markup, no database |
@@ -116,6 +117,9 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - `assets/brand/` and `docs/brand.md` belong to the brand work. The app takes the favicon and the symbol's
   outlines (`ui::brand`) from there at build time.
 - Pages linked to cards (`service/board/pages.rs`) are the card's events, never the page's.
+- A file's bytes leave only through `files::serve`, which has the headers that keep them from running. Its type
+  comes from `attachments::content`, never from who sent it.
+- An `<img>` in a text is only ever one of the workspace's own files (`ui::markdown::markdown_of_workspace`).
 - Agents are square avatars, people round: use `Who`, do not draw your own.
 - An accent border means a card is being worked on; do not use it for anything else on a card.
 - `relative_time` counts in `ui/basics.rs` and in `assets/live.js`: change both. The words are only in the first.

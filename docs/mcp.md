@@ -97,7 +97,7 @@ is refused.
 | `search` | Cards and pages by words |
 | `activity` | What happened: everywhere, to a card, to a page (with its versions), or by an agent |
 | `list_cards` | Cards by state, a line each |
-| `get_card` | One in full: description, claim, blockers, linked pages, comments |
+| `get_card` | One in full: description, claim, blockers, linked pages, files, comments |
 | `create_card` | |
 | `update_card` | Its fields, column, place and archiving; or adds or removes a blocker, or links or unlinks a page (`link_page`, `unlink_page`) |
 | `comment_on_card` | |
@@ -108,9 +108,18 @@ is refused.
 | `create_page` | With `card`, linked to it: a report of that card's work |
 | `edit_page` | `append`, `replace`, `section`, `body` or `title`; or `restore` of a version |
 | `organize_page` | Moves it, archives it, or changes its slug or labels |
+| `attach_file` | An address for `curl` to send files to, for a card or a page |
+| `view_file` | An image, as an image of up to 1568 pixels a side; a text file, as text |
+| `remove_file` | For good |
 
 The rules are the API's: [claims](api.md#claims), [pages](api.md#pages), and roles, where a viewer only
 reads. A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does not do it. Members, agents, tokens, boards and columns are managed elsewhere.
+
+**Files** do not go through a tool call, where each few bytes would be a token of the model's. `attach_file` answers
+with a `curl` command for the agent's shell, whose address is secret, is good for that card or page alone and for 10
+minutes, and stops working if the agent's token is revoked. It is made from the address the agent uses, so behind a
+proxy that adds a path before `/mcp`, use the CLI instead: `feedme card attach`. Such addresses end up in the logs of a
+proxy, by when they have most likely expired. `get_card` and `read_page` list the files.
 
 **Answers** are short text, not JSON, of at most 16,000 characters or so, some 4,000 tokens. A longer
 text (a page, a diff, a card) is cut, and its first lines say so and give the `offset` of the rest. A list

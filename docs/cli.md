@@ -115,7 +115,7 @@ command, prints the API's own answer on one line, with the shapes in [api.md](ap
 `card work` ends with its command's exit code: 127 if there is no such command, 126 if it cannot be run, 128
 and the signal's number if a signal ended either of them. `serve` and `admin` only use 0, 1 and 2.
 
-Each call gives up after 30 seconds, 10 of them to connect.
+Each call gives up after 30 seconds, 10 of them to connect. Sending or getting a file has 10 minutes.
 
 ## Commands
 
@@ -147,6 +147,10 @@ Each call gives up after 30 seconds, 10 of them to connect.
 | `page versions`, `page backlinks PAGE` | |
 | `page diff PAGE` | `--from --to` |
 | `page restore PAGE VERSION` | `--base-version --summary` |
+| `card attach CARD FILE…`, `page attach PAGE FILE…` | [Files](api.md#files). `-` is stdin, with `--name` |
+| `attachment list` | `--card --page` |
+| `attachment get ID` | Into the current folder, and never over another file. `--output FILE`, or `-` for stdout |
+| `attachment remove ID…` | For good |
 | `board list`, `show`, `create`, `rename` | |
 | `board prefix [PREFIX]` | Of new cards' keys. Setting it takes an admin |
 | `column create`, `rename`, `move`, `delete` | `--board`, if there are several; `create --kind todo\|doing\|done` |

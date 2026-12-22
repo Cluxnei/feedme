@@ -314,3 +314,13 @@ REPORT = {
     "body": "A hold lasts 30 minutes, and ends with the payment, when the customer gives up, or when time runs out.\n\n"
     "- One row per copy, locked with `skip locked`\n- A job releases the expired ones every minute\n",
 }
+
+CHECKOUT = "checkout-en.png"
+FILES = {
+    "checkout": "checkout-phone.png",
+    "checkout_alt": "The checkout on a phone, with the button to pay with one touch",
+    "checkout_comment": "This is how it looks on a phone. Is the order of the two ways to pay right?",
+    "chart": "search-p95.png",
+    "chart_alt": "p95 of the search, before the index and after it",
+    "chart_summary": "Chart of the two runs",
+}
