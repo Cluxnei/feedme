@@ -821,6 +821,48 @@ async fn files_are_sent_from_a_shell_and_seen_as_images() {
 }
 
 #[tokio::test]
+async fn looking_at_a_file_waits_for_room_as_an_upload_does() {
+    let s = serve().await;
+    let (agent, bot) = s.agent("bot", Role::Member).await;
+    bot.ok("create_card", json!({ "title": "Login" })).await;
+    let given = bot.ok("attach_file", json!({ "card": "CAS-1" })).await;
+    let sent = run_upload(&s, &given, "a.log", b"hello").await;
+    let id = sent
+        .split_once("attachment:")
+        .unwrap()
+        .1
+        .split(')')
+        .next()
+        .unwrap();
+
+    // Uploads that say they are large and then send nothing: together they take all the room.
+    let address = s.url.strip_prefix("http://").unwrap();
+    let mut stalled = Vec::new();
+    for n in 0..9 {
+        let mut upload = tokio::net::TcpStream::connect(address).await.unwrap();
+        let head = format!(
+            "POST /api/v1/workspaces/casa/cards/CAS-1/attachments?name={n} HTTP/1.1\r\nhost: a\r\n\
+             authorization: Bearer {}\r\ncontent-length: 10485760\r\n\r\nx",
+            agent.token
+        );
+        upload.write_all(head.as_bytes()).await.unwrap();
+        stalled.push(upload);
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
+    let view = bot.ok("view_file", json!({ "file": id }));
+    tokio::pin!(view);
+    let soon = std::time::Duration::from_millis(500);
+    assert!(tokio::time::timeout(soon, &mut view).await.is_err());
+    // Everything else goes on.
+    has(
+        &bot.ok("get_card", json!({ "card": "CAS-1" })).await,
+        &["a.log"],
+    );
+    drop(stalled);
+    has(&view.await, &["hello"]);
+}
+
+#[tokio::test]
 async fn another_workspace_does_not_exist() {
     let s = serve().await;
     let (_, bot) = s.agent("bot", Role::Admin).await;

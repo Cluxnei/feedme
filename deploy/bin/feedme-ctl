@@ -173,7 +173,10 @@ backup_database() {
     local kind=$1 file
     mkdir -p backups
     rm -f backups/*.part
-    file=backups/$kind-$(date -u +%Y%m%dT%H%M%SZ)-${FEEDME_VERSION:-unknown}.db.gz
+    # The names are in seconds: one taken within the same second waits for its own, and replaces nothing.
+    while file=backups/$kind-$(date -u +%Y%m%dT%H%M%SZ)-${FEEDME_VERSION:-unknown}.db.gz && [ -e "$file" ]; do
+        sleep 0.2
+    done
     # The tool checks the copy's integrity; gzip's checksum, that all of it arrived.
     if ! tool backup "${2:-feedme.db}" >"$file.part" || ! gzip -t "$file.part"; then
         rm -f "$file.part"

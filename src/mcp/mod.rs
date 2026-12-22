@@ -33,7 +33,7 @@ use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, Stream
 
 use crate::api::Caller;
 use crate::service::agents;
-use crate::{App, Error};
+use crate::{App, Error, files};
 use tools::Answer;
 
 /// Every agent reads this at the start of every session: keep it short.
@@ -173,6 +173,14 @@ impl ServerHandler for Server {
             .cloned()
             .ok_or_else(|| ErrorData::internal_error("no caller", None))?;
         let arguments = request.arguments.unwrap_or_default();
+        // It has a whole file in memory, as an upload does, and waits for room in the same limit. Here, and
+        // not in the tool, where waiting would hold a thread that the uploads need to end.
+        let _room = if tool.definition.name == "view_file" {
+            let room = files::reserve(&app, app.config().max_file).await;
+            Some(room.map_err(|_| ErrorData::internal_error("no room", None))?)
+        } else {
+            None
+        };
         let answer = app.call(move |app| {
             let actor = &caller.actor;
             let (me, workspace) = agents::current(app, actor)?.ok_or(Error::Unauthenticated)?;
