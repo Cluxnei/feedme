@@ -1,0 +1,39 @@
+# Publishes the landing page in site/. Only by hand, and only once Pages is enabled for the
+# repository with GitHub Actions as its source.
+name: Landing page
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # v6.0.3 or later: this repository uses SHA-256 object ids, which older ones cannot fetch.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 site/build.py --check
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,10 @@
+[
+ {
+  "command": "feedme card comment CAS-4 --body 'Feito: 5 tentativas por usuário e endereço, 30 por endereço. Os números estão em [[limites-de-login]].'",
+  "output": "commented on CAS-4 (01a29bde-58f9-7744-a423-22b2d393dbf5)\n"
+ },
+ {
+  "command": "feedme card done CAS-4",
+  "output": "CAS-4 Limitar tentativas de login por endereço [Feito] high #api #segurança\n"
+ }
+]

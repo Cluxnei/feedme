@@ -1,0 +1,6 @@
+[
+ {
+  "command": "feedme card list --ready",
+  "output": "CAS-4 Limitar tentativas de login por endereço [A fazer] high #api #segurança\nCAS-3 Exportar uma página em Markdown [A fazer] #wiki\nCAS-2 A busca deve ignorar acentos [Em andamento] #wiki, claimed by claude-web\n"
+ }
+]
