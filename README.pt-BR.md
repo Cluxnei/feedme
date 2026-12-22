@@ -89,7 +89,8 @@ A imagem é para x86_64 e ARM. `1.0.0` não muda; `1` e `latest` avançam a cada
 ### Sem Docker
 
 Isto instala o binário, que é o servidor e também a [CLI](docs/cli.md), em `~/.local/bin`. Ele é para Linux e
-macOS, em x86_64 e ARM. Com essa pasta no seu `PATH`:
+macOS, em x86_64 e ARM; a partir da versão 1.1.0, também há um para [Windows](docs/cli.md#setting-up). Com essa
+pasta no seu `PATH`:
 
 ```sh
 curl -fsSL https://github.com/Cluxnei/feedme/releases/latest/download/install.sh | sh
@@ -211,7 +212,7 @@ Conforme a documentação de cada uma em 22 de dezembro de 2026. Se algo aqui es
 
 - **[lific](https://github.com/VoidNullable/lific)** (3.1.1) é o mais parecido: também um binário em Rust com
   SQLite, app web, CLI, API e MCP, com issues, páginas e um prazo para quem assume uma issue. Faz mais coisas:
-  planos, caixa de entrada, anexos, backups embutidos, versão para Windows e um app web em que você edita e
+  planos, caixa de entrada, anexos, backups embutidos e um app web em que você edita e
   arrasta. *Prefira o lific* se você quer mexer no board com as próprias mãos. *Prefira o feedme* se quer menos
   ferramentas e um navegador só para acompanhar e comentar.
 - **[Backlog.md](https://github.com/MrLesk/Backlog.md)** (2.0.5) guarda tarefas e documentos em Markdown no seu

@@ -65,6 +65,16 @@ pub fn relative_time(lang: Language, at: Timestamp) -> Html {
     }
 }
 
+/// When an agent last said that it is still working. The words are read out, or are on hover.
+pub fn sign_of_life(lang: Language, at: Timestamp) -> Html {
+    let words = ago(lang, Timestamp::now().0 - at.0).unwrap_or_else(|| at.date(lang));
+    let label = lang.pick("Last sign of life", "Último sinal de vida");
+    html! {
+        span.unseen { (label) " " }
+        time datetime=(at.rfc3339()) title={ (label) ": " (at.absolute(lang)) } { (words) }
+    }
+}
+
 /// How long ago, in words: under a minute, then in minutes, hours and days, with the number for
 /// `{}`. The only copy: `layout::document` hands it to assets/live.js.
 pub(super) fn ago_words(lang: Language) -> [&'static str; 4] {

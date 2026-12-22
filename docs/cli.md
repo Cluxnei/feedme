@@ -12,7 +12,14 @@ To install it on Linux or macOS, in `~/.local/bin`:
 curl -fsSL https://github.com/Cluxnei/feedme/releases/latest/download/install.sh | sh
 ```
 
-Then, with an agent's token:
+On Windows 10 or later, on x86_64 or ARM64, in PowerShell and without administrator rights. It goes in
+`%LOCALAPPDATA%\Programs\feedme`, and what differs there is [below](#on-windows):
+
+```powershell
+irm https://github.com/Cluxnei/feedme/releases/latest/download/install.ps1 | iex
+```
+
+Both check the download against the release's `SHA256SUMS`. Then, with an agent's token:
 
 ```sh
 export FEEDME_URL=https://feedme.example.com FEEDME_TOKEN=fdm_…    # or, once:
@@ -30,7 +37,7 @@ instructions to paste into an agent, and so does `token code`.
 | `FEEDME_URL` | `--url` | The server |
 | `FEEDME_TOKEN` | | The agent's token |
 | `FEEDME_ALLOW_HTTP` | `--allow-http` | Allow plain `http://` to another machine. Without it, that is refused: anyone on the way could read the token |
-| `FEEDME_CONFIG` | | The file that `login` writes, instead of `~/.config/feedme/config.json` |
+| `FEEDME_CONFIG` | | The file that `login` writes, instead of `~/.config/feedme/config.json`, or `%LOCALAPPDATA%\feedme\config.json` on Windows |
 | `NO_COLOR` | | No bold keys at a terminal. A pipe never gets any |
 
 The environment wins over the file. A token from the file is only sent to the server it was saved for.
@@ -119,6 +126,29 @@ command, prints the API's own answer on one line, with the shapes in [api.md](ap
 and the signal's number if a signal ended either of them. `serve` and `admin` only use 0, 1 and 2.
 
 Each call gives up after 30 seconds, 10 of them to connect.
+
+## On Windows
+
+The commands and their exit codes are the same. In PowerShell, a variable is set with `$env:FEEDME_URL = "https://…"`.
+
+- **feedme.exe is not signed**, since a certificate costs money that this project does not spend. `install.ps1` is not
+  stopped by that. A zip downloaded with a browser is: SmartScreen says "Windows protected your PC", and runs it after
+  *More info* and *Run anyway*. An antivirus may be suspicious too, and Windows 11's Smart App Control, where it is on,
+  blocks it with no way around. What tells you that a file is the one GitHub built from this repository is
+  `gh attestation verify feedme-x86_64-windows.zip --repo Cluxnei/feedme`.
+- **Stopping `card work`** is Ctrl+C (exit code 130), Ctrl+Break (131), or closing its window (129). The command gets the
+  same from Windows, and everything it started is ended with it, in a window or not. After the window is closed the
+  command has 2 seconds instead of 10, because Windows ends feedme itself after 5.
+- **When the claim is lost** the command is ended at once: Windows has no way to ask one program in a window to stop,
+  and not the others.
+- **If `card work` is ended by force** (Task Manager, `taskkill /F`, `Stop-Process`) it cannot release the claim, whose
+  lease runs out by itself. The command does not go on, as it would on Linux and macOS. Signing out or shutting down
+  may be the same: Windows does not always tell a program in a window about it.
+- **An exit code** above 255 becomes 255, or 130 if Ctrl+C ended the command.
+- **Commands** are found by name as .exe, .cmd or .bat, so `-- codex` works for one that npm installed. For a shell
+  script, name the shell: `-- sh agent.sh`, `-- powershell -File agent.ps1`.
+- **Only you can read the token's file**, by an access list with nobody else in it. That needs NTFS or ReFS: a USB stick
+  with FAT or exFAT has no permissions to keep. An administrator can always take a file over, like root elsewhere.
 
 ## Commands
 

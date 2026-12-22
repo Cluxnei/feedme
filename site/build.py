@@ -301,7 +301,7 @@ def structured(name, lang):
         "url": BASE_URL + page["path"],
         "image": f"{BASE_URL}og/home.{lang}.png",
         "applicationCategory": "DeveloperApplication",
-        "operatingSystem": "Linux, macOS",
+        "operatingSystem": "Linux, macOS, Windows",
         "softwareVersion": version(),
         "license": f"{REPO}/blob/main/LICENSE",
         "downloadUrl": f"{REPO}/releases/latest",
@@ -346,7 +346,7 @@ def step_parts(lang, step):
 def captured(lang, name):
     """Markup from the app. Its links lead nowhere here, so they only look like links."""
     html = (HERE / f"captured/{lang}/{name}.html").read_text()
-    html = html.replace('<a class="card-title"', '<span class="card-title"')
+    html = html.replace('<a class="card-title"', '<span class="card-title"').replace('<a class="who', '<span class="who')
     return re.sub(r"<a(?=[ >])", '<span class="link"', html).replace("</a>", "</span>")
 
 

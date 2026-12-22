@@ -1,0 +1,15 @@
+//! What Unix and Windows do differently, behind the same functions: files that only their owner can
+//! read, being told to stop, and running a command that can be stopped with all it started.
+//!
+//! The only place in `src/` that asks which system it is on. Where Windows cannot keep a promise that
+//! Unix does, docs/cli.md or docs/operations.md says so.
+
+#[cfg(unix)]
+mod unix;
+#[cfg(unix)]
+pub use unix::*;
+
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::*;

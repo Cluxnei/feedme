@@ -1,18 +1,26 @@
 //! The commands for agents: the real binary, against a real server in another process.
 
 mod common;
+#[cfg(unix)]
+#[path = "cli/unix.rs"]
+mod unix;
+#[cfg(windows)]
+#[path = "cli/windows.rs"]
+mod windows;
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use common::World;
 use feedme::service::Role;
-use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
+#[cfg(unix)]
+use unix as os;
+#[cfg(windows)]
+use windows as os;
 
 const FEEDME: &str = env!("CARGO_BIN_EXE_feedme");
 const SOON: Duration = Duration::from_secs(10);
@@ -30,9 +38,13 @@ impl Drop for Server {
 }
 
 fn serve(w: &World, address: &str) -> (Child, String) {
+    serve_file(&w.dir.path().join("test.db"), address)
+}
+
+fn serve_file(database: &Path, address: &str) -> (Child, String) {
     let mut child = Command::new(FEEDME)
         .args(["serve", "--listen", address, "--db"])
-        .arg(w.dir.path().join("test.db"))
+        .arg(database)
         .env("RUST_LOG", "info")
         .env("NO_COLOR", "1")
         .stdout(Stdio::piped())
@@ -125,7 +137,8 @@ impl Ran {
 impl Cli {
     fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(FEEDME);
-        command.args(args).env_clear().env("HOME", &self.home);
+        command.args(args).env_clear();
+        os::at_home(&mut command, &self.home);
         command.env("PATH", std::env::var_os("PATH").unwrap());
         for (name, value) in [("FEEDME_URL", &self.url), ("FEEDME_TOKEN", &self.token)] {
             if let Some(value) = value {
@@ -168,10 +181,7 @@ impl Cli {
     }
 
     fn start(&self, args: &[&str]) -> Running {
-        let mut child = self.command(args).spawn().unwrap();
-        let out = read_lines(child.stdout.take().unwrap());
-        let err = read_lines(child.stderr.take().unwrap());
-        Running { child, out, err }
+        Running::of(self.command(args).spawn().unwrap())
     }
 }
 
@@ -231,8 +241,10 @@ fn wait_for(lines: &Receiver<String>, text: &str) -> String {
 }
 
 impl Running {
-    fn signal(&self, signal: Signal) {
-        kill_process(Pid::from_child(&self.child), signal).unwrap();
+    fn of(mut child: Child) -> Self {
+        let out = read_lines(child.stdout.take().unwrap());
+        let err = read_lines(child.stderr.take().unwrap());
+        Self { child, out, err }
     }
 
     #[track_caller]
@@ -269,7 +281,7 @@ fn login_checks_and_keeps_the_token() {
         token: None,
         ..env.clone()
     };
-    let file = cli.home.join(".config/feedme/config.json");
+    let file = os::config_file(&cli.home);
 
     cli.run(&["whoami"]).exits(2).says("feedme login");
     cli.pipe(&["login"], &token).exits(2).says("--url");
@@ -280,15 +292,14 @@ fn login_checks_and_keeps_the_token() {
     let done = done.exits(0);
     assert!(done.out.contains("codex in casa"), "{}", done.out);
     assert!(!done.out.contains(&token) && !done.err.contains(&token));
-    let mode = |path: &std::path::Path| path.metadata().unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode(&file), 0o600);
-    assert_eq!(mode(file.parent().unwrap()), 0o700);
+    os::assert_private(&file);
+    os::assert_private(file.parent().unwrap());
     assert!(cli.ok(&["whoami"]).starts_with("codex (member) in casa"));
 
     // Again over a file that others could read.
-    std::fs::set_permissions(&file, PermissionsExt::from_mode(0o644)).unwrap();
+    os::let_others_read(&file);
     cli.pipe(&["login", "--url", &url], &token).exits(0);
-    assert_eq!(mode(&file), 0o600);
+    os::assert_private(&file);
 
     // The environment wins, but the saved token stays with its server.
     let elsewhere = Cli {
@@ -304,6 +315,26 @@ fn login_checks_and_keeps_the_token() {
         ..cli
     };
     assert!(other.ok(&["whoami"]).starts_with("other (viewer)"));
+}
+
+/// It has password hashes, and so do the files that SQLite puts beside it.
+#[test]
+fn the_database_is_its_owners_alone() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("data").join("feedme.db");
+    let mut init = Command::new(FEEDME);
+    init.args(["admin", "--db"]).arg(&database);
+    init.args(["init", "--username", "ana", "--workspace", "casa"]);
+    let mut init = init.stdin(Stdio::piped()).spawn().unwrap();
+    let mut stdin = init.stdin.take().unwrap();
+    stdin.write_all(b"a long enough password\n").unwrap();
+    assert!(init.wait().unwrap().success());
+    let (mut server, _) = serve_file(&database, "127.0.0.1:0");
+    for name in ["feedme.db", "feedme.db-wal", "feedme.db-shm"] {
+        os::assert_private(&database.with_file_name(name));
+    }
+    server.kill().unwrap();
+    server.wait().unwrap();
 }
 
 #[test]
@@ -725,11 +756,11 @@ fn a_code_logs_in_without_showing_a_token() {
         token: None,
         home: s.w.dir.path().join("worker"),
     };
-    let file = worker.home.join(".config/feedme/config.json");
+    let file = os::config_file(&worker.home);
     let login = ["login", "--url", &url, "--code", code];
     let done = worker.run(&login).exits(0);
     assert!(done.out.contains("worker in casa") && !done.out.contains("fdm_"));
-    assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    os::assert_private(&file);
     assert!(
         worker
             .ok(&["whoami"])
@@ -943,9 +974,7 @@ fn work_renews_the_claim_and_leaves_or_finishes_the_card() {
     ];
     let mut child = cli.command(&args).stdin(Stdio::piped()).spawn().unwrap();
     let mut stdin = child.stdin.take().unwrap();
-    let out = read_lines(child.stdout.take().unwrap());
-    let err = read_lines(child.stderr.take().unwrap());
-    let mut running = Running { child, out, err };
+    let mut running = Running::of(child);
     wait_for(&running.out, &format!("working on {key}"));
     let first = expiry();
     eventually("a renewal", || expiry() > first);
@@ -965,7 +994,8 @@ fn work_renews_the_claim_and_leaves_or_finishes_the_card() {
 
     // A command that finishes the card itself is not cut short for it.
     let key = cli.card("Itself");
-    let script = format!("{FEEDME} card done {key} && sleep 2 && echo end");
+    let feedme = FEEDME.replace('\\', "/");
+    let script = format!("{feedme} card done {key} && sleep 2 && echo end");
     let args = [
         "card",
         "work",
@@ -987,7 +1017,8 @@ fn work_lets_the_command_use_feedme_too() {
     let cli = s.member();
     let key = cli.card("Work");
     // Giving the card back is not losing it.
-    let script = format!("{FEEDME} card release {key}");
+    let feedme = FEEDME.replace('\\', "/");
+    let script = format!("{feedme} card release {key}");
     let ran = cli.run(&["card", "work", &key, "--", "sh", "-c", &script]);
     ran.exits(0).says("was released");
 
@@ -998,50 +1029,29 @@ fn work_lets_the_command_use_feedme_too() {
     };
     exposed.run(&["whoami"]).exits(2).says("--allow-http");
     let args = ["card", "work", &key, "--allow-http", "--", FEEDME, "whoami"];
-    assert!(exposed.run(&args).exits(0).out.starts_with("codex"));
+    let ran = exposed.run(&args);
+    if cfg!(windows) {
+        // Nothing answers at that address there, but it was allowed to try.
+        ran.exits(7).says("cannot reach http://0.0.0.0");
+    } else {
+        assert!(ran.exits(0).out.starts_with("codex"));
+    }
 }
 
 #[test]
-fn work_releases_the_card_on_failure_and_on_a_signal() {
+fn work_releases_the_card_on_failure() {
     let s = Server::new();
     let cli = s.member();
     let key = cli.card("Work");
     let is_free = || cli.json(&["card", "show", &key])["claim"].is_null();
-    let work = |script| cli.run(&["card", "work", &key, "--", "sh", "-c", script]);
 
-    work("exit 42").exits(42).says("released");
-    assert!(is_free());
-    work("kill -9 $$").exits(137);
+    cli.run(&["card", "work", &key, "--", "sh", "-c", "exit 42"])
+        .exits(42)
+        .says("released");
     assert!(is_free());
     cli.run(&["card", "work", &key, "--", "/no/such/thing"])
         .exits(127);
     assert!(is_free());
-    cli.run(&["card", "work", &key, "--", "/etc/passwd"])
-        .exits(126);
-    assert!(is_free());
-
-    for (signal, code) in [(Signal::TERM, 143), (Signal::INT, 130), (Signal::HUP, 129)] {
-        // What the shell started has to go too, or it would work on a card that is not its own.
-        let script = "echo started; sleep 60 & echo $!; wait; echo survived";
-        let mut running = cli.start(&["card", "work", &key, "--", "sh", "-c", script]);
-        wait_for(&running.out, "started");
-        let pid = running.out.recv_timeout(SOON).unwrap();
-        assert!(!is_free());
-        running.signal(signal);
-        assert_eq!(running.code(), code);
-        assert!(is_free(), "{code}");
-        eventually("the grandchild ends", || {
-            let state = std::fs::read_to_string(format!("/proc/{pid}/stat"));
-            state.map_or(true, |state| state.contains(") Z "))
-        });
-    }
-
-    // Interrupted while it waits, there is nothing to release.
-    cli.ok(&["card", "archive", &key]);
-    let mut waiting = cli.start(&["card", "work", "--next", "--wait", "--", "true"]);
-    wait_for(&waiting.err, "waiting");
-    waiting.signal(Signal::TERM);
-    assert_eq!(waiting.code(), 143);
 }
 
 #[test]

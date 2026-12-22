@@ -2,7 +2,7 @@
 
 use maud::{Html, html};
 
-use super::{Sample, Who, avatar, relative_time, tag};
+use super::{Author, Sample, Who, relative_time, tag};
 use crate::Language;
 use crate::time::Timestamp;
 
@@ -16,9 +16,9 @@ pub fn breadcrumb(lang: Language, steps: &[(&str, String)]) -> Html {
 }
 
 /// Who did something to a page, and when. `what` continues the sentence.
-pub fn byline(lang: Language, who: Who, what: Html, at: Timestamp) -> Html {
+pub fn byline(lang: Language, by: &Author, what: Html, at: Timestamp) -> Html {
     html! {
-        span.byline { (avatar(lang, who)) span { (who.name()) " " (what) } (relative_time(lang, at)) }
+        span.byline { (by.avatar(lang)) span { (by.name()) " " (what) } (relative_time(lang, at)) }
     }
 }
 
@@ -28,7 +28,7 @@ pub struct PageItem<'a> {
     pub href: &'a str,
     pub labels: &'a [String],
     /// Who changed it last, and when.
-    pub who: Who<'a>,
+    pub by: Author<'a>,
     pub at: Timestamp,
 }
 
@@ -41,7 +41,7 @@ pub fn page_list(lang: Language, items: &[PageItem]) -> Html {
                         a href=(item.href) { (item.title) }
                         @for label in item.labels { (tag(label)) }
                     }
-                    (byline(lang, item.who, html! {}, item.at))
+                    (byline(lang, &item.by, html! {}, item.at))
                 }
             }
         }
@@ -56,7 +56,7 @@ pub struct VersionItem<'a> {
     /// Everything that changed since. None for the current version.
     pub since: Option<&'a str>,
     pub what: Html,
-    pub who: Who<'a>,
+    pub by: Author<'a>,
     pub at: Timestamp,
 }
 
@@ -71,7 +71,7 @@ pub fn version_list(lang: Language, items: &[VersionItem]) -> Html {
                         span.what { (item.what) }
                     }
                     div.row {
-                        (byline(lang, item.who, html! {}, item.at))
+                        (byline(lang, &item.by, html! {}, item.at))
                         span.compare {
                             @if let Some(href) = item.diff { a href=(href) { (lang.pick("What changed", "O que mudou")) } }
                             @if let Some(href) = item.since { a href=(href) { (lang.pick("Compare with the current one", "Comparar com a atual")) } }
@@ -89,14 +89,18 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         "api".to_owned(),
         lang.pick("report", "relatório").to_owned(),
     ];
+    let by = |who| Author {
+        who,
+        href: Some("#".into()),
+    };
     vec![
         (
             lang.pick("Path and authors", "Caminho e autoria"),
             html! {
                 (breadcrumb(lang, &[("Wiki", "#".into()), (lang.pick("Architecture", "Arquitetura"), "#".into())]))
                 div.row {
-                    (byline(lang, Who::Agent("codex-api"), html! { (lang.pick("created", "criou")) }, ago(3000)))
-                    (byline(lang, Who::Human("Ana Lima"), html! { (lang.pick("edited", "mudou")) }, ago(5)))
+                    (byline(lang, &by(Who::Agent("codex-api")), html! { (lang.pick("created", "criou")) }, ago(3000)))
+                    (byline(lang, &by(Who::Human("Ana Lima")), html! { (lang.pick("edited", "mudou")) }, ago(5)))
                 }
             },
         ),
@@ -110,7 +114,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
                         title: lang.pick("Load report", "Relatório de carga"),
                         href: "#",
                         labels: &labels,
-                        who: Who::Agent("codex-api"),
+                        by: by(Who::Agent("codex-api")),
                         at: ago(12),
                     },
                     PageItem {
@@ -118,7 +122,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
                         title: lang.pick("Loose ideas", "Ideias soltas"),
                         href: "#",
                         labels: &[],
-                        who: Who::Human("Ana Lima"),
+                        by: by(Who::Human("Ana Lima")),
                         at: ago(1600),
                     },
                 ],
@@ -135,7 +139,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
                         diff: Some("#"),
                         since: None,
                         what: html! { (lang.pick("Explains the reconnection", "Explica a reconexão")) },
-                        who: Who::Agent("codex-api"),
+                        by: by(Who::Agent("codex-api")),
                         at: ago(12),
                     },
                     VersionItem {
@@ -144,7 +148,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
                         diff: None,
                         since: Some("#"),
                         what: html! {},
-                        who: Who::Human("Ana Lima"),
+                        by: by(Who::Human("Ana Lima")),
                         at: ago(1600),
                     },
                 ],
