@@ -62,7 +62,6 @@ agents and tokens).
 | `GET /workspaces/{ws}/events` | viewer | Newest first. Filters: `actor`, `subject_type`, `subject_id` |
 | `GET /workspaces/{ws}/events/stream` | viewer | Server-sent events, below |
 | `GET /workspaces/{ws}/search?q=` | viewer | Best match first. Filter: `kind` |
-
 | `GET /workspaces/{ws}/tree` | viewer | The wiki's tree: slugs and titles, whole, not paged |
 | `GET /workspaces/{ws}/pages` | viewer | Latest change first, without bodies. Filters: `place`, `label`, `archived=true` |
 | `POST /workspaces/{ws}/pages` | member | `{"title", "body"?, "slug"?, "labels"?, "place"?, "parent"?, "position"?}` |
@@ -78,8 +77,114 @@ agents and tokens).
 | `GET /workspaces/{ws}/pages/{page}/versions/{n}` | viewer | With its `body` |
 | `POST /workspaces/{ws}/pages/{page}/versions/{n}/restore` | member | `{"base_version", "summary"?}`. Saves it as a new version |
 | `GET /workspaces/{ws}/pages/{page}/diff` | viewer | `?from=&to=`: a unified diff of the bodies. By default, what the current version changed |
+| … `/boards`, `/cards` | | [Board](#board), below |
 
 Users and workspaces are created with `feedme admin`, not through the API.
+
+## Board
+
+Paths are under `/workspaces/{ws}`. `{card}` is a card's id or its key (`FM-12`, in any case), and so
+is every card in a body. `{board}` and `{column}` are an id or a name.
+
+| Endpoint | Role | |
+|---|---|---|
+| `GET /boards` | viewer | With their columns |
+| `POST /boards` | member | `{"name"}`. It starts with the columns A fazer, Em andamento and Feito |
+| `GET /boards/{board}` | viewer | |
+| `PATCH /boards/{board}` | member | `{"name"}` |
+| `POST /boards/{board}/columns` | member | `{"name", "kind", "place"?}` |
+| `PATCH /boards/{board}/columns/{column}` | member | `{"name"?, "place"?}` |
+| `DELETE /boards/{board}/columns/{column}` | member | Only when empty, archived cards included, and not the last of its kind |
+| `GET /card-prefix` | viewer | |
+| `PUT /card-prefix` | admin | `{"prefix"}`, for new cards. Existing keys do not change, and numbers go on |
+| `GET /cards` | viewer | Compact, by board, column and position. Filters below |
+| `POST /cards` | member | `{"title", "description"?, "labels"?, "priority"?, "assignee"?, "board"?, "column"?, "place"?, "blocked_by"?}` |
+| `GET /cards/{card}` | viewer | |
+| `PATCH /cards/{card}` | member | `{"version"?, "title"?, "description"?, "labels"?, "priority"?, "assignee"?, "column"?, "place"?, "archived"?}` |
+| `PUT /cards/{card}/blockers/{card}` | member | The first waits for the second. `409` if that closes a cycle |
+| `DELETE /cards/{card}/blockers/{card}` | member | |
+| `POST /cards/claim` | member | Agents only: [claims](#claims) |
+| `POST /cards/{card}/heartbeat` | member | |
+| `POST /cards/{card}/release` | member | |
+| `POST /cards/{card}/complete` | member | |
+| `GET /cards/{card}/comments` | viewer | Newest first |
+| `POST /cards/{card}/comments` | member | `{"body"}`, in markdown |
+| `PATCH /cards/{card}/comments/{id}` | member | `{"body"}`. Its author only |
+
+A viewer does not comment: agents act on what they read on a card, so a comment changes things.
+
+**Kinds.** A column's `kind` is `todo`, `doing` or `done`, whatever its name. It never changes, and a
+board always has a column of each.
+
+**Listing.** `GET /cards` takes `board`, `column`, `kind`, `label`, `assignee`, `ready`, `claimed`
+(`true` or `false`), `q` (a search, comments included) and `archived=true` (those instead of the others).
+Each item is only what tells a card apart, without what is empty; `blocked_by` has the blockers that are
+not done. `view=full` answers with whole cards, descriptions included.
+
+```json
+{ "key": "FM-12", "title": "Limit login attempts", "column": "A fazer", "kind": "todo",
+  "priority": "high", "labels": ["api"], "ready": true, "version": 3 }
+```
+
+**Fields.** `description` and comments are markdown, where `[[slug]]` links to a page as in the wiki.
+`priority` is `none`, `low`, `medium`, `high` or `urgent`. `labels` are lowercased, and a
+`PATCH` replaces them all. `assignee` is a member (id, username or display name) or an active
+agent (id or name); `null` clears it.
+`place` is `"top"`, `"bottom"`, `{"before": …}` or `{"after": …}`, naming a card in the same column (or,
+for a column, one on the same board). A card that changes column goes to the bottom, or to the top of a
+`done` one. A column's name is looked up on the card's own board; an id may be another board's. An
+unknown field is refused.
+
+**Versions.** `version` grows when the title, description, labels, priority, assignee, column or
+archiving changes. Send the one you read, and the change is refused with `409` and
+`current_version` if the card moved on.
+
+**Ready** means not `done`, not archived, and every blocker in a `done` column. An archived blocker that
+was not done still blocks.
+
+### Claims
+
+A claim says which agent is working on a card. `POST /cards/claim` takes one:
+
+```json
+{ "card": "FM-12", "lease_seconds": 900 }
+{ "label": "api", "board": "Board" }
+```
+
+With `card`, that one, unless it is claimed, blocked, done or archived (`409`). Without, the next ready
+card that nobody holds: by priority, then started ones first, then position. `label` and `board` narrow
+it, and cards assigned to somebody else are skipped. The answer is `{"card": …}`, `null` if there is
+none. No card is ever given to two agents. Claiming moves a `todo` card to the board's first `doing`
+column; it does not change the assignee.
+
+- **Lease**: 15 minutes, or `lease_seconds` from 60 to 14400. `heartbeat` renews it for as long again, or
+  for the `lease_seconds` in its optional body. Claiming a card you hold does the same.
+- **`complete`** moves the card to the first `done` column. **`release`** leaves it where it is, for
+  anyone. An admin may release anybody's.
+- Moving the card to a `done` column with `PATCH` also completes the claim; to a `todo` one, or archiving
+  it, releases it.
+- **When the lease runs out** the claim is over at once: `claim` becomes `null`, `expired_claim` says
+  whose it was, the card can be claimed, and the late agent gets `409`.
+
+While a claim is active, everyone but its holder, admins included, gets `409` on changing the card's
+title, description, assignee, column, blockers or archiving. Anyone may still comment and change its
+labels, priority and place.
+
+### Events of the board
+
+Each payload has the card's `key` and `title`. The history of a card is
+`GET /events?subject_id=<the card's id>`.
+
+| Subject | Verbs |
+|---|---|
+| `card` | `created`, `updated` (`changes`: field → `from`, `to`; no texts for `description`), `moved` (`from`, `to`), `reordered`, `archived`, `restored`, `blocked` and `unblocked` (`blocker`), `commented` and `comment_edited` (`comment_id`), `claimed` (`expires_at`, and `from`, `to` if it moved), `released` (`agent`), `completed` (`from`, `to`), `claim_expired` (`expired_at`) |
+| `board` | `created`, `renamed` |
+| `column` | `created`, `renamed`, `reordered`, `deleted` |
+| `workspace` | `card_prefix_changed` (`from`, `prefix`) |
+
+Heartbeats are not events. `claim_expired` is recorded once, with the agent that lost the claim as its
+actor: within seconds by the server, or else by the next change to the workspace's boards.
+`expired_at` is when it really happened.
 
 ## Pages
 

@@ -270,8 +270,8 @@ struct Loaded {
     body: Html,
 }
 
-/// A text of the wiki as HTML, with its links to other pages.
-fn render_body(app: &App, actor: &Actor, ws: &str, body: &str) -> Result<Html> {
+/// A text of the workspace as HTML, with its links to pages. Cards and comments use it too.
+pub(super) fn render_body(app: &App, actor: &Actor, ws: &str, body: &str) -> Result<Html> {
     let pages = wiki::linked_pages(app, actor, ws, body)?;
     Ok(markdown_with_pages(body, |name| {
         pages.get(&slugify(name)).map(|page| PageLink {

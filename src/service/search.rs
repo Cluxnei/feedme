@@ -89,7 +89,7 @@ impl Serialize for Snippet {
 
 /// Turns what somebody typed into an FTS5 query: every word must match, the last one as a prefix.
 /// Words are quoted, so FTS5's own syntax is never interpreted.
-fn to_fts(query: &str) -> Option<String> {
+pub(super) fn to_fts(query: &str) -> Option<String> {
     let words: Vec<String> = query
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())

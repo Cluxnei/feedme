@@ -14,6 +14,8 @@ pub mod users;
 pub mod wiki;
 pub mod workspaces;
 
+use std::collections::BTreeSet;
+
 use rusqlite::{Connection, Params, Row};
 
 use crate::{Error, Result};
@@ -62,4 +64,19 @@ pub fn check_text(field: &'static str, value: &str, max: usize) -> Result<String
         ));
     }
     Ok(value.to_owned())
+}
+
+const MAX_LABELS: usize = 20;
+
+/// Trimmed, lowercase, sorted and without repetition.
+pub fn check_labels(labels: &[String]) -> Result<Vec<String>> {
+    let labels = labels
+        .iter()
+        .map(|label| check_text("labels", &label.to_lowercase(), 32))
+        .collect::<Result<BTreeSet<_>>>()?;
+    if labels.len() > MAX_LABELS {
+        let message = format!("use at most {MAX_LABELS} labels");
+        return Err(Error::invalid("labels", message));
+    }
+    Ok(labels.into_iter().collect())
 }

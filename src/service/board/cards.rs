@@ -1,0 +1,906 @@
+//! Cards: finding, creating and changing them, and what blocks what.
+
+use rusqlite::{Connection, OptionalExtension, Row, ToSql, named_params};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Value, json};
+
+use super::boards::{self, Board, Column};
+use super::claims::{self, Claim};
+use super::{Kind, Person, Place, Priority, Siblings, find_person, open};
+use crate::db::WriteTx;
+use crate::page::{Page, PageRequest};
+use crate::service::access::{Access, Actor, Role};
+use crate::service::events::NewEvent;
+use crate::service::search::{Entry, to_fts};
+use crate::service::{check_labels, check_text, new_id, query_all};
+use crate::time::Timestamp;
+use crate::{App, Error, Result};
+
+const TITLE_MAX: usize = 200;
+const DESCRIPTION_MAX: usize = 50_000;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Card {
+    pub id: String,
+    /// `FM-12`. Unique in the workspace, never reused, and stays when the prefix changes.
+    pub key: String,
+    pub title: String,
+    /// Markdown.
+    pub description: String,
+    pub labels: Vec<String>,
+    pub priority: Priority,
+    pub assignee: Option<Person>,
+    pub board: Named,
+    pub column: CardColumn,
+    pub position: i64,
+    /// Not done, not archived, and every blocker is done.
+    pub ready: bool,
+    pub blocked_by: Vec<Link>,
+    pub blocks: Vec<Link>,
+    /// The active claim.
+    pub claim: Option<Claim>,
+    /// The last claim, if it ran out and nobody took the card since.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expired_claim: Option<Claim>,
+    pub comments: i64,
+    /// Grows whenever a field that `CardPatch` sets changes, except for the place in the column.
+    pub version: i64,
+    pub archived_at: Option<Timestamp>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Named {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CardColumn {
+    pub id: String,
+    pub name: String,
+    pub kind: Kind,
+}
+
+/// The card at the other end of a dependency.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Link {
+    pub id: String,
+    pub key: String,
+    pub title: String,
+    pub done: bool,
+}
+
+/// A card in as few tokens as say what it is. What is empty is left out.
+#[derive(Debug, Serialize)]
+pub struct Summary<'a> {
+    pub key: &'a str,
+    pub title: &'a str,
+    pub column: &'a str,
+    pub kind: Kind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<Priority>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub labels: &'a [String],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub claimed_by: Option<&'a str>,
+    /// The keys of the blockers that are not done.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub blocked_by: Vec<&'a str>,
+    pub ready: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
+    pub version: i64,
+}
+
+impl Card {
+    pub fn summary(&self) -> Summary<'_> {
+        Summary {
+            key: &self.key,
+            title: &self.title,
+            column: &self.column.name,
+            kind: self.column.kind,
+            priority: Some(self.priority).filter(|priority| *priority != Priority::None),
+            labels: &self.labels,
+            assignee: self.assignee.as_ref().map(|person| person.name.as_str()),
+            claimed_by: self.claim.as_ref().map(|claim| claim.agent.name.as_str()),
+            blocked_by: self
+                .pending_blockers()
+                .map(|link| link.key.as_str())
+                .collect(),
+            ready: self.ready,
+            archived: self.archived_at.is_some(),
+            version: self.version,
+        }
+    }
+
+    pub fn pending_blockers(&self) -> impl Iterator<Item = &Link> {
+        self.blocked_by.iter().filter(|link| !link.done)
+    }
+
+    /// An event's payload: which card, and what else there is to say.
+    pub(super) fn payload(&self, more: Value) -> Value {
+        let mut payload = json!({ "key": self.key, "title": self.title });
+        if let (Value::Object(payload), Value::Object(more)) = (&mut payload, more) {
+            payload.extend(more);
+        }
+        payload
+    }
+
+    pub(super) fn record(
+        &self,
+        tx: &WriteTx,
+        access: &Access,
+        verb: &str,
+        more: Value,
+    ) -> Result<()> {
+        let event = NewEvent {
+            verb,
+            subject_type: "card",
+            subject_id: &self.id,
+            payload: self.payload(more),
+        };
+        tx.record(access, event).map(drop)
+    }
+}
+
+/// The one definition of ready, over the aliases of `FROM`.
+const READY: &str = "(c.archived_at IS NULL AND col.kind <> 'done' AND NOT EXISTS (
+    SELECT 1 FROM card_dependencies d
+    JOIN cards b ON b.id = d.blocker_id JOIN board_columns bc ON bc.id = b.column_id
+    WHERE d.card_id = c.id AND bc.kind <> 'done'))";
+
+const FROM: &str = "
+    FROM cards c
+    JOIN board_columns col ON col.id = c.column_id
+    JOIN boards bo ON bo.id = col.board_id
+    LEFT JOIN card_claims cl ON cl.card_id = c.id";
+
+fn select() -> String {
+    // The cards at the other end of the dependencies, as a JSON array.
+    let links = |this: &str, other: &str| {
+        format!(
+            "(SELECT json_group_array(json_object('id', b.id, 'key', b.key, 'title', b.title,
+                         'done', json(iif(bc.kind = 'done', 'true', 'false'))) ORDER BY b.id)
+              FROM card_dependencies d
+              JOIN cards b ON b.id = d.{other} JOIN board_columns bc ON bc.id = b.column_id
+              WHERE d.{this} = c.id)"
+        )
+    };
+    format!(
+        "SELECT c.id, c.key, c.title, c.description, c.labels, c.priority, c.position, c.version,
+                c.archived_at, c.created_at, c.updated_at,
+                c.assignee_kind, c.assignee_id, coalesce(au.display_name, aa.name) AS assignee_name,
+                bo.id AS board_id, bo.name AS board_name,
+                col.id AS column_id, col.name AS column_name, col.kind AS column_kind,
+                {READY} AS ready, {} AS blocked_by, {} AS blocks,
+                cl.agent_id, ca.name AS agent_name, cl.claimed_at, cl.expires_at, cl.lease_seconds,
+                cl.expiry_logged,
+                (SELECT count(*) FROM card_comments cc WHERE cc.card_id = c.id) AS comments
+         {FROM}
+         LEFT JOIN users au ON c.assignee_kind = 'user' AND au.id = c.assignee_id
+         LEFT JOIN agents aa ON c.assignee_kind = 'agent' AND aa.id = c.assignee_id
+         LEFT JOIN agents ca ON ca.id = cl.agent_id",
+        links("card_id", "blocker_id"),
+        links("blocker_id", "card_id"),
+    )
+}
+
+fn from_row(row: &Row, now: Timestamp) -> rusqlite::Result<Card> {
+    let json = |name: &str| row.get::<_, String>(name);
+    let claim = match row.get::<_, Option<String>>("agent_id")? {
+        None => None,
+        Some(id) => Some(Claim {
+            agent: Named {
+                id,
+                name: row.get("agent_name")?,
+            },
+            claimed_at: row.get("claimed_at")?,
+            expires_at: row.get("expires_at")?,
+            lease_seconds: row.get("lease_seconds")?,
+            expiry_logged: row.get("expiry_logged")?,
+        }),
+    };
+    let (claim, expired_claim) = match claim {
+        Some(claim) if claim.expires_at > now => (Some(claim), None),
+        lapsed => (None, lapsed),
+    };
+    let assignee = match row.get::<_, Option<String>>("assignee_kind")? {
+        None => None,
+        Some(kind) => Some(Person {
+            kind,
+            id: row.get("assignee_id")?,
+            name: row.get("assignee_name")?,
+        }),
+    };
+    Ok(Card {
+        id: row.get("id")?,
+        key: row.get("key")?,
+        title: row.get("title")?,
+        description: row.get("description")?,
+        labels: serde_json::from_str(&json("labels")?).unwrap_or_default(),
+        priority: row.get("priority")?,
+        assignee,
+        board: Named {
+            id: row.get("board_id")?,
+            name: row.get("board_name")?,
+        },
+        column: CardColumn {
+            id: row.get("column_id")?,
+            name: row.get("column_name")?,
+            kind: row.get("column_kind")?,
+        },
+        position: row.get("position")?,
+        ready: row.get("ready")?,
+        blocked_by: serde_json::from_str(&json("blocked_by")?).unwrap_or_default(),
+        blocks: serde_json::from_str(&json("blocks")?).unwrap_or_default(),
+        claim,
+        expired_claim,
+        comments: row.get("comments")?,
+        version: row.get("version")?,
+        archived_at: row.get("archived_at")?,
+        created_at: row.get("created_at")?,
+        updated_at: row.get("updated_at")?,
+    })
+}
+
+/// Finds a card of the workspace by id or key, archived or not. Keys match in any case.
+pub(super) fn find(connection: &Connection, access: &Access, reference: &str) -> Result<Card> {
+    let now = Timestamp::now();
+    connection
+        .prepare_cached(&format!(
+            "{} WHERE c.workspace_id = ?1 AND (c.id = ?2 OR c.key = ?3)",
+            select()
+        ))?
+        .query_row(
+            (
+                &access.workspace.id,
+                reference,
+                reference.to_ascii_uppercase(),
+            ),
+            |row| from_row(row, now),
+        )
+        .optional()?
+        .ok_or(Error::NotFound("card"))
+}
+
+pub fn get(app: &App, actor: &Actor, slug: &str, card: &str) -> Result<Card> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        find(connection, &access, card)
+    })
+}
+
+/// Narrows a listing. Everything given must hold.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct CardFilter {
+    /// An id or a name.
+    pub board: Option<String>,
+    /// An id or a name. A name matches on every board, unless `board` is given.
+    pub column: Option<String>,
+    pub kind: Option<Kind>,
+    pub label: Option<String>,
+    /// A user or an agent, by id or name.
+    pub assignee: Option<String>,
+    pub ready: Option<bool>,
+    /// Whether an agent holds it now.
+    pub claimed: Option<bool>,
+    /// The words of a search, in the title, key, labels, description and comments.
+    pub q: Option<String>,
+    /// Archived cards instead of the others.
+    #[serde(default)]
+    pub archived: bool,
+}
+
+/// By board, column and position.
+pub fn list(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    filter: &CardFilter,
+    page: &PageRequest,
+) -> Result<Page<Card>> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        let board = match &filter.board {
+            None => None,
+            Some(board) => Some(boards::find(connection, &access, Some(board))?.id),
+        };
+        let assignee = match &filter.assignee {
+            None => None,
+            Some(person) => Some(find_person(connection, &access, "assignee", person)?.id),
+        };
+        if let Some(column) = &filter.column {
+            // A name with a typo should not look like an empty column.
+            let exists: bool = connection.query_row(
+                "SELECT EXISTS (SELECT 1 FROM board_columns col JOIN boards bo ON bo.id = col.board_id
+                     WHERE bo.workspace_id = ?1 AND (?2 IS NULL OR bo.id = ?2)
+                       AND (col.id = ?3 OR col.name = ?3))",
+                (&access.workspace.id, &board, column),
+                |row| row.get(0),
+            )?;
+            if !exists {
+                return Err(Error::NotFound("column"));
+            }
+        }
+        // An empty FTS query is an error to SQLite, and here it finds nothing.
+        let words = filter.q.as_deref().map(|q| to_fts(q).unwrap_or("\"\"".into()));
+        let (after_board, after_column, after_card) =
+            match page.after::<(i64, i64, i64)>()? {
+                Some((board, column, card)) => (Some(board), Some(column), Some(card)),
+                None => (None, None, None),
+            };
+        let now = Timestamp::now();
+        // The positions, which the cursor needs, come after the card's own columns.
+        let sql = format!(
+            "SELECT card.*, col.position AS column_position, bo.position AS board_position
+             FROM ({}
+                   WHERE c.workspace_id = :workspace
+                     AND (c.archived_at IS NOT NULL) = :archived
+                     AND (:board IS NULL OR bo.id = :board)
+                     AND (:column IS NULL OR col.id = :column OR col.name = :column)
+                     AND (:kind IS NULL OR col.kind = :kind)
+                     AND (:assignee IS NULL OR c.assignee_id = :assignee)
+                     AND (:label IS NULL OR EXISTS
+                          (SELECT 1 FROM json_each(c.labels) WHERE value = :label))
+                     AND (:ready IS NULL OR {READY} = :ready)
+                     AND (:claimed IS NULL
+                          OR (cl.expires_at IS NOT NULL AND cl.expires_at > :now) = :claimed)
+                     AND (:words IS NULL OR c.id IN
+                          (SELECT s.subject_id FROM search_fts
+                           JOIN search_entries s ON s.id = search_fts.rowid
+                           WHERE search_fts MATCH :words AND s.workspace_id = :workspace
+                             AND s.kind = 'card'))
+                     AND (:after_board IS NULL OR (bo.position, col.position, c.position)
+                          > (:after_board, :after_column, :after_card))
+                   ORDER BY bo.position, col.position, c.position LIMIT :limit) card
+             JOIN board_columns col ON col.id = card.column_id
+             JOIN boards bo ON bo.id = card.board_id
+             ORDER BY bo.position, col.position, card.position",
+            select()
+        );
+        let rows = query_all(
+            connection,
+            &sql,
+            named_params! {
+                ":workspace": access.workspace.id,
+                ":archived": filter.archived,
+                ":board": board,
+                ":column": filter.column,
+                ":kind": filter.kind,
+                ":assignee": assignee,
+                ":label": filter.label.as_deref().map(fold_label),
+                ":ready": filter.ready,
+                ":claimed": filter.claimed,
+                ":words": words,
+                ":now": now,
+                ":after_board": after_board,
+                ":after_column": after_column,
+                ":after_card": after_card,
+                ":limit": page.fetch(),
+            },
+            |row| {
+                let key: (i64, i64) = (row.get("board_position")?, row.get("column_position")?);
+                Ok((key, from_row(row, now)?))
+            },
+        )?;
+        let page = Page::build(rows, page, |((board, column), card)| {
+            (*board, *column, card.position)
+        });
+        Ok(Page {
+            items: page.items.into_iter().map(|(_, card)| card).collect(),
+            next_cursor: page.next_cursor,
+        })
+    })
+}
+
+/// The id of the card that `claims::claim` hands out: ready, not claimed, and not assigned to
+/// somebody else who is still around. By priority; then work that was started before work that was
+/// not; then as they are on the board.
+pub(super) fn next_ready(
+    connection: &Connection,
+    access: &Access,
+    agent_id: &str,
+    board: Option<&str>,
+    label: Option<&str>,
+) -> Result<Option<String>> {
+    let sql = format!(
+        "SELECT c.id {FROM}
+         WHERE c.workspace_id = :workspace AND {READY}
+           AND (cl.expires_at IS NULL OR cl.expires_at <= :now)
+           AND (:board IS NULL OR bo.id = :board)
+           AND (:label IS NULL OR EXISTS (SELECT 1 FROM json_each(c.labels) WHERE value = :label))
+           AND (c.assignee_id IS NULL OR c.assignee_id = :agent OR NOT EXISTS (
+                SELECT 1 FROM memberships
+                WHERE workspace_id = c.workspace_id AND user_id = c.assignee_id
+                UNION ALL
+                SELECT 1 FROM agents WHERE id = c.assignee_id AND deactivated_at IS NULL))
+         ORDER BY c.priority DESC, col.kind = 'doing' DESC, bo.position, col.position, c.position
+         LIMIT 1"
+    );
+    Ok(connection
+        .query_row(
+            &sql,
+            named_params! {
+                ":workspace": access.workspace.id,
+                ":now": Timestamp::now(),
+                ":board": board,
+                ":label": label.map(fold_label),
+                ":agent": agent_id,
+            },
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
+fn fold_label(label: &str) -> String {
+    label.trim().to_lowercase()
+}
+
+/// A markdown text: at most `max` characters, and no control characters but tabs and line breaks.
+pub(super) fn check_markdown(field: &'static str, value: String, max: usize) -> Result<String> {
+    let bad = |c: char| c.is_control() && !matches!(c, '\n' | '\r' | '\t');
+    if value.chars().count() > max || value.chars().any(bad) {
+        let message = format!("must be text of at most {max} characters");
+        return Err(Error::invalid(field, message));
+    }
+    Ok(value)
+}
+
+/// Puts the card in the search index as it is now, comments included.
+pub(super) fn index(tx: &WriteTx, access: &Access, card: &Card) -> Result<()> {
+    let comments = query_all(
+        tx,
+        "SELECT body FROM card_comments WHERE card_id = ?1 ORDER BY id",
+        [&card.id],
+        |row| row.get::<_, String>(0),
+    )?;
+    let labels = card.labels.join(" ");
+    let texts = [card.description.as_str(), &labels];
+    let body: Vec<&str> = texts
+        .into_iter()
+        .chain(comments.iter().map(String::as_str))
+        .filter(|text| !text.is_empty())
+        .collect();
+    tx.index(
+        access,
+        Entry {
+            kind: "card",
+            subject_id: &card.id,
+            title: &format!("{} {}", card.key, card.title),
+            body: &body.join("\n\n"),
+        },
+    )
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewCard {
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub labels: Vec<String>,
+    #[serde(default)]
+    pub priority: Priority,
+    pub assignee: Option<String>,
+    /// The workspace's first board if None.
+    pub board: Option<String>,
+    /// The board's first `todo` column if None.
+    pub column: Option<String>,
+    /// `Bottom` if None.
+    pub place: Option<Place>,
+    #[serde(default)]
+    pub blocked_by: Vec<String>,
+}
+
+pub fn create(app: &App, actor: &Actor, slug: &str, new: NewCard) -> Result<Card> {
+    app.write(|tx| {
+        let access = open(tx, actor, slug)?;
+        let title = check_text("title", &new.title, TITLE_MAX)?;
+        let description = check_markdown("description", new.description, DESCRIPTION_MAX)?;
+        let labels = check_labels(&new.labels)?;
+        let assignee = match &new.assignee {
+            None => None,
+            Some(person) => Some(find_person(tx, &access, "assignee", person)?),
+        };
+        let board = boards::find(tx, &access, new.board.as_deref())?;
+        let column = match &new.column {
+            None => boards::first_column(tx, &board.id, Kind::Todo)?,
+            Some(column) => boards::find_column(tx, &access, &board.id, column)?,
+        };
+        if new.board.is_some() && column.board_id != board.id {
+            return Err(Error::NotFound("column"));
+        }
+        let blockers = new
+            .blocked_by
+            .iter()
+            .map(|blocker| find(tx, &access, blocker))
+            .collect::<Result<Vec<_>>>()?;
+
+        let key: String = tx.query_row(
+            "UPDATE board_settings SET last_card_number = last_card_number + 1
+             WHERE workspace_id = ?1 RETURNING card_prefix || '-' || last_card_number",
+            [&access.workspace.id],
+            |row| row.get(0),
+        )?;
+        let place = new.place.unwrap_or(Place::Bottom);
+        let position = room_in(tx, &access, &column.id, &place, None)?.unwrap_or_default();
+        let (id, now) = (new_id(), Timestamp::now());
+        tx.execute(
+            "INSERT INTO cards (id, workspace_id, key, column_id, position, title, description,
+                 labels, priority, assignee_kind, assignee_id, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)",
+            (
+                &id,
+                &access.workspace.id,
+                key,
+                &column.id,
+                position,
+                title,
+                description,
+                json!(labels).to_string(),
+                new.priority,
+                assignee.as_ref().map(|person| &person.kind),
+                assignee.as_ref().map(|person| &person.id),
+                now,
+            ),
+        )?;
+        // Nothing depends on a new card yet, so these cannot close a cycle.
+        for blocker in &blockers {
+            tx.execute(
+                "INSERT OR IGNORE INTO card_dependencies (card_id, blocker_id) VALUES (?1, ?2)",
+                (&id, &blocker.id),
+            )?;
+        }
+        let card = find(tx, &access, &id)?;
+        index(tx, &access, &card)?;
+        let blocked_by: Vec<&str> = card
+            .blocked_by
+            .iter()
+            .map(|link| link.key.as_str())
+            .collect();
+        let more = json!({
+            "board": card.board.name, "column": card.column.name, "blocked_by": blocked_by,
+        });
+        card.record(tx, &access, "created", more)?;
+        Ok(card)
+    })
+}
+
+/// Makes room for a card in a column; see `Siblings::make_room`.
+fn room_in(
+    tx: &WriteTx,
+    access: &Access,
+    column_id: &str,
+    place: &Place,
+    moving: Option<i64>,
+) -> Result<Option<i64>> {
+    let anchor = match place {
+        Place::Top | Place::Bottom => None,
+        Place::Before(other) | Place::After(other) => Some(find(tx, access, other)?.id),
+    };
+    Siblings::Cards(column_id).make_room(tx, place, anchor.as_deref(), moving)
+}
+
+/// What to change; None leaves a field as it is.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CardPatch {
+    /// The version that the change is based on. A card that has moved on refuses it.
+    pub version: Option<i64>,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    /// All of them, replacing the ones it has.
+    pub labels: Option<Vec<String>>,
+    pub priority: Option<Priority>,
+    /// `Some(None)`, `null` in JSON, assigns it to nobody.
+    #[serde(default, deserialize_with = "present")]
+    pub assignee: Option<Option<String>>,
+    /// The name of a column of the same board, or the id of any in the workspace.
+    pub column: Option<String>,
+    /// In a new column, the bottom if None, or the top of a `done` one: the latest comes first.
+    pub place: Option<Place>,
+    pub archived: Option<bool>,
+}
+
+/// Tells `null` from a field that is not there.
+fn present<'de, D: Deserializer<'de>>(source: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::deserialize(source).map(Some)
+}
+
+/// Changes a card, recording one event for each kind of change.
+///
+/// While another agent's claim is active, its title, description, assignee, column and archiving
+/// are refused, and so are its blockers. Labels, priority and place are not: they steer the work
+/// without changing it under the one doing it.
+///
+/// A claim ends when its card leaves the `doing` columns: in a `done` one it was completed, in a
+/// `todo` one or in the archive it was released.
+pub fn update(app: &App, actor: &Actor, slug: &str, card: &str, patch: CardPatch) -> Result<Card> {
+    app.write(|tx| {
+        let access = open(tx, actor, slug)?;
+        let card = find(tx, &access, card)?;
+        if let Some(version) = patch.version
+            && version != card.version
+        {
+            return Err(Error::Stale {
+                base: version,
+                current: card.version,
+            });
+        }
+
+        let mut next = card.clone();
+        let mut changes = Map::new();
+        let mut guarded = Vec::new();
+        if let Some(title) = patch.title {
+            next.title = check_text("title", &title, TITLE_MAX)?;
+            if next.title != card.title {
+                changes.insert(
+                    "title".into(),
+                    json!({ "from": card.title, "to": next.title }),
+                );
+                guarded.push("title");
+            }
+        }
+        if let Some(description) = patch.description {
+            next.description = check_markdown("description", description, DESCRIPTION_MAX)?;
+            if next.description != card.description {
+                // Without the texts, which would fill the log.
+                changes.insert("description".into(), json!({}));
+                guarded.push("description");
+            }
+        }
+        if let Some(labels) = patch.labels {
+            next.labels = check_labels(&labels)?;
+            if next.labels != card.labels {
+                changes.insert(
+                    "labels".into(),
+                    json!({ "from": card.labels, "to": next.labels }),
+                );
+            }
+        }
+        if let Some(priority) = patch.priority
+            && priority != card.priority
+        {
+            next.priority = priority;
+            changes.insert(
+                "priority".into(),
+                json!({ "from": card.priority, "to": priority }),
+            );
+        }
+        if let Some(person) = patch.assignee {
+            next.assignee = match person {
+                None => None,
+                Some(person) => Some(find_person(tx, &access, "assignee", &person)?),
+            };
+            if next.assignee != card.assignee {
+                let name = |person: &Option<Person>| person.as_ref().map(|p| p.name.clone());
+                let names = json!({ "from": name(&card.assignee), "to": name(&next.assignee) });
+                changes.insert("assignee".into(), names);
+                guarded.push("assignee");
+            }
+        }
+        let column = match &patch.column {
+            None => None,
+            Some(column) => Some(boards::find_column(tx, &access, &card.board.id, column)?),
+        }
+        .filter(|column| column.id != card.column.id);
+        if column.is_some() {
+            guarded.push("column");
+        }
+        let archived = patch
+            .archived
+            .filter(|archived| *archived != card.archived_at.is_some());
+        if archived.is_some() {
+            guarded.push("archived");
+        }
+        if !guarded.is_empty() {
+            claims::refuse_others(&access, &card, &guarded.join(", "))?;
+        }
+
+        let now = Timestamp::now();
+        if !changes.is_empty() {
+            tx.execute(
+                "UPDATE cards SET title = ?1, description = ?2, labels = ?3, priority = ?4,
+                     assignee_kind = ?5, assignee_id = ?6 WHERE id = ?7",
+                (
+                    &next.title,
+                    &next.description,
+                    json!(next.labels).to_string(),
+                    next.priority,
+                    next.assignee.as_ref().map(|person| &person.kind),
+                    next.assignee.as_ref().map(|person| &person.id),
+                    &card.id,
+                ),
+            )?;
+            next.record(tx, &access, "updated", json!({ "changes": changes }))?;
+        }
+        if let Some(archived) = archived {
+            if archived {
+                claims::end(tx, &access, &next, true)?;
+            }
+            tx.execute(
+                "UPDATE cards SET archived_at = ?1 WHERE id = ?2",
+                (archived.then_some(now), &card.id),
+            )?;
+            let verb = if archived { "archived" } else { "restored" };
+            next.record(tx, &access, verb, json!({}))?;
+        }
+        let mut reordered = false;
+        if let Some(column) = &column {
+            let completes =
+                column.kind == Kind::Done && card.claim.is_some() && archived != Some(true);
+            if column.kind != Kind::Doing {
+                claims::end(tx, &access, &next, !completes && archived != Some(true))?;
+            }
+            move_to(tx, &access, &next, column, patch.place)?;
+            let verb = if completes { "completed" } else { "moved" };
+            next.record(tx, &access, verb, from_to(&card, column))?;
+        } else if let Some(place) = &patch.place
+            && let Some(position) =
+                room_in(tx, &access, &card.column.id, place, Some(card.position))?
+        {
+            tx.execute(
+                "UPDATE cards SET position = ?1 WHERE id = ?2",
+                (position, &card.id),
+            )?;
+            next.record(
+                tx,
+                &access,
+                "reordered",
+                json!({ "column": card.column.name }),
+            )?;
+            reordered = true;
+        }
+
+        let changed = !changes.is_empty() || archived.is_some() || column.is_some();
+        if !changed && !reordered {
+            return Ok(card);
+        }
+        touch(tx, &card.id, changed)?;
+        let card = find(tx, &access, &card.id)?;
+        if !changes.is_empty() {
+            index(tx, &access, &card)?;
+        }
+        Ok(card)
+    })
+}
+
+/// Notes that the card changed now, and gives it a new version if what changed is versioned.
+pub(super) fn touch(tx: &WriteTx, card_id: &str, versioned: bool) -> Result<()> {
+    tx.execute(
+        "UPDATE cards SET updated_at = ?1, version = version + ?2 WHERE id = ?3",
+        (Timestamp::now(), versioned, card_id),
+    )?;
+    Ok(())
+}
+
+/// Puts the card in another column, without recording it.
+pub(super) fn move_to(
+    tx: &WriteTx,
+    access: &Access,
+    card: &Card,
+    column: &Column,
+    place: Option<Place>,
+) -> Result<()> {
+    let place = place.unwrap_or(match column.kind {
+        Kind::Done => Place::Top,
+        _ => Place::Bottom,
+    });
+    let position = room_in(tx, access, &column.id, &place, None)?;
+    tx.execute(
+        "UPDATE cards SET column_id = ?1, position = ?2 WHERE id = ?3",
+        (&column.id, position, &card.id),
+    )?;
+    Ok(())
+}
+
+pub(super) fn from_to(card: &Card, column: &Column) -> Value {
+    json!({ "from": card.column.name, "to": column.name })
+}
+
+/// Makes `card` wait for `blocker` to be done. Refused if `blocker` already waits for `card`,
+/// directly or through others.
+pub fn add_blocker(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    card: &str,
+    blocker: &str,
+) -> Result<Card> {
+    app.write(|tx| {
+        let access = open(tx, actor, slug)?;
+        let card = find(tx, &access, card)?;
+        let blocker = find(tx, &access, blocker)?;
+        if card.blocked_by.iter().any(|link| link.id == blocker.id) {
+            return Ok(card);
+        }
+        claims::refuse_others(&access, &card, "blockers")?;
+        let cycle: bool = tx.query_row(
+            "WITH RECURSIVE waits_for (id) AS (
+                 SELECT ?1
+                 UNION
+                 SELECT d.blocker_id FROM card_dependencies d JOIN waits_for w ON d.card_id = w.id
+             )
+             SELECT EXISTS (SELECT 1 FROM waits_for WHERE id = ?2)",
+            [&blocker.id, &card.id],
+            |row| row.get(0),
+        )?;
+        if cycle {
+            return Err(Error::Conflict(format!(
+                "a cycle: {} already waits for {}",
+                blocker.key, card.key
+            )));
+        }
+        tx.execute(
+            "INSERT INTO card_dependencies (card_id, blocker_id) VALUES (?1, ?2)",
+            (&card.id, &blocker.id),
+        )?;
+        dependency_changed(tx, &access, &card, &blocker, "blocked")
+    })
+}
+
+pub fn remove_blocker(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    card: &str,
+    blocker: &str,
+) -> Result<Card> {
+    app.write(|tx| {
+        let access = open(tx, actor, slug)?;
+        let card = find(tx, &access, card)?;
+        let blocker = find(tx, &access, blocker)?;
+        if !card.blocked_by.iter().any(|link| link.id == blocker.id) {
+            return Err(Error::NotFound("blocker"));
+        }
+        claims::refuse_others(&access, &card, "blockers")?;
+        tx.execute(
+            "DELETE FROM card_dependencies WHERE card_id = ?1 AND blocker_id = ?2",
+            (&card.id, &blocker.id),
+        )?;
+        dependency_changed(tx, &access, &card, &blocker, "unblocked")
+    })
+}
+
+fn dependency_changed(
+    tx: &WriteTx,
+    access: &Access,
+    card: &Card,
+    blocker: &Card,
+    verb: &str,
+) -> Result<Card> {
+    let blocker = json!({ "id": blocker.id, "key": blocker.key, "title": blocker.title });
+    card.record(tx, access, verb, json!({ "blocker": blocker }))?;
+    touch(tx, &card.id, false)?;
+    find(tx, access, &card.id)
+}
+
+/// A board as the web shows it: each column with its first `limit` cards.
+pub fn overview(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    board: Option<&str>,
+    limit: usize,
+) -> Result<(Board, Vec<Vec<Card>>)> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        let board = boards::find(connection, &access, board)?;
+        let now = Timestamp::now();
+        let sql = format!(
+            "{} WHERE c.column_id = ?1 AND c.archived_at IS NULL ORDER BY c.position LIMIT ?2",
+            select()
+        );
+        let cards = board.columns.iter().map(|column| {
+            let params: [&dyn ToSql; 2] = [&column.id, &(limit as i64)];
+            query_all(connection, &sql, params, |row| from_row(row, now))
+        });
+        let cards = cards.collect::<Result<_>>()?;
+        Ok((board, cards))
+    })
+}

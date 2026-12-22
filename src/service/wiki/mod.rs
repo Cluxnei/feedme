@@ -7,7 +7,7 @@ pub mod text;
 mod tree;
 mod versions;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
 use rusqlite::{Connection, OptionalExtension, Row};
@@ -17,7 +17,7 @@ use serde_json::json;
 use super::access::{Access, Actor, Role};
 use super::events::{EventActor, NewEvent};
 use super::search::Entry;
-use super::{check_text, new_id, query_all};
+use super::{check_labels, check_text, new_id, query_all};
 use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
@@ -30,7 +30,6 @@ pub use versions::{
 
 /// In bytes. Every version keeps the whole body.
 const MAX_BODY: usize = 512 * 1024;
-const MAX_LABELS: usize = 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -401,19 +400,6 @@ fn record(
         },
     )?;
     Ok(())
-}
-
-/// Trimmed, lowercase, sorted and without repetition.
-fn check_labels(labels: &[String]) -> Result<Vec<String>> {
-    let labels = labels
-        .iter()
-        .map(|label| check_text("labels", &label.to_lowercase(), 32))
-        .collect::<Result<BTreeSet<_>>>()?;
-    if labels.len() > MAX_LABELS {
-        let message = format!("a page has at most {MAX_LABELS} labels");
-        return Err(Error::invalid("labels", message));
-    }
-    Ok(labels.into_iter().collect())
 }
 
 fn write_labels(tx: &WriteTx, id: &str, labels: &[String]) -> Result<()> {

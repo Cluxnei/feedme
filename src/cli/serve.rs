@@ -1,10 +1,12 @@
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use anyhow::Context;
 use clap::builder::BoolishValueParser;
 use tokio::signal::unix::{SignalKind, signal};
 use tracing_subscriber::EnvFilter;
 
+use crate::service::board::claims;
 use crate::{App, Config, http};
 
 #[derive(clap::Args)]
@@ -39,6 +41,7 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
         .await
         .with_context(|| format!("cannot listen on {address}"))?;
     tracing::info!("listening on http://{}", listener.local_addr()?);
+    tokio::spawn(log_expired_claims(app.clone()));
     let mut terminate = signal(SignalKind::terminate())?;
     let service = http::router(app.clone()).into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(listener, service)
@@ -52,4 +55,16 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
         })
         .await?;
     Ok(())
+}
+
+/// Tells open pages and streams when a claim runs out. See `claims::log_expired`.
+async fn log_expired_claims(app: App) {
+    let mut interval = tokio::time::interval(Duration::from_secs(5));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        interval.tick().await;
+        if let Err(error) = app.call(claims::log_expired).await {
+            tracing::warn!("cannot log expired claims: {error}");
+        }
+    }
 }
