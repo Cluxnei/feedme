@@ -29,16 +29,16 @@ pub fn card(card: &Card) -> Html {
     html! {
         article id={ "card-" (card.id) } class={ "card" @if working { " working" } } {
             a.card-title href=(card.href) { span.key { (card.key) } " " (card.title) }
-            @if card.priority.is_some() || card.expired || !card.labels.is_empty() {
+            @if card.priority.is_some() || !card.labels.is_empty() {
                 div.row {
                     @if let Some(words) = card.priority { (priority(words, true)) }
-                    @if card.expired { span.muted { "claim expirado" } }
                     @for label in card.labels { (tag(label)) }
                 }
             }
             div.card-foot {
                 @if let Some(who) = card.assignee { (avatar(who)) }
                 (status(card.status))
+                @if card.expired { span { "· claim expirado" } }
                 span.spacer {}
                 @if card.comments > 0 {
                     span title="Comentários" { (card.comments) " com." }

@@ -529,6 +529,29 @@ fn cards_are_ordered_filtered_and_paged() {
     ] {
         assert_eq!(keys(&w, filter.clone()), expected, "{filter:?}");
     }
+    w.raw()
+        .execute(
+            "UPDATE users SET display_name = 'Ana Lima' WHERE username = 'ana'",
+            [],
+        )
+        .unwrap();
+    for name in ["ana", "Ana Lima"] {
+        let patch = CardPatch {
+            assignee: Some(Some(name.into())),
+            ..CardPatch::default()
+        };
+        update(&w, &w.ana, "CAS-1", patch).unwrap();
+        assert_eq!(
+            keys(
+                &w,
+                CardFilter {
+                    assignee: one(name),
+                    ..filter()
+                }
+            ),
+            ["CAS-1"]
+        );
+    }
     let typo = CardFilter {
         column: one("Feitos"),
         ..filter()

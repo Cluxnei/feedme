@@ -114,7 +114,8 @@ fn open(tx: &WriteTx, actor: &Actor, slug: &str) -> Result<Access> {
     Ok(access)
 }
 
-/// Finds a current member or active agent of the workspace, by id, username or agent name.
+/// Finds a current member or active agent of the workspace, by id or name: an agent's, or a
+/// user's username or display name, which is the one that answers show.
 fn find_person(
     connection: &Connection,
     access: &Access,
@@ -125,7 +126,7 @@ fn find_person(
         connection,
         "SELECT 'user', u.id, u.display_name FROM users u
          JOIN memberships m ON m.user_id = u.id AND m.workspace_id = ?1
-         WHERE u.id = ?2 OR u.username = ?2
+         WHERE u.id = ?2 OR u.username = ?2 OR u.display_name = ?2
          UNION ALL
          SELECT 'agent', id, name FROM agents
          WHERE workspace_id = ?1 AND deactivated_at IS NULL AND (id = ?2 OR name = ?2)",
@@ -141,7 +142,7 @@ fn find_person(
     if found.len() > 1 {
         return Err(Error::invalid(
             field,
-            "a user and an agent have this name: use the id",
+            "more than one have this name: use the id",
         ));
     }
     found.pop().ok_or_else(|| {

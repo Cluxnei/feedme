@@ -298,13 +298,13 @@ fn content(cx: &Cx, card: &Card, comments: &Page<Comment>) -> Html {
     }
 }
 
-/// `15 min`, `2 h`, `1 h 30 min`.
+/// `15 min`, `2 h`, `1 h 30 min`, kept on one line.
 fn duration(seconds: i64) -> String {
     let minutes = (seconds + 59) / 60;
     match (minutes / 60, minutes % 60) {
-        (0, minutes) => format!("{minutes} min"),
-        (hours, 0) => format!("{hours} h"),
-        (hours, minutes) => format!("{hours} h {minutes} min"),
+        (0, minutes) => format!("{minutes}\u{a0}min"),
+        (hours, 0) => format!("{hours}\u{a0}h"),
+        (hours, minutes) => format!("{hours}\u{a0}h\u{a0}{minutes}\u{a0}min"),
     }
 }
 

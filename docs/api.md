@@ -127,7 +127,8 @@ not done. `view=full` answers with whole cards, descriptions included.
 ```
 
 **Fields.** `priority` is `none`, `low`, `medium`, `high` or `urgent`. `labels` are lowercased, and a
-`PATCH` replaces them all. `assignee` is a member or an active agent, by id or name; `null` clears it.
+`PATCH` replaces them all. `assignee` is a member (id, username or display name) or an active
+agent (id or name); `null` clears it.
 `place` is `"top"`, `"bottom"`, `{"before": …}` or `{"after": …}`, naming a card in the same column (or,
 for a column, one on the same board). A card that changes column goes to the bottom, or to the top of a
 `done` one. A column's name is looked up on the card's own board; an id may be another board's. An
