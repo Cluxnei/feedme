@@ -346,7 +346,7 @@ def step_parts(lang, step):
 def captured(lang, name):
     """Markup from the app. Its links lead nowhere here, so they only look like links."""
     html = (HERE / f"captured/{lang}/{name}.html").read_text()
-    html = html.replace('<a class="card-title"', '<span class="card-title"')
+    html = html.replace('<a class="card-title"', '<span class="card-title"').replace('<a class="who', '<span class="who')
     return re.sub(r"<a(?=[ >])", '<span class="link"', html).replace("</a>", "</span>")
 
 

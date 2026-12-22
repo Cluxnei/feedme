@@ -64,14 +64,27 @@ while the server runs.
 
 ## Releasing
 
-1. Set `version` in `Cargo.toml` (and `Cargo.lock`, with `cargo check`), say what is new in
-   [CHANGELOG.md](../CHANGELOG.md), and merge that to `main`. **Leave the READMEs on the version before**: they are
-   read on `main`, and their quickstart must name an image that exists.
-   Its dry run should have a green `macos` and `windows`: if GitHub had no runner for one, *Re-run failed jobs* until it
+Merging the release pull request is the release. [release-please](https://github.com/googleapis/release-please)
+keeps it open, through [release-please.yml](../.github/workflows/release-please.yml), and only the maintainer can
+approve it ([below](#who-can-release)).
+
+1. Each pull request says in its description what changes for people who use feedme
+   ([how](../CONTRIBUTING.md#what-goes-in-the-changelog)). As they are merged, `chore(main): release 1.2.3` collects
+   those entries in [CHANGELOG.md](../CHANGELOG.md) and sets the version in `Cargo.toml` and `Cargo.lock`. An entry
+   of type `feat` makes it a minor version, `fix` a patch, and a breaking change a major one.
+2. Read its changelog. To change an entry, edit the description of the pull request it came from, merged or not, and
+   run *Release please* by hand (*Actions → Release please → Run workflow*). An edit in the release's own branch is
+   lost at the next merge.
+3. Its dry run should have a green `macos` and `windows`: if GitHub had no runner for one, *Re-run failed jobs* until it
    has, because the release itself does not wait.
-2. Tag that commit and push the tag: `git tag v1.2.3 && git push origin v1.2.3`. Wait for the release.
-3. `scripts/set-readme-version.sh 1.2.3`, and merge that. It refuses a version that is not released yet. What else
-   the READMEs say about the new version goes in the same pull request.
+4. Merge it. That tags the commit, and the tag starts release.yml.
+5. Once the release is out, a pull request that makes the READMEs name it opens by itself. What else they say about
+   the new version goes in that one. **Until then they stay on the version before**: they are read on `main`, and
+   their quickstart must name an image that exists. By hand, it is `scripts/set-readme-version.sh 1.2.3`.
+
+For a version of your choice, or a pre-release, the changelog block of a pull request has the line
+`Release-As: 1.3.0-rc.1` below an entry; alone, release-please ignores it. After a pre-release, say the next version
+the same way: release-please would count on from it.
 
 [release.yml](../.github/workflows/release.yml) runs CI's checks, builds static binaries for Linux and
 binaries for macOS and Windows, on x86_64 and aarch64 each, and publishes a GitHub Release with them, their
@@ -81,14 +94,19 @@ image `ghcr.io/cluxnei/feedme:1.2.3`, which is also `1.2`, `1` and `latest`. It 
 none of those three, and is never deployed by itself. They, and the latest release that the install scripts
 install, only move forward: a release of an older line leaves them.
 
-Archives and image carry a provenance attestation, which says which workflow run built them from which commit:
+A pull request that touches how releases are built runs all of it except publishing.
+
+### Who built it
+
+Archives and image carry a provenance attestation, which says which workflow run built them from which commit. Ask for
+release.yml and the tag: with `--repo` alone, any workflow of this repository passes.
 
 ```sh
-gh attestation verify feedme-x86_64-unknown-linux-musl.tar.gz --repo Cluxnei/feedme
-gh attestation verify oci://ghcr.io/cluxnei/feedme:1.2.3 --repo Cluxnei/feedme
+built_by=(--repo Cluxnei/feedme --signer-workflow Cluxnei/feedme/.github/workflows/release.yml
+    --source-ref refs/tags/v1.2.3)
+gh attestation verify feedme-x86_64-unknown-linux-musl.tar.gz "${built_by[@]}"
+gh attestation verify oci://ghcr.io/cluxnei/feedme:1.2.3 "${built_by[@]}"
 ```
-
-A pull request that touches how releases are built runs all of it except publishing.
 
 ### When a release fails
 
@@ -107,6 +125,67 @@ The Windows binaries are the same: built on Linux ([build-windows.sh](../scripts
 Windows, x86_64 and ARM64, with `install.ps1` and, on x86_64, the tests. A failure publishes nothing; a missing runner is
 said in the notes. They link to MinGW-w64's libraries, and what CI tests on every pull request to Microsoft's: only
 the release's own job tries the very files that people get. They are not signed ([what that means](cli.md#on-windows)).
+
+If *Release please* failed, run it by hand: it looks at how things are and does what is missing. A version that was
+merged and has no tag gets it, on the commit that brought it. While that has not worked, no new release pull request
+opens.
+
+### Who can release
+
+A release needs a tag `v*`, and only two can make one: the maintainer, and a GitHub App whose key is in the `release`
+environment. Only `main` can use that environment, and [CODEOWNERS](../.github/CODEOWNERS) asks for the maintainer's
+approval for the workflows, for the version and for everything else that makes a release. Once the maintainer has
+approved a release pull request, a collaborator can press the button; a push after the approval cancels it.
+
+| Setting | Value |
+|---|---|
+| The app | *Contents* and *Pull requests*: read and write. Nothing else, no webhook, installed on this repository only |
+| Environment `release` | Deployment branches: `main` only. Secret `RELEASE_APP_PRIVATE_KEY`, the app's key |
+| Repository variable | `RELEASE_APP_CLIENT_ID`, which is no secret. While it is empty, *Release please* makes nothing, and says so |
+| Ruleset on creating tags | Every tag, not only `v*`. May bypass it: the admin and the app |
+| Ruleset on moving and deleting tags | Every tag. May bypass it: the admin |
+| Ruleset on `main` | A pull request, one approval, code owners, the checks `check`, `image`, `scripts` and `title`. *Dismiss stale pull request approvals when new commits are pushed* and *Require approval of the most recent reviewable push*: without them, a collaborator could change a release pull request after its approval |
+| Squash merges | Title: the pull request's. Message: blank |
+| Labels | `autorelease: pending` and `autorelease: tagged` exist |
+| *Allow GitHub Actions to create and approve pull requests* | Off |
+| Immutable releases | On |
+
+To set the app up, [register it](https://github.com/settings/apps/new?name=feedme-releases&url=https://github.com/Cluxnei/feedme&public=false&webhook_active=false&contents=write&pull_requests=write)
+as the repository's owner, generate a private key at the end of its page, and install it on this repository only.
+Then, with the file that was downloaded, which is deleted afterwards:
+
+```sh
+gh secret set RELEASE_APP_PRIVATE_KEY --repo Cluxnei/feedme --env release < feedme-releases.*.private-key.pem
+gh variable set RELEASE_APP_CLIENT_ID --repo Cluxnei/feedme --body "<the client id on its page>"
+```
+
+Let the app through the ruleset on creating tags, and run *Release please* by hand.
+
+Why an app: what a workflow does with its own `GITHUB_TOKEN` starts no other workflow, so its tag would not start
+release.yml and its pull request would wait for somebody to approve its checks. Letting GitHub Actions through the
+ruleset would let through the workflows of every branch. A deploy key can push the tag but not open a pull request,
+which leaves that to `GITHUB_TOKEN` and to the setting that also lets any workflow approve. A personal token can do
+all that its owner can.
+
+### What a collaborator can still do
+
+A repository that belongs to a person has one kind of collaborator, and it can write. Somebody with write access can
+push a branch with a workflow in it, which runs before anyone reviews it and can ask for any permission of
+`GITHUB_TOKEN`, whatever the default is. So trust a collaborator with this:
+
+| They can | What closes it |
+|---|---|
+| Push an image to `ghcr.io/cluxnei/feedme`, or move `latest` | Nothing, while release.yml publishes with `GITHUB_TOKEN`. An image that release.yml did not build from a tag fails [the check](#who-built-it), which a deploy always makes |
+| Edit a GitHub Release's text, or which one is the latest | Nothing. Immutable releases protect its files and its tag, for releases made after it was turned on |
+| Make a release of their own, which `install.sh` could then take for the latest | The ruleset on creating tags, when it covers every tag |
+| Approve their own pull request as `github-actions` | *Allow GitHub Actions to create and approve pull requests*, off. Files with a code owner need the maintainer either way |
+| Merge ordinary source with another collaborator's approval | Nothing: that is what they are for. It ships only in a release that the maintainer approves, so read what is in it |
+| Edit the description of any pull request, and so a changelog entry | The maintainer reads the changelog in the release pull request |
+
+They cannot read the secrets of an environment closed to `main`; a secret of the repository, outside an environment,
+they can, so there should be none. What closes all of it is not giving write access: a pull request from a fork
+runs with a token that can only read. An organization can also give a person the *Triage* role, for issues and
+reviews that do not count as approvals.
 
 ## Security checks
 
