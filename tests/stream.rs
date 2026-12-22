@@ -166,7 +166,11 @@ async fn one_identity_holds_only_so_many_streams_at_once() {
         held.push(Stream::open(&w, token, "", None).await);
     }
     // One more from either token is refused, not left to pile up.
-    assert_eq!(w.api(&agent.token, "GET", path, None).await.0.as_u16(), 429);
+    let (status, answer) = w.api(&agent.token, "GET", path, None).await;
+    assert_eq!(status.as_u16(), 429);
+    assert_eq!(answer["error"]["code"], "rate_limited");
+    let message = answer["error"]["message"].as_str().unwrap();
+    assert!(message.contains("20 event streams"), "{message}");
     assert_eq!(w.api(&other_token, "GET", path, None).await.0.as_u16(), 429);
     // Another agent is unaffected by the first one's streams.
     let other = w.agent("casa", "other", Role::Viewer);

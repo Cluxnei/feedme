@@ -121,7 +121,9 @@ impl App {
             .unwrap_or_else(PoisonError::into_inner);
         let held = streams.entry(identity.to_owned()).or_insert(0);
         if *held >= MAX_STREAMS_PER_IDENTITY {
-            return Err(Error::RateLimited { retry_after: 1 });
+            return Err(Error::TooManyStreams {
+                max: MAX_STREAMS_PER_IDENTITY,
+            });
         }
         *held += 1;
         Ok(StreamGuard {
