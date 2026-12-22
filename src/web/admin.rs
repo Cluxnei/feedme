@@ -17,10 +17,12 @@ use crate::service::auth;
 use crate::service::suspensions::{
     self, About, Kind, NewSuspension, REASON_MAX, Refusal, Related, Subject, Suspension,
 };
+use crate::service::usage::{self, Flag, LISTED, Window};
 use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::form::{Form, field, form, panel, refusal, select, submit, text_input};
 use crate::ui::layout::{Document, document};
 use crate::ui::shell::{language_switch, page_header_with};
+use crate::ui::usage::{Usage, usage_table};
 use crate::ui::{Who, avatar, empty_state, relative_time, tag};
 use crate::{App, Error, Language};
 
@@ -29,6 +31,7 @@ pub fn router() -> Router<App> {
         .route("/admin", get(overview))
         .route("/admin/find", get(find))
         .route("/admin/log", get(log))
+        .route("/admin/usage", get(show_usage))
         .route("/admin/users/{name}", get(show_user).post(change_user))
         .route(
             "/admin/workspaces/{name}",
@@ -72,6 +75,7 @@ impl FromRequestParts<App> for Superadmin {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
     Suspensions,
+    Usage,
     Log,
 }
 
@@ -84,12 +88,13 @@ impl Superadmin {
                 "/admin",
                 lang.pick("Suspensions", "Suspensões"),
             ),
+            (Tab::Usage, "/admin/usage", lang.pick("Usage", "Uso")),
             (Tab::Log, "/admin/log", lang.pick("Audit log", "Auditoria")),
         ];
         document(
             Document::new(lang, title),
             html! {
-                main.admin {
+                main.admin.wide[tab == Some(Tab::Usage)] {
                     (page_header_with(lang, title, false, html! {
                         a.action href="/workspaces" { (lang.pick("Leave administration", "Sair da administração")) }
                         (language_switch(lang, &self.session.csrf, &self.here))
@@ -661,6 +666,132 @@ fn suspend_panel(admin: &Superadmin, about: &About, refused: Option<(&Change, &s
         Some(hint),
         post_to(admin, about, mine.map(|(_, message)| message), content),
     )
+}
+
+// ---- Who uses it how much ----
+
+#[derive(Deserialize)]
+struct UsageQuery {
+    #[serde(default = "a_day")]
+    window: Window,
+    #[serde(default)]
+    kind: Option<usage::Kind>,
+}
+
+fn a_day() -> Window {
+    Window::Day
+}
+
+async fn show_usage(
+    State(app): State<App>,
+    admin: Superadmin,
+    Query(UsageQuery { window, kind }): Query<UsageQuery>,
+) -> WebResult<Html> {
+    let lang = admin.lang;
+    let actor = admin.session.actor.clone();
+    let rows = app
+        .call(move |app| {
+            // The last minute too, which is still in memory.
+            usage::flush(app)?;
+            usage::report(app, &actor, window, kind)
+        })
+        .await?;
+    let kinds = [
+        (None, lang.pick("Everything", "Tudo")),
+        (Some(usage::Kind::Workspace), "Workspaces"),
+        (Some(usage::Kind::User), lang.pick("People", "Pessoas")),
+        (Some(usage::Kind::Agent), lang.pick("Agents", "Agentes")),
+        (
+            Some(usage::Kind::Address),
+            lang.pick("Addresses", "Endereços"),
+        ),
+    ];
+    let address = |window: Window, kind: Option<usage::Kind>| {
+        let kind = kind.map(|kind| format!("&kind={}", kind.as_str()));
+        format!(
+            "/admin/usage?window={}{}",
+            window.as_str(),
+            kind.unwrap_or_default()
+        )
+    };
+    let window_words = |window| match window {
+        Window::Hour => lang.pick("Last hour", "Última hora"),
+        Window::Day => lang.pick("Last day", "Último dia"),
+        Window::Week => lang.pick("Last week", "Última semana"),
+    };
+    let shown: Vec<Usage> = rows.iter().map(|row| usage_row(lang, row)).collect();
+    let content = html! {
+        p.notice { (lang.pick(
+            "Counts only, never what was asked for or written. They are kept for 30 days, and those of addresses for 7. The worst come first. Whoever is far over a limit is slowed down until it stops.",
+            "Só contagens, nunca o que foi pedido ou escrito. Ficam guardadas por 30 dias, e as de endereços por 7. Os piores vêm primeiro. Quem passa muito de um limite é freado até parar.",
+        )) }
+        nav.tabs aria-label=(lang.pick("Period", "Período")) {
+            @for other in Window::ALL {
+                a href=(address(other, kind)) aria-current=[(other == window).then_some("true")] { (window_words(other)) }
+            }
+        }
+        nav.tabs aria-label=(lang.pick("What to list", "O que listar")) {
+            @for (other, words) in kinds {
+                a href=(address(window, other)) aria-current=[(other == kind).then_some("true")] { (words) }
+            }
+        }
+        @if rows.is_empty() {
+            (empty_state(lang.pick("Nothing in this period", "Nada neste período"), html! {
+                (lang.pick("Counts appear here within a minute.", "As contagens aparecem aqui em até um minuto."))
+            }))
+        } @else {
+            (usage_table(lang, &shown))
+            @if rows.len() == LISTED {
+                p.hint { (lang.pick("Only the 100 worst are listed.", "Só os 100 piores aparecem.")) }
+            }
+        }
+    };
+    let title = lang.pick("Usage", "Uso");
+    Ok(admin.page(title, Some(Tab::Usage), content))
+}
+
+fn usage_row<'a>(lang: Language, row: &'a usage::Row) -> Usage<'a> {
+    let kind = match row.kind {
+        usage::Kind::Workspace => Some(Kind::Workspace),
+        usage::Kind::User => Some(Kind::User),
+        usage::Kind::Agent => Some(Kind::Agent),
+        usage::Kind::Address => None,
+    };
+    let unusual = row.flags.iter().map(|flag| match flag {
+        Flag::Limited => lang.pick("reached a limit", "atingiu um limite"),
+        Flag::Refused => lang.pick("many refused logins", "muitos logins recusados"),
+        Flag::Requests => lang.pick(
+            "far more requests than usual",
+            "muito mais pedidos do que o normal",
+        ),
+        Flag::Writes => lang.pick(
+            "far more changes than usual",
+            "muito mais mudanças do que o normal",
+        ),
+        Flag::Growth => lang.pick("growing fast", "crescendo rápido"),
+    });
+    Usage {
+        kind: kind.map_or_else(
+            || lang.pick("address", "endereço"),
+            |kind| kind_words(lang, kind),
+        ),
+        name: &row.name,
+        // One that is gone has no page: only its id is left.
+        href: kind.filter(|_| row.name != row.id).map(|kind| {
+            path(&Subject {
+                kind,
+                id: row.id.clone(),
+                name: row.name.clone(),
+            })
+        }),
+        suspended: row.suspended,
+        unusual: unusual.collect(),
+        requests: row.requests,
+        writes: row.writes,
+        refused: row.refused,
+        limited: row.limited,
+        storage: row.storage.zip(row.growth),
+    }
 }
 
 // ---- The audit log ----

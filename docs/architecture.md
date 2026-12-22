@@ -17,6 +17,9 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
 - **A suspension is judged at each request**, in `auth::authenticate` and in `Access::require`, and by the clock, like a
   claim: nothing is copied to the sessions, tokens or agents that it reaches, so it holds at once and ends without
   a trace. A session that is older than a suspension of its person never works again.
+- **Usage is counted in memory** (`service/usage.rs`) and written once a minute, so that no request waits for the one
+  writer. A request is counted, and held up when there are far too many, in `auth::admit`, which API, MCP and web all
+  come in through; a change in `WriteTx::record`, once committed. Numbers only.
 - **What the instance's admins do about abuse is not open to agents.** There is no API endpoint and no MCP tool for
   it, and `require_instance_admin` refuses every agent, whoever it answers to and whatever its role: an agent reads
   what others write, and "ban ana" can be in a comment. It is done with `feedme admin` or at `/admin`, by a person,

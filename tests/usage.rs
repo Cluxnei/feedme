@@ -1,0 +1,383 @@
+//! What is counted of who uses the instance, on every surface, and the brake on who uses far too much.
+
+mod common;
+
+use axum::body::Body;
+use axum::http::{Request, Response, header};
+use common::{PASSWORD, TestAgent, World, text};
+use feedme::service::suspensions::{self, NewSuspension};
+use feedme::service::usage::{self, Flag, Kind, Limits, Row, Window};
+use feedme::service::{Actor, Role, audit, auth, workspaces};
+use feedme::{App, Config, Error};
+use serde_json::json;
+
+fn world(limits: Limits) -> World {
+    let w = World::new();
+    let mut config = Config::new(w.dir.path().join("test.db"));
+    config.limits = limits;
+    // The address that a request came from, which these tests set.
+    config.trust_proxy = true;
+    World {
+        app: App::open(config).unwrap(),
+        ..w
+    }
+}
+
+fn report(w: &World, window: Window) -> Vec<Row> {
+    usage::flush(&w.app).unwrap();
+    usage::report(&w.app, &w.root, window, None).unwrap()
+}
+
+fn row(w: &World, kind: Kind, name: &str) -> Row {
+    let found = report(w, Window::Hour)
+        .into_iter()
+        .find(|row| row.kind == kind && row.name == name);
+    found.unwrap_or_else(|| panic!("no {name}"))
+}
+
+async fn get(w: &World, path: &str, headers: &[(&str, &str)]) -> Response<Body> {
+    let mut request = Request::builder()
+        .uri(path)
+        .header("x-forwarded-for", "10.0.0.7");
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    w.send(request.body(Body::empty()).unwrap()).await
+}
+
+async fn api(w: &World, token: &str) -> Response<Body> {
+    let bearer = format!("Bearer {token}");
+    get(w, "/api/v1/me", &[("authorization", &bearer)]).await
+}
+
+async fn mcp(w: &World, agent: &TestAgent) -> Response<Body> {
+    let request = Request::builder()
+        .method("POST")
+        .uri("/mcp")
+        .header(header::HOST, "feedme.example.com")
+        .header(header::AUTHORIZATION, format!("Bearer {}", agent.token))
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::ACCEPT, "application/json, text/event-stream")
+        .body(
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })
+                .to_string()
+                .into(),
+        )
+        .unwrap();
+    w.send(request).await
+}
+
+fn retry_after(response: &Response<Body>) -> u64 {
+    assert_eq!(response.status(), 429);
+    response.headers()[header::RETRY_AFTER]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn counts_every_surface_and_only_counts() {
+    let w = world(Limits::default());
+    let agent = w.agent("casa", "bot", Role::Member);
+    let cookie = format!(
+        "feedme_session={}",
+        auth::log_in(&w.app, "ana", PASSWORD, "10.0.0.7").unwrap()
+    );
+    assert_eq!(api(&w, &agent.token).await.status(), 200);
+    assert_eq!(mcp(&w, &agent).await.status(), 200);
+    let card = json!({ "title": "zz secret title" });
+    assert_eq!(
+        w.api(&agent.token, "POST", "/workspaces/casa/cards", Some(card))
+            .await
+            .0,
+        201
+    );
+    // Reads and refused changes are no writes.
+    assert_eq!(
+        w.api(
+            &agent.token,
+            "POST",
+            "/workspaces/casa/cards",
+            Some(json!({}))
+        )
+        .await
+        .0,
+        400
+    );
+    assert_eq!(
+        get(&w, "/w/casa/board", &[("cookie", &cookie)])
+            .await
+            .status(),
+        200
+    );
+    assert_eq!(api(&w, "nope").await.status(), 401);
+    assert_eq!(get(&w, "/api/v1/me", &[]).await.status(), 401);
+    assert!(auth::log_in(&w.app, "ana", "a wrong password", "10.0.0.7").is_err());
+
+    let bot = row(&w, Kind::Agent, "casa/bot");
+    assert_eq!(
+        (bot.requests, bot.writes, bot.refused, bot.limited),
+        (4, 1, 0, 0)
+    );
+    let casa = row(&w, Kind::Workspace, "casa");
+    // The agent's, and the person's page. The agent and its token were made before, by root.
+    assert_eq!((casa.requests, casa.writes), (5, 3));
+    let ana = row(&w, Kind::User, "ana");
+    assert_eq!((ana.requests, ana.refused), (1, 1));
+    let address = row(&w, Kind::Address, "10.0.0.7");
+    assert_eq!((address.requests, address.refused), (2, 3));
+
+    // Added up over the minutes, and nothing in it but counts.
+    api(&w, &agent.token).await;
+    assert_eq!(row(&w, Kind::Agent, "casa/bot").requests, 5);
+    let raw = w.raw();
+    let mut statement = raw
+        .prepare("SELECT group_concat(kind || id) FROM usage")
+        .unwrap();
+    let all: String = statement.query_row([], |row| row.get(0)).unwrap();
+    assert!(!all.contains("secret") && !all.contains("nope"));
+}
+
+#[tokio::test]
+async fn an_agent_far_over_its_limit_waits_and_the_others_do_not() {
+    let w = world(Limits {
+        requests: 5,
+        ..Limits::default()
+    });
+    let (busy, calm) = (
+        w.agent("casa", "busy", Role::Member),
+        w.agent("casa", "calm", Role::Member),
+    );
+    for _ in 0..10 {
+        assert_eq!(api(&w, &busy.token).await.status(), 200);
+    }
+    // On every surface, whichever it used until now.
+    let refused = api(&w, &busy.token).await;
+    assert!((1..=12).contains(&retry_after(&refused)));
+    let said = text(refused).await;
+    assert!(
+        said.contains("rate_limited") && said.contains("wait"),
+        "{said}"
+    );
+    retry_after(&mcp(&w, &busy).await);
+    assert_eq!(api(&w, &calm.token).await.status(), 200);
+
+    let row = row(&w, Kind::Agent, "casa/busy");
+    assert_eq!(
+        (row.limited, row.flags.as_slice()),
+        (2, [Flag::Limited].as_slice())
+    );
+    // First in the list. Nobody was suspended for it.
+    assert_eq!(report(&w, Window::Hour)[0].name, "casa/busy");
+    assert_eq!(w.count("SELECT count(*) FROM suspensions"), 0);
+}
+
+#[tokio::test]
+async fn too_many_changes_hold_up_what_comes_next() {
+    let w = world(Limits {
+        writes: 2,
+        workspace_writes: 4,
+        ..Limits::default()
+    });
+    let [one, two, three] = ["one", "two", "three"].map(|name| w.agent("casa", name, Role::Member));
+    let elsewhere = w.agent("loja", "bot", Role::Member);
+    let write = async |agent: &TestAgent| {
+        let card = Some(json!({ "title": "x" }));
+        w.api(&agent.token, "POST", "/workspaces/casa/cards", card)
+            .await
+            .0
+            .as_u16()
+    };
+    // Making the three agents and their tokens was 6 changes in casa, by root, of 8.
+    assert_eq!([write(&one).await, write(&one).await], [201, 201]);
+    // The workspace has none left, though the agents do.
+    assert_eq!([write(&two).await, write(&three).await], [429, 429]);
+    assert_eq!(api(&w, &elsewhere.token).await.status(), 200);
+    // What agents do does not shut people out.
+    let session = auth::log_in(&w.app, "ana", PASSWORD, "x").unwrap();
+    let cookie = format!("feedme_session={session}");
+    assert_eq!(
+        get(&w, "/w/casa/board", &[("cookie", &cookie)])
+            .await
+            .status(),
+        200
+    );
+    assert!(
+        row(&w, Kind::Workspace, "casa")
+            .flags
+            .contains(&Flag::Limited)
+    );
+}
+
+#[tokio::test]
+async fn an_address_is_held_up_only_for_what_is_not_accepted() {
+    let w = world(Limits {
+        refused: 3,
+        ..Limits::default()
+    });
+    let agent = w.agent("casa", "bot", Role::Member);
+    for _ in 0..6 {
+        assert_eq!(api(&w, "nope").await.status(), 401);
+    }
+    retry_after(&api(&w, "nope").await);
+    retry_after(&get(&w, "/api/v1/me", &[]).await);
+    let page = get(&w, "/w/casa/board", &[("cookie", "feedme_session=nope")]).await;
+    retry_after(&page);
+    assert!(text(page).await.contains("Too many requests"));
+    // From the same office.
+    assert_eq!(api(&w, &agent.token).await.status(), 200);
+    let elsewhere = [
+        ("authorization", "Bearer nope"),
+        ("x-forwarded-for", "10.0.0.8"),
+    ];
+    assert_eq!(get(&w, "/api/v1/me", &elsewhere).await.status(), 401);
+    assert!(row(&w, Kind::Address, "10.0.0.7").limited >= 3);
+}
+
+#[test]
+fn logins_that_the_throttle_stops_are_limits_reached() {
+    let w = world(Limits::default());
+    for _ in 0..7 {
+        let _ = auth::log_in(&w.app, "ana", "a wrong password", "10.0.0.9");
+    }
+    let address = row(&w, Kind::Address, "10.0.0.9");
+    assert_eq!((address.refused, address.limited), (7, 2));
+    assert_eq!(row(&w, Kind::User, "ana").refused, 5);
+}
+
+#[test]
+fn what_is_out_of_the_ordinary_is_first() {
+    let w = world(Limits::default());
+    let hour = "unixepoch() / 3600";
+    let add = |kind: &str, id: &str, ago: i64, requests: i64, writes: i64| {
+        let sql = format!("INSERT INTO usage SELECT {hour} - ?1, ?2, ?3, ?4, ?5, 0, 0");
+        w.raw()
+            .execute(&sql, (ago, kind, id, requests, writes))
+            .unwrap();
+    };
+    let ids = [&w.ana, &w.rui, &w.outsider].map(|actor| actor.id().unwrap().to_owned());
+    let [ana, rui, outsider] = &ids;
+    // As busy every day; ten times as busy today; new, and very busy.
+    for day in 1..20 {
+        add("user", ana, day * 24, 9_000, 900);
+        add("user", rui, day * 24, 1_000, 100);
+    }
+    add("user", ana, 0, 9_000, 900);
+    add("user", rui, 0, 10_000, 1_000);
+    add("user", outsider, 0, 30_000, 10);
+    let casa: String = w
+        .raw()
+        .query_row("SELECT id FROM workspaces WHERE slug = 'casa'", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    add("workspace", &casa, 0, 10, 1);
+    for (ago, bytes) in [(48, 1_000_000), (1, 60_000_000)] {
+        let sql = format!("INSERT INTO usage_storage SELECT ?1, {hour} - ?2, ?3");
+        w.raw().execute(&sql, (&casa, ago, bytes)).unwrap();
+    }
+    let rows = usage::report(&w.app, &w.root, Window::Day, None).unwrap();
+    let said: Vec<_> = rows
+        .iter()
+        .map(|row| (row.name.as_str(), row.flags.clone()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            ("rui", vec![Flag::Requests, Flag::Writes]),
+            ("outsider", vec![Flag::Requests]),
+            ("casa", vec![Flag::Growth]),
+            ("ana", vec![]),
+        ]
+    );
+    assert_eq!(
+        (rows[2].storage, rows[2].growth),
+        (Some(60_000_000), Some(59_000_000))
+    );
+    let people = usage::report(&w.app, &w.root, Window::Week, Some(Kind::User)).unwrap();
+    assert_eq!(people.len(), 3);
+}
+
+#[test]
+fn old_counts_are_forgotten() {
+    let w = world(Limits::default());
+    let add = |kind: &str, days: i64| {
+        let sql =
+            "INSERT INTO usage SELECT unixepoch() / 3600 - ?2 * 24 - 1, ?1, ?1 || ?2, 1, 1, 1, 1";
+        w.raw().execute(sql, (kind, days)).unwrap();
+    };
+    for days in [6, 7, 29, 30] {
+        add("agent", days);
+        add("address", days);
+    }
+    let _ = auth::log_in(&w.app, "ana", "a wrong password", "x");
+    usage::flush(&w.app).unwrap();
+    assert_eq!(
+        w.count("SELECT count(*) FROM usage WHERE kind = 'agent'"),
+        3
+    );
+    assert_eq!(
+        w.count("SELECT count(*) FROM usage WHERE kind = 'address' AND id <> 'x'"),
+        1
+    );
+    // With nothing to add, nothing is written.
+    let before = w.count("PRAGMA data_version");
+    usage::flush(&w.app).unwrap();
+    assert_eq!(w.count("PRAGMA data_version"), before);
+}
+
+#[test]
+fn measures_what_a_workspace_keeps() {
+    let w = world(Limits::default());
+    usage::measure(&w.app).unwrap();
+    let size = || {
+        w.count("SELECT bytes FROM usage_storage JOIN workspaces w ON w.id = workspace_id WHERE slug = 'casa'")
+    };
+    assert_eq!(size(), 0);
+    let new = feedme::service::board::cards::NewCard {
+        title: "title".into(),
+        description: "é".repeat(500),
+        ..Default::default()
+    };
+    feedme::service::board::cards::create(&w.app, &w.ana, "casa", new).unwrap();
+    // Not measured again until something says that it changed.
+    usage::measure(&w.app).unwrap();
+    assert_eq!(size(), 0);
+    usage::flush(&w.app).unwrap();
+    usage::measure(&w.app).unwrap();
+    assert_eq!(size(), 1005);
+}
+
+#[test]
+fn only_an_instance_admin_sees_it() {
+    let w = world(Limits::default());
+    let agent = w.agent("casa", "bot", Role::Admin);
+    for actor in [&agent.actor, &w.ana, &w.outsider] {
+        let refused = usage::report(&w.app, actor, Window::Day, None);
+        assert!(matches!(refused, Err(Error::Forbidden(_))));
+    }
+    usage::report(&w.app, &Actor::System, Window::Day, None).unwrap();
+    // A suspended one is marked.
+    workspaces::rename(&w.app, &w.ana, "casa", "x").unwrap_err();
+    api_once(&w);
+    let new = NewSuspension {
+        reason: "x".into(),
+        ..Default::default()
+    };
+    suspensions::suspend(
+        &w.app,
+        &w.root,
+        audit::Via::Web,
+        suspensions::Kind::User,
+        "ana",
+        new,
+    )
+    .unwrap();
+    assert!(row(&w, Kind::User, "ana").suspended);
+}
+
+/// Something of ana's to count.
+fn api_once(w: &World) {
+    let _ = auth::log_in(&w.app, "ana", "a wrong password", "x");
+}

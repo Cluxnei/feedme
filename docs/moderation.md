@@ -1,7 +1,48 @@
 # Stopping abuse
 
-What the instance's admins (`feedme admin create-user --admin`) can do about somebody who misuses it, from the
-command line or at `/admin`, which nobody else can find.
+How the instance's admins see that somebody misuses it, and what they (`feedme admin create-user --admin`) can do
+about it, from the command line or at `/admin`, which nobody else can find.
+
+## Seeing it
+
+```sh
+feedme admin usage                                            # the last day, the worst first
+feedme admin usage --window hour --kind address --json
+```
+
+For each workspace, person, agent and address: requests, changes, logins and tokens refused, and limits reached; for a
+workspace, also the size of its cards, comments and pages with every version, and how much it grew. At
+`/admin/usage` too.
+
+- **Counts, never content**: neither what was asked for nor what was written. They are kept by the hour for 30 days,
+  and those of addresses, which are personal data, for 7. An IPv6 address counts as its /64.
+- **The worst come first**: what is out of the ordinary, then by limits reached, logins refused, changes and requests.
+  Out of the ordinary is any limit reached, 20 refusals, 20 MB of growth, or at least three times the requests or
+  changes that are usual for it, once they are many. One with no past to compare with has to use a lot more.
+- They are written once a minute, so a crash loses a minute of them, and the command line is that far behind.
+  Sizes are measured every hour.
+
+## The brake
+
+Who is far over a limit gets `429` with `Retry-After` until it stops, on every surface, and is in the list. It wears
+off by itself: suspending somebody is always up to a person.
+
+| A minute | Option | Environment | Default |
+|---|---|---|---|
+| Requests of a person or an agent | `--limit-requests` | `FEEDME_LIMIT_REQUESTS` | 1200 |
+| Changes by a person or an agent | `--limit-writes` | `FEEDME_LIMIT_WRITES` | 300 |
+| Requests of a workspace's agents together | `--limit-workspace-requests` | `FEEDME_LIMIT_WORKSPACE_REQUESTS` | 6000 |
+| Changes in a workspace together | `--limit-workspace-writes` | `FEEDME_LIMIT_WORKSPACE_WRITES` | 1500 |
+| Requests of an address whose token or session is not accepted | `--limit-refused` | `FEEDME_LIMIT_REFUSED` | 60 |
+
+- Twice as many can come at once after a quiet while, and `0` is no limit. For comparison, the busiest minute of
+  feedme's own board, with several agents at work, has 25 changes; importing a wiki by script can reach the limit, and
+  has to wait when told to.
+- Changes over the limit hold up the requests that come next, reads included.
+- A workspace over its limits holds up its agents, not its people.
+- An address is held up only for what is not accepted: an office or a CI service shares one, and those in it with a
+  good token or session notice nothing. Logins have a limit of their own, of 5 wrong passwords in 15 minutes.
+- Behind a proxy, set `FEEDME_TRUST_PROXY`, or every address is the proxy's.
 
 ## Suspending
 

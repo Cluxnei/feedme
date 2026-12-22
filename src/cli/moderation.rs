@@ -5,6 +5,7 @@ use clap::Subcommand;
 use crate::page::PageRequest;
 use crate::service::audit::{self, Via};
 use crate::service::suspensions::{self, Kind, NewSuspension, Suspension};
+use crate::service::usage::{self, Flag, Window};
 use crate::service::{Actor, users};
 use crate::{App, Result};
 
@@ -57,6 +58,19 @@ pub enum Command {
     },
     /// List who is suspended, and the workspaces that have no active admin
     Suspensions,
+    /// Print who uses the instance most, the worst first, with what is out of the ordinary
+    ///
+    /// Counts only. The server writes them down every minute.
+    Usage {
+        /// `hour` is this one and the one before it
+        #[arg(long, value_enum, default_value = "day")]
+        window: Window,
+        #[arg(long, value_enum)]
+        kind: Option<usage::Kind>,
+        /// As JSON, for a script
+        #[arg(long)]
+        json: bool,
+    },
     /// Print what admins did about abuse, newest first
     AuditLog {
         #[arg(long, default_value = "50", value_parser = clap::value_parser!(u16).range(1..=100))]
@@ -133,6 +147,42 @@ pub fn run(app: &App, command: Command) -> Result<()> {
             }
             Ok(())
         }
+        Command::Usage { window, kind, json } => {
+            let rows = usage::report(app, &Actor::System, window, kind)?;
+            if json {
+                let rows = serde_json::to_string_pretty(&rows).map_err(crate::Error::internal)?;
+                println!("{rows}");
+                return Ok(());
+            }
+            println!("requests  changes  refused  limited  storage-kb  growth-kb  who");
+            for row in &rows {
+                let kb = |bytes: Option<i64>| {
+                    bytes.map_or("-".into(), |bytes| (bytes / 1024).to_string())
+                };
+                let mut unusual: Vec<&str> =
+                    row.flags.iter().map(|flag| flag_words(*flag)).collect();
+                if row.suspended {
+                    unusual.push("suspended");
+                }
+                println!(
+                    "{:>8} {:>8} {:>8} {:>8} {:>11} {:>10}  {} {}{}",
+                    row.requests,
+                    row.writes,
+                    row.refused,
+                    row.limited,
+                    kb(row.storage),
+                    kb(row.growth),
+                    row.kind.as_str(),
+                    row.name,
+                    if unusual.is_empty() {
+                        String::new()
+                    } else {
+                        format!(": {}", unusual.join(", "))
+                    },
+                );
+            }
+            Ok(())
+        }
         Command::AuditLog { limit, cursor } => {
             let page = PageRequest {
                 limit: Some(limit.into()),
@@ -174,6 +224,16 @@ fn suspend(app: &App, actor: &Actor, kind: Kind, name: &str, new: NewSuspension)
         );
     }
     Ok(())
+}
+
+fn flag_words(flag: Flag) -> &'static str {
+    match flag {
+        Flag::Limited => "reached a limit",
+        Flag::Refused => "many refused logins",
+        Flag::Requests => "far more requests than usual",
+        Flag::Writes => "far more changes than usual",
+        Flag::Growth => "growing fast",
+    }
 }
 
 fn line(suspension: &Suspension) -> String {

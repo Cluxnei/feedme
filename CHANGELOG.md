@@ -9,6 +9,10 @@ binaries, the image's digest and every pull request.
   `feedme admin suspend`, `ban` and `reinstate`, or at `/admin`. It holds from the next request on, deletes nothing,
   says why to who is suspended, and is kept in an audit log ([how](docs/moderation.md)).
 - `feedme serve --contact` (`FEEDME_CONTACT`): where who is suspended can appeal.
+- `feedme admin usage`, and `/admin/usage`: how much each workspace, person, agent and address uses the instance, the
+  worst first, and what is out of the ordinary. Counts only, kept for 30 days.
+- Who sends far too many requests or changes gets 429 with `Retry-After` until it stops. The limits are generous,
+  `FEEDME_LIMIT_…` changes them, and 0 turns them off ([the numbers](docs/moderation.md#the-brake)).
 - API: a suspended agent gets 403 with the new code `suspended`.
 - Workspace admins can manage boards and columns in the web UI, under "Settings" on the board: create, rename,
   reorder and delete columns, and create, rename and archive boards.

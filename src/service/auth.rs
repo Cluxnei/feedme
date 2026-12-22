@@ -164,6 +164,7 @@ pub fn confirm_password(app: &App, actor: &Actor, password: &str, client: &str) 
     })?;
     app.login_throttle().attempt(&username, client)?;
     if !users::verify_password(password, Some(&hash)) {
+        app.usage().failed_login(actor.id(), client, false);
         return Err(Error::invalid("password", "is not your password"));
     }
     app.login_throttle().succeeded(&username, client);

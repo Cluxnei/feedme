@@ -1,5 +1,5 @@
 use std::net::SocketAddr;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use clap::builder::BoolishValueParser;
@@ -102,15 +102,17 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
 async fn keep_usage(app: App) {
     let mut interval = tokio::time::interval(Duration::from_secs(60));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    for minute in 0_u64.. {
+    let mut measured: Option<Instant> = None;
+    loop {
         interval.tick().await;
         if let Err(error) = app.call(usage::flush).await {
             tracing::warn!("cannot keep the usage counts: {error}");
         }
-        if minute % 60 == 0
-            && let Err(error) = app.call(usage::measure).await
-        {
-            tracing::warn!("cannot measure the workspaces: {error}");
+        if measured.is_none_or(|at| at.elapsed() >= Duration::from_secs(60 * 60)) {
+            measured = Some(Instant::now());
+            if let Err(error) = app.call(usage::measure).await {
+                tracing::warn!("cannot measure the workspaces: {error}");
+            }
         }
     }
 }

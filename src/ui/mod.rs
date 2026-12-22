@@ -20,6 +20,7 @@ pub mod search;
 pub mod shell;
 pub mod suspension;
 pub mod tree;
+pub mod usage;
 pub mod wiki;
 
 pub use avatar::{Who, avatar};
@@ -55,6 +56,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         form::samples(lang),
         login::samples(lang),
         suspension::samples(lang),
+        usage::samples(lang),
     ]
     .into_iter()
     .flatten()
