@@ -291,7 +291,7 @@ A card and a page list theirs in `attachments`, without `sha256`, `author` and `
 - **Images lose their metadata**, such as where a photo was taken, but not a pixel, how they are turned or their
   colours. `size` and `sha256` are of what is kept. Other files are kept as they come, metadata included.
 - **Limits**: 10 MB a file (`413`), 1 GB a workspace (`409`, `workspace_full`), unless
-  [set otherwise](configuration.md); 100 files on a card or a page; 50 megapixels, and 30,000 pixels on a side
+  [set otherwise](configuration.md); 100 files on a card or a page; no slower than 64 KB a second (`400`); 50 megapixels, and 30,000 pixels on a side
   (`422`).
 - **Names** lose folders and characters that do not show. Two files can have the same one. The same file under the
   same name on the same card or page is not attached twice: the answer is the one that is there.

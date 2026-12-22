@@ -348,7 +348,7 @@ pub(super) fn store<'a>(
         let access = Access::require(tx, actor, slug, Role::Member)?;
         let size = upload.bytes.len();
         check_room(tx, app, &access, size as u64)?;
-        cleaning::queue(tx, app, &access.workspace.id, &id, size as i64)?;
+        cleaning::begin(tx, app, &access.workspace.id, &id, size as i64)?;
         Ok(access.workspace.id)
     })?;
     let stored = Stored {
@@ -475,7 +475,7 @@ fn attach_in(
     }
     let (card, page) = target.ids();
     // It is no longer one of those that wait, which `check_room` counts.
-    tx.execute("DELETE FROM unattached_files WHERE id = ?1", [&stored.id])?;
+    cleaning::end(tx, &stored.id)?;
     check_room(tx, app, access, upload.bytes.len() as u64)?;
     let there: i64 = tx.query_row(
         "SELECT count(*) FROM attachments WHERE card_id = ?1 OR page_id = ?2",
@@ -622,7 +622,58 @@ pub fn mentioned(
 
 #[cfg(test)]
 mod tests {
-    use super::without_ids;
+    use super::*;
+    use crate::Config;
+    use crate::service::board::cards::NewCard;
+    use crate::service::{users, workspaces};
+
+    #[test]
+    fn an_upload_under_way_is_not_deleted_and_one_given_up_is_not_attached() {
+        let folder = tempfile::tempdir().unwrap();
+        // The settings that keep the least.
+        let app = App::open(Config {
+            keep_removed_days: 0,
+            ..Config::new(folder.path().join("a.db"))
+        })
+        .unwrap();
+        let new = users::NewUser {
+            username: "ana".into(),
+            display_name: None,
+            password: "correct horse battery".into(),
+            is_admin: true,
+        };
+        let ana = Actor::user(users::create(&app, &Actor::System, new).unwrap().id);
+        workspaces::create(&app, &ana, "casa", "Casa", crate::Language::English).unwrap();
+        let card = NewCard {
+            title: "Login".into(),
+            ..NewCard::default()
+        };
+        let owner = Owner::Card(cards::create(&app, &ana, "casa", card).unwrap().key);
+        let upload = Upload::new("a.txt", b"abc".to_vec()).unwrap();
+        let attach = |stored: &Stored| {
+            app.write(|tx| {
+                let (access, target) = open(tx, &ana, "casa", &owner)?;
+                attach_in(tx, &app, &access, &target, stored)
+            })
+        };
+
+        let stored = store(&app, &ana, "casa", &upload).unwrap();
+        for now in [false, true] {
+            assert_eq!(cleaning::delete_due(&app, now).unwrap(), 0);
+        }
+        let attached = attach(&stored).unwrap();
+        let content = content(&app, &ana, "casa", &attached.file.id, None);
+        assert_eq!(content.unwrap(), b"abc");
+
+        // One that is far too old goes, and then its row is refused: it would have no bytes.
+        let upload = Upload::new("b.txt", b"abc".to_vec()).unwrap();
+        let stored = store(&app, &ana, "casa", &upload).unwrap();
+        let sql = "UPDATE unattached_files SET uploading = uploading - 2 * 60 * 60 * 1000";
+        app.write(|tx| Ok(tx.execute(sql, [])?)).unwrap();
+        assert_eq!(cleaning::delete_due(&app, false).unwrap(), 1);
+        assert_eq!(attach(&stored).unwrap_err().code(), "conflict");
+        assert_eq!(app.store().list(&stored.workspace_id).unwrap().len(), 1);
+    }
 
     #[test]
     fn the_search_does_not_see_ids() {

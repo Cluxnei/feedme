@@ -52,6 +52,10 @@ impl Config {
 /// The memory for files on their way in, all together. The container of docs/operations.md has 384 MB.
 pub const UPLOADS_KB: u32 = 96 * 1024;
 
+/// How much of it one identity can hold: enough for a comment with all its images, and never all there is,
+/// or one that sends slowly would keep everybody else waiting.
+pub const UPLOADS_KB_EACH: u32 = UPLOADS_KB / 2;
+
 /// What every service function takes. Cheap to clone.
 #[derive(Clone)]
 pub struct App(Arc<Inner>);
@@ -67,6 +71,8 @@ struct Inner {
     login_throttle: Throttle,
     /// A permit for each KB of the files being received, which are in memory until they are saved.
     uploads: Arc<Semaphore>,
+    /// The share of each identity that is using it.
+    upload_shares: Mutex<HashMap<String, Arc<Semaphore>>>,
     upload_addresses: Addresses,
     /// How many event streams each identity holds open now.
     streams: Mutex<HashMap<String, usize>>,
@@ -82,6 +88,7 @@ impl App {
             shutdown: watch::Sender::new(false),
             login_throttle: Throttle::default(),
             uploads: Arc::new(Semaphore::new(UPLOADS_KB as usize)),
+            upload_shares: Mutex::default(),
             upload_addresses: Addresses::default(),
             streams: Mutex::default(),
         })))
@@ -138,6 +145,18 @@ impl App {
 
     pub(crate) fn uploads(&self) -> &Arc<Semaphore> {
         &self.0.uploads
+    }
+
+    pub(crate) fn upload_share(&self, identity: &str) -> Arc<Semaphore> {
+        let shares = &self.0.upload_shares;
+        let mut shares = shares.lock().unwrap_or_else(PoisonError::into_inner);
+        // Only here is another one made, so one that nobody else has is not in use.
+        shares.retain(|_, share| Arc::strong_count(share) > 1);
+        let share = || Arc::new(Semaphore::new(UPLOADS_KB_EACH as usize));
+        shares
+            .entry(identity.to_owned())
+            .or_insert_with(share)
+            .clone()
     }
 
     pub(crate) fn upload_addresses(&self) -> &Addresses {

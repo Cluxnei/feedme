@@ -26,14 +26,14 @@ pub fn comment(
 
 /// Posts `body` and `images`, of up to `max_file` bytes each, to `action`. Keep it out of live regions.
 /// assets/live.js also takes images that are pasted or dropped, and says before sending when they are
-/// too much.
+/// too much, or when there is neither text nor image: without it, the server says so.
 pub fn comment_form(lang: Language, action: &str, csrf: &str, max_file: u64) -> Html {
     let mb = max_file / (1024 * 1024);
     let all = 4 * mb;
     html! {
         form.comment-form method="post" action=(action) enctype="multipart/form-data" {
             (csrf_field(csrf))
-            textarea name="body" rows="3" maxlength="20000" required aria-label=(lang.pick("Comment", "Comentário"))
+            textarea name="body" rows="3" maxlength="20000" aria-label=(lang.pick("Comment", "Comentário"))
                      placeholder=(lang.pick("Write a comment (markdown)", "Escreva um comentário (markdown)")) {}
             label {
                 (lang.pick(

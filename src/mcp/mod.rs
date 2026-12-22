@@ -176,7 +176,7 @@ impl ServerHandler for Server {
         // It has a whole file in memory, as an upload does, and waits for room in the same limit. Here, and
         // not in the tool, where waiting would hold a thread that the uploads need to end.
         let _room = if tool.definition.name == "view_file" {
-            let room = files::reserve(&app, app.config().max_file).await;
+            let room = files::reserve(&app, &caller.actor, app.config().max_file).await;
             Some(room.map_err(|_| ErrorData::internal_error("no room", None))?)
         } else {
             None

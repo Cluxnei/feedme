@@ -20,6 +20,9 @@ use crate::time::Timestamp;
 use crate::{App, Error, Result};
 
 const HOUR: i64 = 60 * 60;
+/// An upload that began less than this ago may still be attached, whoever wants the room and whatever the
+/// settings say. It takes seconds: from when all of it has arrived to when it is in the store.
+const UPLOADING: i64 = HOUR;
 /// One that is younger than this may only be newer than what was read of the database.
 const SETTLED: i64 = 24 * HOUR;
 
@@ -39,7 +42,27 @@ fn is_attached(connection: &Connection, id: &str) -> Result<bool> {
     Ok(connection.query_row(sql, [id], |row| row.get(0))?)
 }
 
-/// Deletes the bytes whose time has come, or of every removed file if `now`. One that the store does not
+/// `queue`, for bytes that are about to be stored, before they are.
+pub(super) fn begin(tx: &WriteTx, app: &App, workspace: &str, id: &str, size: i64) -> Result<()> {
+    queue(tx, app, workspace, id, size)?;
+    let sql = "UPDATE unattached_files SET uploading = ?2 WHERE id = ?1";
+    tx.execute(sql, (id, Timestamp::now()))?;
+    Ok(())
+}
+
+/// Takes an upload out of the queue, in the transaction that attaches it. Refused if its bytes were
+/// given up meanwhile, and may be gone.
+pub(super) fn end(tx: &WriteTx, id: &str) -> Result<()> {
+    let sql = "DELETE FROM unattached_files WHERE id = ?1 AND uploading IS NOT NULL";
+    if tx.execute(sql, [id])? == 1 {
+        return Ok(());
+    }
+    Err(Error::Conflict(
+        "the upload took too long: send the file again".into(),
+    ))
+}
+
+/// Deletes the bytes whose time has come, or of every removed file if `now`. Never of an upload under way. One that the store does not
 /// delete is tried again in an hour. Returns how many files it deleted.
 pub fn delete_due(app: &App, now: bool) -> Result<usize> {
     let mut deleted = 0;
@@ -50,8 +73,14 @@ pub fn delete_due(app: &App, now: bool) -> Result<usize> {
             query_all(
                 connection,
                 "SELECT id, workspace_id FROM unattached_files
-                 WHERE id > ?1 AND (?2 OR delete_after <= ?3) ORDER BY id LIMIT 100",
-                (&last, now, Timestamp::now()),
+                 WHERE id > ?1 AND (?2 OR delete_after <= ?3) AND (uploading IS NULL OR uploading <= ?4)
+                 ORDER BY id LIMIT 100",
+                (
+                    &last,
+                    now,
+                    Timestamp::now(),
+                    Timestamp::now().plus_seconds(-UPLOADING),
+                ),
                 |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
             )
         })?;
@@ -71,8 +100,14 @@ pub fn delete_due(app: &App, now: bool) -> Result<usize> {
 
 /// Deletes the bytes under an id that is not attached, or has it tried again in an hour.
 pub(super) fn delete_now(app: &App, workspace: &str, id: &str) -> Result<()> {
-    // Ids are not used again, so this cannot change before the bytes are deleted.
-    let gone = if app.read(|connection| is_attached(connection, id))? {
+    // From here on `end` refuses it, and ids are not used again: it cannot be attached while, or after, its
+    // bytes are deleted.
+    let attached = app.write(|tx| {
+        let sql = "UPDATE unattached_files SET uploading = NULL WHERE id = ?1";
+        tx.execute(sql, [id])?;
+        is_attached(tx, id)
+    })?;
+    let gone = if attached {
         Ok(())
     } else {
         let small = app.store().delete(&thumbnail_key(workspace, id));

@@ -160,7 +160,11 @@
     form.addEventListener('dragover', (event) => {
       if (event.dataTransfer.types.includes('Files')) event.preventDefault();
     });
-    form.addEventListener('drop', (event) => take(event, event.dataTransfer));
+    form.addEventListener('drop', (event) => {
+      // Whatever file it is: the browser would open it in place of the page, and of what was typed.
+      if (event.dataTransfer.files.length) event.preventDefault();
+      take(event, event.dataTransfer);
+    });
     field.addEventListener('change', check);
     check(); // The browser may have kept the files of a page that was left and come back to.
   }

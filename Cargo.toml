@@ -63,6 +63,7 @@ windows-sys = { version = "0.61", features = [
 http-body-util = "0.1"
 rmcp = { version = "3.16", default-features = false, features = ["client", "transport-child-process", "transport-streamable-http-client-reqwest"] }
 tempfile = "3"
+tokio = { version = "1", features = ["test-util"] }
 tower = { version = "0.5", features = ["util"] }
 
 [target.'cfg(windows)'.dev-dependencies]

@@ -34,7 +34,10 @@ CREATE TABLE unattached_files (
     id           TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL REFERENCES workspaces (id),
     size         INTEGER NOT NULL,
-    delete_after INTEGER NOT NULL
+    delete_after INTEGER NOT NULL,
+    -- When an upload began. Null for anything else, and for an upload that was given up: only one that has it
+    -- can still be attached, and it is not deleted until it is far too old for that.
+    uploading    INTEGER
 ) STRICT;
 CREATE INDEX unattached_files_by_time ON unattached_files (delete_after);
 CREATE INDEX unattached_files_by_workspace ON unattached_files (workspace_id, size);

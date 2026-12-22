@@ -824,6 +824,7 @@ async fn files_are_sent_from_a_shell_and_seen_as_images() {
 async fn looking_at_a_file_waits_for_room_as_an_upload_does() {
     let s = serve().await;
     let (agent, bot) = s.agent("bot", Role::Member).await;
+    let (_, other) = s.agent("other", Role::Member).await;
     bot.ok("create_card", json!({ "title": "Login" })).await;
     let given = bot.ok("attach_file", json!({ "card": "CAS-1" })).await;
     let sent = run_upload(&s, &given, "a.log", b"hello").await;
@@ -835,7 +836,8 @@ async fn looking_at_a_file_waits_for_room_as_an_upload_does() {
         .next()
         .unwrap();
 
-    // Uploads that say they are large and then send nothing: together they take all the room.
+    // Uploads that say they are large and then send nothing: together they take all the room that one
+    // agent can have.
     let address = s.url.strip_prefix("http://").unwrap();
     let mut stalled = Vec::new();
     for n in 0..9 {
@@ -853,7 +855,11 @@ async fn looking_at_a_file_waits_for_room_as_an_upload_does() {
     tokio::pin!(view);
     let soon = std::time::Duration::from_millis(500);
     assert!(tokio::time::timeout(soon, &mut view).await.is_err());
-    // Everything else goes on.
+    // Everything else goes on, and so do the others: what one holds is never all there is.
+    has(
+        &other.ok("view_file", json!({ "file": id })).await,
+        &["hello"],
+    );
     has(
         &bot.ok("get_card", json!({ "card": "CAS-1" })).await,
         &["a.log"],

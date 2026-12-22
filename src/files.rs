@@ -8,24 +8,39 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header}
 use axum::response::{IntoResponse, Response};
 use futures_util::StreamExt;
 use tokio::sync::OwnedSemaphorePermit;
+use tokio::time::Instant;
 
-use crate::app::UPLOADS_KB;
+use crate::app::{UPLOADS_KB, UPLOADS_KB_EACH};
 use crate::service::Actor;
 use crate::service::attachments::{self, Attachment, Owner, Upload};
 use crate::{App, Error, Result};
 
 /// A sender that is silent for this long has gone, and must not keep its place.
 const SILENCE: Duration = Duration::from_secs(30);
+/// Nor one that sends, but slower than this for the whole of a body, in bytes a second: half a megabit.
+const SLOWEST: u64 = 64 * 1024;
+
+/// A place in memory for a body or a file.
+pub struct Room {
+    _share: OwnedSemaphorePermit,
+    _all: OwnedSemaphorePermit,
+}
 
 /// Waits until there is memory for `size` bytes. Hold on to it until they are saved.
-pub async fn reserve(app: &App, size: u64) -> Result<OwnedSemaphorePermit> {
+pub async fn reserve(app: &App, actor: &Actor, size: u64) -> Result<Room> {
+    let kb = size.div_ceil(1024).max(1);
     // One that is larger than all there is waits to be alone.
-    let permits = size.div_ceil(1024).clamp(1, UPLOADS_KB.into()) as u32;
-    let uploads = app.uploads().clone();
-    uploads
-        .acquire_many_owned(permits)
-        .await
-        .map_err(Error::internal)
+    let permits = |most: u32| kb.min(most.into()) as u32;
+    let identity = format!("{} {}", actor.kind(), actor.id().unwrap_or_default());
+    // First its own share, so that who has used it up waits without holding any of the rest.
+    let share = app.upload_share(&identity);
+    let share = share.acquire_many_owned(permits(UPLOADS_KB_EACH)).await;
+    let all = app.uploads().clone();
+    let all = all.acquire_many_owned(permits(UPLOADS_KB)).await;
+    Ok(Room {
+        _share: share.map_err(Error::internal)?,
+        _all: all.map_err(Error::internal)?,
+    })
 }
 
 /// A download holds this much in memory at a time.
@@ -37,12 +52,30 @@ pub fn declared_size(headers: &HeaderMap) -> Option<u64> {
     length.to_str().ok()?.parse().ok()
 }
 
-/// The next piece of a body, for as long as the sender keeps sending.
-pub async fn next<T, E>(piece: impl Future<Output = Result<T, E>>) -> Result<T> {
-    match tokio::time::timeout(SILENCE, piece).await {
-        Ok(Ok(piece)) => Ok(piece),
-        Ok(Err(_)) => Err(Error::BadRequest("the body was cut short".into())),
-        Err(_) => Err(Error::BadRequest("the body stopped coming".into())),
+/// Reads a body for as long as its sender keeps sending, and fast enough.
+pub struct Reading {
+    until: Instant,
+}
+
+impl Reading {
+    /// Of a body of up to `size` bytes.
+    pub fn start(size: u64) -> Self {
+        let time = SILENCE + Duration::from_secs(size / SLOWEST);
+        Self {
+            until: Instant::now() + time,
+        }
+    }
+
+    /// The next piece of it.
+    pub async fn next<T, E>(&self, piece: impl Future<Output = Result<T, E>>) -> Result<T> {
+        let silence = Instant::now() + SILENCE;
+        match tokio::time::timeout_at(silence.min(self.until), piece).await {
+            Ok(Ok(piece)) => Ok(piece),
+            Ok(Err(_)) => Err(Error::BadRequest("the body was cut short".into())),
+            Err(_) => Err(Error::BadRequest(
+                "the body stopped coming, or came too slowly".into(),
+            )),
+        }
     }
 }
 
@@ -64,10 +97,14 @@ pub async fn receive(
             .await?;
     }
     let limit = app.config().max_file;
-    let _room = reserve(app, declared.unwrap_or(limit)).await?;
+    let _room = reserve(app, &actor, declared.unwrap_or(limit)).await?;
+    let reading = Reading::start(declared.unwrap_or(limit));
     let mut bytes = Vec::with_capacity(declared.unwrap_or(0) as usize);
     let mut body = body.into_data_stream();
-    while let Some(piece) = next(async { body.next().await.transpose() }).await? {
+    while let Some(piece) = reading
+        .next(async { body.next().await.transpose() })
+        .await?
+    {
         if bytes.len() as u64 + piece.len() as u64 > limit {
             return Err(attachments::too_large(app));
         }

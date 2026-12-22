@@ -33,6 +33,8 @@ too (`created_by` in the agent list says whose each one is).
   everybody as one address ([configuration](configuration.md)).
 - Turn response buffering off for `/w/*/events` and `/api/v1/workspaces/*/events/stream`, which are
   long-lived.
+- Buffer request bodies, as nginx does unless told not to: feedme gives up on a body slower than 64 KB a second, and
+  a buffer in front takes slow senders off it.
 - Let bodies of 41 MB in, for the images of a comment: four times `FEEDME_MAX_FILE_MB`, and 1 MB more.
 - `/healthz` answers 200 while the database does.
 - Every answer says `X-Robots-Tag: noindex`, so search engines leave an instance out. Do not add a `robots.txt` that

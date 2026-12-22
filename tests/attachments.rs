@@ -231,7 +231,8 @@ fn objects(app: &App, workspace: &str) -> Vec<String> {
 }
 
 fn age_removed_files(w: &World, days: i64) {
-    let sql = "UPDATE unattached_files SET delete_after = delete_after - ?1";
+    let sql = "UPDATE unattached_files
+               SET delete_after = delete_after - ?1, uploading = uploading - ?1";
     w.raw().execute(sql, [days * 24 * 60 * 60 * 1000]).unwrap();
 }
 
@@ -287,7 +288,7 @@ fn what_nothing_refers_to_is_deleted_only_after_as_long() {
     raw.execute("DELETE FROM attachments WHERE id = ?1", [&unknown])
         .unwrap();
     raw.execute(
-        "INSERT INTO unattached_files SELECT id, workspace_id, size, 1 FROM attachments WHERE id = ?1",
+        "INSERT INTO unattached_files SELECT id, workspace_id, size, 1, NULL FROM attachments WHERE id = ?1",
         [&kept.file.id],
     )
     .unwrap();
@@ -934,6 +935,31 @@ async fn the_api_lists_and_removes_and_says_what_is_too_much() {
             );
         }
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_body_that_only_trickles_loses_its_place() {
+    let w = World::new();
+    card(&w, "casa");
+    let http = Http::new(&w, &w.app);
+    // Never silent for long, but it would take days.
+    let trickle = async_stream::stream! {
+        loop {
+            tokio::time::sleep(Duration::from_secs(20)).await;
+            yield Ok::<_, std::io::Error>("x");
+        }
+    };
+    let began = tokio::time::Instant::now();
+    let size = [("content-length", "6553600")];
+    let path = "/cards/CAS-1/attachments?name=a";
+    let refused = http
+        .send("POST", path, &size, Body::from_stream(trickle))
+        .await;
+    assert_eq!(refused.status(), StatusCode::BAD_REQUEST);
+    assert!(text(refused).await.contains("too slowly"));
+    // At 64 KB a second it takes 100 seconds, and there are 30 to begin with.
+    let took = began.elapsed().as_secs();
+    assert!((125..=135).contains(&took), "{took}");
 }
 
 // ---- In the browser ----
