@@ -124,7 +124,7 @@ async fn serves_both_transports_and_both_generations_of_the_protocol() {
     ] {
         let info = serde_json::to_value(client.0.peer_info()).unwrap();
         has(&info.to_string(), &["Working loop", "feedme"]);
-        assert_eq!(client.0.list_all_tools().await.unwrap().len(), 15);
+        assert_eq!(client.0.list_all_tools().await.unwrap().len(), 16);
         let overview = client.ok("overview", json!({})).await;
         has(
             &overview,
@@ -1125,6 +1125,90 @@ async fn the_bridge_follows_the_rules_of_the_other_commands() {
     let mut elsewhere = saved("mcp");
     elsewhere.env("FEEDME_URL", "http://127.0.0.1:1");
     has(&run(elsewhere, ping).await.1, &["saved token is for"]);
+}
+
+#[tokio::test]
+async fn members_organize_boards_and_columns() {
+    let s = serve().await;
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    let (_, viewer) = s.agent("viewer", Role::Viewer).await;
+    let organize = async |arguments: Value| bot.ok("organize_board", arguments).await;
+    let refused = async |arguments: Value, why: &[&str]| {
+        bot.refused("organize_board", arguments, why).await;
+    };
+
+    // Without a board, the only one there is.
+    let new = json!({ "action": "create_column", "name": "QA", "kind": "doing", "place": "after Em andamento" });
+    viewer
+        .refused("organize_board", new.clone(), &["member role"])
+        .await;
+    has(
+        &organize(new.clone()).await,
+        &["Board: A fazer (todo) 0 | Em andamento (doing) 0 | QA (doing) 0 | Feito (done) 0"],
+    );
+    refused(new, &["column with this name", "another name"]).await;
+    has(
+        &organize(
+            json!({ "action": "move_column", "column": "QA", "place": "before Em andamento" }),
+        )
+        .await,
+        &["A fazer (todo) 0 | QA (doing)"],
+    );
+    has(
+        &organize(json!({ "action": "rename_column", "column": "QA", "name": "Review" })).await,
+        &["Review (doing)"],
+    );
+
+    bot.ok("create_card", json!({ "title": "one", "column": "Review" }))
+        .await;
+    let delete = json!({ "action": "delete_column", "column": "Review" });
+    refused(delete.clone(), &["1 cards", "update_card", "archived=true"]).await;
+    bot.ok(
+        "update_card",
+        json!({ "card": "CAS-1", "column": "A fazer" }),
+    )
+    .await;
+    assert!(!organize(delete).await.contains("Review"));
+    let last = json!({ "action": "delete_column", "column": "Feito" });
+    refused(last, &["last done one", "create another column"]).await;
+
+    let archive = json!({ "action": "archive_board", "board": "Board" });
+    refused(archive.clone(), &["create another board"]).await;
+    has(
+        &organize(json!({ "action": "create_board", "name": "Second" })).await,
+        &["Second: A fazer (todo) 0 |"],
+    );
+    organize(json!({ "action": "rename_board", "board": "Second", "name": "Two" })).await;
+    let taken = json!({ "action": "create_board", "name": "two" });
+    refused(taken, &["restore_board"]).await;
+    let which = json!({ "action": "create_column", "name": "x", "kind": "todo" });
+    refused(which, &["which board? Give board: Board, Two"]).await;
+    bot.ok("claim_card", json!({ "card": "CAS-1" })).await;
+    refused(archive.clone(), &["working on CAS-1", "when they are done"]).await;
+    let release = json!({ "card": "CAS-1", "action": "release" });
+    bot.ok("update_claim", release).await;
+    has(&organize(archive).await, &["Board (archived): "]);
+    has(
+        &bot.ok("overview", json!({})).await,
+        &[
+            "boards:\n  Two: ",
+            "archived boards: Board\n",
+            "ready to claim: 0",
+        ],
+    );
+    let claim = json!({ "card": "CAS-1" });
+    bot.refused("claim_card", claim, &["board is archived", "restore_board"])
+        .await;
+    organize(json!({ "action": "restore_board", "board": "Board" })).await;
+
+    for vague in [
+        json!({ "action": "rename_board", "name": "x" }),
+        json!({ "action": "move_column", "board": "Two", "column": "Feito" }),
+        json!({ "action": "delete_column", "column": "Feito", "name": "x" }),
+        json!({ "action": "create_board", "board": "x", "name": "y" }),
+    ] {
+        assert!(bot.call("organize_board", vague).await.is_err());
+    }
 }
 
 #[tokio::test]

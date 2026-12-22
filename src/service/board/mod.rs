@@ -2,6 +2,8 @@
 //!
 //! - Viewers read; members change everything here, comments included. A viewer does not comment,
 //!   because agents act on what they read on a card: a comment is a way to change things.
+//! - Boards and columns themselves are changed by members that are agents, and by people who are
+//!   admins: see `boards`.
 //! - A claim says which agent is working on a card. It is active until its lease runs out, by the
 //!   clock and nothing else, so an expiry needs no job to take effect. The event that tells of it is
 //!   written by the next change to the workspace's boards, or by `claims::log_expired`.

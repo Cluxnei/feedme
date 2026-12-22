@@ -16,6 +16,7 @@ use serde_json::Value;
 
 use super::{schema, text};
 use crate::page::{Page, PageRequest};
+use crate::service::board::boards::{ColumnPatch, NewColumn, Refusal};
 use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
 use crate::service::board::claims::{self, ClaimRequest};
 use crate::service::board::{Kind, Place, Priority, boards, comments, pages};
@@ -184,6 +185,13 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             "Move a page in the tree, archive it, or change its slug or labels: one of these a call.",
             organize_page,
         ),
+        tool(
+            "organize_board",
+            Changes(false),
+            "Create, rename, archive or restore a board; create, rename, move or delete a column. Only \
+             when asked to: everyone shares them.",
+            organize_board,
+        ),
     ]
 });
 
@@ -207,6 +215,23 @@ pub fn advise(tool: &str, error: &Error) -> String {
         Error::NotFound("version") => {
             return "rev not found. Next: activity with `page` lists its revs".into();
         }
+        Error::Board(refusal) => match refusal {
+            Refusal::BoardNameTaken => {
+                "choose another name, or bring an archived one back with organize_board \
+                 action=restore_board"
+            }
+            Refusal::ColumnNameTaken => "choose another name; overview lists the columns",
+            Refusal::ColumnHasCards { .. } => {
+                "list_cards with `column`, and again with archived=true, finds them; update_card \
+                 with `column` moves each"
+            }
+            Refusal::LastOfKind(_) => {
+                "create another column of that kind first, or rename this one"
+            }
+            Refusal::OnlyBoard => "create another board first",
+            Refusal::CardsClaimed(_) => "try again when they are done, or ask on the cards",
+            Refusal::BoardArchived => "organize_board action=restore_board brings it back",
+        },
         Error::NotFound("board" | "column") => "overview lists the boards and their columns",
         Error::NotFound("blocker") => "get_card lists the blockers it has",
         Error::NotFound("link") => "get_card lists the pages it has",
@@ -272,16 +297,11 @@ fn overview(call: &Call, _: Overview) -> Result<String> {
         access.workspace.name
     );
     // Everything here is bounded so that the whole stays under `text::MAX`.
-    let boards = boards::list(app, actor, ws, &request(None, 20, None))?;
+    let boards = boards::list(app, actor, ws, false, &request(None, 20, None))?;
     let mut shown = 0;
     out.push_str("boards:\n");
     for board in &boards.items {
-        let columns = board.columns.iter().map(|column| {
-            let (name, kind, cards) = (&column.name, column.kind.as_str(), column.cards);
-            format!("{name} ({kind}) {cards}")
-        });
-        let columns = columns.collect::<Vec<_>>().join(" | ");
-        let line = text::clip(&format!("  {}: {columns}", board.name), 1000);
+        let line = text::clip(&format!("  {}", text::board(board)), 1000);
         if out.chars().count() + line.chars().count() > 5000 {
             break;
         }
@@ -290,6 +310,12 @@ fn overview(call: &Call, _: Overview) -> Result<String> {
     }
     if shown < boards.items.len() || boards.next_cursor.is_some() {
         out.push_str("and more boards\n");
+    }
+    let archived = boards::list(app, actor, ws, true, &request(None, 20, None))?;
+    if !archived.items.is_empty() {
+        let names: Vec<&str> = archived.items.iter().map(|b| b.name.as_str()).collect();
+        let line = format!("archived boards: {}", names.join(", "));
+        writeln!(out, "{}", text::clip(&line, 1000)).unwrap();
     }
 
     let available = cards::count_available(app, actor, ws)?;
@@ -1052,4 +1078,122 @@ fn organize_page(call: &Call, args: OrganizePage) -> Result<String> {
         }
     };
     Ok(text::page(&page))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum BoardAction {
+    CreateBoard,
+    RenameBoard,
+    ArchiveBoard,
+    RestoreBoard,
+    CreateColumn,
+    RenameColumn,
+    MoveColumn,
+    DeleteColumn,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct OrganizeBoard {
+    action: BoardAction,
+    /// Its name. For columns, default: the only board
+    board: Option<String>,
+    /// The one to change
+    column: Option<String>,
+    /// The new name
+    name: Option<String>,
+    /// For create_column. It never changes
+    kind: Option<Kind>,
+    /// Of a column: "top" (first), "bottom" (last), "before Done", "after Done"
+    place: Option<String>,
+}
+
+fn organize_board(call: &Call, args: OrganizeBoard) -> Result<String> {
+    let &Call { app, actor, ws, .. } = call;
+    let place = args.place.as_deref().map(place).transpose()?;
+    let named = |board: Option<String>| board.ok_or_else(|| bad("which one? Give board"));
+    let on_board = |board: Option<String>| match board {
+        Some(board) => Ok(board),
+        None => only_board(call),
+    };
+    // Each action with exactly what it takes, so that nothing given is ignored.
+    let board = match (args.action, args.column, args.name, args.kind, place) {
+        (BoardAction::CreateBoard, None, Some(name), None, None) => {
+            if args.board.is_some() {
+                return Err(bad("create_board takes the new board's name in `name`"));
+            }
+            return Ok(text::board(&boards::create(app, actor, ws, &name)?));
+        }
+        (BoardAction::RenameBoard, None, Some(name), None, None) => {
+            let board = named(args.board)?;
+            return Ok(text::board(&boards::rename(app, actor, ws, &board, &name)?));
+        }
+        (BoardAction::ArchiveBoard, None, None, None, None) => {
+            let board = boards::set_archived(app, actor, ws, &named(args.board)?, true)?;
+            return Ok(text::board(&board));
+        }
+        (BoardAction::RestoreBoard, None, None, None, None) => {
+            let board = boards::set_archived(app, actor, ws, &named(args.board)?, false)?;
+            return Ok(text::board(&board));
+        }
+        (BoardAction::CreateColumn, None, Some(name), Some(kind), place) => {
+            let board = on_board(args.board)?;
+            let new = NewColumn { name, kind, place };
+            boards::create_column(app, actor, ws, &board, new)?;
+            board
+        }
+        (BoardAction::RenameColumn, Some(column), Some(name), None, None) => {
+            let board = on_board(args.board)?;
+            let patch = ColumnPatch {
+                name: Some(name),
+                place: None,
+            };
+            boards::update_column(app, actor, ws, &board, &column, patch)?;
+            board
+        }
+        (BoardAction::MoveColumn, Some(column), None, None, Some(place)) => {
+            let board = on_board(args.board)?;
+            let patch = ColumnPatch {
+                name: None,
+                place: Some(place),
+            };
+            boards::update_column(app, actor, ws, &board, &column, patch)?;
+            board
+        }
+        (BoardAction::DeleteColumn, Some(column), None, None, None) => {
+            let board = on_board(args.board)?;
+            boards::delete_column(app, actor, ws, &board, &column)?;
+            board
+        }
+        _ => {
+            return Err(bad(
+                "nothing was changed. create_board takes name; rename_board board, name; \
+                 archive_board and restore_board board; create_column name, kind, place?; \
+                 rename_column column, name; move_column column, place; delete_column column",
+            ));
+        }
+    };
+    Ok(text::board(&boards::get(app, actor, ws, Some(&board))?))
+}
+
+/// For a call that names none.
+fn only_board(call: &Call) -> Result<String> {
+    let list = boards::list(
+        call.app,
+        call.actor,
+        call.ws,
+        false,
+        &request(None, 20, None),
+    )?;
+    match &list.items[..] {
+        [board] => Ok(board.id.clone()),
+        boards => {
+            let names: Vec<&str> = boards.iter().map(|board| board.name.as_str()).collect();
+            Err(bad(&format!(
+                "which board? Give board: {}",
+                names.join(", ")
+            )))
+        }
+    }
 }

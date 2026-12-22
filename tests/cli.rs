@@ -746,6 +746,16 @@ fn boards_columns_agents_and_tokens() {
         "Second one",
     ]);
     cli.ok(&["board", "rename", "Second one", "Two"]);
+    let archived = cli.ok(&["board", "archive", "Two"]);
+    assert!(archived.starts_with("Two (archived)\n"), "{archived}");
+    assert!(!cli.ok(&["board", "list"]).contains("Two"));
+    assert!(cli.ok(&["board", "list", "--archived"]).contains("Two"));
+    // Of one board, there is no need to say which.
+    cli.ok(&["column", "move", "A fazer", "--first"]);
+    cli.run(&["board", "archive", "Board"])
+        .exits(4)
+        .says("only one");
+    cli.ok(&["board", "unarchive", "Two"]);
     assert_eq!(cli.ok(&["board", "prefix", "XY"]), "XY\n");
     assert_eq!(cli.card("Card"), "XY-1");
 

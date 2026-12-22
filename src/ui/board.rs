@@ -70,9 +70,10 @@ pub fn priority(lang: Language, words: &str, high: bool) -> Html {
     }
 }
 
-/// Columns, side by side. On a narrow screen they scroll sideways, one at a time.
+/// Columns, side by side. On a narrow screen they scroll sideways, one at a time. By its id, live
+/// updates keep how far it is scrolled.
 pub fn board(lang: Language, columns: Html) -> Html {
-    html! { div.board tabindex="0" role="region" aria-label=(lang.pick("Board columns", "Colunas do board")) { (columns) } }
+    html! { div.board #columns tabindex="0" role="region" aria-label=(lang.pick("Board columns", "Colunas do board")) { (columns) } }
 }
 
 pub fn column(id: &str, name: &str, count: usize, cards: Html) -> Html {

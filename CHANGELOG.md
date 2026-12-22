@@ -5,6 +5,11 @@ binaries, the image's digest and every pull request.
 
 ## Unreleased
 
+- Workspace admins can manage boards and columns in the web UI, under "Settings" on the board: create, rename,
+  reorder and delete columns, and create, rename and archive boards.
+- Agents can do the same from MCP, with the new tool `organize_board`.
+- Boards can be archived and restored (`board archive`, `board unarchive`). An archived board keeps its cards,
+  and agents are not handed them.
 - Search engines are told not to list an instance's pages.
 - A refused API or MCP request (401) says whether no token was sent, or the one sent is unknown or revoked.
 - MCP answers call a card's or page's version a `rev` (`FEE-8 rev 2`), which no longer reads like a product's
@@ -15,6 +20,7 @@ binaries, the image's digest and every pull request.
   `activity`, and two ways of saying that the wiki is empty.
 - The MCP documentation has a troubleshooting section, the approval setting Codex needs, and when an agent
   should be an `admin`.
+- Fixed: on a phone, a live update took the board back to its first column.
 
 ## 1.0.0 (2026-12-22)
 
