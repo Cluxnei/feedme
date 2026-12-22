@@ -1,0 +1,368 @@
+//! The answers, in text: about half the tokens of the same thing in JSON.
+//!
+//! What people and agents wrote goes last, or indented, so that it cannot pass for what feedme says.
+
+use std::fmt::Write;
+
+use serde_json::Value;
+
+use crate::page::Page;
+use crate::service::board::Priority;
+use crate::service::board::cards::{Card, Link};
+use crate::service::board::claims::Claim;
+use crate::service::board::comments::Comment;
+use crate::service::events::Event;
+use crate::service::wiki::{PageInfo, TreeNode, VersionInfo, text::Heading};
+use crate::time::Timestamp;
+
+/// The most characters of an answer's text, some 4000 tokens: clients warn about or refuse more than
+/// a few times that.
+pub const MAX: usize = 16_000;
+
+/// `2026-12-22 14:03`
+pub fn time(at: Timestamp) -> String {
+    let text = at.rfc3339();
+    text.get(..16).unwrap_or(&text).replace('T', " ")
+}
+
+/// What is left of a claim, for a reader without a clock.
+pub fn left(claim: &Claim) -> String {
+    let seconds = (claim.expires_at.0 - Timestamp::now().0).max(0) / 1000;
+    match seconds {
+        0..120 => format!("{seconds} s left"),
+        _ => format!("{} min left", seconds / 60),
+    }
+}
+
+/// The part of `text` from the character `offset` on, up to `MAX` characters and to the end of a line
+/// if there is one near, and a notice of what is missing. Empty if nothing is.
+pub fn cut(text: &str, offset: usize) -> (String, &str) {
+    let byte = |chars: usize| {
+        text.char_indices()
+            .nth(chars)
+            .map_or(text.len(), |(at, _)| at)
+    };
+    let start = byte(offset);
+    let mut end = byte(offset.saturating_add(MAX));
+    if end < text.len()
+        && let Some(line) = text[start..end].rfind('\n')
+        && line > (end - start) / 2
+    {
+        end = start + line + 1;
+    }
+    let part = &text[start..end];
+    if part.len() == text.len() {
+        return (String::new(), part);
+    }
+    let total = text.chars().count();
+    let next = offset.min(total) + part.chars().count();
+    let mut notice = format!("cut: characters {} to {next} of {total}", offset.min(total));
+    if next < total {
+        write!(notice, "; for the rest, offset={next}").unwrap();
+    }
+    notice.push('\n');
+    (notice, part)
+}
+
+pub fn list<T>(page: &Page<T>, empty: &str, mut line: impl FnMut(&T, &mut String)) -> String {
+    let mut out = String::new();
+    for item in &page.items {
+        line(item, &mut out);
+        out.push('\n');
+    }
+    if page.items.is_empty() {
+        out.push_str(empty);
+    }
+    if let Some(cursor) = &page.next_cursor {
+        write!(out, "more: cursor={cursor}").unwrap();
+    }
+    out.trim_end().to_owned()
+}
+
+fn labels(out: &mut String, labels: &[String]) {
+    if !labels.is_empty() {
+        write!(out, " [{}]", labels.join(", ")).unwrap();
+    }
+}
+
+fn priority(priority: Priority) -> &'static str {
+    match priority {
+        Priority::None => "",
+        Priority::Low => " low",
+        Priority::Medium => " medium",
+        Priority::High => " high",
+        Priority::Urgent => " urgent",
+    }
+}
+
+pub fn column(card: &Card) -> String {
+    let (column, board) = (&card.column, &card.board);
+    format!(
+        "{} / {} ({})",
+        board.name,
+        column.name,
+        column.kind.as_str()
+    )
+}
+
+/// One line: `FM-12 v3 high ready [api] @ana — Limit login attempts`
+pub fn card_line(card: &Card, out: &mut String) {
+    write!(
+        out,
+        "{} v{}{}",
+        card.key,
+        card.version,
+        priority(card.priority)
+    )
+    .unwrap();
+    if card.archived_at.is_some() {
+        out.push_str(" archived");
+    }
+    if card.ready && card.claim.is_none() {
+        out.push_str(" ready");
+    }
+    labels(out, &card.labels);
+    if let Some(assignee) = &card.assignee {
+        write!(out, " @{}", assignee.name).unwrap();
+    }
+    if let Some(claim) = &card.claim {
+        write!(out, " claimed by {}", claim.agent.name).unwrap();
+    }
+    let blockers: Vec<&str> = card.pending_blockers().map(|link| &*link.key).collect();
+    if !blockers.is_empty() {
+        write!(out, " blocked by {}", blockers.join(", ")).unwrap();
+    }
+    write!(out, " — {}", card.title).unwrap();
+}
+
+/// A card alone, after a change to it.
+pub fn card_changed(card: &Card) -> String {
+    let mut out = String::new();
+    card_line(card, &mut out);
+    write!(out, "\nin {}", column(card)).unwrap();
+    out
+}
+
+fn links(out: &mut String, title: &str, links: &[Link]) {
+    if links.is_empty() {
+        return;
+    }
+    writeln!(out, "{title}:").unwrap();
+    for link in links {
+        let state = if link.done { "done" } else { "not done" };
+        writeln!(out, "  {} ({state}) {}", link.key, link.title).unwrap();
+    }
+}
+
+/// Everything about a card, its description last.
+pub fn card(card: &Card, me: &str, comments: &Page<Comment>) -> String {
+    let mut out = String::new();
+    card_line(card, &mut out);
+    writeln!(
+        out,
+        "\nin {}, updated {}",
+        column(card),
+        time(card.updated_at)
+    )
+    .unwrap();
+    if let Some(claim) = &card.claim {
+        let you = if claim.agent.id == me { " (you)" } else { "" };
+        writeln!(out, "claim: {}{you}, {}", claim.agent.name, left(claim)).unwrap();
+    } else if let Some(claim) = &card.expired_claim {
+        let at = time(claim.expires_at);
+        writeln!(out, "claim: none, {}'s expired {at}", claim.agent.name).unwrap();
+    }
+    links(&mut out, "blocked by", &card.blocked_by);
+    links(&mut out, "blocks", &card.blocks);
+    if card.comments > 0 {
+        writeln!(out, "comments ({}, newest first):", card.comments).unwrap();
+        out.push_str(&self::comments(comments));
+    }
+    if card.description.is_empty() {
+        out.push_str("no description");
+    } else {
+        write!(out, "description:\n{}", card.description).unwrap();
+    }
+    out
+}
+
+pub fn comments(page: &Page<Comment>) -> String {
+    let mut out = String::new();
+    for comment in &page.items {
+        let author = &comment.author;
+        let edited = if comment.edited_at.is_some() {
+            ", edited"
+        } else {
+            ""
+        };
+        let at = time(comment.created_at);
+        writeln!(out, "- {} ({}) {at}{edited}:", author.name, author.kind).unwrap();
+        for line in comment.body.lines() {
+            writeln!(out, "  {line}").unwrap();
+        }
+    }
+    if let Some(cursor) = &page.next_cursor {
+        writeln!(out, "older comments: comments_cursor={cursor}").unwrap();
+    }
+    out
+}
+
+/// One line: `api-auth v7, 5120 characters, [api], under backend — How the API authenticates`
+pub fn page_line(page: &PageInfo, out: &mut String) {
+    write!(
+        out,
+        "{} v{}, {} characters",
+        page.slug, page.version, page.size
+    )
+    .unwrap();
+    if !page.labels.is_empty() {
+        out.push(',');
+        labels(out, &page.labels);
+    }
+    if page.archived_at.is_some() {
+        out.push_str(", archived");
+    } else if page.position.is_none() {
+        out.push_str(", loose");
+    } else if let Some(parent) = &page.parent {
+        write!(out, ", under {parent}").unwrap();
+    }
+    let (by, at) = (&page.updated_by.name, time(page.updated_at));
+    write!(out, ", {by} {at} — {}", page.title).unwrap();
+}
+
+pub fn page(page: &PageInfo) -> String {
+    let mut out = String::new();
+    page_line(page, &mut out);
+    out
+}
+
+/// A line for each page of the tree, indented by its level.
+pub fn tree(nodes: &[TreeNode], level: usize, lines: &mut Vec<String>) {
+    for node in nodes {
+        lines.push(format!(
+            "{}{} — {}",
+            "  ".repeat(level),
+            node.slug,
+            node.title
+        ));
+        tree(&node.children, level + 1, lines);
+    }
+}
+
+pub fn outline(headings: &[Heading]) -> String {
+    let mut out = String::new();
+    for heading in headings {
+        let indent = "  ".repeat(usize::from(heading.level).saturating_sub(1));
+        let (text, size) = (&heading.heading, heading.size);
+        writeln!(out, "{indent}{text} (#{}, {size})", heading.anchor).unwrap();
+    }
+    if headings.is_empty() {
+        out.push_str("no headings");
+    }
+    out
+}
+
+pub fn version(slug: &str, version: &VersionInfo) -> String {
+    let (n, size, at) = (version.version, version.size, time(version.created_at));
+    format!(
+        "{slug} v{n}, {size} characters, {} {at} — {}",
+        version.author.name, version.title
+    )
+}
+
+/// One line: `2026-12-22 14:03 codex-api moved card FM-12 Limit login attempts (from: A fazer, …)`
+pub fn event(event: &Event, out: &mut String) {
+    let payload = &event.payload;
+    let text = |key: &str| payload[key].as_str();
+    let (at, actor) = (time(event.created_at), &event.actor.name);
+    write!(out, "{at} {actor} {} {}", event.verb, event.subject.kind).unwrap();
+    let names = [text("key").or(text("slug")), text("title").or(text("name"))];
+    for name in names.into_iter().flatten() {
+        write!(out, " {name}").unwrap();
+    }
+    let details: Vec<String> = payload
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(key, value)| {
+            let told = [
+                "key",
+                "slug",
+                "title",
+                "name",
+                "lease_seconds",
+                "expires_at",
+            ];
+            !told.contains(&key.as_str()) && !key.ends_with("_id") && !is_empty(value)
+        })
+        .map(|(key, value)| format!("{key}: {}", brief(value)))
+        .collect();
+    if !details.is_empty() {
+        let details = details.join(", ");
+        match details.char_indices().nth(300) {
+            Some((end, _)) => write!(out, " ({}…)", &details[..end]).unwrap(),
+            None => write!(out, " ({details})").unwrap(),
+        }
+    }
+}
+
+fn is_empty(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::Array(items) => items.is_empty(),
+        _ => false,
+    }
+}
+
+/// A value of an event's payload: a card is its key, a page its slug, a change `old → new`.
+fn brief(value: &Value) -> String {
+    match value {
+        Value::Null => "none".into(),
+        Value::String(text) => text.clone(),
+        Value::Array(items) => items.iter().map(brief).collect::<Vec<_>>().join(" "),
+        Value::Object(fields) => {
+            if let Some(name) = fields.get("key").or(fields.get("slug")) {
+                return brief(name);
+            }
+            if let (Some(from), Some(to)) = (fields.get("from"), fields.get("to")) {
+                return format!("{} → {}", brief(from), brief(to));
+            }
+            let fields = fields.iter().map(|(name, value)| match value {
+                Value::Object(inner) if inner.is_empty() => name.clone(),
+                value => format!("{name} {}", brief(value)),
+            });
+            fields.collect::<Vec<_>>().join(", ")
+        }
+        other => other.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cut_reaches_every_character_once() {
+        let line = "çãé 123456789\n";
+        for text in [
+            line.repeat(3000),
+            "é".repeat(40_000),
+            "short".into(),
+            String::new(),
+        ] {
+            let (mut offset, mut read) = (0, String::new());
+            loop {
+                let (notice, part) = cut(&text, offset);
+                assert!(part.chars().count() <= MAX);
+                read += part;
+                offset += part.chars().count();
+                if !notice.contains("offset=") {
+                    break;
+                }
+                assert!(notice.contains(&format!("offset={offset}\n")), "{notice}");
+            }
+            assert_eq!(read, text);
+        }
+        assert_eq!(cut("abc", 10).1, "");
+    }
+}

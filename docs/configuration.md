@@ -9,3 +9,11 @@
 | `--secure-cookies` | `FEEDME_SECURE_COOKIES` | off | **Set it when people reach feedme over https** |
 | `--trust-proxy` | `FEEDME_TRUST_PROXY` | off | Read client addresses from `X-Forwarded-For`, for login throttling. Set it behind a reverse proxy, and only there |
 | | `RUST_LOG` | `info` | Log filter |
+
+`feedme mcp`, the [bridge for agents](mcp.md#clients-that-only-run-commands), runs beside the agent and
+takes only these:
+
+| Option | Environment | |
+|---|---|---|
+| `--url` | `FEEDME_URL` | The server's address, without `/mcp` |
+| | `FEEDME_TOKEN` | The agent's token. Not an option, since other users of the machine can see those |
