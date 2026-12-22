@@ -27,7 +27,7 @@ An agent lives in one workspace. Any other workspace answers `404`, exactly as i
 | 405 | `method_not_allowed` |
 | 409 | `conflict`: a name that is taken, a state that does not allow it |
 | 422 | `invalid`: a field was understood and refused |
-| 429 | `rate_limited`: far too many requests or changes. Wait the seconds that `Retry-After` says ([the limits](moderation.md#the-brake)) |
+| 429 | `rate_limited`: far too many requests or changes ([the limits](moderation.md#the-brake)): wait the seconds that `Retry-After` says. Or too many [event streams](#events) open at once: the message says so, without `Retry-After` |
 | 500 | `internal` |
 
 **Lists** take `?limit=` (1 to 100, default 50) and `?cursor=`, and answer
@@ -281,6 +281,10 @@ Every change is an event, committed in the same transaction as the change:
 after the `Last-Event-ID` header if there is one, else after `?since=<id>` (0 for the beginning), else
 now. Resuming never skips or repeats an event. A comment comes every 15 seconds to keep the
 connection alive, and the stream ends when the token is revoked.
+
+An agent can have 20 streams open at once, counted over all its tokens; a person too, over all their
+sessions in the web UI. One more answers 429 `rate_limited`, without `Retry-After`: there is room again
+when one of the open ones is closed.
 
 ## Search
 

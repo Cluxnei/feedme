@@ -11,7 +11,7 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 
 use crate::service::Actor;
-use crate::{Error, Result, time::Timestamp};
+use crate::{Error, Result, os, time::Timestamp};
 
 /// Every `migrations/*.sql`, by name (see build.rs).
 static MIGRATIONS: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/migrations.rs"));
@@ -53,6 +53,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Db {
     /// Opens the database, creating it if needed, and applies pending migrations.
     pub fn open(path: &Path) -> Result<Self> {
+        os::private_sqlite_files().map_err(Error::internal)?;
         let mut writer = Connection::open(path)?;
         configure(&writer)?;
         writer.pragma_update(None, "journal_mode", "WAL")?;
