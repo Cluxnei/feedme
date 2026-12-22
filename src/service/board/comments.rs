@@ -7,7 +7,7 @@ use serde_json::json;
 use super::{Person, cards, open};
 use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
-use crate::service::attachments::{self, FileRef, SCHEME, Upload};
+use crate::service::attachments::{self, FileRef, Owner, SCHEME, Upload};
 use crate::service::{new_id, query_all};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -114,19 +114,38 @@ pub fn create_with_images(
     mut body: String,
     images: &[Upload],
 ) -> Result<Comment> {
-    app.write(|tx| {
+    let mut stored = Vec::new();
+    if !images.is_empty() {
+        // Before anything is stored, whether it is worth it.
+        attachments::check(app, actor, slug, &Owner::Card(card.to_owned()), 0)?;
+    }
+    for image in images {
+        if image.image.is_none() {
+            let message = "a comment takes PNG, JPEG, WebP and GIF images";
+            return Err(Error::invalid("images", message));
+        }
+    }
+    for image in images {
+        match attachments::store(app, actor, slug, image) {
+            Ok(image) => stored.push(image),
+            Err(error) => {
+                let failed = Err::<(), _>(error);
+                attachments::settle(app, &stored, &failed, |(), _| false);
+                return Err(failed.unwrap_err());
+            }
+        }
+    }
+    let mut used = Vec::new();
+    let result = app.write(|tx| {
         let access = open(tx, actor, slug)?;
         let author = actor
             .id()
             .ok_or_else(|| Error::Forbidden("a comment has an author".into()))?;
         let card = cards::find(tx, &access, card)?;
-        for image in images {
-            if image.image.is_none() {
-                let message = "a comment takes PNG, JPEG, WebP and GIF images";
-                return Err(Error::invalid("images", message));
-            }
+        for image in &stored {
             let FileRef { id, name, .. } =
                 attachments::attach_to_card(tx, app, &access, &card, image)?.file;
+            used.push(id.clone());
             let break_ = if body.trim().is_empty() { "" } else { "\n\n" };
             body += &format!("{break_}![{}]({SCHEME}{id})", text_of_link(&name));
         }
@@ -140,7 +159,11 @@ pub fn create_with_images(
         cards::index(tx, &access, &card)?;
         card.record(tx, &access, "commented", json!({ "comment_id": id }))?;
         find(tx, &card.id, &id)
-    })
+    });
+    attachments::settle(app, &stored, &result, |_, id| {
+        used.iter().any(|used| used == id)
+    });
+    result
 }
 
 pub fn edit(

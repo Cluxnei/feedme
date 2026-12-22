@@ -44,7 +44,7 @@ pub enum Command {
         #[arg(long, short, value_name = "FILE")]
         output: Option<PathBuf>,
     },
-    /// Delete files for good, by their ids
+    /// Remove files, by their ids. The server deletes what was in them some weeks later
     Remove {
         #[arg(required = true)]
         ids: Vec<String>,

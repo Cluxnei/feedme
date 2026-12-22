@@ -104,6 +104,13 @@ fn page(lang: Language, status: StatusCode) -> Html {
                 "Um comentário aceita texto e até 10 imagens PNG, JPEG, WebP ou GIF. Volte e confira.",
             ),
         ),
+        StatusCode::SERVICE_UNAVAILABLE => (
+            lang.pick("Files are not available now", "Os arquivos estão fora do ar"),
+            lang.pick(
+                "Everything else works. A comment with images was not posted: go back and try again in a while, or post it without them.",
+                "O resto funciona. Um comentário com imagens não foi publicado: volte e tente de novo daqui a pouco, ou publique sem elas.",
+            ),
+        ),
         StatusCode::INTERNAL_SERVER_ERROR => (
             lang.pick("Internal error", "Algo deu errado"),
             lang.pick(

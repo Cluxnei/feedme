@@ -1,6 +1,5 @@
--- Files attached to cards and pages. The bytes are in the database so that every copy of it, a backup or
--- the one a rollback returns to, has them too; and in tables of their own, so that no query over
--- attachments reads through them.
+-- Files attached to cards and pages: what is known about them. Their bytes are in the store (src/store),
+-- under workspace_id/id, and a small copy of an image is under workspace_id/id-thumbnail.
 CREATE TABLE attachments (
     id           TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL REFERENCES workspaces (id),
@@ -15,6 +14,8 @@ CREATE TABLE attachments (
     -- Of an image that can be shown, as it is seen; null for any other file.
     width        INTEGER,
     height       INTEGER,
+    -- The type of its small copy, if there is one.
+    thumbnail    TEXT,
     author_kind  TEXT NOT NULL CHECK (author_kind IN ('user', 'agent')),
     author_id    TEXT NOT NULL,
     created_at   INTEGER NOT NULL,
@@ -26,17 +27,13 @@ CREATE INDEX attachments_by_workspace ON attachments (workspace_id, id, size);
 CREATE INDEX attachments_by_card ON attachments (card_id, id) WHERE card_id IS NOT NULL;
 CREATE INDEX attachments_by_page ON attachments (page_id, id) WHERE page_id IS NOT NULL;
 
--- In pieces of one size but the last, so that a download holds one of them in memory at a time.
-CREATE TABLE attachment_chunks (
-    attachment_id TEXT NOT NULL REFERENCES attachments (id),
-    number        INTEGER NOT NULL,
-    bytes         BLOB NOT NULL,
-    PRIMARY KEY (attachment_id, number)
+-- What is still in the store but no longer attached, by the attachment's id, and when to delete it. That is
+-- some weeks later, so that a database restored from a backup still finds the files it knows.
+CREATE TABLE removed_files (
+    id           TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+    size         INTEGER NOT NULL,
+    delete_after INTEGER NOT NULL
 ) STRICT;
-
--- A small copy of an image that is not small itself.
-CREATE TABLE attachment_thumbnails (
-    attachment_id TEXT PRIMARY KEY REFERENCES attachments (id),
-    type          TEXT NOT NULL,
-    bytes         BLOB NOT NULL
-) STRICT;
+CREATE INDEX removed_files_by_time ON removed_files (delete_after);
+CREATE INDEX removed_files_by_workspace ON removed_files (workspace_id, size);

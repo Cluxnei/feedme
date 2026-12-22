@@ -6,6 +6,7 @@ use clap::builder::BoolishValueParser;
 use tokio::signal::unix::{SignalKind, signal};
 use tracing_subscriber::EnvFilter;
 
+use crate::service::attachments::cleaning;
 use crate::service::board::claims;
 use crate::{App, Config, http};
 
@@ -28,21 +29,31 @@ pub struct Args {
     max_file_mb: u64,
     /// The most that all the files of a workspace can have together, in MB. 0 takes no files
     ///
-    /// They are in the database, so each backup that is kept has them all again
+    /// Files removed lately count apart, up to as much again
     #[arg(long, env = "FEEDME_MAX_FILES_TOTAL_MB", value_name = "MB", default_value_t = 1024,
           value_parser = clap::value_parser!(u64).range(0..=1024 * 1024))]
     max_files_total_mb: u64,
+    /// How many days the bytes of a removed file are kept, so that a database restored from a backup
+    /// still finds it
+    #[arg(long, env = "FEEDME_KEEP_REMOVED_FILES_DAYS", value_name = "DAYS", default_value_t = 30,
+          value_parser = clap::value_parser!(u32).range(0..=3650))]
+    keep_removed_files_days: u32,
+    #[command(flatten)]
+    storage: super::storage::Storage,
 }
 
 pub fn run(args: Args) -> anyhow::Result<()> {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());
     tracing_subscriber::fmt().with_env_filter(filter).init();
+    let database = args.database.prepared()?;
     let app = App::open(Config {
         secure_cookies: args.secure_cookies,
         trust_proxy: args.trust_proxy,
+        storage: args.storage.config(args.storage.storage, &database)?,
+        keep_removed_days: args.keep_removed_files_days,
         max_file: args.max_file_mb * 1024 * 1024,
         max_files_total: args.max_files_total_mb * 1024 * 1024,
-        ..Config::new(args.database.prepared()?)
+        ..Config::new(database)
     })
     .map_err(super::explain)?;
     tokio::runtime::Runtime::new()?.block_on(serve(app, args.listen))
@@ -54,6 +65,7 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
         .with_context(|| format!("cannot listen on {address}"))?;
     tracing::info!("listening on http://{}", listener.local_addr()?);
     tokio::spawn(log_expired_claims(app.clone()));
+    tokio::spawn(clean_files(app.clone()));
     let mut terminate = signal(SignalKind::terminate())?;
     let service = http::router(app.clone()).into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(listener, service)
@@ -77,6 +89,25 @@ async fn log_expired_claims(app: App) {
         interval.tick().await;
         if let Err(error) = app.call(claims::log_expired).await {
             tracing::warn!("cannot log expired claims: {error}");
+        }
+    }
+}
+
+/// Deletes the bytes of files that were removed long enough ago, and once a day looks for some that
+/// nothing refers to.
+async fn clean_files(app: App) {
+    const MINUTES: u64 = 10;
+    let mut interval = tokio::time::interval(Duration::from_secs(MINUTES * 60));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    for turn in 0u64.. {
+        interval.tick().await;
+        if let Err(error) = app.call(|app| cleaning::delete_due(app, false)).await {
+            tracing::warn!("cannot delete removed files yet: {error}");
+        }
+        if turn % (24 * 60 / MINUTES) == 0
+            && let Err(error) = app.call(cleaning::find_orphans).await
+        {
+            tracing::warn!("cannot look for files that nothing refers to: {error}");
         }
     }
 }

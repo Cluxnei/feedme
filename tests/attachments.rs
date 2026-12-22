@@ -4,16 +4,20 @@ mod common;
 
 use std::io::Cursor;
 use std::process::Command;
+use std::time::{Duration, SystemTime};
 
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode, header};
 use common::{PASSWORD, TestAgent, World, text};
 use feedme::page::PageRequest;
+use feedme::service::attachments::cleaning::{self, Copied};
 use feedme::service::attachments::{self, Attachment, Owner, Upload};
 use feedme::service::board::cards::{self, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
+use feedme::service::board::comments;
 use feedme::service::events::{self, Filter};
-use feedme::service::{Actor, Role, agents, auth, search, tokens, wiki};
+use feedme::service::{Actor, Role, agents, auth, search, tokens, wiki, workspaces};
+use feedme::store::{S3, StorageConfig};
 use feedme::{App, Config, Result};
 use http_body_util::BodyExt;
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
@@ -92,11 +96,7 @@ fn members_attach_and_remove_whoever_holds_the_card_and_viewers_read() {
             let all = PageRequest::default();
             assert_eq!(code(attachments::get(app, actor, "casa", &file.id)), reads);
             assert_eq!(
-                code(attachments::content(app, actor, "casa", &file.id)),
-                reads
-            );
-            assert_eq!(
-                code(attachments::chunk(app, actor, "casa", &file.id, 0)),
+                code(attachments::content(app, actor, "casa", &file.id, None)),
                 reads
             );
             assert_eq!(
@@ -141,11 +141,7 @@ fn another_workspace_cannot_reach_or_mention_a_file() {
         "not_found"
     );
     assert_eq!(
-        code(attachments::content(&w.app, root, "loja", &file.id)),
-        "not_found"
-    );
-    assert_eq!(
-        code(attachments::chunk(&w.app, root, "loja", &file.id, 0)),
+        code(attachments::content(&w.app, root, "loja", &file.id, None)),
         "not_found"
     );
     assert_eq!(
@@ -203,36 +199,271 @@ fn changes_are_events_and_names_are_found() {
         "not_found"
     );
     attachments::remove(app, &w.ana, "casa", &second.file.id).unwrap();
-    for table in ["attachments", "attachment_chunks", "attachment_thumbnails"] {
-        assert_eq!(
-            w.count(&format!("SELECT count(*) FROM {table}")),
-            0,
-            "{table}"
+    assert_eq!(w.count("SELECT count(*) FROM attachments"), 0);
+}
+
+/// The names of what is in the store for a workspace, as ids.
+fn objects(app: &App, workspace: &str) -> Vec<String> {
+    let id = workspaces::get(app, &Actor::System, workspace)
+        .unwrap()
+        .workspace
+        .id;
+    let mut keys: Vec<String> = app
+        .store()
+        .list(&id)
+        .unwrap()
+        .into_iter()
+        .map(|object| object.key)
+        .collect();
+    for key in &keys {
+        assert!(key.starts_with(&format!("{id}/")), "{key}");
+        assert!(
+            key.bytes()
+                .all(|b| b.is_ascii_hexdigit() || b"-/thumbnail".contains(&b)),
+            "{key}"
         );
     }
+    keys.sort();
+    keys.into_iter()
+        .map(|key| key[id.len() + 1..].to_owned())
+        .collect()
+}
+
+fn age_removed_files(w: &World, days: i64) {
+    let sql = "UPDATE removed_files SET delete_after = delete_after - ?1";
+    w.raw().execute(sql, [days * 24 * 60 * 60 * 1000]).unwrap();
 }
 
 #[test]
-fn a_removed_file_leaves_no_trace_in_the_database() {
+fn the_bytes_of_a_removed_file_go_a_month_later() {
     let w = World::new();
+    let app = &w.app;
     let owner = card(&w, "casa");
-    let secret = b"a password that was pasted by mistake ".repeat(3000);
-    let file = attach(&w.app, &w.ana, &owner, "a.txt", &secret)
+    let photo = picture(900, 600, ImageFormat::Jpeg);
+    let file = attach(app, &w.ana, &owner, "senha do wifi.jpg", &photo)
         .unwrap()
         .file;
-    let traces = || {
-        w.raw()
-            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
-            .unwrap();
-        let bytes = std::fs::read(w.dir.path().join("test.db")).unwrap();
-        bytes
-            .windows(20)
-            .filter(|part| part == &&secret[..20])
-            .count()
+    let both = [file.id.clone(), format!("{}-thumbnail", file.id)];
+    assert_eq!(objects(app, "casa"), both);
+    attachments::remove(app, &w.ana, "casa", &file.id).unwrap();
+    // Nobody reaches it from that moment on.
+    assert_eq!(
+        code(attachments::content(app, &w.root, "casa", &file.id, None)),
+        "not_found"
+    );
+    assert_eq!(cleaning::delete_due(app, false).unwrap(), 0);
+    age_removed_files(&w, 29);
+    assert_eq!(cleaning::delete_due(app, false).unwrap(), 0);
+    assert_eq!(objects(app, "casa"), both);
+    age_removed_files(&w, 1);
+    assert_eq!(cleaning::delete_due(app, false).unwrap(), 1);
+    assert!(objects(app, "casa").is_empty());
+    assert_eq!(w.count("SELECT count(*) FROM removed_files"), 0);
+
+    // Or at once, if whoever runs the server says so.
+    let file = attach(app, &w.ana, &owner, "a.txt", b"x").unwrap().file;
+    attachments::remove(app, &w.ana, "casa", &file.id).unwrap();
+    assert_eq!(cleaning::delete_due(app, true).unwrap(), 1);
+    assert!(objects(app, "casa").is_empty());
+}
+
+#[test]
+fn what_nothing_refers_to_is_deleted_only_after_as_long() {
+    let w = World::new();
+    let app = &w.app;
+    let owner = card(&w, "casa");
+    let kept = attach(
+        app,
+        &w.ana,
+        &owner,
+        "a.png",
+        &picture(900, 600, ImageFormat::Png),
+    )
+    .unwrap();
+    // As a restored database would be: it does not know of a file, or has it again.
+    let unknown = attach(app, &w.ana, &owner, "b.txt", b"b").unwrap().file.id;
+    let raw = w.raw();
+    raw.execute("DELETE FROM attachments WHERE id = ?1", [&unknown])
+        .unwrap();
+    raw.execute(
+        "INSERT INTO removed_files SELECT id, workspace_id, size, 1 FROM attachments WHERE id = ?1",
+        [&kept.file.id],
+    )
+    .unwrap();
+    // It could be an upload that is about to get its row.
+    assert_eq!(cleaning::find_orphans(app).unwrap(), 0);
+    if let StorageConfig::Directory(root) = &app.config().storage {
+        let id = workspaces::get(app, &Actor::System, "casa")
+            .unwrap()
+            .workspace
+            .id;
+        let old = SystemTime::now() - Duration::from_secs(400 * 24 * 60 * 60);
+        for name in [&unknown, &kept.file.id] {
+            let file = std::fs::File::options()
+                .write(true)
+                .open(root.join(&id).join(name));
+            file.unwrap().set_modified(old).unwrap();
+        }
+        assert_eq!(cleaning::find_orphans(app).unwrap(), 1);
+        assert_eq!(cleaning::find_orphans(app).unwrap(), 0);
+        // Found today, however old it is: undoing the restore must bring it back.
+        cleaning::delete_due(app, false).unwrap();
+        assert!(objects(app, "casa").contains(&unknown));
+        age_removed_files(&w, 30);
+        assert_eq!(cleaning::delete_due(app, false).unwrap(), 1);
+        assert!(!objects(app, "casa").contains(&unknown));
+    } else {
+        // Nobody can make an object old there. What is due is deleted all the same.
+        cleaning::delete_due(app, false).unwrap();
+    }
+    // The one that is attached is not deleted, whatever the queue says.
+    assert_eq!(
+        attachments::content(app, &w.ana, "casa", &kept.file.id, None)
+            .unwrap()
+            .len() as i64,
+        kept.file.size
+    );
+    assert_eq!(w.count("SELECT count(*) FROM removed_files"), 0);
+}
+
+#[test]
+fn what_is_refused_leaves_nothing_in_the_store() {
+    let w = World::new();
+    let app = &w.app;
+    let owner = card(&w, "casa");
+    let Owner::Card(key) = &owner else {
+        unreachable!()
     };
-    assert!(traces() > 100);
-    attachments::remove(&w.app, &w.ana, "casa", &file.id).unwrap();
-    assert_eq!(traces(), 0);
+    let upload = |bytes: &[u8]| Upload::new("a.png", bytes.to_vec()).unwrap();
+    let (good, bad) = (upload(&png()), upload(b"text"));
+    let comment = |body: &str, images: &[Upload]| {
+        code(comments::create_with_images(
+            app,
+            &w.ana,
+            "casa",
+            key,
+            body.into(),
+            images,
+        ))
+    };
+    let long = "x".repeat(19_990);
+    assert_eq!(comment("a", &[good, bad]), "invalid");
+    // Refused in the transaction, with the image already in the store.
+    assert_eq!(comment(&long, &[upload(&png())]), "invalid");
+    assert_eq!(comment("a", &[]), "ok");
+    assert_eq!(
+        code(attach(app, &w.rui, &owner, "a.png", &png())),
+        "forbidden"
+    );
+    assert!(objects(app, "casa").is_empty());
+    // The same image twice in a comment is one file.
+    assert_eq!(comment("a", &[upload(&png()), upload(&png())]), "ok");
+    assert_eq!(objects(app, "casa").len(), 1);
+}
+
+/// A service that nobody listens at.
+fn down() -> StorageConfig {
+    StorageConfig::S3(S3 {
+        endpoint: "http://127.0.0.1:9".into(),
+        region: "auto".into(),
+        bucket: "files".into(),
+        prefix: String::new(),
+        path_style: true,
+        access_key: "id".into(),
+        secret_key: "secret".into(),
+    })
+}
+
+#[tokio::test]
+async fn without_the_store_only_the_files_stop() {
+    let w = World::new();
+    let owner = card(&w, "casa");
+    let photo = picture(900, 600, ImageFormat::Png);
+    let file = attach(&w.app, &w.ana, &owner, "a.png", &photo)
+        .unwrap()
+        .file;
+    let app = App::open(Config {
+        storage: down(),
+        ..common::config(&w.dir)
+    })
+    .unwrap();
+    let http = Http::new(&w, &app);
+    let path = format!("/attachments/{}/content", file.id);
+    let answer = http.send("GET", &path, &[], Body::empty()).await;
+    assert_eq!(answer.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let error: Value = serde_json::from_str(&text(answer).await).unwrap();
+    assert_eq!(error["error"]["code"], "storage_unavailable");
+    assert_eq!(
+        http.attach("b.png", &png()).await.0,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    let card = http.send("GET", "/cards/CAS-1", &[], Body::empty()).await;
+    assert!(text(card).await.contains("a.png"));
+    let Owner::Card(key) = &owner else {
+        unreachable!()
+    };
+    comments::create(&app, &w.ana, "casa", key, "oi".into()).unwrap();
+    let images = [Upload::new("c.png", png()).unwrap()];
+    let refused = comments::create_with_images(&app, &w.ana, "casa", key, "oi".into(), &images);
+    assert_eq!(code(refused), "storage_unavailable");
+    assert_eq!(w.count("SELECT count(*) FROM card_comments"), 1);
+
+    // It can be removed all the same, and its bytes go when the store is back.
+    attachments::remove(&app, &w.ana, "casa", &file.id).unwrap();
+    assert_eq!(
+        code(cleaning::delete_due(&app, true)),
+        "storage_unavailable"
+    );
+    assert_eq!(w.count("SELECT count(*) FROM removed_files"), 1);
+    assert_eq!(cleaning::delete_due(&w.app, true).unwrap(), 1);
+    assert!(objects(&w.app, "casa").is_empty());
+}
+
+#[test]
+fn files_move_to_another_store_and_are_checked() {
+    let w = World::new();
+    let app = &w.app;
+    let owner = card(&w, "casa");
+    let photo = picture(900, 600, ImageFormat::Png);
+    let photo = attach(app, &w.ana, &owner, "a.png", &photo)
+        .unwrap()
+        .file
+        .id;
+    let removed = attach(app, &w.ana, &owner, "b.txt", b"b").unwrap().file.id;
+    let damaged = attach(app, &w.ana, &owner, "c.txt", b"c").unwrap().file.id;
+    attachments::remove(app, &w.ana, "casa", &removed).unwrap();
+    let other = StorageConfig::Directory(w.dir.path().join("elsewhere"));
+    let store = other.open().unwrap();
+    let copy = || cleaning::copy(app, app.store(), &*store, |_| {}).unwrap();
+    let counts = |done: Copied| (done.copied, done.there, done.bad);
+    assert_eq!(counts(copy()), (4, 0, vec![]));
+    assert_eq!(counts(copy()), (0, 4, vec![]));
+    // One that was cut short there is copied again, and one that is damaged here is told of.
+    let id = workspaces::get(app, &Actor::System, "casa")
+        .unwrap()
+        .workspace
+        .id;
+    store.put(&format!("{id}/{photo}"), b"half").unwrap();
+    app.store().put(&format!("{id}/{damaged}"), b"?").unwrap();
+    store.delete(&format!("{id}/{damaged}")).unwrap();
+    assert_eq!(counts(copy()), (1, 2, vec![damaged.clone()]));
+    app.store().put(&format!("{id}/{damaged}"), b"c").unwrap();
+    assert_eq!(counts(copy()), (1, 3, vec![]));
+
+    let moved = App::open(Config {
+        storage: other,
+        ..common::config(&w.dir)
+    })
+    .unwrap();
+    for id in [&photo, &damaged] {
+        let content = |app: &App| attachments::content(app, &w.ana, "casa", id, None).unwrap();
+        assert_eq!(content(&moved), content(app));
+    }
+    assert!(attachments::thumbnail(&moved, &w.ana, "casa", &photo).is_ok());
+    // And back, from a store that has more than the database knows of.
+    store.put(&format!("{id}/stray"), b"s").unwrap();
+    let back = cleaning::copy(app, &*store, app.store(), |_| {}).unwrap();
+    assert_eq!(counts(back), (0, 4, vec![]));
 }
 
 #[test]
@@ -265,7 +496,7 @@ fn an_archived_page_takes_no_change_and_is_not_found() {
         "conflict"
     );
     assert_eq!(
-        code(attachments::content(app, &w.rui, "casa", &file.id)),
+        code(attachments::content(app, &w.rui, "casa", &file.id, None)),
         "ok"
     );
     wiki::unarchive(app, &w.ana, "casa", slug).unwrap();
@@ -280,7 +511,7 @@ fn limited(w: &World, max_file: u64, max_files_total: u64) -> App {
     App::open(Config {
         max_file,
         max_files_total,
-        ..Config::new(w.dir.path().join("test.db"))
+        ..common::config(&w.dir)
     })
     .unwrap()
 }
@@ -322,6 +553,19 @@ fn uploads_at_once_never_pass_the_limit_of_the_workspace() {
     let list = attachments::list(&app, &w.ana, "casa", None, &all).unwrap();
     attachments::remove(&app, &w.ana, "casa", &list.items[0].file.id).unwrap();
     attachments::attach(&app, &w.ana, "casa", &owners[0], &upload).unwrap();
+    // But not for ever: what is removed is still there for a while.
+    let again = |n: u8| -> Result<()> {
+        let file = attach(&app, &w.ana, &owners[0], "y", &vec![n; 500 * 1024])?.file;
+        attachments::remove(&app, &w.ana, "casa", &file.id)
+    };
+    let results: Vec<&str> = (20..40).map(|n| code(again(n))).collect();
+    let fit = results.iter().take_while(|result| **result == "ok").count();
+    // 8 MB in all, of which 3.4 are attached and 0.7 were removed before.
+    assert_eq!(fit, 7, "{results:?}");
+    assert_eq!(results[fit], "workspace_full");
+    assert!(again(50).unwrap_err().to_string().contains("30 days"));
+    cleaning::delete_due(&app, true).unwrap();
+    again(50).unwrap();
 }
 
 #[test]
@@ -491,7 +735,7 @@ async fn a_download_can_be_resumed_and_kept() {
     card(&w, "casa");
     let http = Http::new(&w, &w.app);
     // Over several pieces, none like another.
-    let whole: Vec<u8> = (0..700_001u32)
+    let whole: Vec<u8> = (0..1_800_001u32)
         .flat_map(|n| [(n % 251) as u8, (n / 251) as u8])
         .collect();
     let (_, file) = http.attach("a.bin", &whole).await;
@@ -504,7 +748,7 @@ async fn a_download_can_be_resumed_and_kept() {
     assert_eq!(bytes(got).await, whole);
 
     let size = whole.len();
-    let piece = attachments::CHUNK;
+    let piece = 1024 * 1024;
     for (first, last) in [
         (0, 0),
         (5, 99),
@@ -870,12 +1114,9 @@ fn sqlite_tool(data: &std::path::Path, arguments: &[&str], input: &[u8]) -> Vec<
 }
 
 #[test]
-fn todays_backup_and_restore_bring_the_files_back() {
+fn a_restored_database_finds_the_files_of_its_time() {
     let w = World::new();
     let owner = card(&w, "casa");
-    let photo = picture(900, 600, ImageFormat::Jpeg);
-    let kept = attach(&w.app, &w.ana, &owner, "a.jpg", &photo).unwrap();
-    let removed = attach(&w.app, &w.ana, &owner, "b.bin", &[7; 600_000]).unwrap();
     // Under the name that the tool knows, in a folder like the volume, with feedme running on it.
     let data = w.dir.path().join("data");
     std::fs::create_dir(&data).unwrap();
@@ -884,29 +1125,52 @@ fn todays_backup_and_restore_bring_the_files_back() {
         .execute("VACUUM INTO ?1", [live.to_str().unwrap()])
         .unwrap();
     let app = App::open(Config::new(&live)).unwrap();
+    let photo = picture(900, 600, ImageFormat::Jpeg);
+    let kept = attach(&app, &w.ana, &owner, "a.jpg", &photo).unwrap();
+    let removed = attach(&app, &w.ana, &owner, "b.bin", &[7; 1_600_000]).unwrap();
+    let ids = [&kept.file.id, &removed.file.id];
     let backup = sqlite_tool(&data, &["backup", "feedme.db"], b"");
+    assert!(backup.len() < 100_000, "{}", backup.len());
+    let listed = String::from_utf8(sqlite_tool(&data, &["files"], b"")).unwrap();
+    assert_eq!(listed.lines().count(), 3, "{listed}");
+    let copy = sqlite_tool(&data, &["send"], listed.as_bytes());
 
-    for id in [&kept.file.id, &removed.file.id] {
+    for id in ids {
         attachments::remove(&app, &w.ana, "casa", id).unwrap();
     }
-    let later = attach(&app, &w.ana, &owner, "later.bin", b"later").unwrap();
-    // What the removed files leave behind compresses to nothing.
-    let empty = sqlite_tool(&data, &["backup", "feedme.db"], b"");
-    assert!(
-        empty.len() + photo.len() < backup.len(),
-        "{} {}",
-        empty.len(),
-        backup.len()
-    );
-
+    let later = attach(&app, &w.ana, &owner, "later.bin", b"later")
+        .unwrap()
+        .file
+        .id;
     drop(app);
+    let content = |app: &App, id: &str| attachments::content(app, &w.ana, "casa", id, None);
+    let check = |app: &App| {
+        assert_eq!(
+            content(app, &kept.file.id).unwrap().len() as i64,
+            kept.file.size
+        );
+        assert_eq!(content(app, &removed.file.id).unwrap(), [7; 1_600_000]);
+        assert!(attachments::thumbnail(app, &w.ana, "casa", &kept.file.id).is_ok());
+        assert_eq!(code(content(app, &later)), "not_found");
+    };
     sqlite_tool(&data, &["receive"], &backup);
     sqlite_tool(&data, &["swap", "incoming.db"], b"");
     let app = App::open(Config::new(&live)).unwrap();
-    let content = |id: &str| attachments::content(&app, &w.ana, "casa", id);
-    let before = attachments::content(&w.app, &w.ana, "casa", &kept.file.id).unwrap();
-    assert_eq!(content(&kept.file.id).unwrap(), before);
-    assert_eq!(content(&removed.file.id).unwrap(), [7; 600_000]);
-    assert_eq!(code(content(&later.file.id)), "not_found");
-    assert!(attachments::thumbnail(&app, &w.ana, "casa", &kept.file.id).is_ok());
+    check(&app);
+    cleaning::find_orphans(&app).unwrap();
+    cleaning::delete_due(&app, false).unwrap();
+    drop(app);
+    // And if the restore is undone, so is the file that came after the backup.
+    sqlite_tool(&data, &["unswap"], b"");
+    let app = App::open(Config::new(&live)).unwrap();
+    assert_eq!(content(&app, &later).unwrap(), b"later");
+    drop(app);
+
+    // The volume is lost: the files come from their own copy.
+    std::fs::remove_dir_all(data.join("files")).unwrap();
+    sqlite_tool(&data, &["receive"], &backup);
+    sqlite_tool(&data, &["swap", "incoming.db"], b"");
+    assert_eq!(sqlite_tool(&data, &["files"], b""), b"");
+    sqlite_tool(&data, &["receive-files"], &copy);
+    check(&App::open(Config::new(&live)).unwrap());
 }

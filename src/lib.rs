@@ -15,6 +15,7 @@ pub mod language;
 pub mod mcp;
 pub mod page;
 pub mod service;
+pub mod store;
 pub mod time;
 pub mod ui;
 pub mod web;

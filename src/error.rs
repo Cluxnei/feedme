@@ -30,6 +30,9 @@ pub enum Error {
     /// No room left for the workspace's files.
     #[error("{0}")]
     Full(String),
+    /// The store of files does not do its part. Everything but the files goes on.
+    #[error("the file storage is not available: try again later. Everything else works")]
+    StorageDown(#[source] anyhow::Error),
     #[error("too many attempts, try again in {retry_after} seconds")]
     RateLimited { retry_after: u64 },
     #[error("internal error")]
@@ -61,6 +64,7 @@ impl Error {
             Self::Conflict(_) | Self::Stale { .. } => "conflict",
             Self::TooLarge(_) => "too_large",
             Self::Full(_) => "workspace_full",
+            Self::StorageDown(_) => "storage_unavailable",
             Self::RateLimited { .. } => "rate_limited",
             Self::Internal(_) => "internal",
         }
@@ -75,6 +79,7 @@ impl Error {
             Self::Invalid { .. } => 422,
             Self::Conflict(_) | Self::Stale { .. } | Self::Full(_) => 409,
             Self::TooLarge(_) => 413,
+            Self::StorageDown(_) => 503,
             Self::RateLimited { .. } => 429,
             Self::Internal(_) => 500,
         }

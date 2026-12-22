@@ -7,6 +7,7 @@ use tokio::sync::{Semaphore, broadcast, watch};
 use crate::db::{Db, WriteTx};
 use crate::mcp::upload::Addresses;
 use crate::service::throttle::Throttle;
+use crate::store::{StorageConfig, Store};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone)]
@@ -20,12 +21,20 @@ pub struct Config {
     pub max_file: u64,
     /// The most bytes of all the files of a workspace.
     pub max_files_total: u64,
+    /// Where the bytes of files are.
+    pub storage: StorageConfig,
+    /// How long the bytes of a removed file stay, for a database that is restored to know them.
+    pub keep_removed_days: u32,
 }
 
 impl Config {
+    /// With the files in a directory beside the database.
     pub fn new(database: impl Into<PathBuf>) -> Self {
+        let database = database.into();
         Self {
-            database: database.into(),
+            storage: StorageConfig::Directory(database.with_file_name("files")),
+            keep_removed_days: 30,
+            database,
             secure_cookies: false,
             trust_proxy: false,
             max_file: 10 * 1024 * 1024,
@@ -44,6 +53,7 @@ pub struct App(Arc<Inner>);
 struct Inner {
     config: Config,
     db: Db,
+    store: Box<dyn Store>,
     /// The id of each workspace that just got events. Only a wake-up: listeners read the events
     /// themselves from the log, so one that lags or reconnects cannot miss any.
     changes: broadcast::Sender<Arc<str>>,
@@ -57,6 +67,7 @@ struct Inner {
 impl App {
     pub fn open(config: Config) -> Result<Self> {
         Ok(Self(Arc::new(Inner {
+            store: config.storage.open().map_err(Error::internal)?,
             db: Db::open(&config.database)?,
             config,
             changes: broadcast::Sender::new(256),
@@ -69,6 +80,11 @@ impl App {
 
     pub fn config(&self) -> &Config {
         &self.0.config
+    }
+
+    /// Never inside `read` or `write`: it may take long, and there is one writer.
+    pub fn store(&self) -> &dyn Store {
+        &*self.0.store
     }
 
     pub fn read<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {

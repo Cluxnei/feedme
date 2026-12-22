@@ -2,7 +2,7 @@
 
 use axum::body::Body;
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -118,9 +118,10 @@ async fn content(
     State(app): State<App>,
     caller: Caller,
     Path((ws, id)): Path<(String, String)>,
+    method: Method,
     headers: HeaderMap,
 ) -> ApiResult<Response> {
-    Ok(files::serve(app, caller.actor, ws, id, &headers).await?)
+    Ok(files::serve(app, caller.actor, ws, id, &method, &headers).await?)
 }
 
 async fn remove(

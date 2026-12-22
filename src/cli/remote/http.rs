@@ -6,8 +6,10 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use ureq::config::ConfigBuilder;
 use ureq::http::{Method, Request, Response, Uri, header};
 use ureq::tls::TlsConfig;
+use ureq::typestate::AgentScope;
 use ureq::{Agent, Body, SendBody};
 
 use super::failure::{Failure, OTHER, Result, USAGE};
@@ -21,6 +23,18 @@ const SILENCE: Duration = Duration::from_secs(40);
 /// For a whole file, which a slow connection takes long to send.
 const FILE: Duration = Duration::from_secs(10 * 60);
 const MAX_ANSWER: u64 = 64 * 1024 * 1024;
+
+/// What every HTTP client here starts from: TLS, and answers of failure that can be read.
+pub fn agent() -> ConfigBuilder<AgentScope> {
+    // Deprecated for having no post-quantum key exchange. aws-lc has it, but is a heavier build,
+    // and what is protected here is a token that can be revoked.
+    #[allow(deprecated)]
+    let crypto = Arc::new(rustls::crypto::ring::default_provider());
+    let tls = TlsConfig::builder().unversioned_rustls_crypto_provider(crypto);
+    Agent::config_builder()
+        .tls_config(tls.build())
+        .http_status_as_error(false)
+}
 
 /// An address that may be sent a token.
 pub struct Server {
@@ -74,15 +88,8 @@ impl Server {
 
     /// The one set-up of the HTTP client, whose calls take at most `timeout`.
     pub fn agent(&self, timeout: Duration) -> Agent {
-        // Deprecated for having no post-quantum key exchange. aws-lc has it, but is a heavier build,
-        // and what is protected here is a token that can be revoked.
-        #[allow(deprecated)]
-        let crypto = Arc::new(rustls::crypto::ring::default_provider());
-        let tls = TlsConfig::builder().unversioned_rustls_crypto_provider(crypto);
-        let mut config = Agent::config_builder()
-            .tls_config(tls.build())
+        let mut config = agent()
             .user_agent(concat!("feedme-cli/", env!("CARGO_PKG_VERSION")))
-            .http_status_as_error(false)
             // The token goes to the server it is for, and nowhere that one points to.
             .max_redirects(0)
             .max_redirects_will_error(false)

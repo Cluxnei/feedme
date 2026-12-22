@@ -4,14 +4,14 @@
 use std::time::Duration;
 
 use axum::body::{Body, Bytes};
-use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use futures_util::StreamExt;
 use tokio::sync::OwnedSemaphorePermit;
 
 use crate::app::UPLOADS_KB;
 use crate::service::Actor;
-use crate::service::attachments::{self, Attachment, CHUNK, Owner, Upload};
+use crate::service::attachments::{self, Attachment, Owner, Upload};
 use crate::{App, Error, Result};
 
 /// A sender that is silent for this long has gone, and must not keep its place.
@@ -27,6 +27,9 @@ pub async fn reserve(app: &App, size: u64) -> Result<OwnedSemaphorePermit> {
         .await
         .map_err(Error::internal)
 }
+
+/// A download holds this much in memory at a time.
+const PIECE: u64 = 1024 * 1024;
 
 /// What a request says its body has.
 pub fn declared_size(headers: &HeaderMap) -> Option<u64> {
@@ -179,8 +182,10 @@ pub async fn serve(
     actor: Actor,
     ws: String,
     id: String,
+    method: &Method,
     request: &HeaderMap,
 ) -> Result<Response> {
+    let head = method == Method::HEAD;
     let found = {
         let (actor, ws, id) = (actor.clone(), ws.clone(), id.clone());
         app.call(move |app| attachments::get(app, &actor, &ws, &id))
@@ -223,22 +228,32 @@ pub async fn serve(
         }
     };
     headers.insert(header::CONTENT_LENGTH, (last - first + 1).into());
+    let read = move |first: u64| {
+        let (app, actor, ws, id) = (app.clone(), actor.clone(), ws.clone(), id.clone());
+        let range = Some((first, last.min(first + PIECE - 1)));
+        async move {
+            app.call(move |app| attachments::content(app, &actor, &ws, &id, range))
+                .await
+                .map(Bytes::from)
+        }
+    };
+    // Before the answer starts, while it can still be one that says what is wrong.
+    let mut piece = if head {
+        Ok(Bytes::new())
+    } else {
+        Ok(read(first).await?)
+    };
     let body = async_stream::stream! {
-        let size = CHUNK as u64;
-        for number in first / size..=last / size {
-            let (actor, ws, id) = (actor.clone(), ws.clone(), id.clone());
-            let piece = app.call(move |app| attachments::chunk(app, &actor, &ws, &id, number));
+        let mut next = first;
+        loop {
+            let size = piece.as_ref().map_or(0, |piece| piece.len() as u64);
             // Cut short, if it was removed or the access to it was, which the length gives away.
-            let piece = piece.await.map(Bytes::from);
-            let ended = piece.is_err();
-            yield piece.map(|piece| {
-                let start = first.saturating_sub(number * size).min(piece.len() as u64);
-                let end = (last + 1 - number * size).min(piece.len() as u64);
-                piece.slice(start as usize..end as usize)
-            });
-            if ended {
+            yield piece;
+            next += size;
+            if size == 0 || next > last {
                 return;
             }
+            piece = read(next).await;
         }
     };
     Ok((status, headers, Body::from_stream(body)).into_response())

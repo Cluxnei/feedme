@@ -3,11 +3,12 @@
 //! - Members attach and remove, whoever holds the card's claim: a file is about the work, as a comment
 //!   is. An archived page takes no change, and this is one.
 //! - An event of the card or the page tells of it.
-//! - Removing one deletes its bytes for good, unlike anything else here: they are what fills a disk, and
-//!   what someone may have attached by mistake.
-//! - The bytes are in the database (see the migration), in pieces, and only `chunk`, `content` and
-//!   `thumbnail` read them.
+//! - The bytes are in the store (`crate::store`), under ids. They go there before the row that tells of
+//!   them, and out of it well after: see `cleaning`. So a row always has its bytes, in a database
+//!   restored from a backup too, and what goes wrong half way leaves an object that nobody sees.
+//! - Every way to the bytes checks the access first, and none is a transaction.
 
+pub mod cleaning;
 pub mod content;
 mod metadata;
 
@@ -26,6 +27,7 @@ use super::wiki::{self, PageRef};
 use super::{new_id, query_all};
 use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
+use crate::store::StoreError;
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 pub use content::Upload;
@@ -35,8 +37,6 @@ pub const SCHEME: &str = "attachment:";
 
 /// On one card or page. More than this is an archive, and goes better as one.
 const MAX_FILES: i64 = 100;
-
-pub const CHUNK: usize = 256 * 1024;
 
 const MB: u64 = 1024 * 1024;
 
@@ -110,10 +110,9 @@ pub(super) fn refs(column: &str, owner: &str) -> String {
     format!(
         "(SELECT json_group_array(json_object('id', f.id, 'name', f.name, 'type', f.type,
                      'size', f.size, 'width', f.width, 'height', f.height,
-                     'thumbnail', json(iif(t.attachment_id IS NULL, 'false', 'true')))
+                     'thumbnail', json(iif(f.thumbnail IS NULL, 'false', 'true')))
                  ORDER BY f.id)
-          FROM attachments f LEFT JOIN attachment_thumbnails t ON t.attachment_id = f.id
-          WHERE f.{column} = {owner})"
+          FROM attachments f WHERE f.{column} = {owner})"
     )
 }
 
@@ -125,10 +124,9 @@ pub(super) fn of_page(connection: &Connection, page_id: &str) -> Result<Vec<File
 }
 
 const SELECT: &str = "
-    SELECT f.id, f.name, f.type, f.size, f.width, f.height, t.attachment_id IS NOT NULL, f.sha256,
+    SELECT f.id, f.name, f.type, f.size, f.width, f.height, f.thumbnail IS NOT NULL, f.sha256,
            c.key, p.slug, f.author_kind, f.author_id, coalesce(u.display_name, a.name), f.created_at
     FROM attachments f
-    LEFT JOIN attachment_thumbnails t ON t.attachment_id = f.id
     LEFT JOIN cards c ON c.id = f.card_id
     LEFT JOIN pages p ON p.id = f.page_id
     LEFT JOIN users u ON f.author_kind = 'user' AND u.id = f.author_id
@@ -274,18 +272,27 @@ fn check_room(connection: &Connection, app: &App, access: &Access, size: u64) ->
     if size > app.config().max_file {
         return Err(too_large(app));
     }
-    let used: i64 = connection.query_row(
-        "SELECT coalesce(sum(size), 0) FROM attachments WHERE workspace_id = ?1",
-        [&access.workspace.id],
-        |row| row.get(0),
-    )?;
+    let sum = |table: &str| -> Result<u64> {
+        let sql = format!("SELECT coalesce(sum(size), 0) FROM {table} WHERE workspace_id = ?1");
+        let sum: i64 = connection.query_row(&sql, [&access.workspace.id], |row| row.get(0))?;
+        Ok(sum as u64)
+    };
+    let (used, removed) = (sum("attachments")?, sum("removed_files")?);
     let limit = app.config().max_files_total;
-    if used as u64 + size > limit {
+    if used + size > limit {
         return Err(Error::Full(format!(
             "the workspace's files take {:.1} of the {} MB they can: remove some, or ask who runs \
              the server for more",
             used as f64 / MB as f64,
             limit / MB
+        )));
+    }
+    // Or attaching and removing over and over would fill the disk.
+    if used + removed + size > 2 * limit {
+        return Err(Error::Full(format!(
+            "the workspace has no room until the files removed lately are deleted, {} days after \
+             they were removed; who runs the server can do that now",
+            app.config().keep_removed_days
         )));
     }
     Ok(())
@@ -300,6 +307,112 @@ pub fn check(app: &App, actor: &Actor, slug: &str, owner: &Owner, size: u64) -> 
     })
 }
 
+fn key(workspace_id: &str, id: &str) -> String {
+    format!("{workspace_id}/{id}")
+}
+
+fn thumbnail_key(workspace_id: &str, id: &str) -> String {
+    format!("{workspace_id}/{id}-thumbnail")
+}
+
+fn store_error(error: StoreError) -> Error {
+    match error {
+        // The row says it is there: a database older than what is kept of the removed files.
+        StoreError::Missing => Error::NotFound("content of this file"),
+        StoreError::Failed(cause) => {
+            tracing::warn!("file storage: {cause:#}");
+            Error::StorageDown(cause)
+        }
+    }
+}
+
+/// A file whose bytes are in the store, for a row that is yet to be written.
+pub(super) struct Stored<'a> {
+    pub id: String,
+    workspace_id: String,
+    upload: &'a Upload,
+}
+
+/// Puts the bytes in the store, under a new id. The caller then writes the row, and calls `settle`.
+pub(super) fn store<'a>(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    upload: &'a Upload,
+) -> Result<Stored<'a>> {
+    let workspace_id = app.read(|connection| {
+        Ok(Access::require(connection, actor, slug, Role::Member)?
+            .workspace
+            .id)
+    })?;
+    let stored = Stored {
+        id: new_id(),
+        workspace_id,
+        upload,
+    };
+    let put = || {
+        let (workspace, id) = (&stored.workspace_id, &stored.id);
+        app.store().put(&key(workspace, id), &upload.bytes)?;
+        let thumbnail = upload
+            .image
+            .as_ref()
+            .and_then(|image| image.thumbnail.as_ref());
+        match thumbnail {
+            Some((_, bytes)) => app.store().put(&thumbnail_key(workspace, id), bytes),
+            None => Ok(()),
+        }
+    };
+    if let Err(error) = put() {
+        discard(app, &stored);
+        return Err(store_error(error));
+    }
+    Ok(stored)
+}
+
+/// Takes back what no row was written for. Nothing ever referred to it, so it can go at once; if it
+/// does not, `cleaning` finds it.
+fn discard(app: &App, stored: &Stored) {
+    let (workspace, id) = (&stored.workspace_id, &stored.id);
+    for key in [key(workspace, id), thumbnail_key(workspace, id)] {
+        if let Err(error) = app.store().delete(&key) {
+            tracing::warn!("a file that was not attached stays for now: {error}");
+        }
+    }
+}
+
+/// After the transaction that `result` is from: takes back what it did not use.
+pub(super) fn settle<T>(
+    app: &App,
+    stored: &[Stored],
+    result: &Result<T>,
+    used: impl Fn(&T, &str) -> bool,
+) {
+    for file in stored {
+        let unused = match result {
+            Ok(value) => !used(value, &file.id),
+            // It may have been committed all the same.
+            Err(Error::Internal(_)) => false,
+            Err(_) => true,
+        };
+        if unused {
+            discard(app, file);
+        }
+    }
+}
+
+/// The file with these bytes and this name that is on the card or page already.
+fn same(connection: &Connection, target: &Target, upload: &Upload) -> Result<Option<String>> {
+    let (card, page) = target.ids();
+    Ok(connection
+        .query_row(
+            "SELECT id FROM attachments
+             WHERE (card_id = ?1 OR page_id = ?2) AND sha256 = ?3 AND name = ?4",
+            (card, page, &upload.sha256, &upload.name),
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
 /// Attaches the file. If the same file with the same name is there already, that is the answer, so
 /// that sending it again after a lost connection does no harm.
 pub fn attach(
@@ -309,10 +422,27 @@ pub fn attach(
     owner: &Owner,
     upload: &Upload,
 ) -> Result<Attachment> {
-    app.write(|tx| {
+    let there = app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Member)?;
+        let target = Target::find(connection, &access, owner)?;
+        if let Some(id) = same(connection, &target, upload)? {
+            return find(connection, &access, &id).map(Some);
+        }
+        check_room(connection, app, &access, upload.bytes.len() as u64)?;
+        Ok(None)
+    })?;
+    if let Some(there) = there {
+        return Ok(there);
+    }
+    let stored = store(app, actor, slug, upload)?;
+    let result = app.write(|tx| {
         let (access, target) = open(tx, actor, slug, owner)?;
-        attach_in(tx, app, &access, &target, upload)
-    })
+        attach_in(tx, app, &access, &target, &stored)
+    });
+    settle(app, &[stored], &result, |attached, id| {
+        attached.file.id == id
+    });
+    result
 }
 
 /// Attaches to a card in the transaction of a comment that shows it.
@@ -321,9 +451,9 @@ pub(super) fn attach_to_card(
     app: &App,
     access: &Access,
     card: &Card,
-    upload: &Upload,
+    stored: &Stored,
 ) -> Result<Attachment> {
-    attach_in(tx, app, access, &Target::Card(card.clone().into()), upload)
+    attach_in(tx, app, access, &Target::Card(card.clone().into()), stored)
 }
 
 fn attach_in(
@@ -331,24 +461,20 @@ fn attach_in(
     app: &App,
     access: &Access,
     target: &Target,
-    upload: &Upload,
+    stored: &Stored,
 ) -> Result<Attachment> {
+    let upload = stored.upload;
+    if stored.workspace_id != access.workspace.id {
+        return Err(Error::NotFound("workspace"));
+    }
     let author = access
         .actor
         .id()
         .ok_or_else(|| Error::Forbidden("a file has an author".into()))?;
-    let (card, page) = target.ids();
-    let same: Option<String> = tx
-        .query_row(
-            "SELECT id FROM attachments
-             WHERE (card_id = ?1 OR page_id = ?2) AND sha256 = ?3 AND name = ?4",
-            (card, page, &upload.sha256, &upload.name),
-            |row| row.get(0),
-        )
-        .optional()?;
-    if let Some(id) = same {
+    if let Some(id) = same(tx, target, upload)? {
         return find(tx, access, &id);
     }
+    let (card, page) = target.ids();
     check_room(tx, app, access, upload.bytes.len() as u64)?;
     let there: i64 = tx.query_row(
         "SELECT count(*) FROM attachments WHERE card_id = ?1 OR page_id = ?2",
@@ -360,14 +486,14 @@ fn attach_in(
             "there are {MAX_FILES} files here already, the most there can be"
         )));
     }
-    let id = new_id();
     let image = upload.image.as_ref();
+    let thumbnail = image.and_then(|image| image.thumbnail.as_ref());
     tx.execute(
         "INSERT INTO attachments (id, workspace_id, card_id, page_id, name, type, size, sha256, width,
-                                  height, author_kind, author_id, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                                  height, thumbnail, author_kind, author_id, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
         (
-            &id,
+            &stored.id,
             &access.workspace.id,
             card,
             page,
@@ -377,30 +503,19 @@ fn attach_in(
             &upload.sha256,
             image.map(|image| image.width),
             image.map(|image| image.height),
+            thumbnail.map(|(kind, _)| *kind),
             access.actor.kind(),
             author,
             Timestamp::now(),
         ),
     )?;
-    let mut chunks = tx.prepare_cached(
-        "INSERT INTO attachment_chunks (attachment_id, number, bytes) VALUES (?1, ?2, ?3)",
-    )?;
-    for (number, bytes) in upload.bytes.chunks(CHUNK).enumerate() {
-        chunks.execute((&id, number as i64, bytes))?;
-    }
-    if let Some((kind, bytes)) = image.and_then(|image| image.thumbnail.as_ref()) {
-        tx.execute(
-            "INSERT INTO attachment_thumbnails (attachment_id, type, bytes) VALUES (?1, ?2, ?3)",
-            (&id, kind, bytes),
-        )?;
-    }
-    let attachment = find(tx, access, &id)?;
-    index(tx, access, &id, &upload.name)?;
+    let attachment = find(tx, access, &stored.id)?;
+    index(tx, access, &stored.id, &upload.name)?;
     target.record(tx, access, "file_attached", &attachment.file)?;
     Ok(attachment)
 }
 
-/// Deletes the file, for good.
+/// Removes the file. Its bytes are deleted later, by `cleaning`.
 pub fn remove(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<()> {
     app.write(|tx| {
         let access = Access::require(tx, actor, slug, Role::Member)?;
@@ -410,13 +525,8 @@ pub fn remove(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<()> {
             (None, page) => Owner::Page(page.unwrap_or_default()),
         };
         let (access, target) = open(tx, actor, slug, &owner)?;
-        for table in ["attachment_chunks", "attachment_thumbnails"] {
-            tx.execute(
-                &format!("DELETE FROM {table} WHERE attachment_id = ?1"),
-                [id],
-            )?;
-        }
         tx.execute("DELETE FROM attachments WHERE id = ?1", [id])?;
+        cleaning::queue(tx, app, &access.workspace.id, id, found.file.size)?;
         tx.unindex(&access, "attachment", id)?;
         target.record(tx, &access, "file_removed", &found.file)
     })
@@ -444,51 +554,34 @@ pub(super) fn index_page(tx: &WriteTx, access: &Access, page_id: &str, found: bo
     Ok(())
 }
 
-/// One piece of a file, by its number from 0.
-pub fn chunk(app: &App, actor: &Actor, slug: &str, id: &str, number: u64) -> Result<Vec<u8>> {
-    app.read(|connection| {
+/// The bytes of a file: all of them, or from the first to the last of `range`, which it has.
+pub fn content(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    id: &str,
+    range: Option<(u64, u64)>,
+) -> Result<Vec<u8>> {
+    let key = app.read(|connection| {
         let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        connection
-            .prepare_cached(
-                "SELECT c.bytes FROM attachments f JOIN attachment_chunks c ON c.attachment_id = f.id
-                 WHERE f.workspace_id = ?1 AND f.id = ?2 AND c.number = ?3",
-            )?
-            .query_row((&access.workspace.id, id, number as i64), |row| row.get(0))
-            .optional()?
-            .ok_or(Error::NotFound("attachment"))
-    })
-}
-
-/// A whole file.
-pub fn content(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<Vec<u8>> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        let found = find(connection, &access, id)?;
-        let mut bytes = Vec::with_capacity(found.file.size as usize);
-        let mut chunks = connection.prepare_cached(
-            "SELECT bytes FROM attachment_chunks WHERE attachment_id = ?1 ORDER BY number",
-        )?;
-        let mut rows = chunks.query([id])?;
-        while let Some(row) = rows.next()? {
-            bytes.extend(row.get_ref(0)?.as_blob().map_err(Error::internal)?);
-        }
-        Ok(bytes)
-    })
+        find(connection, &access, id)?;
+        Ok(key(&access.workspace.id, id))
+    })?;
+    app.store().get(&key, range).map_err(store_error)
 }
 
 /// The small copy of an image: its type and bytes.
 pub fn thumbnail(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<(String, Vec<u8>)> {
-    app.read(|connection| {
+    let (kind, key) = app.read(|connection| {
         let access = Access::require(connection, actor, slug, Role::Viewer)?;
         find(connection, &access, id)?;
-        connection
-            .prepare_cached(
-                "SELECT type, bytes FROM attachment_thumbnails WHERE attachment_id = ?1",
-            )?
-            .query_row([id], |row| Ok((row.get(0)?, row.get(1)?)))
-            .optional()?
-            .ok_or(Error::NotFound("thumbnail"))
-    })
+        let sql = "SELECT thumbnail FROM attachments WHERE id = ?1";
+        let kind: Option<String> = connection.query_row(sql, [id], |row| row.get(0))?;
+        let kind = kind.ok_or(Error::NotFound("thumbnail"))?;
+        Ok((kind, thumbnail_key(&access.workspace.id, id)))
+    })?;
+    let bytes = app.store().get(&key, None).map_err(store_error)?;
+    Ok((kind, bytes))
 }
 
 /// The files that a text shows or links to as `attachment:ID`, by id. One that does not exist is not

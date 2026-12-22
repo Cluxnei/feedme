@@ -221,7 +221,7 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "remove_file",
             Changes(true),
-            "Delete an attached file, for good.",
+            "Remove an attached file.",
             remove_file,
         ),
     ]
@@ -1110,7 +1110,8 @@ fn view_file(call: &Call, args: ViewFile) -> Result<Answer> {
         on.map_or("?", String::as_str)
     );
     if found.file.is_image() {
-        if let Some((kind, bytes)) = content::for_model(attachments::content(app, actor, ws, id)?)?
+        if let Some((kind, bytes)) =
+            content::for_model(attachments::content(app, actor, ws, id, None)?)?
         {
             return Ok(Answer::Image {
                 text: head,
@@ -1120,7 +1121,7 @@ fn view_file(call: &Call, args: ViewFile) -> Result<Answer> {
         }
         head += "\ntoo large to be shown here";
     } else if found.file.kind == "text/plain" {
-        let bytes = attachments::content(app, actor, ws, id)?;
+        let bytes = attachments::content(app, actor, ws, id, None)?;
         return Ok(with_text(&head, &String::from_utf8_lossy(&bytes), args.offset).into());
     }
     write!(

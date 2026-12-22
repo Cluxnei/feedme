@@ -3,7 +3,7 @@
 
 use axum::extract::multipart::{Field, Multipart};
 use axum::extract::{FromRequest, Path, Request, State};
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, Method};
 use axum::response::{Redirect, Response};
 use axum::{RequestExt, Router, routing::get};
 use axum_extra::extract::CookieJar;
@@ -33,9 +33,10 @@ async fn show(
     State(app): State<App>,
     session: Session,
     Path((ws, id)): Path<(String, String)>,
+    method: Method,
     headers: HeaderMap,
 ) -> WebResult<Response> {
-    Ok(files::serve(app, session.actor, ws, id, &headers).await?)
+    Ok(files::serve(app, session.actor, ws, id, &method, &headers).await?)
 }
 
 async fn thumbnail(
