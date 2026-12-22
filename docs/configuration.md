@@ -6,7 +6,7 @@
 |---|---|---|---|
 | `--db` | `FEEDME_DB` | `data/feedme.db` | The database file. In the image, `/data/feedme.db` |
 | `--listen` | `FEEDME_LISTEN` | `127.0.0.1:3000` | In the image, `0.0.0.0:3000` |
-| `--secure-cookies` | `FEEDME_SECURE_COOKIES` | off | **Set it when people reach feedme over https** |
+| `--secure-cookies` | `FEEDME_SECURE_COOKIES` | off | **Set it when people reach feedme over https.** It also sends `Strict-Transport-Security`: browsers then refuse plain http for this host, not its subdomains, for two years after their last visit |
 | `--trust-proxy` | `FEEDME_TRUST_PROXY` | off | Read client addresses from `X-Forwarded-For`, for login throttling. Set it behind a reverse proxy, and only there |
 | `--max-file-mb` | `FEEDME_MAX_FILE_MB` | `10` | The most that one attached file can have, from 1 to 100. A reverse proxy has a limit too: give it four times this and 1 MB, for the images of a comment |
 | `--max-files-total-mb` | `FEEDME_MAX_FILES_TOTAL_MB` | `1024` | The most that a workspace's files can have together. `0` takes none. Those removed lately count apart, up to as much again |

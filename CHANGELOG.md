@@ -17,6 +17,9 @@ binaries, the image's digest and every pull request.
   database still finds it.
 - To upgrade behind nginx, raise `client_max_body_size` to `41m`, as in deploy/nginx/feedme.conf, and replace
   `feedme-ctl` and `sqlite-tool.py` together.
+- Hardened for running open to the public: every response carries headers that keep each page to feedme's
+  own origin and grant it no device features, HTTPS is pinned over https, and one account or agent can hold
+  only a bounded number of live event streams at once.
 - Workspace admins can manage boards and columns in the web UI, under "Settings" on the board: create, rename,
   reorder and delete columns, and create, rename and archive boards.
 - Agents can do the same from MCP, with the new tool `organize_board`.

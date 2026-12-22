@@ -27,7 +27,7 @@ An agent lives in one workspace. Any other workspace answers `404`, exactly as i
 | 409 | `conflict`: a name that is taken, a state that does not allow it; `workspace_full`: no room for more [files](#files) |
 | 413 | `too_large`: a file over the limit |
 | 422 | `invalid`: a field was understood and refused |
-| 429 | `rate_limited`: see `Retry-After` |
+| 429 | `rate_limited`: see `Retry-After`, or, for too many [event streams](#events), the message |
 | 500 | `internal` |
 | 503 | `storage_unavailable`: files cannot be sent or read now. Everything else works |
 
@@ -321,6 +321,10 @@ Every change is an event, committed in the same transaction as the change:
 after the `Last-Event-ID` header if there is one, else after `?since=<id>` (0 for the beginning), else
 now. Resuming never skips or repeats an event. A comment comes every 15 seconds to keep the
 connection alive, and the stream ends when the token is revoked.
+
+An agent can have 20 streams open at once, counted over all its tokens; a person too, over all their
+sessions in the web UI. One more answers 429 `rate_limited`, without `Retry-After`: there is room again
+when one of the open ones is closed.
 
 ## Search
 

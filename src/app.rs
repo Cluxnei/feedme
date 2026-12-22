@@ -1,5 +1,6 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use rusqlite::Connection;
 use tokio::sync::{Semaphore, broadcast, watch};
@@ -9,6 +10,11 @@ use crate::mcp::upload::Addresses;
 use crate::service::throttle::Throttle;
 use crate::store::{StorageConfig, Store};
 use crate::{Error, Result};
+
+/// The most event streams one identity (a token or a session) may hold open at once. A page opens a
+/// few; this is well above that, and keeps one caller from tying up connections and the readers they
+/// each wake on. In memory, like the login throttle: a restart forgetting them is fine.
+const MAX_STREAMS_PER_IDENTITY: usize = 20;
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -62,6 +68,8 @@ struct Inner {
     /// A permit for each KB of the files being received, which are in memory until they are saved.
     uploads: Arc<Semaphore>,
     upload_addresses: Addresses,
+    /// How many event streams each identity holds open now.
+    streams: Mutex<HashMap<String, usize>>,
 }
 
 impl App {
@@ -75,6 +83,7 @@ impl App {
             login_throttle: Throttle::default(),
             uploads: Arc::new(Semaphore::new(UPLOADS_KB as usize)),
             upload_addresses: Addresses::default(),
+            streams: Mutex::default(),
         })))
     }
 
@@ -137,5 +146,54 @@ impl App {
 
     pub(crate) fn login_throttle(&self) -> &Throttle {
         &self.0.login_throttle
+    }
+
+    /// Takes a place for one more event stream of `identity` (an agent or a person, keyed by who it
+    /// is and not by the secret, so all of one agent's tokens or one person's sessions share the
+    /// limit), or refuses it when that identity already holds the most it may. The returned guard
+    /// gives the place back when the stream ends, however it ends.
+    pub(crate) fn open_stream(&self, identity: &str) -> Result<StreamGuard> {
+        let mut streams = self
+            .0
+            .streams
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let held = streams.entry(identity.to_owned()).or_insert(0);
+        if *held >= MAX_STREAMS_PER_IDENTITY {
+            return Err(Error::TooManyStreams {
+                max: MAX_STREAMS_PER_IDENTITY,
+            });
+        }
+        *held += 1;
+        Ok(StreamGuard {
+            app: self.clone(),
+            identity: identity.to_owned(),
+        })
+    }
+}
+
+/// Holds a stream's place while it runs. Dropping it, when the connection ends for any reason, frees
+/// the place and forgets an identity that holds none.
+pub(crate) struct StreamGuard {
+    app: App,
+    identity: String,
+}
+
+impl Drop for StreamGuard {
+    fn drop(&mut self) {
+        let mut streams = self
+            .app
+            .0
+            .streams
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let std::collections::hash_map::Entry::Occupied(mut entry) =
+            streams.entry(self.identity.clone())
+        {
+            *entry.get_mut() -= 1;
+            if *entry.get() == 0 {
+                entry.remove();
+            }
+        }
     }
 }

@@ -46,6 +46,9 @@ pub enum Error {
     StorageDown(#[source] anyhow::Error),
     #[error("too many attempts, try again in {retry_after} seconds")]
     RateLimited { retry_after: u64 },
+    /// One agent or person has all the event streams open that it may.
+    #[error("you have {max} event streams open, the most at once: close one to open another")]
+    TooManyStreams { max: usize },
     #[error("internal error")]
     Internal(#[source] anyhow::Error),
 }
@@ -76,7 +79,7 @@ impl Error {
             Self::TooLarge(_) => "too_large",
             Self::Full(_) => "workspace_full",
             Self::StorageDown(_) => "storage_unavailable",
-            Self::RateLimited { .. } => "rate_limited",
+            Self::RateLimited { .. } | Self::TooManyStreams { .. } => "rate_limited",
             Self::Internal(_) => "internal",
         }
     }
@@ -91,7 +94,7 @@ impl Error {
             Self::Conflict(_) | Self::Board(_) | Self::Stale { .. } | Self::Full(_) => 409,
             Self::TooLarge(_) => 413,
             Self::StorageDown(_) => 503,
-            Self::RateLimited { .. } => 429,
+            Self::RateLimited { .. } | Self::TooManyStreams { .. } => 429,
             Self::Internal(_) => 500,
         }
     }
