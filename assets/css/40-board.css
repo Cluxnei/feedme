@@ -1,4 +1,6 @@
 .board { display: flex; align-items: flex-start; gap: 12px; padding-bottom: 8px; overflow-x: auto; }
+/* To the very edges of the screen, so that a cut column reads as one that goes on. */
+.app .board { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); }
 .column { flex: 1 0 240px; max-width: 320px; }
 .column h2 { display: flex; gap: 6px; padding: 0 2px 8px; }
 .count { color: var(--muted); font-weight: 400; }
@@ -8,13 +10,18 @@
 .card-title { color: inherit; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
 .card-title:hover { text-decoration: underline; }
 .priority { color: var(--accent); font-size: 11px; font-weight: 600; }
-.card-foot { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.card-foot > * { white-space: nowrap; }
+.card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 @media (max-width: 640px) {
   .board { scroll-snap-type: x proximity; }
-  .column { flex-basis: 85%; scroll-snap-align: start; }
+  /* Leaves a good strip of the next one in sight. */
+  .column { flex-basis: 78%; scroll-snap-align: start; }
 }
+.card-when { display: flex; gap: 6px; margin-left: auto; }
+.card-when svg { width: 11px; height: 11px; margin-right: 3px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .key { color: var(--muted); font: 11px var(--mono); }
 .cards > .muted { padding: 0 2px; }
+.cards > .none { padding: 9px 10px; border: 1px dashed var(--line); border-radius: var(--radius); }
 
 .tabs { display: flex; gap: 4px; margin-bottom: 12px; overflow-x: auto; }
 .tabs a { flex: none; padding: 4px 8px; border-radius: 4px; color: var(--muted); text-decoration: none; }
@@ -28,8 +35,5 @@
 .claim { flex-wrap: nowrap; align-items: flex-start; }
 .card-section { max-width: 760px; margin-top: 18px; }
 .card-section > h2 { display: flex; gap: 6px; margin-bottom: 6px; }
-.links { display: grid; gap: 4px; }
-.links .row { flex-wrap: nowrap; }
-.links a { min-width: 0; overflow-wrap: anywhere; }
 .comment-form { display: grid; justify-items: start; gap: 8px; max-width: 760px; margin-top: 8px; }
 .comment-form textarea { resize: vertical; }

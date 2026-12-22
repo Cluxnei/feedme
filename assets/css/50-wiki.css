@@ -27,7 +27,8 @@
 .markdown pre { margin-bottom: 0; padding: 9px 10px; overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
 .markdown pre code { padding: 0; background: none; }
 .markdown table { display: block; overflow-x: auto; border-collapse: collapse; }
-.markdown :is(th, td) { padding: 4px 8px; border: 1px solid var(--line); text-align: left; }
+/* Words stay whole: a wide table scrolls. */
+.markdown :is(th, td) { padding: 4px 8px; overflow-wrap: break-word; border: 1px solid var(--line); text-align: left; }
 .markdown hr { border: 0; border-top: 1px solid var(--line); }
 
 .diff { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
@@ -73,10 +74,12 @@
 .crumbs a { color: var(--muted); text-decoration: none; }
 .crumbs a:hover { text-decoration: underline; }
 .page-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; max-width: 760px; margin-bottom: 14px; color: var(--muted); }
+.retitled { margin-bottom: 14px; overflow-wrap: anywhere; }
 .byline { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .notice { max-width: 72ch; margin-bottom: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.backlinks { max-width: 72ch; margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); }
-.backlinks ul { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+.around { max-width: 72ch; margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); }
+.around h2 { margin-bottom: 4px; }
+.around .inline { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 
 .page-list, .version-list { max-width: 760px; }
 .page-list li, .version-list li { display: grid; gap: 4px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
@@ -100,4 +103,7 @@
   .wiki-side::backdrop { background: rgb(0 0 0 / .35); }
   .wiki-side .tree { max-width: none; }
   .wiki-open { display: block; margin-bottom: 12px; }
+}
+@media (pointer: coarse) {
+  .tree a, .wiki-places a { padding-block: 7px; }
 }

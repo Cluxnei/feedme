@@ -28,6 +28,34 @@ pub fn status(status: Status) -> Html {
     html! { span class={ "status " (class) } { (label) } }
 }
 
+/// A card linked to what the page shows. `archived` ones keep their state.
+pub struct CardLink<'a> {
+    pub key: &'a str,
+    pub title: &'a str,
+    pub href: &'a str,
+    pub done: bool,
+    pub archived: bool,
+}
+
+pub fn card_link(card: &CardLink) -> Html {
+    html! {
+        li.row {
+            (status(if card.done { Status::Done } else { Status::Open }))
+            a href=(card.href) { (card.key) " " (card.title) }
+            @if card.archived { (tag("arquivado")) }
+        }
+    }
+}
+
+pub fn page_link(title: &str, href: &str, archived: bool) -> Html {
+    html! {
+        li.row {
+            a href=(href) { (title) }
+            @if archived { (tag("arquivada")) }
+        }
+    }
+}
+
 /// `há 5 min`, with the full date on hover. The script keeps it current with the same wording.
 pub fn relative_time(at: Timestamp) -> Html {
     let words = ago(Timestamp::now().0 - at.0).unwrap_or_else(|| at.date());
@@ -70,6 +98,29 @@ pub fn samples() -> Vec<Sample> {
                 div.row {
                     (status(Status::Open)) (status(Status::Working))
                     (status(Status::Blocked)) (status(Status::Done))
+                }
+            },
+        ),
+        (
+            "Cards e páginas ligados",
+            html! {
+                ul.links {
+                    (card_link(&CardLink {
+                        key: "FM-3",
+                        title: "Exportar uma página da wiki em markdown",
+                        href: "#",
+                        done: false,
+                        archived: false,
+                    }))
+                    (card_link(&CardLink {
+                        key: "FM-4",
+                        title: "Esquema do banco e migrações",
+                        href: "#",
+                        done: true,
+                        archived: true,
+                    }))
+                    (page_link("Relatório de carga", "#", false))
+                    (page_link("Plano antigo", "#", true))
                 }
             },
         ),

@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::access::{Access, Actor, Role};
+use super::board::cards::Link;
+use super::board::pages;
 use super::events::{EventActor, NewEvent};
 use super::search::Entry;
 use super::{check_labels, check_text, new_id, query_all};
@@ -85,11 +87,13 @@ pub struct PageInfo {
 }
 
 /// Enough to link to a page.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PageRef {
     pub id: String,
     pub slug: String,
     pub title: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
 }
 
 impl From<&PageInfo> for PageRef {
@@ -98,6 +102,7 @@ impl From<&PageInfo> for PageRef {
             id: info.id.clone(),
             slug: info.slug.clone(),
             title: info.title.clone(),
+            archived: info.archived_at.is_some(),
         }
     }
 }
@@ -116,6 +121,8 @@ pub enum View {
 pub struct PageView {
     #[serde(flatten)]
     pub info: PageInfo,
+    /// The cards linked to it.
+    pub cards: Vec<Link>,
     #[serde(flatten)]
     pub content: Content,
 }
@@ -152,6 +159,8 @@ pub struct NewPage {
     pub parent: Option<String>,
     /// None is after its siblings.
     pub position: Option<usize>,
+    /// A card to link it to, by id or key.
+    pub card: Option<String>,
 }
 
 /// A change to the content: a new title, and at most one of the ways to change the body.
@@ -247,6 +256,7 @@ fn ref_from_row(row: &Row) -> rusqlite::Result<PageRef> {
         id: row.get(0)?,
         slug: row.get(1)?,
         title: row.get(2)?,
+        archived: row.get(3)?,
     })
 }
 
@@ -289,6 +299,21 @@ fn find(connection: &Connection, access: &Access, reference: &str) -> Result<Cur
         })
         .optional()?
         .ok_or(Error::NotFound("page"))
+}
+
+/// The same page, for a module that links to it.
+pub(super) fn find_ref(
+    connection: &Connection,
+    access: &Access,
+    reference: &str,
+) -> Result<PageRef> {
+    let page = find(connection, access, reference)?;
+    Ok(PageRef {
+        id: page.id,
+        slug: page.slug,
+        title: page.title,
+        archived: page.archive_root.is_some(),
+    })
 }
 
 impl Current {
@@ -500,7 +525,11 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewPage) -> Result<Page
             "place": new.place, "parent": target.parent,
         });
         record(tx, &access, &id, "created", payload)?;
-        info(tx, &id)
+        let info = info(tx, &id)?;
+        if let Some(card) = &new.card {
+            pages::link_new(tx, &access, card, &(&info).into())?;
+        }
+        Ok(info)
     })
 }
 
@@ -518,6 +547,7 @@ pub fn get(app: &App, actor: &Actor, slug: &str, page: &str, view: View) -> Resu
         };
         Ok(PageView {
             info: info(connection, &page.id)?,
+            cards: pages::cards_of(connection, &page.id)?,
             content,
         })
     })
@@ -671,7 +701,7 @@ pub fn backlinks(
         let (after, after_id) = request.after::<(String, String)>()?.unzip();
         let rows = query_all(
             connection,
-            "SELECT p.id, p.slug, v.title FROM pages p
+            "SELECT p.id, p.slug, v.title, p.archived_at IS NOT NULL FROM pages p
              JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
              WHERE p.workspace_id = ?1 AND p.archived_at IS NULL AND p.id <> ?2
                AND p.id IN (SELECT l.source_id FROM page_names n JOIN page_links l ON l.target = n.name
@@ -706,12 +736,12 @@ pub fn linked_pages(
         let access = Access::require(connection, actor, slug, Role::Viewer)?;
         let rows = query_all(
             connection,
-            "SELECT p.id, p.slug, v.title, n.name FROM json_each(?2) wanted
+            "SELECT p.id, p.slug, v.title, p.archived_at IS NOT NULL, n.name FROM json_each(?2) wanted
              JOIN page_names n ON n.workspace_id = ?1 AND n.name = wanted.value
              JOIN pages p ON p.id = n.page_id
              JOIN page_versions v ON v.page_id = p.id AND v.number = p.version",
             (&access.workspace.id, names),
-            |row| Ok((row.get(3)?, ref_from_row(row)?)),
+            |row| Ok((row.get(4)?, ref_from_row(row)?)),
         )?;
         Ok(rows.into_iter().collect())
     })

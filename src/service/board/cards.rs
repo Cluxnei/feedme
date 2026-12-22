@@ -12,6 +12,7 @@ use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
 use crate::service::events::NewEvent;
 use crate::service::search::{Entry, to_fts};
+use crate::service::wiki::PageRef;
 use crate::service::{check_labels, check_text, new_id, query_all};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -37,6 +38,8 @@ pub struct Card {
     pub ready: bool,
     pub blocked_by: Vec<Link>,
     pub blocks: Vec<Link>,
+    /// The pages linked to it; see `pages`. Not those that its texts mention.
+    pub pages: Vec<PageRef>,
     /// The active claim.
     pub claim: Option<Claim>,
     /// The last claim, if it ran out and nobody took the card since.
@@ -63,13 +66,15 @@ pub struct CardColumn {
     pub kind: Kind,
 }
 
-/// The card at the other end of a dependency.
+/// A card that another one, or a page, is linked to.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Link {
     pub id: String,
     pub key: String,
     pub title: String,
     pub done: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
 }
 
 /// A card in as few tokens as say what it is. What is empty is left out.
@@ -164,7 +169,9 @@ fn select() -> String {
     let links = |this: &str, other: &str| {
         format!(
             "(SELECT json_group_array(json_object('id', b.id, 'key', b.key, 'title', b.title,
-                         'done', json(iif(bc.kind = 'done', 'true', 'false'))) ORDER BY b.id)
+                         'done', json(iif(bc.kind = 'done', 'true', 'false')),
+                         'archived', json(iif(b.archived_at IS NULL, 'false', 'true')))
+                     ORDER BY b.id)
               FROM card_dependencies d
               JOIN cards b ON b.id = d.{other} JOIN board_columns bc ON bc.id = b.column_id
               WHERE d.{this} = c.id)"
@@ -177,6 +184,12 @@ fn select() -> String {
                 bo.id AS board_id, bo.name AS board_name,
                 col.id AS column_id, col.name AS column_name, col.kind AS column_kind,
                 {READY} AS ready, {} AS blocked_by, {} AS blocks,
+                (SELECT json_group_array(json_object('id', p.id, 'slug', p.slug, 'title', v.title,
+                            'archived', json(iif(p.archived_at IS NULL, 'false', 'true')))
+                        ORDER BY p.id)
+                 FROM card_pages cp JOIN pages p ON p.id = cp.page_id
+                 JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
+                 WHERE cp.card_id = c.id) AS pages,
                 cl.agent_id, ca.name AS agent_name, cl.claimed_at, cl.expires_at, cl.lease_seconds,
                 cl.expiry_logged,
                 (SELECT count(*) FROM card_comments cc WHERE cc.card_id = c.id) AS comments
@@ -237,6 +250,7 @@ fn from_row(row: &Row, now: Timestamp) -> rusqlite::Result<Card> {
         ready: row.get("ready")?,
         blocked_by: serde_json::from_str(&json("blocked_by")?).unwrap_or_default(),
         blocks: serde_json::from_str(&json("blocks")?).unwrap_or_default(),
+        pages: serde_json::from_str(&json("pages")?).unwrap_or_default(),
         claim,
         expired_claim,
         comments: row.get("comments")?,
@@ -699,7 +713,13 @@ pub fn update(app: &App, actor: &Actor, slug: &str, card: &str, patch: CardPatch
         if let Some(person) = patch.assignee {
             next.assignee = match person {
                 None => None,
-                Some(person) => Some(find_person(tx, &access, "assignee", &person)?),
+                Some(person) => match find_person(tx, &access, "assignee", &person) {
+                    // Who has it already may keep it, even if gone from the workspace since.
+                    Err(Error::Invalid { .. }) if names_assignee(tx, &card, &person)? => {
+                        card.assignee.clone()
+                    }
+                    found => Some(found?),
+                },
             };
             if next.assignee != card.assignee {
                 let name = |person: &Option<Person>| person.as_ref().map(|p| p.name.clone());
@@ -792,6 +812,21 @@ pub fn update(app: &App, actor: &Actor, slug: &str, card: &str, patch: CardPatch
         }
         Ok(card)
     })
+}
+
+/// Whether this is an id or a name of the card's assignee, whoever else has the same name.
+fn names_assignee(connection: &Connection, card: &Card, reference: &str) -> Result<bool> {
+    let Some(assignee) = &card.assignee else {
+        return Ok(false);
+    };
+    if assignee.id == reference || assignee.name == reference {
+        return Ok(true);
+    }
+    Ok(connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE id = ?1 AND username = ?2)",
+        (&assignee.id, reference),
+        |row| row.get(0),
+    )?)
 }
 
 /// Notes that the card changed now, and gives it a new version if what changed is versioned.

@@ -1,5 +1,6 @@
 use maud::{Html, html};
 
+use super::brand::symbol;
 use super::{Sample, Who, avatar};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -47,7 +48,7 @@ pub fn navigation(shell: &Shell) -> Html {
     html! {
         header.shell {
             button.switcher type="button" popovertarget="workspaces" {
-                span.mark aria-hidden="true" {}
+                (symbol())
                 span.name { (name) }
                 span.chevron aria-hidden="true" {}
             }

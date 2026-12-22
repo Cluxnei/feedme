@@ -196,6 +196,7 @@ async fn design_and_assets_need_no_login() {
         "/design?theme=dark",
         "/assets/app.css",
         "/assets/live.js",
+        "/assets/favicon.svg",
         "/healthz",
     ] {
         let response = browser.request("GET", path, &[]).await;

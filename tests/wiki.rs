@@ -958,7 +958,7 @@ async fn the_pages() {
         ("pages/stream/versions", "/w/casa/pages/stream/diff?to=2"),
         ("pages/stream/versions/1", "Esta é uma versão antiga"),
         ("pages/stream/diff", "O que mudou na versão 2"),
-        ("pages/stream/diff?from=2&amp;to=2", "Nenhuma diferença"),
+        ("pages/stream/diff?from=2&amp;to=2", "O texto não mudou."),
         ("pages/stream/diff?from=0", "Tudo até a versão 2"),
         ("search?q=arquitetura", "página"),
     ] {

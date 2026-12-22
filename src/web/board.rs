@@ -19,7 +19,9 @@ use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::board::{self as view, priority};
 use crate::ui::comment::{comment, comment_form};
 use crate::ui::shell::{Nav, page_header};
-use crate::ui::{Status, Who, avatar, live_region, relative_time, status, tag};
+use crate::ui::{
+    CardLink, Status, Who, avatar, card_link, live_region, page_link, relative_time, status, tag,
+};
 use crate::{App, Result};
 
 /// Cards shown in a column. More than that and nobody reads them; the count tells the rest.
@@ -83,7 +85,7 @@ async fn load_board(app: &App, cx: &Cx, board: Option<String>) -> WebResult<(Boa
                 @if column.cards as usize > cards.len() {
                     p.muted { "e mais " (column.cards as usize - cards.len()) }
                 } @else if cards.is_empty() {
-                    p.muted { "Nenhum card" }
+                    p.muted.none { "Nenhum card" }
                 }
             }))
         }
@@ -122,6 +124,23 @@ fn priority_words(value: Priority) -> Option<&'static str> {
 
 fn card_path(ws: &str, reference: &str) -> String {
     format!("/w/{ws}/cards/{reference}")
+}
+
+/// Cards that others, or a page, are linked to.
+pub(super) fn card_links(ws: &str, links: &[Link]) -> Html {
+    html! {
+        ul.links {
+            @for link in links {
+                (card_link(&CardLink {
+                    key: &link.key,
+                    title: &link.title,
+                    href: &card_path(ws, &link.key),
+                    done: link.done,
+                    archived: link.archived,
+                }))
+            }
+        }
+    }
 }
 
 fn board_card(ws: &str, card: &Card) -> Html {
@@ -258,14 +277,7 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
             @if !links.is_empty() {
                 section.card-section {
                     h2 { (title) }
-                    ul.links {
-                        @for link in links {
-                            li.row {
-                                (status(if link.done { Status::Done } else { Status::Open }))
-                                a href=(card_path(cx.slug(), &link.key)) { (link.key) " " (link.title) }
-                            }
-                        }
-                    }
+                    (card_links(cx.slug(), links))
                 }
             }
         }
@@ -310,6 +322,16 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
         }
         (links("Bloqueado por", &card.blocked_by))
         (links("Bloqueia", &card.blocks))
+        @if !card.pages.is_empty() {
+            section.card-section {
+                h2 { "Páginas" }
+                ul.links {
+                    @for page in &card.pages {
+                        (page_link(&page.title, &wiki::page_url(cx.slug(), &page.slug), page.archived))
+                    }
+                }
+            }
+        }
         section.card-section aria-label="Comentários" {
             h2 { "Comentários" span.count { (card.comments) } }
             @if let Some(cursor) = &comments.next_cursor {
@@ -353,6 +375,7 @@ async fn history(app: &App, cx: &Cx, card: &Card) -> WebResult<Html> {
         let words = match preposition {
             "em " => "no card",
             "de " => "do card",
+            "a " => "ao card",
             _ => "o card",
         };
         html! { (words) }
@@ -432,7 +455,8 @@ fn expired(card: &Html) -> Html {
     html! { "ficou sem sinal e perdeu " (card) ": o claim expirou" }
 }
 
-/// A card's event. `card` names the card after a preposition with its space: `em `, `de ` or none.
+/// A card's event. `card` names the card after a preposition with its space: `em `, `de `, `a `
+/// or none.
 fn describe_card(ws: &str, event: &Event, card: &dyn Fn(&str) -> Html) -> Option<Html> {
     let payload = &event.payload;
     let text = |key: &str| payload[key].as_str().unwrap_or("?");
@@ -471,6 +495,14 @@ fn describe_card(ws: &str, event: &Event, card: &dyn Fn(&str) -> Html) -> Option
                 @if event.verb == "blocked" { "marcou " (card("")) " como bloqueado por " }
                 @else { "removeu o bloqueio " (card("de ")) " por " }
                 a href=(card_path(ws, part("key"))) { (part("key")) " " (part("title")) }
+            }
+        }
+        "page_linked" | "page_unlinked" => {
+            let part = |key: &str| payload["page"][key].as_str().unwrap_or("?");
+            let page = html! { a href=(wiki::page_url(ws, part("id"))) { (part("title")) } };
+            html! {
+                @if event.verb == "page_linked" { "vinculou a página " (page) " " (card("a ")) }
+                @else { "desvinculou a página " (page) " " (card("de ")) }
             }
         }
         _ => return None,

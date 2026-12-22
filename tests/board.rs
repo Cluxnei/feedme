@@ -15,7 +15,7 @@ use feedme::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
 use feedme::service::board::{Kind, Place, Priority, comments};
 use feedme::service::events::{self, Event, Filter};
-use feedme::service::{Actor, Role, agents, search, wiki, workspaces};
+use feedme::service::{Actor, Role, agents, members, search, users, wiki, workspaces};
 use feedme::{App, Config, Result};
 use serde_json::json;
 
@@ -643,6 +643,52 @@ fn each_change_is_an_event_that_reads_alone() {
     assert_eq!(changes["assignee"], json!({ "from": null, "to": "ana" }));
     assert_eq!(events[2].payload["to"], "Em andamento");
     assert_eq!(events[3].payload["blocker"]["key"], "CAS-2");
+}
+
+#[test]
+fn an_unchanged_assignee_may_be_gone() {
+    let w = World::new();
+    let app = &w.app;
+    w.agent("casa", "bot", Role::Member);
+    users::create(
+        app,
+        &Actor::System,
+        users::NewUser {
+            username: "bia".into(),
+            display_name: Some("Bia Reis".into()),
+            password: PASSWORD.into(),
+            is_admin: false,
+        },
+    )
+    .unwrap();
+    members::set(app, &w.root, "casa", "bia", Role::Member).unwrap();
+    let assign = |to: &str| CardPatch {
+        assignee: Some(Some(to.into())),
+        ..CardPatch::default()
+    };
+    let cards = ["bot", "bia"].map(|name| {
+        let key = add(&w, "Card").key;
+        update(&w, &w.ana, &key, assign(name)).unwrap()
+    });
+    agents::deactivate(app, &w.root, "casa", "bot").unwrap();
+    members::remove(app, &w.root, "casa", "bia").unwrap();
+
+    for (card, names) in cards.iter().zip([vec!["bot"], vec!["bia", "Bia Reis"]]) {
+        let id = card.assignee.as_ref().unwrap().id.as_str();
+        for name in names.into_iter().chain([id]) {
+            let patch = CardPatch {
+                title: Some(format!("Com {name}")),
+                ..assign(name)
+            };
+            let updated = update(&w, &w.ana, &card.key, patch).unwrap();
+            assert_eq!(updated.assignee, card.assignee);
+            let last = history(&w, card).pop().unwrap();
+            assert_eq!(last.payload["changes"]["assignee"], json!(null));
+        }
+    }
+    // Neither can be given another card.
+    assert_eq!(code(update(&w, &w.ana, "CAS-1", assign("bia"))), "invalid");
+    assert_eq!(code(update(&w, &w.ana, "CAS-2", assign("bot"))), "invalid");
 }
 
 #[test]

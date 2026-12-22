@@ -861,6 +861,7 @@ fn create_page(call: &Call, args: CreatePage) -> Result<String> {
         place: wiki_place(args.loose.unwrap_or(false)),
         parent: args.parent,
         position: args.position,
+        card: None,
     };
     let page = wiki::create(call.app, call.actor, call.ws, new)?;
     Ok(text::page(&page))

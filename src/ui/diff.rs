@@ -14,7 +14,7 @@ pub fn diff(old: &str, new: &str) -> Html {
     let groups = diff.grouped_ops(3);
     html! {
         @if groups.is_empty() {
-            p.muted { "Nenhuma diferença entre as versões." }
+            p.muted { "O texto não mudou." }
         } @else {
             div.diff {
                 table {
@@ -65,6 +65,6 @@ mod tests {
         assert!(html.contains("<mark>old</mark>"), "{html}");
         assert!(html.contains("<mark>new</mark>"), "{html}");
         assert!(!html.contains("<b>"));
-        assert!(diff("a", "a").into_string().contains("Nenhuma diferença"));
+        assert!(diff("a", "a").into_string().contains("O texto não mudou"));
     }
 }

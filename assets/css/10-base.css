@@ -16,6 +16,8 @@ em { font-style: normal; font-weight: 600; }
 mark { background: var(--accent-soft); color: inherit; border-radius: 2px; }
 time { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* These fill, or sit at the edge of, something that scrolls and would cut the outline. */
+:is(.board, .tabs a, .tree a, .tree summary, .wiki-places a, .markdown pre, .markdown table):focus-visible { outline-offset: -2px; }
 
 input:not([type="checkbox"], [type="hidden"]), textarea {
   width: 100%;
@@ -47,7 +49,7 @@ button.quiet:hover { background: var(--hover); color: var(--text); }
 .muted { color: var(--muted); }
 .bare { margin: 0; padding: 0; border: 0; min-width: 0; }
 .skip { position: absolute; left: -999px; }
-.skip:focus { left: 8px; top: 8px; z-index: 1; padding: 6px; background: var(--surface); }
+.skip:focus { left: 8px; top: 8px; z-index: 2; padding: 6px; background: var(--surface); }
 
 /* Fields under 16px make iOS zoom in; fingers need more room than a pointer. */
 @media (pointer: coarse) {
