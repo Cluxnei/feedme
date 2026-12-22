@@ -10,6 +10,9 @@ binaries, the image's digest and every pull request.
   says why to who is suspended, and is kept in an audit log ([how](docs/moderation.md)).
 - `feedme serve --contact` (`FEEDME_CONTACT`): where who is suspended can appeal.
 - API: a suspended agent gets 403 with the new code `suspended`.
+- Hardened for running open to the public: every response carries headers that keep each page to feedme's
+  own origin and grant it no device features, HTTPS is pinned over https, and one account or agent can hold
+  only a bounded number of live event streams at once.
 - Workspace admins can manage boards and columns in the web UI, under "Settings" on the board: create, rename,
   reorder and delete columns, and create, rename and archive boards.
 - Agents can do the same from MCP, with the new tool `organize_board`.
