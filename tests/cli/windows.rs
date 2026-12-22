@@ -16,7 +16,7 @@ use windows_sys::Win32::System::Console::{
 use windows_sys::Win32::System::Threading::{
     CREATE_NEW_CONSOLE, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, SW_HIDE, WM_CLOSE};
 
 use super::{Cli, Running, SOON, Server, serve_file, wait_for};
 
@@ -61,9 +61,13 @@ pub fn let_others_read(path: &Path) {
 
 const CLOSE: u32 = u32::MAX;
 
-/// Starts it in a console window of its own, as a person does.
+/// Starts it in a console window of its own, as a person does. Hidden, or Windows may give it to its
+/// Terminal, whose tabs are not windows to close from here.
 fn in_a_console(command: &mut Command) -> Running {
-    Running::of(command.creation_flags(CREATE_NEW_CONSOLE).spawn().unwrap())
+    // SAFETY: a plain call. Whoever started the tests may ignore Ctrl+C, which is inherited.
+    unsafe { SetConsoleCtrlHandler(None, 0) };
+    command.creation_flags(CREATE_NEW_CONSOLE);
+    Running::of(command.show_window(SW_HIDE as u16).spawn().unwrap())
 }
 
 /// Runs one of the helpers below, which are tests only so that this program has them.
@@ -84,15 +88,15 @@ impl Running {
     /// so another one goes there to do it.
     fn tell(&self, event: u32) {
         let [this, args @ ..] = helper("windows::tell_a_console");
-        let status = Command::new(this)
+        let output = Command::new(this)
             .args(args)
             .env("CONSOLE_OF", self.child.id().to_string())
             .env("EVENT", event.to_string())
-            .stdout(Stdio::null())
-            .status()
+            .output()
             .unwrap();
-        // Closing the window ends this one too.
-        assert!(status.success() || event == CLOSE);
+        // Not its exit code: closing the window ends it too.
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert!(said.contains("told it"), "{output:?}");
     }
 }
 
@@ -110,10 +114,14 @@ fn tell_a_console() {
         assert_ne!(AttachConsole(variable("CONSOLE_OF")), 0);
         let event = variable("EVENT");
         if event == CLOSE {
-            assert_ne!(PostMessageW(GetConsoleWindow(), WM_CLOSE, 0, 0), 0);
+            let window = GetConsoleWindow();
+            assert!(!window.is_null());
+            println!("told it");
+            assert_ne!(PostMessageW(window, WM_CLOSE, 0, 0), 0);
         } else {
             SetConsoleCtrlHandler(Some(stay), 1);
             assert_ne!(GenerateConsoleCtrlEvent(event, 0), 0);
+            println!("told it");
         }
     }
     std::thread::sleep(Duration::from_millis(500));

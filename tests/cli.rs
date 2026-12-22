@@ -971,7 +971,13 @@ fn work_lets_the_command_use_feedme_too() {
     };
     exposed.run(&["whoami"]).exits(2).says("--allow-http");
     let args = ["card", "work", &key, "--allow-http", "--", FEEDME, "whoami"];
-    assert!(exposed.run(&args).exits(0).out.starts_with("codex"));
+    let ran = exposed.run(&args);
+    if cfg!(windows) {
+        // Nothing answers at that address there, but it was allowed to try.
+        ran.exits(7).says("cannot reach http://0.0.0.0");
+    } else {
+        assert!(ran.exits(0).out.starts_with("codex"));
+    }
 }
 
 #[test]
