@@ -35,6 +35,8 @@ pub struct CommentForm<'a> {
     pub text: &'a str,
     /// Whether `text` was sent already and could not be taken.
     pub unsent: bool,
+    /// When the comment was last edited, if it was: a draft made from an older text is let go.
+    pub edited_at: Option<Timestamp>,
     /// For a comment that exists: the way back without changing it.
     pub cancel: Option<&'a str>,
 }
@@ -44,7 +46,7 @@ pub struct CommentForm<'a> {
 pub fn comment_form(lang: Language, form: &CommentForm) -> Html {
     let edits = form.cancel.is_some();
     html! {
-        form.comment-form method="post" action=(form.action) {
+        form.comment-form method="post" action=(form.action) data-edited=[form.edited_at.map(Timestamp::rfc3339)] {
             (csrf_field(form.csrf))
             input type="hidden" name="author" value=(form.author);
             p.notice role="status" hidden[!form.unsent] {
@@ -85,6 +87,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
             false => "",
         },
         unsent,
+        edited_at: None,
         cancel: None,
     };
     let by = |who| Author {

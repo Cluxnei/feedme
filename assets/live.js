@@ -149,7 +149,10 @@
     const field = form.elements.body;
     const key = `draft:${author}:${form.getAttribute('action')}`;
     const notice = form.querySelector('.notice');
-    const draft = localStorage[key];
+    // It starts with the version of the comment that it corrects, and does not come back over a newer one.
+    const version = `${form.dataset.edited ?? ''}\n`;
+    if (!localStorage[key]?.startsWith(version)) delete localStorage[key];
+    const draft = localStorage[key]?.slice(version.length);
     if (notice.hidden && draft && draft !== field.value) {
       field.value = draft;
       notice.hidden = false;
@@ -158,12 +161,14 @@
       if (came === '/login' || came === location.pathname) field.focus();
     }
     field.addEventListener('input', () => {
-      if (field.value) localStorage[key] = field.value;
+      if (field.value) localStorage[key] = version + field.value;
       else {
         delete localStorage[key];
         notice.hidden = true;
       }
     });
+    // Cancel, when correcting a comment.
+    form.querySelector('a')?.addEventListener('click', () => { delete localStorage[key]; });
     form.addEventListener('submit', () => { sessionStorage.sent = `${location.href} ${key}`; });
   }
   try { drafts(); } catch { /* A browser that stores nothing. */ }

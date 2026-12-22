@@ -165,6 +165,7 @@ async fn edit_page(
             author: &cx.session.user.id,
             text: unsent.unwrap_or(&comment.body),
             unsent: unsent.is_some(),
+            edited_at: comment.edited_at,
             cancel: Some(&format!("{path}#comment-{}", comment.id)),
         }))
     };

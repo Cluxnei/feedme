@@ -269,6 +269,7 @@ pub(super) async fn card_page(
                 author: &cx.session.user.id,
                 text: unsent.unwrap_or_default(),
                 unsent: unsent.is_some(),
+                edited_at: None,
                 cancel: None,
             }))
         } @else {

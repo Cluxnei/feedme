@@ -429,6 +429,7 @@ async fn people_correct_their_own_comments() {
     }
     let (_, page) = ana.get(&edit(&own)).await;
     assert_eq!(boxed(&page).as_deref(), Some("\nerado"));
+    assert!(!page.contains("data-edited"));
     let (_, form) = page.split_once("class=\"comment-form\"").unwrap();
     let form = [
         ("csrf", &*csrf(form)),
@@ -441,7 +442,9 @@ async fn people_correct_their_own_comments() {
     let list = list.unwrap().items;
     let edited = list.iter().find(|comment| comment.id == own).unwrap();
     assert_eq!(edited.body, "certo\nagora");
-    assert!(edited.edited_at.is_some());
+    // A draft in the browser is held to the text that it was made from.
+    let version = format!("data-edited=\"{}\"", edited.edited_at.unwrap().rfc3339());
+    assert!(ana.get(&edit(&own)).await.1.contains(&version));
 
     // Not somebody else's comment, not as a viewer, not from outside.
     for method in ["GET", "POST"] {
