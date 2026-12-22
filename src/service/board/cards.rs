@@ -411,9 +411,38 @@ pub fn list(
     })
 }
 
-/// The id of the card that `claims::claim` hands out: ready, not claimed, and not assigned to
-/// somebody else who is still around. By priority; then work that was started before work that was
-/// not; then as they are on the board.
+/// Which cards `:agent` can be handed: ready, not claimed, and not assigned to somebody else who is
+/// still around.
+fn available() -> String {
+    format!(
+        "c.workspace_id = :workspace AND {READY}
+           AND (cl.expires_at IS NULL OR cl.expires_at <= :now)
+           AND (c.assignee_id IS NULL OR c.assignee_id = :agent OR NOT EXISTS (
+                SELECT 1 FROM memberships
+                WHERE workspace_id = c.workspace_id AND user_id = c.assignee_id
+                UNION ALL
+                SELECT 1 FROM agents WHERE id = c.assignee_id AND deactivated_at IS NULL))"
+    )
+}
+
+/// How many cards the caller could claim, one after the other, without naming them.
+pub fn count_available(app: &App, actor: &Actor, slug: &str) -> Result<i64> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        Ok(connection.query_row(
+            &format!("SELECT count(*) {FROM} WHERE {}", available()),
+            named_params! {
+                ":workspace": access.workspace.id,
+                ":now": Timestamp::now(),
+                ":agent": actor.id(),
+            },
+            |row| row.get(0),
+        )?)
+    })
+}
+
+/// The id of the card that `claims::claim` hands out. By priority; then work that was started
+/// before work that was not; then as they are on the board.
 pub(super) fn next_ready(
     connection: &Connection,
     access: &Access,
@@ -423,17 +452,12 @@ pub(super) fn next_ready(
 ) -> Result<Option<String>> {
     let sql = format!(
         "SELECT c.id {FROM}
-         WHERE c.workspace_id = :workspace AND {READY}
-           AND (cl.expires_at IS NULL OR cl.expires_at <= :now)
+         WHERE {}
            AND (:board IS NULL OR bo.id = :board)
            AND (:label IS NULL OR EXISTS (SELECT 1 FROM json_each(c.labels) WHERE value = :label))
-           AND (c.assignee_id IS NULL OR c.assignee_id = :agent OR NOT EXISTS (
-                SELECT 1 FROM memberships
-                WHERE workspace_id = c.workspace_id AND user_id = c.assignee_id
-                UNION ALL
-                SELECT 1 FROM agents WHERE id = c.assignee_id AND deactivated_at IS NULL))
          ORDER BY c.priority DESC, col.kind = 'doing' DESC, bo.position, col.position, c.position
-         LIMIT 1"
+         LIMIT 1",
+        available()
     );
     Ok(connection
         .query_row(

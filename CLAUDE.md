@@ -2,7 +2,8 @@
 
 Agent-first board and wiki. Agents write through API/MCP/CLI; the web UI is for people to follow along,
 and its only writes are login and commenting. docs/architecture.md says how it fits together,
-docs/api.md is the API; docs/configuration.md and docs/operations.md are for who runs it.
+docs/api.md is the API and docs/mcp.md the MCP server; docs/configuration.md and docs/operations.md are
+for who runs it.
 
 UI copy is Brazilian Portuguese. Code, comments, API and docs are English.
 
@@ -27,8 +28,8 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 | `src/service/` | The domain. Independent of HTTP, synchronous, checks every permission |
 | `src/api/` | JSON under `/api/v1`, bearer tokens |
 | `src/web/` | Pages under `/w/{ws}/`, session cookie |
-| `src/mcp/` | MCP server. A stub |
-| `src/cli/` | `serve`, and `admin` on the database file |
+| `src/mcp/` | MCP server at `/mcp`: `tools.rs` over `service`, answers in `text.rs`. docs/mcp.md |
+| `src/cli/` | `serve`, `admin` on the database file, and `mcp`, a stdio bridge to a server's `/mcp` |
 | `src/ui/` | Design system: functions from data to markup, no database |
 | `src/http.rs` | Joins the surfaces; the SSE stream both `api` and `web` serve |
 | `src/db.rs`, `src/app.rs` | Transactions; `App`, which every service function takes |
@@ -67,7 +68,10 @@ should not need to change.
    markup at `url`. Give items a stable `id`. Keep forms outside the region.
 6. **Components**: `src/ui/<name>.rs` with `samples()`, listed in `ui::samples()` to be on /design. Styles
    in `assets/css/40-board.css` or `50-wiki.css`, using the tokens in `00-tokens.css`.
-7. **Tests**: at least permissions per role, isolation from the other workspace, and the event recorded.
+7. **MCP**: an agent needs it? Extend a tool in `src/mcp/tools.rs` before adding one: every definition
+   is in the context of every session, and a test caps their size. Answers go through `text.rs`, with what
+   people wrote last or indented. Say what to do next about new refusals in `advise`.
+8. **Tests**: at least permissions per role, isolation from the other workspace, and the event recorded.
 
 A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`, `web/mod.rs`, and in
 `describe` and `result` (`web/activity.rs`, `web/search.rs`).

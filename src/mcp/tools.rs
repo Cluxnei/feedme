@@ -1,0 +1,1003 @@
+//! The tools. Each is its arguments, whose comments are what the model reads about them, a function
+//! over `service`, and its line in `ALL`. Few and broad: every definition is in the context of every
+//! session of every agent.
+//!
+//! One call makes one change, in one transaction. Where a tool offers several that the service makes
+//! apart, it takes one at a time, so that no answer has to say which half was done.
+
+use std::fmt::Write;
+use std::sync::LazyLock;
+
+use rmcp::model::{JsonObject, Tool as Definition, ToolAnnotations};
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+use super::{schema, text};
+use crate::page::{Page, PageRequest};
+use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
+use crate::service::board::claims::{self, ClaimRequest};
+use crate::service::board::{Kind, Place, Priority, boards, comments};
+use crate::service::wiki::{
+    self, Content, Edit, Move, NewPage, NewSection, Replace, Restore, View,
+};
+use crate::service::{Actor, agents, events, search, workspaces};
+use crate::{App, Error, Result};
+
+/// Who is calling, and from where.
+pub struct Call<'a> {
+    pub app: &'a App,
+    pub actor: &'a Actor,
+    pub me: &'a agents::Agent,
+    pub ws: &'a str,
+}
+
+type Run = dyn Fn(&Call, JsonObject) -> Result<String> + Send + Sync;
+
+pub struct Tool {
+    pub definition: Definition,
+    pub run: Box<Run>,
+}
+
+/// What a tool does to the workspace, for clients that ask before some calls.
+enum Effect {
+    Reads,
+    Adds,
+    /// Changes what is there; `true` if doing it twice is the same as once.
+    Changes(bool),
+}
+
+fn tool<A: DeserializeOwned + JsonSchema + 'static>(
+    name: &'static str,
+    effect: Effect,
+    description: &'static str,
+    run: fn(&Call, A) -> Result<String>,
+) -> Tool {
+    let mut hints = ToolAnnotations::new();
+    // Nothing outside feedme is ever touched.
+    hints.open_world_hint = Some(false);
+    match effect {
+        Effect::Reads => hints.read_only_hint = Some(true),
+        // Everything is kept in history or can be put back, but clients take "destructive" to mean
+        // more than adding.
+        Effect::Adds => hints.destructive_hint = Some(false),
+        Effect::Changes(idempotent) => {
+            hints.destructive_hint = Some(true);
+            hints.idempotent_hint = Some(idempotent);
+        }
+    }
+    let definition = Definition::new(name, description, schema::of::<A>()).with_annotations(hints);
+    let run = move |call: &Call, arguments: JsonObject| {
+        let arguments = serde_json::from_value(Value::Object(arguments))
+            .map_err(|error| Error::BadRequest(format!("wrong arguments: {error}")))?;
+        run(call, arguments)
+    };
+    Tool {
+        definition,
+        run: Box::new(run),
+    }
+}
+
+pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
+    use Effect::{Adds, Changes, Reads};
+    vec![
+        tool(
+            "overview",
+            Reads,
+            "Start here. Who you are, your role, the boards with their columns, the cards you hold, \
+             how many are ready, and the wiki's top pages.",
+            overview,
+        ),
+        tool(
+            "search",
+            Reads,
+            "Find cards and pages by words: titles, text and comments. Every word must match.",
+            search,
+        ),
+        tool(
+            "activity",
+            Reads,
+            "What happened, newest first: in the workspace, to one card, to one page (its versions \
+             too), or by one agent.",
+            activity,
+        ),
+        tool(
+            "list_cards",
+            Reads,
+            "Cards by state, one line each, grouped by column. To find one by words use search; to \
+             start work use claim_card.",
+            list_cards,
+        ),
+        tool(
+            "get_card",
+            Reads,
+            "One card in full: description, claim, blockers and latest comments.",
+            get_card,
+        ),
+        tool(
+            "create_card",
+            Adds,
+            "Add a card for work to be done.",
+            create_card,
+        ),
+        tool(
+            "update_card",
+            Changes(true),
+            "Change a card's fields, move or archive it, or add or remove a blocker. What you leave \
+             out stays. While another agent holds the card, only labels, priority and place can \
+             change. To finish a card you hold use update_claim.",
+            update_card,
+        ),
+        tool(
+            "comment_on_card",
+            Adds,
+            "Tell people and agents about a card's progress, decisions, problems or result.",
+            comment_on_card,
+        ),
+        tool(
+            "claim_card",
+            // Without `card`, each call takes another one.
+            Changes(false),
+            "Take a card to work on, so nobody else does, and read it in full. Without `card`, the \
+             next ready one by priority. It moves to the doing column.",
+            claim_card,
+        ),
+        tool(
+            "update_claim",
+            Changes(false),
+            "For a card you hold. heartbeat: still working, renew the lease. complete: done, move it \
+             to the done column. release: stop, leave it for others.",
+            update_claim,
+        ),
+        tool(
+            "list_pages",
+            Reads,
+            "The wiki's tree: slugs and titles. With loose, label or archived, a flat list instead, \
+             latest change first.",
+            list_pages,
+        ),
+        tool(
+            "read_page",
+            Reads,
+            "A wiki page's text, its outline, one section, an old version, or what changed between \
+             two versions. For a long page read the outline first.",
+            read_page,
+        ),
+        tool(
+            "create_page",
+            Adds,
+            "Write a new wiki page. Search first: editing the page there is beats a second one.",
+            create_page,
+        ),
+        tool(
+            "edit_page",
+            Changes(false),
+            "Change a page's text: a new title, one of append, replace, section, body and restore, or \
+             both. Prefer the smallest. Each edit is a version.",
+            edit_page,
+        ),
+        tool(
+            "organize_page",
+            Changes(true),
+            "Move a page in the tree, archive it, or change its slug or labels: one of these a call.",
+            organize_page,
+        ),
+    ]
+});
+
+/// What went wrong and what to do about it.
+pub fn advise(tool: &str, error: &Error) -> String {
+    let next = match error {
+        Error::Stale { base, .. } if tool == "edit_page" => {
+            return format!(
+                "{error}. See what changed with read_page diff_from={base}, then edit again with the \
+                 current base_version"
+            );
+        }
+        Error::Stale { current, .. } => {
+            return format!(
+                "{error}. Read it again with get_card, then retry with version={current} if your \
+                 change still holds"
+            );
+        }
+        Error::NotFound("card") => "search or list_cards finds its key",
+        Error::NotFound("page") => "search or list_pages finds its slug",
+        Error::NotFound("version") => "activity with `page` lists its versions",
+        Error::NotFound("board" | "column") => "overview lists the boards and their columns",
+        Error::NotFound("blocker") => "get_card lists the blockers it has",
+        Error::Invalid {
+            field: "section", ..
+        } => "read_page with outline=true lists the headings",
+        Error::Invalid {
+            field: "replace", ..
+        } => "copy `old` exactly from read_page",
+        Error::Forbidden(_) => "an admin of the workspace can change your role or do it",
+        Error::Conflict(_) if tool == "claim_card" => {
+            "without `card`, claim_card takes the next ready one"
+        }
+        Error::Conflict(_) if tool == "update_claim" => {
+            "claim_card takes it if it is free; until then, do not go on with it"
+        }
+        Error::Unauthenticated => "your token was revoked: ask your user for another",
+        Error::Internal(_) => "it is feedme's fault, not yours: try once more, then tell your user",
+        _ => return error.to_string(),
+    };
+    format!("{error}. Next: {next}")
+}
+
+fn bad(message: &str) -> Error {
+    Error::BadRequest(message.into())
+}
+
+fn request(limit: Option<usize>, default: usize, cursor: Option<String>) -> PageRequest {
+    PageRequest {
+        limit: Some(limit.unwrap_or(default)),
+        cursor,
+    }
+}
+
+/// How many items to ask for at first.
+fn limit(asked: Option<usize>, default: usize) -> usize {
+    asked.unwrap_or(default).clamp(1, 100)
+}
+
+/// `head`, then the part of `text` that fits.
+fn with_text(head: &str, text: &str, offset: Option<usize>) -> String {
+    let (notice, part) = text::cut(text, offset.unwrap_or(0));
+    format!("{head}\n{notice}\n{part}")
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Overview {}
+
+fn overview(call: &Call, _: Overview) -> Result<String> {
+    let &Call { app, actor, me, ws } = call;
+    let access = workspaces::get(app, actor, ws)?;
+    let mut out = format!(
+        "you: {} (agent, {}) in {}\n",
+        me.name,
+        access.role.as_str(),
+        access.workspace.name
+    );
+    // Everything here is bounded so that the whole stays under `text::MAX`.
+    let boards = boards::list(app, actor, ws, &request(None, 20, None))?;
+    let mut shown = 0;
+    for board in &boards.items {
+        let columns = board.columns.iter().map(|column| {
+            let (name, kind, cards) = (&column.name, column.kind.as_str(), column.cards);
+            format!("{name} ({kind}) {cards}")
+        });
+        let columns = columns.collect::<Vec<_>>().join(" | ");
+        let line = text::clip(&format!("board {}: {columns}", board.name), 1000);
+        if out.chars().count() + line.chars().count() > 5000 {
+            break;
+        }
+        writeln!(out, "{line}").unwrap();
+        shown += 1;
+    }
+    if shown < boards.items.len() || boards.next_cursor.is_some() {
+        out.push_str("and more boards\n");
+    }
+
+    let available = cards::count_available(app, actor, ws)?;
+    writeln!(out, "ready to claim: {available}").unwrap();
+    out.push_str("you hold:");
+    let (mut held, mut cursor) = (0, None);
+    loop {
+        let filter = CardFilter {
+            claimed: Some(true),
+            ..CardFilter::default()
+        };
+        let claimed = cards::list(app, actor, ws, &filter, &request(None, 100, cursor))?;
+        for card in &claimed.items {
+            if let Some(claim) = card.claim.as_ref().filter(|claim| claim.agent.id == me.id) {
+                held += 1;
+                if held <= 20 {
+                    let (key, left) = (&card.key, text::left(claim));
+                    write!(out, "\n  {key}, {left} — {}", card.title).unwrap();
+                }
+            }
+        }
+        cursor = claimed.next_cursor;
+        if cursor.is_none() {
+            break;
+        }
+    }
+    match held {
+        0 => out.push_str(" no card\n"),
+        1..=20 => out.push('\n'),
+        _ => writeln!(out, "\n  and {} more: list_cards claimed=true", held - 20).unwrap(),
+    }
+
+    let tree = wiki::tree(app, actor, ws)?;
+    let mut lines = Vec::new();
+    text::tree(&tree, 0, &mut lines);
+    write!(out, "wiki: {} pages", lines.len()).unwrap();
+    for page in tree.iter().take(20) {
+        write!(out, "\n  {} — {}", page.slug, page.title).unwrap();
+    }
+    if tree.len() > 20 {
+        out.push_str("\n  and more: list_pages");
+    }
+    Ok(out)
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum Found {
+    Card,
+    Page,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Search {
+    query: String,
+    /// Only these
+    kind: Option<Found>,
+    /// Up to 100, default 10
+    limit: Option<usize>,
+    /// From the previous answer
+    cursor: Option<String>,
+}
+
+fn search(call: &Call, args: Search) -> Result<String> {
+    let &Call { app, actor, ws, .. } = call;
+    let kind = args.kind.map(|kind| match kind {
+        Found::Card => "card",
+        Found::Page => "page",
+    });
+    let fetch = |limit| {
+        let page = request(Some(limit), limit, args.cursor.clone());
+        let found = search::search(app, actor, ws, &args.query, kind, &page)?;
+        // A page answers to its id as well as to its slug, in links too, so this looks the slugs up.
+        let links: String = found
+            .items
+            .iter()
+            .filter(|hit| hit.kind == "page")
+            .map(|hit| format!("[[{}]] ", hit.id))
+            .collect();
+        let mut slugs = wiki::linked_pages(app, actor, ws, &links)?;
+        let items = found.items.into_iter().map(|hit| {
+            let slug = slugs.remove(&hit.id).map(|page| page.slug);
+            (hit, slug)
+        });
+        Ok(Page {
+            items: items.collect(),
+            next_cursor: found.next_cursor,
+        })
+    };
+    let line = |(hit, slug): &(search::Hit, Option<String>), out: &mut String| {
+        // A card's title starts with its key.
+        let slug = slug.as_ref().map(|slug| format!("{slug} — "));
+        let slug = slug.unwrap_or_default();
+        write!(out, "{} {slug}{}", hit.kind, hit.title).unwrap();
+        let snippet: String = hit.snippet.parts().map(|(_, text)| text).collect();
+        let snippet = snippet.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !snippet.is_empty() {
+            // Its 24 words can be of any length.
+            write!(out, "\n  {}", text::clip(&snippet, 300)).unwrap();
+        }
+    };
+    text::list(limit(args.limit, 10), "nothing found", fetch, || line)
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Activity {
+    /// Only this card's, by key
+    card: Option<String>,
+    /// Only this page's, by slug
+    page: Option<String>,
+    /// Only what this agent did, by name
+    agent: Option<String>,
+    /// Up to 100, default 20
+    limit: Option<usize>,
+    /// From the previous answer
+    cursor: Option<String>,
+}
+
+fn activity(call: &Call, args: Activity) -> Result<String> {
+    let &Call { app, actor, ws, .. } = call;
+    let subject_id = match (args.card, args.page) {
+        (Some(_), Some(_)) => return Err(bad("give card or page, not both")),
+        (Some(card), None) => Some(cards::get(app, actor, ws, &card)?.id),
+        (None, Some(page)) => Some(wiki::get(app, actor, ws, &page, View::Outline)?.info.id),
+        (None, None) => None,
+    };
+    let agent = match args.agent {
+        None => None,
+        Some(name) => Some(agents::get(app, actor, ws, &name)?.id),
+    };
+    let filter = events::Filter {
+        actor: agent,
+        subject_type: None,
+        subject_id,
+    };
+    let fetch = |limit| {
+        let page = request(Some(limit), limit, args.cursor.clone());
+        events::list(app, actor, ws, &filter, &page)
+    };
+    text::list(limit(args.limit, 20), "nothing yet", fetch, || text::event)
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ListCards {
+    /// The kind of column they are in
+    kind: Option<Kind>,
+    /// A column's name
+    column: Option<String>,
+    board: Option<String>,
+    label: Option<String>,
+    /// An agent or a person, by name
+    assignee: Option<String>,
+    /// Not done, and nothing blocks it
+    ready: Option<bool>,
+    /// An agent is working on it
+    claimed: Option<bool>,
+    /// The archived ones instead
+    archived: Option<bool>,
+    /// Up to 100, default 30
+    limit: Option<usize>,
+    /// From the previous answer
+    cursor: Option<String>,
+}
+
+fn list_cards(call: &Call, args: ListCards) -> Result<String> {
+    let filter = CardFilter {
+        board: args.board,
+        column: args.column,
+        kind: args.kind,
+        label: args.label,
+        assignee: args.assignee,
+        ready: args.ready,
+        claimed: args.claimed,
+        q: None,
+        archived: args.archived.unwrap_or(false),
+    };
+    let fetch = |limit| {
+        let page = request(Some(limit), limit, args.cursor.clone());
+        cards::list(call.app, call.actor, call.ws, &filter, &page)
+    };
+    let lines = || {
+        let mut last = String::new();
+        move |card: &Card, out: &mut String| {
+            if card.column.id != last {
+                writeln!(out, "# {}", text::column(card)).unwrap();
+                last.clone_from(&card.column.id);
+            }
+            text::card_line(card, out);
+        }
+    };
+    text::list(limit(args.limit, 30), "no cards", fetch, lines)
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct GetCard {
+    /// Its key, like FM-12
+    card: String,
+    /// How many comments, up to 100, default 5
+    comments: Option<usize>,
+    /// Only the older comments, from the previous answer
+    comments_cursor: Option<String>,
+    /// Go on from this character of a long answer
+    offset: Option<usize>,
+}
+
+fn get_card(call: &Call, args: GetCard) -> Result<String> {
+    let &Call { app, actor, me, ws } = call;
+    let only_comments = args.comments_cursor.is_some();
+    let page = request(args.comments, 5, args.comments_cursor);
+    let comments = comments::list(app, actor, ws, &args.card, &page)?;
+    let whole = if only_comments {
+        text::comments(&comments)
+    } else {
+        text::card(&cards::get(app, actor, ws, &args.card)?, &me.id, &comments)
+    };
+    let (notice, part) = text::cut(&whole, args.offset.unwrap_or(0));
+    Ok(notice + part)
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct CreateCard {
+    /// One line
+    title: String,
+    /// What is wanted and how to know it is done
+    description: Option<String>,
+    labels: Option<Vec<String>>,
+    priority: Option<Priority>,
+    /// An agent or a person, by name. Others will not be handed the card
+    assignee: Option<String>,
+    /// Default: the first board
+    board: Option<String>,
+    /// Default: the first todo column
+    column: Option<String>,
+    /// "top", "bottom" (default), "before FM-3" or "after FM-3"
+    place: Option<String>,
+    /// Keys of the cards to be done first
+    blocked_by: Option<Vec<String>>,
+}
+
+fn place(text: &str) -> Result<Place> {
+    match text.split_once(' ') {
+        None if text == "top" => Ok(Place::Top),
+        None if text == "bottom" => Ok(Place::Bottom),
+        Some(("before", key)) => Ok(Place::Before(key.trim().into())),
+        Some(("after", key)) => Ok(Place::After(key.trim().into())),
+        _ => Err(Error::invalid(
+            "place",
+            "use top, bottom, before <key> or after <key>",
+        )),
+    }
+}
+
+fn create_card(call: &Call, args: CreateCard) -> Result<String> {
+    let new = NewCard {
+        title: args.title,
+        description: args.description.unwrap_or_default(),
+        labels: args.labels.unwrap_or_default(),
+        priority: args.priority.unwrap_or_default(),
+        assignee: args.assignee,
+        board: args.board,
+        column: args.column,
+        place: args.place.as_deref().map(place).transpose()?,
+        blocked_by: args.blocked_by.unwrap_or_default(),
+    };
+    let card = cards::create(call.app, call.actor, call.ws, new)?;
+    Ok(text::card_changed(&card))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct UpdateCard {
+    /// Its key, like FM-12
+    card: String,
+    /// The version you read: refuses the change if the card has moved on
+    version: Option<i64>,
+    title: Option<String>,
+    /// Replaces the whole text
+    description: Option<String>,
+    /// Replaces them all
+    labels: Option<Vec<String>>,
+    priority: Option<Priority>,
+    /// An agent or a person, by name; "" for nobody
+    assignee: Option<String>,
+    /// Move it to this column
+    column: Option<String>,
+    /// "top", "bottom", "before FM-3" or "after FM-3"
+    place: Option<String>,
+    archived: Option<bool>,
+    /// Key of a card to be done first. Goes alone, with `card`
+    add_blocker: Option<String>,
+    /// Goes alone, with `card`
+    remove_blocker: Option<String>,
+}
+
+fn update_card(call: &Call, args: UpdateCard) -> Result<String> {
+    let &Call { app, actor, ws, .. } = call;
+    let patch = CardPatch {
+        version: args.version,
+        title: args.title,
+        description: args.description,
+        labels: args.labels,
+        priority: args.priority,
+        assignee: args
+            .assignee
+            .map(|name| Some(name).filter(|name| !name.is_empty())),
+        column: args.column,
+        place: args.place.as_deref().map(place).transpose()?,
+        archived: args.archived,
+    };
+    let patches = patch.version.is_some()
+        || patch.title.is_some()
+        || patch.description.is_some()
+        || patch.labels.is_some()
+        || patch.priority.is_some()
+        || patch.assignee.is_some()
+        || patch.column.is_some()
+        || patch.place.is_some()
+        || patch.archived.is_some();
+    let card = match (args.add_blocker, args.remove_blocker) {
+        (None, None) if patches => cards::update(app, actor, ws, &args.card, patch)?,
+        (Some(blocker), None) if !patches => {
+            cards::add_blocker(app, actor, ws, &args.card, &blocker)?
+        }
+        (None, Some(blocker)) if !patches => {
+            cards::remove_blocker(app, actor, ws, &args.card, &blocker)?
+        }
+        (None, None) => return Err(bad("say what to change")),
+        _ => {
+            return Err(bad(
+                "nothing was changed: add_blocker and remove_blocker each go in a call of their own",
+            ));
+        }
+    };
+    Ok(text::card_changed(&card))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct CommentOnCard {
+    /// Its key, like FM-12
+    card: String,
+    /// Markdown
+    body: String,
+}
+
+fn comment_on_card(call: &Call, args: CommentOnCard) -> Result<String> {
+    comments::create(call.app, call.actor, call.ws, &args.card, args.body)?;
+    Ok("commented".into())
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ClaimCard {
+    /// This one, by key. Leave out for the next ready one
+    card: Option<String>,
+    /// Next one with this label
+    label: Option<String>,
+    /// Next one on this board
+    board: Option<String>,
+    /// 60 to 14400, default 900
+    lease_seconds: Option<i64>,
+}
+
+fn claim_card(call: &Call, args: ClaimCard) -> Result<String> {
+    let &Call { app, actor, me, ws } = call;
+    let claim = ClaimRequest {
+        card: args.card,
+        label: args.label,
+        board: args.board,
+        lease_seconds: args.lease_seconds,
+    };
+    let Some(card) = claims::claim(app, actor, ws, claim)? else {
+        return Ok(
+            "no card is ready for you. list_cards kind=todo shows what waits, and for what".into(),
+        );
+    };
+    let comments = comments::list(app, actor, ws, &card.id, &request(None, 5, None))?;
+    let whole = text::card(&card, &me.id, &comments);
+    let (notice, part) = text::cut(&whole, 0);
+    let notice = notice.replace("for the rest, ", "for the rest, get_card ");
+    Ok(notice + part)
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum Action {
+    Heartbeat,
+    Complete,
+    Release,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct UpdateClaim {
+    /// Its key, like FM-12
+    card: String,
+    action: Action,
+    /// For heartbeat: a new lease, 60 to 14400. Default: as long as before
+    lease_seconds: Option<i64>,
+}
+
+fn update_claim(call: &Call, args: UpdateClaim) -> Result<String> {
+    let &Call { app, actor, ws, .. } = call;
+    if args.lease_seconds.is_some() && !matches!(args.action, Action::Heartbeat) {
+        return Err(bad("lease_seconds goes with heartbeat only"));
+    }
+    let card = match args.action {
+        Action::Heartbeat => {
+            let claim = claims::heartbeat(app, actor, ws, &args.card, args.lease_seconds)?;
+            return Ok(format!("still yours, {}", text::left(&claim)));
+        }
+        Action::Complete => claims::complete(app, actor, ws, &args.card)?,
+        Action::Release => claims::release(app, actor, ws, &args.card)?,
+    };
+    Ok(text::card_changed(&card))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ListPages {
+    /// true: the pages outside the tree; false: those in it
+    loose: Option<bool>,
+    label: Option<String>,
+    /// The archived ones instead
+    archived: Option<bool>,
+    /// Up to 100 (500 of the tree), default 30 (200)
+    limit: Option<usize>,
+    /// From the previous answer
+    cursor: Option<String>,
+}
+
+fn list_pages(call: &Call, args: ListPages) -> Result<String> {
+    let &Call { app, actor, ws, .. } = call;
+    if args.loose.is_some() || args.label.is_some() || args.archived.is_some() {
+        let filter = wiki::Filter {
+            place: args.loose.map(wiki_place),
+            label: args.label,
+            archived: args.archived.unwrap_or(false),
+        };
+        let fetch = |limit| {
+            let page = request(Some(limit), limit, args.cursor.clone());
+            wiki::list(app, actor, ws, &filter, &page)
+        };
+        return text::list(limit(args.limit, 30), "no pages", fetch, || text::page_line);
+    }
+    let mut lines = Vec::new();
+    text::tree(&wiki::tree(app, actor, ws)?, 0, &mut lines);
+    if lines.is_empty() {
+        return Ok("the wiki has no pages yet".into());
+    }
+    let from: usize = match args.cursor {
+        None => 0,
+        Some(cursor) => cursor.parse().map_err(|_| bad("invalid cursor"))?,
+    };
+    let limit = args.limit.unwrap_or(200).clamp(1, 500);
+    let (mut out, mut size, mut next) = (String::new(), 0, from);
+    for line in lines.iter().skip(from).take(limit) {
+        size += line.chars().count() + 1;
+        if size > text::MAX {
+            break;
+        }
+        writeln!(out, "{line}").unwrap();
+        next += 1;
+    }
+    if next < lines.len() {
+        write!(out, "more, of {}: cursor={next}", lines.len()).unwrap();
+    }
+    Ok(out.trim_end().to_owned())
+}
+
+fn wiki_place(loose: bool) -> wiki::Place {
+    if loose {
+        wiki::Place::Loose
+    } else {
+        wiki::Place::Wiki
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ReadPage {
+    /// Its slug
+    page: String,
+    /// Only the headings, each with its #anchor and size in characters
+    outline: Option<bool>,
+    /// Only what is under this heading, by text or anchor
+    section: Option<String>,
+    /// This version instead of the current one
+    version: Option<i64>,
+    /// The changes since this version, as a unified diff, up to `version`
+    diff_from: Option<i64>,
+    /// Go on from this character of a long answer
+    offset: Option<usize>,
+}
+
+fn read_page(call: &Call, args: ReadPage) -> Result<String> {
+    let &Call { app, actor, ws, .. } = call;
+    let (page, offset) = (args.page.as_str(), args.offset);
+    let outline = args.outline == Some(true);
+    let views = [
+        outline,
+        args.section.is_some(),
+        args.version.is_some() || args.diff_from.is_some(),
+    ];
+    if views.into_iter().filter(|asked| *asked).count() > 1 {
+        return Err(bad(
+            "give one of outline, section and version or diff_from: the first two read the current \
+             version",
+        ));
+    }
+    if let Some(from) = args.diff_from {
+        let changes = wiki::compare(app, actor, ws, page, Some(from), args.version)?;
+        let to = &changes.to.info;
+        let mut head = format!(
+            "{page} v{from} → v{}, current v{}",
+            to.version, changes.current
+        );
+        if let Some(from) = &changes.from
+            && from.info.title != to.title
+        {
+            write!(head, "\ntitle: {} → {}", from.info.title, to.title).unwrap();
+        }
+        let diff = changes.unified();
+        let diff = if diff.is_empty() { "same text" } else { &diff };
+        return Ok(with_text(&head, diff, offset));
+    }
+    if let Some(number) = args.version {
+        let version = wiki::version(app, actor, ws, page, number)?;
+        let head = text::version(page, &version.info);
+        return Ok(with_text(&head, &version.body, offset));
+    }
+    let view = match args.section {
+        Some(section) => View::Section(section),
+        None if outline => View::Outline,
+        None => View::Full,
+    };
+    let read = wiki::get(app, actor, ws, page, view)?;
+    let mut head = text::page(&read.info);
+    let body = match read.content {
+        Content::Body(body) if body.is_empty() => "empty".into(),
+        Content::Body(body) => body,
+        Content::Outline(headings) => text::outline(&headings),
+        Content::Section(section) => {
+            write!(head, "\nsection: {}", section.heading.heading).unwrap();
+            section.body
+        }
+    };
+    Ok(with_text(&head, &body, offset))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct CreatePage {
+    /// One line, shown above the text: do not repeat it there
+    title: String,
+    /// Markdown
+    body: String,
+    /// Default: made from the title
+    slug: Option<String>,
+    labels: Option<Vec<String>>,
+    /// Slug of the page to put it under. Default: the top of the tree
+    parent: Option<String>,
+    /// Among its siblings, from 0. Default: last
+    position: Option<usize>,
+    /// A report or note outside the tree
+    loose: Option<bool>,
+}
+
+fn create_page(call: &Call, args: CreatePage) -> Result<String> {
+    let new = NewPage {
+        title: args.title,
+        body: args.body,
+        slug: args.slug,
+        labels: args.labels.unwrap_or_default(),
+        place: wiki_place(args.loose.unwrap_or(false)),
+        parent: args.parent,
+        position: args.position,
+        card: None,
+    };
+    let page = wiki::create(call.app, call.actor, call.ws, new)?;
+    Ok(text::page(&page))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ReplaceText {
+    /// Text that is in the page exactly once
+    old: String,
+    new: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SectionText {
+    /// Its text or anchor. The heading itself stays
+    heading: String,
+    /// Replaces all that is under it, subsections included
+    body: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct EditPage {
+    /// Its slug
+    page: String,
+    /// The version you read
+    base_version: i64,
+    /// What changed and why, in a line, for the history
+    summary: Option<String>,
+    title: Option<String>,
+    /// Adds this at the end
+    append: Option<String>,
+    replace: Option<ReplaceText>,
+    section: Option<SectionText>,
+    /// Replaces the whole text
+    body: Option<String>,
+    /// Brings back the title and text of this version. Goes alone
+    restore: Option<i64>,
+}
+
+fn edit_page(call: &Call, args: EditPage) -> Result<String> {
+    let &Call { app, actor, ws, .. } = call;
+    let page = match args.restore {
+        Some(version) => {
+            if args.title.is_some()
+                || args.append.is_some()
+                || args.replace.is_some()
+                || args.section.is_some()
+                || args.body.is_some()
+            {
+                return Err(bad("restore brings back a whole version: it goes alone"));
+            }
+            let how = Restore {
+                base_version: args.base_version,
+                summary: args.summary,
+            };
+            wiki::restore(app, actor, ws, &args.page, version, how)?
+        }
+        None => {
+            let edit = Edit {
+                base_version: args.base_version,
+                summary: args.summary,
+                title: args.title,
+                body: args.body,
+                append: args.append,
+                replace: args.replace.map(|text| Replace {
+                    old: text.old,
+                    new: text.new,
+                }),
+                section: args.section.map(|text| NewSection {
+                    heading: text.heading,
+                    body: text.body,
+                }),
+            };
+            wiki::edit(app, actor, ws, &args.page, edit)?
+        }
+    };
+    Ok(text::page(&page))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct OrganizePage {
+    /// Its slug
+    page: String,
+    /// Move it, and what is under it, under this page; "" for the top of the tree
+    parent: Option<String>,
+    /// Move it among its siblings, from 0. Goes with parent or without
+    position: Option<usize>,
+    /// Move it out of the tree, or back in
+    loose: Option<bool>,
+    /// With every page under it; false brings them back
+    archived: Option<bool>,
+    /// The old one keeps working
+    slug: Option<String>,
+    /// Replaces them all
+    labels: Option<Vec<String>>,
+}
+
+fn organize_page(call: &Call, args: OrganizePage) -> Result<String> {
+    let &Call { app, actor, ws, .. } = call;
+    let page = args.page.as_str();
+    let moves = args.parent.is_some() || args.position.is_some() || args.loose.is_some();
+    let page = match (moves, args.archived, args.slug, args.labels) {
+        (true, None, None, None) => {
+            let (place, parent) = match args.parent {
+                Some(parent) => (
+                    wiki_place(args.loose.unwrap_or(false)),
+                    Some(parent).filter(|parent| !parent.is_empty()),
+                ),
+                // Without a parent it stays under the one it has, unless it changes place.
+                None => {
+                    let now = wiki::get(app, actor, ws, page, View::Outline)?.info;
+                    let place = args.loose.map_or(now.place, wiki_place);
+                    (place, now.parent.filter(|_| place == now.place))
+                }
+            };
+            let to = Move {
+                place,
+                parent,
+                position: args.position,
+            };
+            wiki::move_to(app, actor, ws, page, to)?
+        }
+        (false, Some(true), None, None) => wiki::archive(app, actor, ws, page)?,
+        (false, Some(false), None, None) => wiki::unarchive(app, actor, ws, page)?,
+        (false, None, Some(slug), None) => wiki::rename(app, actor, ws, page, &slug)?,
+        (false, None, None, Some(labels)) => wiki::set_labels(app, actor, ws, page, &labels)?,
+        _ => {
+            return Err(bad(
+                "nothing was changed: give one of a move (parent, position, loose), archived, slug \
+                 and labels",
+            ));
+        }
+    };
+    Ok(text::page(&page))
+}
