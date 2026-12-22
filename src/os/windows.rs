@@ -182,6 +182,27 @@ pub fn private_directory(path: &Path) -> Result<()> {
     }
 }
 
+/// Nothing to do: NTFS journals a rename.
+pub fn sync_directory(_path: &Path) -> Result<()> {
+    Ok(())
+}
+
+/// Whether a name from elsewhere means a file of that name here: not a hidden stream of another, not a
+/// device, and not a name that Windows would cut. It may not have a separator of paths.
+pub fn is_file_name(name: &str) -> bool {
+    if name.contains(['<', '>', ':', '"', '|', '?', '*']) || name.ends_with(['.', ' ']) {
+        return false;
+    }
+    // A device is one whatever follows the first dot.
+    let stem = name.split('.').next().unwrap_or_default();
+    let stem = stem.trim_end_matches(' ').to_ascii_uppercase();
+    match stem.as_bytes() {
+        b"CON" | b"PRN" | b"AUX" | b"NUL" => false,
+        [b'C', b'O', b'M', digit] | [b'L', b'P', b'T', digit] => !digit.is_ascii_digit(),
+        _ => true,
+    }
+}
+
 /// Makes every file that SQLite creates its owner's alone. The ones beside a database (-wal, -shm)
 /// have the same content, and on Windows would get the permissions of the directory instead.
 pub fn private_sqlite_files() -> Result<()> {
@@ -450,5 +471,43 @@ pub fn exit_code(status: ExitStatus) -> u8 {
     match status.code() {
         Some(STATUS_CONTROL_C_EXIT) => Stop::Interrupt.exit_code(),
         code => code.and_then(|code| code.try_into().ok()).unwrap_or(255),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_file_name;
+
+    #[test]
+    fn a_name_of_a_stream_or_a_device_is_not_of_a_file() {
+        for name in [
+            "login.png",
+            "Tela é.png",
+            "console.log",
+            "com10",
+            "null",
+            "a.nul",
+        ] {
+            assert!(is_file_name(name), "{name}");
+        }
+        for name in [
+            "a:b",
+            "a?.txt",
+            "a*",
+            "<a>",
+            "a|b",
+            "a\"b",
+            "a.",
+            "a ",
+            "NUL",
+            "nul.txt",
+            "Con",
+            "aux.tar.gz",
+            "COM0",
+            "lpt9.log",
+            "PRN .txt",
+        ] {
+            assert!(!is_file_name(name), "{name}");
+        }
     }
 }

@@ -18,6 +18,7 @@ use crate::http::client_address;
 use crate::page::PageRequest;
 use crate::service::users::{self, User};
 use crate::service::{Access, Actor, auth, auth::Credential, events, workspaces};
+use crate::ui::files::viewer;
 use crate::ui::layout::{Document, document};
 use crate::ui::shell::{Nav, Shell, navigation};
 use crate::{App, Error, Language};
@@ -207,6 +208,7 @@ impl Cx {
                     (navigation(&shell))
                     main #main { (content) }
                 }
+                (viewer(self.lang))
             },
         )
     }

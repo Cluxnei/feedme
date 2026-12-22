@@ -14,8 +14,11 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use super::upload::{self, Address};
 use super::{schema, text};
 use crate::page::{Page, PageRequest};
+use crate::service::attachments::{self, Owner, content};
+use crate::service::auth::Credential;
 use crate::service::board::boards::{ColumnPatch, NewColumn, Refusal};
 use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
 use crate::service::board::claims::{self, ClaimRequest};
@@ -33,9 +36,27 @@ pub struct Call<'a> {
     pub actor: &'a Actor,
     pub me: &'a agents::Agent,
     pub ws: &'a str,
+    pub credential: &'a Credential,
+    /// Where the agent reaches this server.
+    pub base: &'a str,
 }
 
-type Run = dyn Fn(&Call, JsonObject) -> Result<String> + Send + Sync;
+pub enum Answer {
+    Text(String),
+    Image {
+        text: String,
+        kind: &'static str,
+        bytes: Vec<u8>,
+    },
+}
+
+impl From<String> for Answer {
+    fn from(text: String) -> Self {
+        Self::Text(text)
+    }
+}
+
+type Run = dyn Fn(&Call, JsonObject) -> Result<Answer> + Send + Sync;
 
 pub struct Tool {
     pub definition: Definition,
@@ -50,11 +71,11 @@ enum Effect {
     Changes(bool),
 }
 
-fn tool<A: DeserializeOwned + JsonSchema + 'static>(
+fn tool<A: DeserializeOwned + JsonSchema + 'static, R: Into<Answer> + 'static>(
     name: &'static str,
     effect: Effect,
     description: &'static str,
-    run: fn(&Call, A) -> Result<String>,
+    run: fn(&Call, A) -> Result<R>,
 ) -> Tool {
     let mut hints = ToolAnnotations::new();
     // Nothing outside feedme is ever touched.
@@ -73,7 +94,7 @@ fn tool<A: DeserializeOwned + JsonSchema + 'static>(
     let run = move |call: &Call, arguments: JsonObject| {
         let arguments = serde_json::from_value(Value::Object(arguments))
             .map_err(|error| Error::BadRequest(format!("wrong arguments: {error}")))?;
-        run(call, arguments)
+        run(call, arguments).map(Into::into)
     };
     Tool {
         definition,
@@ -87,21 +108,20 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "overview",
             Reads,
-            "Start here. Who you are, your role, the boards with their columns, the cards you hold, \
-             how many are ready, and the wiki's top pages.",
+            "Start here: who you are, your role, the boards with their columns, the cards you hold, how many are ready, the wiki's top pages.",
             overview,
         ),
         tool(
             "search",
             Reads,
-            "Find cards and pages by words: titles, text and comments. Every word must match.",
+            "Find cards, pages and files by words: titles, text, comments, file names. Every word must \
+             match.",
             search,
         ),
         tool(
             "activity",
             Reads,
-            "What happened, newest first: in the workspace, to one card, to one page (its revs \
-             too), or by one agent.",
+            "What happened, newest first. A page's includes its revs.",
             activity,
         ),
         tool(
@@ -114,22 +134,14 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "get_card",
             Reads,
-            "One card in full: description, claim, blockers, linked pages and latest comments.",
+            "One card in full: description, claim, blockers, linked pages, files and latest comments.",
             get_card,
         ),
-        tool(
-            "create_card",
-            Adds,
-            "Add a card for work to be done.",
-            create_card,
-        ),
+        tool("create_card", Adds, "Add a card.", create_card),
         tool(
             "update_card",
             Changes(true),
-            "Change a card's fields, move or archive it, add or remove a blocker, or link or unlink \
-             a page. What you leave out stays. While another agent holds the card, its title, \
-             description, assignee, column, blockers and archiving cannot change. To finish a card \
-             you hold use update_claim.",
+            "Change a card's fields, move or archive it. What you leave out stays. Adding or removing a blocker, linking or unlinking a page: one a call, with no other change. While another agent holds the card, only labels, priority, place and links can change. To finish a card you hold use update_claim.",
             update_card,
         ),
         tool(
@@ -169,8 +181,7 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "read_page",
             Reads,
-            "A wiki page's text, its outline, one section, an old rev, or what changed between \
-             two revs. For a long page read the outline first.",
+            "A wiki page: its text, its outline, one section, an old rev, or a diff of two. For a long one read the outline first.",
             read_page,
         ),
         tool(
@@ -191,6 +202,18 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             Changes(true),
             "Move a page in the tree, archive it, or change its slug or labels: one of these a call.",
             organize_page,
+        ),
+        tool(
+            "view_file",
+            Reads,
+            "See an attached image, or read a text file.",
+            view_file,
+        ),
+        tool(
+            "attach_file",
+            Changes(false),
+            "Attach files from your disk to a card or page: gives a shell command that sends them. Or remove one.",
+            attach_file,
         ),
         tool(
             "organize_board",
@@ -217,6 +240,7 @@ pub fn advise(tool: &str, error: &Error) -> String {
                  get_card, then retry with version={current} if your change still holds"
             );
         }
+        Error::NotFound("attachment") => "get_card and read_page list the files with their ids",
         Error::NotFound("comment") => "copy its words exactly from get_card",
         Error::NotFound("card") => "search or list_cards finds its key",
         Error::NotFound("page") => "search or list_pages finds its slug",
@@ -296,7 +320,9 @@ fn with_text(head: &str, text: &str, offset: Option<usize>) -> String {
 struct Overview {}
 
 fn overview(call: &Call, _: Overview) -> Result<String> {
-    let &Call { app, actor, me, ws } = call;
+    let &Call {
+        app, actor, me, ws, ..
+    } = call;
     let access = workspaces::get(app, actor, ws)?;
     let mut out = format!(
         "you: {} (agent, {}) in {}\n",
@@ -374,17 +400,16 @@ fn overview(call: &Call, _: Overview) -> Result<String> {
 enum Found {
     Card,
     Page,
+    Attachment,
 }
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Search {
     query: String,
-    /// Only these
     kind: Option<Found>,
     /// Up to 100, default 10
     limit: Option<usize>,
-    /// From the previous answer
     cursor: Option<String>,
 }
 
@@ -393,6 +418,7 @@ fn search(call: &Call, args: Search) -> Result<String> {
     let kind = args.kind.map(|kind| match kind {
         Found::Card => "card",
         Found::Page => "page",
+        Found::Attachment => "attachment",
     });
     let fetch = |limit| {
         let page = request(Some(limit), limit, args.cursor.clone());
@@ -406,11 +432,18 @@ fn search(call: &Call, args: Search) -> Result<String> {
             .collect();
         let mut slugs = wiki::linked_pages(app, actor, ws, &links)?;
         let items = found.items.into_iter().map(|hit| {
-            let slug = slugs.remove(&hit.id).map(|page| page.slug);
-            (hit, slug)
+            let place = match hit.kind.as_str() {
+                "attachment" => {
+                    let found = attachments::get(app, actor, ws, &hit.id)?;
+                    let on = found.card.or(found.page).unwrap_or_default();
+                    Some(format!("{} on {on}", hit.id))
+                }
+                _ => slugs.remove(&hit.id).map(|page| page.slug),
+            };
+            Ok((hit, place))
         });
         Ok(Page {
-            items: items.collect(),
+            items: items.collect::<Result<_>>()?,
             next_cursor: found.next_cursor,
         })
     };
@@ -432,15 +465,11 @@ fn search(call: &Call, args: Search) -> Result<String> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Activity {
-    /// Only this card's, by key
     card: Option<String>,
-    /// Only this page's, by slug
     page: Option<String>,
-    /// Only what this agent did, by name
     agent: Option<String>,
     /// Up to 100, default 20
     limit: Option<usize>,
-    /// From the previous answer
     cursor: Option<String>,
 }
 
@@ -471,23 +500,19 @@ fn activity(call: &Call, args: Activity) -> Result<String> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ListCards {
-    /// The kind of column they are in
     kind: Option<Kind>,
-    /// A column's name
     column: Option<String>,
     board: Option<String>,
     label: Option<String>,
-    /// An agent or a person, by name
     assignee: Option<String>,
     /// Not done, and nothing blocks it
     ready: Option<bool>,
     /// An agent is working on it
     claimed: Option<bool>,
-    /// The archived ones instead
+    /// Only archived ones
     archived: Option<bool>,
     /// Up to 100, default 30
     limit: Option<usize>,
-    /// From the previous answer
     cursor: Option<String>,
 }
 
@@ -525,16 +550,18 @@ fn list_cards(call: &Call, args: ListCards) -> Result<String> {
 struct GetCard {
     /// Its key, as its line starts (prefix-number)
     card: String,
-    /// How many comments, up to 100, default 5
+    /// Up to 100, default 5
     comments: Option<usize>,
-    /// Only the older comments, from the previous answer
+    /// For the older ones
     comments_cursor: Option<String>,
-    /// Go on from this character of a long answer
+    /// Where a cut answer goes on
     offset: Option<usize>,
 }
 
 fn get_card(call: &Call, args: GetCard) -> Result<String> {
-    let &Call { app, actor, me, ws } = call;
+    let &Call {
+        app, actor, me, ws, ..
+    } = call;
     let only_comments = args.comments_cursor.is_some();
     let page = request(args.comments, 5, args.comments_cursor);
     let comments = comments::list(app, actor, ws, &args.card, &page)?;
@@ -602,7 +629,7 @@ fn create_card(call: &Call, args: CreateCard) -> Result<String> {
 struct UpdateCard {
     /// Its key, as its line starts (prefix-number)
     card: String,
-    /// The rev you read: refuses the change if the card has moved on
+    /// The rev you read, to be refused if the card moved on
     version: Option<i64>,
     title: Option<String>,
     /// Replaces the whole text
@@ -612,18 +639,15 @@ struct UpdateCard {
     priority: Option<Priority>,
     /// An agent or a person, by name; "" for nobody
     assignee: Option<String>,
-    /// Move it to this column
     column: Option<String>,
-    /// "top", "bottom", "before KEY" or "after KEY" (a card's key)
+    /// "top", "bottom", "before KEY" or "after KEY"
     place: Option<String>,
     archived: Option<bool>,
-    /// Key of a card to be done first. No other change with it
+    /// Key of a card to be done first
     add_blocker: Option<String>,
-    /// No other change with it
     remove_blocker: Option<String>,
-    /// Slug of a page about this card. No other change with it
+    /// Slug of a page about it
     link_page: Option<String>,
-    /// No other change with it
     unlink_page: Option<String>,
 }
 
@@ -682,7 +706,6 @@ fn update_card(call: &Call, args: UpdateCard) -> Result<String> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct CommentOnCard {
-    /// Its key, as its line starts (prefix-number)
     card: String,
     /// Markdown
     body: String,
@@ -700,7 +723,6 @@ struct ReportAbuse {
     card: Option<String>,
     /// Words copied from a comment on `card`
     comment: Option<String>,
-    /// Slug
     page: Option<String>,
     reason: String,
 }
@@ -740,18 +762,17 @@ fn report_abuse(call: &Call, args: ReportAbuse) -> Result<String> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ClaimCard {
-    /// This one, by key. Leave out for the next ready one
     card: Option<String>,
-    /// Next one with this label
     label: Option<String>,
-    /// Next one on this board
     board: Option<String>,
     /// 60 to 14400, default 900
     lease_seconds: Option<i64>,
 }
 
 fn claim_card(call: &Call, args: ClaimCard) -> Result<String> {
-    let &Call { app, actor, me, ws } = call;
+    let &Call {
+        app, actor, me, ws, ..
+    } = call;
     let claim = ClaimRequest {
         card: args.card,
         label: args.label,
@@ -781,7 +802,6 @@ enum Action {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct UpdateClaim {
-    /// Its key, as its line starts (prefix-number)
     card: String,
     action: Action,
     /// For heartbeat: a new lease, 60 to 14400. Default: as long as before
@@ -807,14 +827,13 @@ fn update_claim(call: &Call, args: UpdateClaim) -> Result<String> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ListPages {
-    /// true: the pages outside the tree; false: those in it
+    /// true: those outside the tree
     loose: Option<bool>,
     label: Option<String>,
-    /// The archived ones instead
+    /// Only archived ones
     archived: Option<bool>,
     /// Up to 100 (500 of the tree), default 30 (200)
     limit: Option<usize>,
-    /// From the previous answer
     cursor: Option<String>,
 }
 
@@ -885,17 +904,16 @@ fn wiki_place(loose: bool) -> wiki::Place {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ReadPage {
-    /// Its slug
     page: String,
-    /// Only the headings, each with its #anchor and size in characters
+    /// Only the headings, with #anchors and sizes
     outline: Option<bool>,
     /// Only what is under this heading, by text or anchor
     section: Option<String>,
-    /// This rev instead of the current one
+    /// This rev, not the current one
     version: Option<i64>,
-    /// The changes since this rev, as a unified diff, up to `version`
+    /// A diff from this rev up to `version`
     diff_from: Option<i64>,
-    /// Go on from this character of a long answer
+    /// Where a cut answer goes on
     offset: Option<usize>,
 }
 
@@ -950,6 +968,11 @@ fn read_page(call: &Call, args: ReadPage) -> Result<String> {
     let read = wiki::get(app, actor, ws, page, view)?;
     let mut head = renamed + &text::page(&read.info);
     text::page_cards(&mut head, &read.cards);
+    if !read.attachments.is_empty() {
+        head.push('\n');
+        text::files(&mut head, &read.attachments);
+        head.truncate(head.trim_end().len());
+    }
     let body = match read.content {
         Content::Body(body) if body.is_empty() => "empty".into(),
         Content::Body(body) => body,
@@ -972,13 +995,13 @@ struct CreatePage {
     /// Default: made from the title
     slug: Option<String>,
     labels: Option<Vec<String>>,
-    /// Slug of the page to put it under. Default: the top of the tree
+    /// Slug of the page above it. Default: the top
     parent: Option<String>,
     /// Among its siblings, from 0. Default: last
     position: Option<usize>,
     /// A report or note outside the tree
     loose: Option<bool>,
-    /// Key of a card to link it to, such as the one it reports on
+    /// Key of the card it is about
     card: Option<String>,
 }
 
@@ -1017,20 +1040,18 @@ struct SectionText {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct EditPage {
-    /// Its slug
     page: String,
     /// The rev you read
     base_version: i64,
-    /// What changed and why, in a line, for the history
+    /// What changed and why, in a line
     summary: Option<String>,
     title: Option<String>,
-    /// Adds this at the end
     append: Option<String>,
     replace: Option<ReplaceText>,
     section: Option<SectionText>,
     /// Replaces the whole text
     body: Option<String>,
-    /// Brings back the title and text of this rev. No other change with it
+    /// Brings back this rev. No other change with it
     restore: Option<i64>,
 }
 
@@ -1077,11 +1098,10 @@ fn edit_page(call: &Call, args: EditPage) -> Result<String> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct OrganizePage {
-    /// Its slug
     page: String,
-    /// Move it, and what is under it, under this page; "" for the top of the tree
+    /// Move it under this page, with what is under it; "" for the top
     parent: Option<String>,
-    /// Move it among its siblings, from 0. Goes with parent or without
+    /// Place among its siblings, from 0
     position: Option<usize>,
     /// Move it out of the tree, or back in
     loose: Option<bool>,
@@ -1151,9 +1171,7 @@ struct OrganizeBoard {
     action: BoardAction,
     /// Its name. For columns, default: the only board
     board: Option<String>,
-    /// The one to change
     column: Option<String>,
-    /// The new name
     name: Option<String>,
     /// For create_column. It never changes
     kind: Option<Kind>,
@@ -1248,4 +1266,85 @@ fn only_board(call: &Call) -> Result<String> {
             )))
         }
     }
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ViewFile {
+    file: String,
+    offset: Option<usize>,
+}
+
+fn view_file(call: &Call, args: ViewFile) -> Result<Answer> {
+    let &Call { app, actor, ws, .. } = call;
+    let id = args.file.strip_prefix(attachments::SCHEME);
+    let found = attachments::get(app, actor, ws, id.unwrap_or(&args.file))?;
+    let id = &found.file.id;
+    let on = found.card.as_ref().or(found.page.as_ref());
+    let (by, at) = (&found.author.name, text::time(found.created_at));
+    let mut head = format!(
+        "{}\non {}, {by} {at}",
+        text::file(&found.file),
+        on.map_or("?", String::as_str)
+    );
+    if found.file.is_image() {
+        if let Some((kind, bytes)) =
+            content::for_model(attachments::content(app, actor, ws, id, None)?)?
+        {
+            return Ok(Answer::Image {
+                text: head,
+                kind,
+                bytes,
+            });
+        }
+        head += "\ntoo large to be shown here";
+    } else if found.file.kind == "text/plain" {
+        let bytes = attachments::content(app, actor, ws, id, None)?;
+        return Ok(with_text(&head, &String::from_utf8_lossy(&bytes), args.offset).into());
+    }
+    write!(
+        head,
+        "\nto have it on your disk: `feedme attachment get {id}`, or GET \
+         {}/api/v1/workspaces/{ws}/attachments/{id}/content with your token",
+        call.base
+    )
+    .unwrap();
+    Ok(head.into())
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct AttachFile {
+    card: Option<String>,
+    page: Option<String>,
+    /// Id of a file to remove instead
+    remove: Option<String>,
+}
+
+fn attach_file(call: &Call, args: AttachFile) -> Result<String> {
+    let &Call { app, actor, ws, .. } = call;
+    let owner = match (args.card, args.page, args.remove) {
+        (Some(card), None, None) => Owner::Card(card),
+        (None, Some(page), None) => Owner::Page(page),
+        (None, None, Some(id)) => {
+            let id = id.strip_prefix(attachments::SCHEME).unwrap_or(&id);
+            attachments::remove(app, actor, ws, id)?;
+            return Ok("removed".into());
+        }
+        _ => return Err(bad("give one of card, page and remove")),
+    };
+    attachments::check(app, actor, ws, &owner, 0)?;
+    let path = app.upload_addresses().give(Address {
+        credential: call.credential.clone(),
+        ws: ws.to_owned(),
+        owner,
+    })?;
+    Ok(format!(
+        "run this in your shell for each file, up to {} MB, in the next {} minutes. It answers with \
+         the file's id:\ncurl -sS -T 'FILE' {}{path}\nkeep the / at the end, and the address to \
+         yourself",
+        app.config().max_file / (1024 * 1024),
+        upload::MINUTES,
+        call.base
+    ))
 }

@@ -42,6 +42,15 @@ pub enum Error {
     /// An edit made on a version that is no longer the current one.
     #[error("based on version {base}, but the current version is {current}")]
     Stale { base: i64, current: i64 },
+    /// More bytes than one request may bring.
+    #[error("{0}")]
+    TooLarge(String),
+    /// No room left for the workspace's files.
+    #[error("{0}")]
+    Full(String),
+    /// The store of files does not do its part. Everything but the files goes on.
+    #[error("the file storage is not available: try again later. Everything else works")]
+    StorageDown(#[source] anyhow::Error),
     #[error("too many requests: wait {retry_after} seconds, then go on")]
     RateLimited { retry_after: u64 },
     /// One agent or person has all the event streams open that it may.
@@ -77,6 +86,9 @@ impl Error {
             Self::Conflict(_) | Self::Board(_) | Self::Suspending(_) | Self::Stale { .. } => {
                 "conflict"
             }
+            Self::TooLarge(_) => "too_large",
+            Self::Full(_) => "workspace_full",
+            Self::StorageDown(_) => "storage_unavailable",
             Self::RateLimited { .. } | Self::TooManyStreams { .. } => "rate_limited",
             Self::Internal(_) => "internal",
         }
@@ -89,7 +101,13 @@ impl Error {
             Self::Forbidden(_) | Self::Suspended(_) => 403,
             Self::BadRequest(_) => 400,
             Self::Invalid { .. } => 422,
-            Self::Conflict(_) | Self::Board(_) | Self::Suspending(_) | Self::Stale { .. } => 409,
+            Self::Conflict(_)
+            | Self::Board(_)
+            | Self::Suspending(_)
+            | Self::Stale { .. }
+            | Self::Full(_) => 409,
+            Self::TooLarge(_) => 413,
+            Self::StorageDown(_) => 503,
             Self::RateLimited { .. } | Self::TooManyStreams { .. } => 429,
             Self::Internal(_) => 500,
         }

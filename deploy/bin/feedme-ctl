@@ -4,8 +4,9 @@
 # the site's (never the videos in its media/).
 #
 #   feedme-ctl deploy [--allow-downgrade] <version> <image>@sha256:<digest>
-#   feedme-ctl backup              a verified copy of the running database, in backups/
-#   feedme-ctl restore <file>      puts a backup in place of the database
+#   feedme-ctl backup              a verified copy of the running database, in backups/, and of the attached
+#                                  files that are new, in backups/files
+#   feedme-ctl restore <file>      puts a backup in place of the database, and the files it needs in theirs
 #   feedme-ctl resolve keep|back   after an interrupted deploy that only a person can settle: keep the new
 #                                  version and its database, or go back to the previous version and its own
 #   feedme-ctl site [--allow-downgrade] <version> sha256:<digest>
@@ -172,7 +173,10 @@ backup_database() {
     local kind=$1 file
     mkdir -p backups
     rm -f backups/*.part
-    file=backups/$kind-$(date -u +%Y%m%dT%H%M%SZ)-${FEEDME_VERSION:-unknown}.db.gz
+    # The names are in seconds: one taken within the same second waits for its own, and replaces nothing.
+    while file=backups/$kind-$(date -u +%Y%m%dT%H%M%SZ)-${FEEDME_VERSION:-unknown}.db.gz && [ -e "$file" ]; do
+        sleep 0.2
+    done
     # The tool checks the copy's integrity; gzip's checksum, that all of it arrived.
     if ! tool backup "${2:-feedme.db}" >"$file.part" || ! gzip -t "$file.part"; then
         rm -f "$file.part"
@@ -182,6 +186,70 @@ backup_database() {
     say "backup: $file"
     find backups -maxdepth 1 -name "$kind-*.db.gz" | sort -r | tail -n "+$((FEEDME_KEEP_BACKUPS + 1))" |
         while read -r file; do rm -f -- "$file"; done
+}
+
+# The names of the files in a copy, sorted.
+copied_files() { if [ -d "$1" ]; then find "$1" -type f -printf '%P\n' | sort; fi; }
+
+# The attached files, which no database has, into backups/files. They never change, so only the new ones are
+# copied. One that is gone from the volume was removed weeks before: it moves to backups/files-removed, and
+# stays there for a month more, in case the volume is what is wrong. With files in S3 there is nothing to do.
+backup_files() {
+    local there new name size=0 free
+    there=$(tool files | sort) || return 1
+    mkdir -p backups/files backups/files-removed
+    new=$(comm -13 <(copied_files backups/files) <(cut -d ' ' -f 1 <<<"$there" | sed '/^$/d'))
+    if [ -n "$new" ]; then
+        size=$(join <(printf '%s\n' "$new") - <<<"$there" | awk '{ sum += $2 } END { printf "%d", sum / 1048576 }')
+        free=$(df --output=avail -m backups | tail -n 1)
+        if [ "$free" -lt $((size + FEEDME_MIN_FREE_MB)) ]; then
+            say "not enough free disk to copy the new files"
+            return 1
+        fi
+        rm -rf backups/files.part
+        mkdir backups/files.part
+        # Moved into place whole: a copy that is cut short leaves nothing that looks like a file.
+        tool send <<<"$new" | tar -x --no-same-owner -C backups/files.part || return 1
+        while read -r name; do
+            [ -f "backups/files.part/$name" ] || continue
+            mkdir -p "backups/files/${name%/*}"
+            mv -- "backups/files.part/$name" "backups/files/$name" || return 1
+        done <<<"$new"
+        rm -rf backups/files.part
+    fi
+    comm -23 <(copied_files backups/files) <(cut -d ' ' -f 1 <<<"$there") | while read -r name; do
+        mkdir -p "backups/files-removed/${name%/*}"
+        mv -- "backups/files/$name" "backups/files-removed/$name"
+        touch "backups/files-removed/$name"
+    done
+    find backups/files-removed -type f -mtime +30 -delete
+    say "files: $(sed '/^$/d' <<<"$new" | wc -l) new in backups/files"
+}
+
+# Puts back the files that database $1 refers to and the volume does not have.
+restore_files() {
+    local missing name copy left=0 status=0
+    missing=$(tool missing "$1") || return 1
+    [ -n "$missing" ] || return 0
+    rm -rf backups/files.part
+    mkdir -p backups/files.part
+    while read -r name; do
+        for copy in backups/files backups/files-removed ''; do
+            if [ -z "$copy" ]; then
+                left=$((left + 1))
+            elif [ -f "$copy/$name" ]; then
+                mkdir -p "backups/files.part/${name%/*}"
+                ln -- "$copy/$name" "backups/files.part/$name" || return 1
+                break
+            fi
+        done
+    done <<<"$missing"
+    (cd backups/files.part && find . -type f -printf '%P\n') |
+        tar -c -C backups/files.part --verbatim-files-from -T - | tool receive-files || status=$?
+    rm -rf backups/files.part
+    [ "$left" = 0 ] ||
+        say "$left files of this backup are neither in the volume nor in backups/files (as it should be if feedme keeps them in S3)"
+    return "$status"
 }
 
 # The database that was swapped out may hold changes made since: keep it as a backup.
@@ -409,6 +477,8 @@ restore() {
             die "this backup is from a later version than the one running: deploy that one first"
         fi
     fi
+    # Before feedme stops: they are only added, and the running database does not know of them.
+    restore_files incoming.db || die "the files of this backup could not be put back: the database is as it was"
     compose stop feedme || die "feedme does not stop: nothing was changed"
     if ! tool swap incoming.db; then
         start || true
@@ -630,6 +700,8 @@ case $command in
         . ./.env
         [ -n "$FEEDME_IMAGE" ] || die "nothing is deployed yet"
         backup_database daily || die "the backup failed"
+        # After the database: the files that it knows were all there before it.
+        backup_files || die "the database was backed up, but the files were not"
         ;;
     status)
         say "version ${FEEDME_VERSION:-none}, image ${FEEDME_IMAGE:-none}"

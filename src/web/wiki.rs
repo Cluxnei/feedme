@@ -9,16 +9,18 @@ use maud::{Html, html};
 use serde::Deserialize;
 
 use super::activity::{author, back_to_latest};
-use super::{Cx, WebResult, activity, board};
+use super::{Cx, WebResult, activity, board, files};
 use crate::page::{Page, PageRequest};
 use crate::service::Actor;
+use crate::service::attachments;
 use crate::service::board::cards::Link;
 use crate::service::events::Event;
 use crate::service::wiki::text::slugify;
 use crate::service::wiki::{
     self, Content, Filter, PageInfo, PageRef, PageView, Place, TreeNode, VersionInfo, View,
 };
-use crate::ui::markdown::{PageLink, markdown_with_pages};
+use crate::ui::files::file_size;
+use crate::ui::markdown::{FileLink, PageLink, markdown_of_workspace};
 use crate::ui::shell::{Nav, page_header};
 use crate::ui::tree::{Node, tree};
 use crate::ui::wiki::{PageItem, VersionItem, breadcrumb, byline, page_list, version_list};
@@ -288,7 +290,7 @@ struct Loaded {
     body: Html,
 }
 
-/// A text of the workspace as HTML, with its links to pages. Cards and comments use it too.
+/// A text of the workspace as HTML, with its links to pages and its images. Cards and comments use it too.
 pub(super) fn render_body(
     lang: Language,
     app: &App,
@@ -297,12 +299,23 @@ pub(super) fn render_body(
     body: &str,
 ) -> Result<Html> {
     let pages = wiki::linked_pages(app, actor, ws, body)?;
-    Ok(markdown_with_pages(lang, body, |name| {
+    let mentioned = attachments::mentioned(app, actor, ws, body)?;
+    let page = |name: &str| {
         pages.get(&slugify(name)).map(|page| PageLink {
             href: page_url(ws, &page.slug),
             title: page.title.clone(),
         })
-    }))
+    };
+    let base = files::files_url(ws);
+    let file = |id: &str| {
+        mentioned.get(id).map(|file| FileLink {
+            href: format!("{base}{}", file.id),
+            name: file.name.clone(),
+            size: file_size(lang, file.size),
+            image: file.width.zip(file.height),
+        })
+    };
+    Ok(markdown_of_workspace(lang, body, page, &base, file))
 }
 
 async fn load(app: &App, cx: &Cx, page: String) -> WebResult<Loaded> {
@@ -368,6 +381,12 @@ fn render_page(cx: &Cx, loaded: &Loaded) -> Html {
             }
         }
         @if info.size == 0 { p.muted { (lang.pick("This page has no text yet.", "Esta página ainda não tem texto.")) } } @else { (loaded.body) }
+        @if !loaded.page.attachments.is_empty() {
+            section.around {
+                h2 { (lang.pick("Files", "Arquivos")) }
+                (files::render(lang, cx.slug(), &loaded.page.attachments))
+            }
+        }
         // Of its own, so that the work on the board does not swap the text under who reads it.
         (live_region(
             &format!("{}/cards", page_url(cx.slug(), &info.id)),
@@ -772,6 +791,14 @@ pub fn describe(lang: Language, ws: &str, event: &Event) -> Option<Html> {
         "unarchived" => lang.pick(
             html! { "unarchived " (page) (below) },
             html! { "desarquivou " (page) (below) },
+        ),
+        "file_attached" => lang.pick(
+            html! { "attached " (em("file")) " to the page " (page) },
+            html! { "anexou " (em("file")) " à página " (page) },
+        ),
+        "file_removed" => lang.pick(
+            html! { "removed the file " (em("file")) " from the page " (page) },
+            html! { "removeu o arquivo " (em("file")) " da página " (page) },
         ),
         _ => return None,
     })

@@ -3,11 +3,13 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rusqlite::Connection;
-use tokio::sync::{broadcast, watch};
+use tokio::sync::{Semaphore, broadcast, watch};
 
 use crate::db::{Db, WriteTx};
+use crate::mcp::upload::Addresses;
 use crate::service::throttle::Throttle;
 use crate::service::usage::{Limits, Usage};
+use crate::store::{StorageConfig, Store};
 use crate::{Error, Result};
 
 /// The most event streams one identity (a token or a session) may hold open at once. A page opens a
@@ -22,22 +24,43 @@ pub struct Config {
     pub secure_cookies: bool,
     /// Take the client's address from the last `X-Forwarded-For` entry.
     pub trust_proxy: bool,
+    /// The most bytes of one attached file.
+    pub max_file: u64,
+    /// The most bytes of all the files of a workspace.
+    pub max_files_total: u64,
+    /// Where the bytes of files are.
+    pub storage: StorageConfig,
+    /// How long the bytes of a removed file stay, for a database that is restored to know them.
+    pub keep_removed_days: u32,
     /// Where who is suspended can appeal: an email address, a link, or a few words.
     pub contact: Option<String>,
     pub limits: Limits,
 }
 
 impl Config {
+    /// With the files in a directory beside the database.
     pub fn new(database: impl Into<PathBuf>) -> Self {
+        let database = database.into();
         Self {
-            database: database.into(),
+            storage: StorageConfig::Directory(database.with_file_name("files")),
+            keep_removed_days: 30,
+            database,
             secure_cookies: false,
             trust_proxy: false,
+            max_file: 10 * 1024 * 1024,
+            max_files_total: 1024 * 1024 * 1024,
             contact: None,
             limits: Limits::default(),
         }
     }
 }
+
+/// The memory for files on their way in, all together. The container of docs/operations.md has 384 MB.
+pub const UPLOADS_KB: u32 = 96 * 1024;
+
+/// How much of it one identity can hold: enough for a comment with all its images, and never all there is,
+/// or one that sends slowly would keep everybody else waiting.
+pub const UPLOADS_KB_EACH: u32 = UPLOADS_KB / 2;
 
 /// What every service function takes. Cheap to clone.
 #[derive(Clone)]
@@ -46,11 +69,17 @@ pub struct App(Arc<Inner>);
 struct Inner {
     config: Config,
     db: Db,
+    store: Box<dyn Store>,
     /// The id of each workspace that just got events. Only a wake-up: listeners read the events
     /// themselves from the log, so one that lags or reconnects cannot miss any.
     changes: broadcast::Sender<Arc<str>>,
     shutdown: watch::Sender<bool>,
     login_throttle: Throttle,
+    /// A permit for each KB of the files being received, which are in memory until they are saved.
+    uploads: Arc<Semaphore>,
+    /// The share of each identity that is using it.
+    upload_shares: Mutex<HashMap<String, Arc<Semaphore>>>,
+    upload_addresses: Addresses,
     usage: Usage,
     /// Of the tokens that a person asks for, by their id.
     token_throttle: Throttle,
@@ -63,12 +92,16 @@ struct Inner {
 impl App {
     pub fn open(config: Config) -> Result<Self> {
         Ok(Self(Arc::new(Inner {
+            store: config.storage.open().map_err(Error::internal)?,
             db: Db::open(&config.database)?,
             usage: Usage::new(config.limits),
             config,
             changes: broadcast::Sender::new(256),
             shutdown: watch::Sender::new(false),
             login_throttle: Throttle::default(),
+            uploads: Arc::new(Semaphore::new(UPLOADS_KB as usize)),
+            upload_shares: Mutex::default(),
+            upload_addresses: Addresses::default(),
             token_throttle: Throttle::default(),
             code_throttle: Throttle::default(),
             streams: Mutex::default(),
@@ -77,6 +110,11 @@ impl App {
 
     pub fn config(&self) -> &Config {
         &self.0.config
+    }
+
+    /// Never inside `read` or `write`: it may take long, and there is one writer.
+    pub fn store(&self) -> &dyn Store {
+        &*self.0.store
     }
 
     pub fn read<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
@@ -136,6 +174,26 @@ impl App {
 
     pub fn shutdown_signal(&self) -> watch::Receiver<bool> {
         self.0.shutdown.subscribe()
+    }
+
+    pub(crate) fn uploads(&self) -> &Arc<Semaphore> {
+        &self.0.uploads
+    }
+
+    pub(crate) fn upload_share(&self, identity: &str) -> Arc<Semaphore> {
+        let shares = &self.0.upload_shares;
+        let mut shares = shares.lock().unwrap_or_else(PoisonError::into_inner);
+        // Only here is another one made, so one that nobody else has is not in use.
+        shares.retain(|_, share| Arc::strong_count(share) > 1);
+        let share = || Arc::new(Semaphore::new(UPLOADS_KB_EACH as usize));
+        shares
+            .entry(identity.to_owned())
+            .or_insert_with(share)
+            .clone()
+    }
+
+    pub(crate) fn upload_addresses(&self) -> &Addresses {
+        &self.0.upload_addresses
     }
 
     pub(crate) fn usage(&self) -> &Usage {

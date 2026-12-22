@@ -1,12 +1,14 @@
 //! The board and the card pages. Reading, and commenting.
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::{Router, routing::get};
 use maud::{Html, html};
 use serde::Deserialize;
 
-use super::comments::Posted;
+use super::comments::{Back, Posted, why_refused};
+use super::files;
 use super::{Cx, WebResult, activity, board_settings, wiki};
 use crate::page::{Page, PageRequest};
 use crate::service::board::boards::{self, Board};
@@ -25,7 +27,7 @@ use crate::ui::shell::{Nav, page_header, page_header_with};
 use crate::ui::{
     Author, CardLink, Status, Who, card_link, live_region, page_link, relative_time, status, tag,
 };
-use crate::{App, Language, Result};
+use crate::{App, Error, Language, Result};
 
 /// Cards shown in a column. More than that and nobody reads them; the count tells the rest.
 const COLUMN_LIMIT: usize = 100;
@@ -34,7 +36,13 @@ pub fn router() -> Router<App> {
     Router::new()
         .route("/w/{ws}/board", get(show))
         .route("/w/{ws}/board/columns", get(columns))
-        .route("/w/{ws}/cards/{card}", get(show_card).post(post_comment))
+        .route(
+            "/w/{ws}/cards/{card}",
+            // The form counts for itself what it takes.
+            get(show_card)
+                .post(post_comment)
+                .layer(DefaultBodyLimit::disable()),
+        )
         .route("/w/{ws}/cards/{card}/content", get(card_content))
         .route("/w/{ws}/cards/{card}/history", get(card_history))
 }
@@ -256,13 +264,13 @@ async fn show_card(
     card_page(&app, &cx, &reference, older.comments, None).await
 }
 
-/// `unsent` is a comment to put back in its box: see `web::comments`.
+/// `back` is a comment to put back in its box: see `web::comments`.
 pub(super) async fn card_page(
     app: &App,
     cx: &Cx,
     reference: &str,
     older: Option<String>,
-    unsent: Option<&str>,
+    back: Option<Back<'_>>,
 ) -> WebResult<Html> {
     let lang = cx.lang;
     let latest = older.is_none();
@@ -279,15 +287,7 @@ pub(super) async fn card_page(
             p { a href=(path) { (lang.pick("Back to the latest comments", "Voltar aos comentários mais recentes")) } }
         }
         @if cx.access.role >= Role::Member {
-            (comment_form(lang, &CommentForm {
-                action: &path,
-                csrf: &cx.session.csrf,
-                author: &cx.session.user.id,
-                text: unsent.unwrap_or_default(),
-                unsent: unsent.is_some(),
-                edited_at: None,
-                cancel: None,
-            }))
+            (new_comment(app, cx, &path, back))
         } @else {
             p.muted.card-section {
                 (lang.pick(
@@ -443,6 +443,13 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
                 (description)
             }
         }
+        @if !card.attachments.is_empty() {
+            @let title = lang.pick("Files", "Arquivos");
+            section.card-section aria-label=(title) {
+                h2 { (title) span.count { (card.attachments.len()) } }
+                (files::render(lang, cx.slug(), &card.attachments))
+            }
+        }
         (links(lang.pick("Blocked by", "Bloqueado por"), &card.blocked_by))
         (links(lang.pick("Blocks", "Bloqueia"), &card.blocks))
         @if !card.pages.is_empty() {
@@ -519,18 +526,70 @@ async fn history(app: &App, cx: &Cx, card: &Card) -> WebResult<Html> {
 async fn post_comment(
     State(app): State<App>,
     Path((_, reference)): Path<(String, String)>,
-    Posted { cx, body, expired }: Posted,
+    Posted {
+        cx,
+        body,
+        images,
+        room: _room,
+        expired,
+        lost_images,
+    }: Posted,
 ) -> WebResult<Response> {
     if expired {
-        let page = card_page(&app, &cx, &reference, None, Some(&body)).await?;
+        let back = Back::Unsent {
+            text: &body,
+            lost_images,
+        };
+        let page = card_page(&app, &cx, &reference, None, Some(back)).await?;
         return Ok(page.into_response());
     }
     let path = card_path(cx.slug(), &reference);
+    let had_images = !images.is_empty();
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
-    let created = app
-        .call(move |app| comments::create(app, &actor, &slug, &reference, body))
-        .await?;
-    Ok(Redirect::to(&format!("{path}#comment-{}", created.id)).into_response())
+    let created = {
+        let (card, body) = (reference.clone(), body.clone());
+        app.call(move |app| comments::create_with_images(app, &actor, &slug, &card, body, &images))
+            .await
+    };
+    let error = match created {
+        Ok(created) => {
+            let to = format!("{path}#comment-{}", created.id);
+            return Ok(Redirect::to(&to).into_response());
+        }
+        Err(error) => error,
+    };
+    // Back to the form, with what was written still in it.
+    let Some(why) = why_refused(cx.lang, &error, &body, true) else {
+        return Err(error.into());
+    };
+    // One about the images says so itself.
+    let about_text = matches!(&error, Error::Invalid { field: "body", .. });
+    let back = Back::Refused {
+        text: &body,
+        why,
+        lost_images: had_images && about_text,
+    };
+    let page = card_page(&app, &cx, &reference, None, Some(back)).await?;
+    Ok((StatusCode::UNPROCESSABLE_ENTITY, page).into_response())
+}
+
+// ---- The comment form ----
+
+fn new_comment(app: &App, cx: &Cx, path: &str, back: Option<Back<'_>>) -> Html {
+    let mut form = CommentForm {
+        action: path,
+        csrf: &cx.session.csrf,
+        author: &cx.session.user.id,
+        text: "",
+        unsent: false,
+        lost_images: false,
+        refused: None,
+        images: Some(app.config().max_file),
+        edited_at: None,
+        cancel: None,
+    };
+    Back::fill(back, &mut form);
+    comment_form(cx.lang, &form)
 }
 
 // ---- Events and search ----
@@ -722,6 +781,14 @@ fn describe_card(lang: Language, ws: &str, event: &Event, card: &Named) -> Optio
                 )
             }
         }
+        "file_attached" => lang.pick(
+            html! { "attached " (em("file")) " to " (card.the) },
+            html! { "anexou " (em("file")) " " (card.a) },
+        ),
+        "file_removed" => lang.pick(
+            html! { "removed the file " (em("file")) " from " (card.the) },
+            html! { "removeu o arquivo " (em("file")) " " (card.de) },
+        ),
         _ => return None,
     })
 }

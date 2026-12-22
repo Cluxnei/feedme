@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use super::{Current, PageInfo, PageRef, Place, find, index, info, record, ref_from_row};
 use crate::db::WriteTx;
 use crate::service::access::{Access, Actor, Role};
+use crate::service::attachments;
 use crate::service::query_all;
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -328,6 +329,7 @@ pub fn archive(app: &App, actor: &Actor, slug: &str, page: &str) -> Result<PageI
                     (id, now, &page.id),
                 )?;
                 tx.unindex(&access, "page", id)?;
+                attachments::index_page(tx, &access, id, false)?;
             }
             if page.place == Place::Wiki {
                 arrange(tx, &access, page.parent_id.as_deref(), None)?;
@@ -362,6 +364,7 @@ pub fn unarchive(app: &App, actor: &Actor, slug: &str, page: &str) -> Result<Pag
             )?;
             let Current { title, body, .. } = find(tx, &access, id)?;
             index(tx, &access, id, &title, &body)?;
+            attachments::index_page(tx, &access, id, true)?;
         }
         if page.place == Place::Wiki {
             let parent = match &page.parent_id {

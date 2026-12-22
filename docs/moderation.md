@@ -11,8 +11,8 @@ feedme admin usage --window hour --kind address --json
 ```
 
 For each workspace, person, agent and address: requests, changes, logins and tokens refused, and limits reached; for a
-workspace, also the size of its cards, comments and pages with every version, and how much it grew. At
-`/admin/usage` too.
+workspace, also the size of its cards, comments and pages with every version, and how much it grew. Attached files are
+not in that size, since they have [limits of their own](configuration.md). At `/admin/usage` too.
 
 - **Counts, never content**: neither what was asked for nor what was written. They are kept by the hour for 30 days,
   and those of addresses, which are personal data, for 7. An IPv6 address counts as its /64.

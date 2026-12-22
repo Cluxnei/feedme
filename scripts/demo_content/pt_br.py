@@ -316,3 +316,13 @@ REPORT = {
     "body": "A reserva dura 30 minutos e termina no pagamento, na desistência ou no prazo.\n\n"
     "- Uma linha por exemplar, travada com `skip locked`\n- Um trabalho por minuto solta as vencidas\n",
 }
+
+CHECKOUT = "checkout-pt-br.png"
+FILES = {
+    "checkout": "checkout-celular.png",
+    "checkout_alt": "O checkout no celular, com o QR code do Pix",
+    "checkout_comment": "Ficou assim no celular. O botão de copiar o código está visível o bastante?",
+    "chart": "busca-p95.png",
+    "chart_alt": "p95 da busca, antes e depois do índice",
+    "chart_summary": "Gráfico das duas medições",
+}

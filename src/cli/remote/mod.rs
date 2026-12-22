@@ -5,6 +5,7 @@
 
 mod activity;
 mod agents;
+mod attachment;
 mod board;
 mod card;
 pub mod config;
@@ -31,6 +32,7 @@ one-time `--code` you were given. The token says which workspace. Then:
   feedme card claim --next --wait       take the next card that is ready, waiting for one
   feedme card show FM-12                read it; `feedme card comments FM-12` for the discussion
   feedme card comment FM-12 --body-file notes.md
+  feedme card attach FM-12 shot.png     files; show it in a text with ![text](attachment:ID)
   feedme card heartbeat FM-12           keep the claim; it ends 15 minutes after the last one
   feedme card done FM-12
   feedme search login; feedme page show SLUG; feedme page append SLUG --body-file -
@@ -115,6 +117,8 @@ pub enum Command {
     Card(Noun<card::Command>),
     /// The wiki: read and edit pages
     Page(Noun<page::Command>),
+    /// Files attached to cards and pages: list, download, delete. `card attach` and `page attach` add them
+    Attachment(Noun<attachment::Command>),
     /// Boards
     Board(Noun<board::Command>),
     /// The columns of a board
@@ -154,6 +158,7 @@ pub fn run(command: Command) -> ExitCode {
         Command::Whoami(verb) => &verb.options,
         Command::Card(noun) => &noun.options,
         Command::Page(noun) => &noun.options,
+        Command::Attachment(noun) => &noun.options,
         Command::Board(noun) => &noun.options,
         Command::Column(noun) => &noun.options,
         Command::Search(verb) => &verb.options,
@@ -195,6 +200,7 @@ fn dispatch(command: Command, client: Client, output: Output) -> Result<()> {
         }
         Command::Card(noun) => card::run(noun.command, client, output),
         Command::Page(noun) => page::run(noun.command, &client, output),
+        Command::Attachment(noun) => attachment::run(noun.command, &client, output),
         Command::Board(noun) => board::run(noun.command, &client, output),
         Command::Column(noun) => board::run_column(noun.command, &client, output),
         Command::Search(verb) => activity::search(verb.args, &client, output),

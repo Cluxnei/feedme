@@ -15,6 +15,7 @@ use axum::routing::get;
 use futures_util::Stream;
 use tokio::sync::broadcast::error::RecvError;
 use tower_http::trace::TraceLayer;
+use tracing::Span;
 
 use crate::service::{auth, auth::Credential, events, workspaces};
 use crate::{App, Error, Result, api, mcp, web};
@@ -29,8 +30,23 @@ pub fn router(app: App) -> Router {
             app.clone(),
             security_headers,
         ))
-        .layer(TraceLayer::new_for_http())
+        .layer(TraceLayer::new_for_http().make_span_with(span))
         .with_state(app)
+}
+
+/// What the log of a request starts with, when it is on. An upload address is as good as a token, so only
+/// that it was one is said.
+fn span(request: &Request) -> Span {
+    let path = logged(request.uri().path());
+    tracing::debug_span!("request", method = %request.method(), path)
+}
+
+fn logged(path: &str) -> &str {
+    if path.starts_with("/upload/") {
+        "/upload/…"
+    } else {
+        path
+    }
 }
 
 /// 200 once the database answers.
@@ -228,4 +244,15 @@ pub async fn event_stream(
             }
         }
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::logged;
+
+    #[test]
+    fn an_upload_address_is_not_logged() {
+        assert_eq!(logged("/upload/secret/a.png"), "/upload/…");
+        assert_eq!(logged("/w/casa/board"), "/w/casa/board");
+    }
 }

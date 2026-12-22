@@ -87,9 +87,15 @@ pub fn admit_from(
 
 /// `admit` for a request that came with no credential where it takes one.
 pub fn refuse_without_credential(app: &App, client: &str) -> Error {
+    refuse(app, client, Error::NoToken)
+}
+
+/// Counts what `client` sent in place of a credential as a refused one, and answers it with `error`, or
+/// with a wait if it sends too many.
+pub(crate) fn refuse(app: &App, client: &str, error: Error) -> Error {
     match app.usage().refused(client) {
-        Ok(()) => Error::NoToken,
-        Err(error) => error,
+        Ok(()) => error,
+        Err(wait) => wait,
     }
 }
 

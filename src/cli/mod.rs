@@ -6,6 +6,9 @@ mod mcp;
 mod moderation;
 mod remote;
 mod serve;
+mod storage;
+
+pub use remote::http::agent as http_agent;
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -93,7 +96,7 @@ pub fn run() -> ExitCode {
 /// An internal error's own message says nothing: show its cause.
 fn explain(error: crate::Error) -> anyhow::Error {
     match error {
-        crate::Error::Internal(cause) => cause,
+        crate::Error::Internal(cause) | crate::Error::StorageDown(cause) => cause,
         other => other.into(),
     }
 }

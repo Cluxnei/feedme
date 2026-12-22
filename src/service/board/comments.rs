@@ -12,6 +12,7 @@ use super::{Person, cards, open};
 use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
+use crate::service::attachments::{self, FileRef, Owner, SCHEME, Upload};
 use crate::service::search::Entry;
 use crate::service::wiki::text::OPTIONS;
 use crate::service::{new_id, query_all};
@@ -80,6 +81,19 @@ fn index(tx: &WriteTx, access: &Access, id: &str, body: &str) -> Result<()> {
         body,
     };
     tx.index(access, entry)
+}
+
+/// A name as the text of a link, where markdown would see marks in it.
+fn text_of_link(name: &str) -> String {
+    let mark = |c: char| c.is_ascii_punctuation() && !matches!(c, '.' | '-' | ',');
+    let mut text = String::new();
+    for c in name.chars() {
+        if mark(c) {
+            text.push('\\');
+        }
+        text.push(c);
+    }
+    text
 }
 
 /// Newest first.
@@ -180,12 +194,55 @@ fn opening(body: &str) -> String {
 }
 
 pub fn create(app: &App, actor: &Actor, slug: &str, card: &str, body: String) -> Result<Comment> {
-    app.write(|tx| {
+    create_with_images(app, actor, slug, card, body, &[])
+}
+
+/// A comment and the images it shows, which are attached to the card and come after its text: all of
+/// it or nothing.
+pub fn create_with_images(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    card: &str,
+    mut body: String,
+    images: &[Upload],
+) -> Result<Comment> {
+    let mut stored = Vec::new();
+    if !images.is_empty() {
+        // Before anything is stored, whether it is worth it.
+        attachments::check(app, actor, slug, &Owner::Card(card.to_owned()), 0)?;
+    }
+    for image in images {
+        if image.image.is_none() {
+            let message = "a comment takes PNG, JPEG, WebP and GIF images";
+            return Err(Error::invalid("images", message));
+        }
+    }
+    for image in images {
+        match attachments::store(app, actor, slug, image) {
+            Ok(image) => stored.push(image),
+            Err(error) => {
+                for file in &stored {
+                    attachments::discard(app, file);
+                }
+                return Err(error);
+            }
+        }
+    }
+    let mut used = Vec::new();
+    let result = app.write(|tx| {
         let access = open(tx, actor, slug)?;
         let author = actor
             .id()
             .ok_or_else(|| Error::Forbidden("a comment has an author".into()))?;
         let card = cards::find(tx, &access, card)?;
+        for image in &stored {
+            let FileRef { id, name, .. } =
+                attachments::attach_to_card(tx, app, &access, &card, image)?.file;
+            used.push(id.clone());
+            let break_ = if body.trim().is_empty() { "" } else { "\n\n" };
+            body += &format!("{break_}![{}]({SCHEME}{id})", text_of_link(&name));
+        }
         let body = check_body(body)?;
         let id = new_id();
         tx.execute(
@@ -196,7 +253,11 @@ pub fn create(app: &App, actor: &Actor, slug: &str, card: &str, body: String) ->
         index(tx, &access, &id, &body)?;
         card.record(tx, &access, "commented", json!({ "comment_id": id }))?;
         find(tx, &card.id, &id)
-    })
+    });
+    attachments::settle(app, &stored, &result, |_, id| {
+        used.iter().any(|used| used == id)
+    });
+    result
 }
 
 /// The comment, if the actor may edit it: its author, while a member.

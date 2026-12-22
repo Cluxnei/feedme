@@ -10,6 +10,7 @@ use super::{Kind, Person, Place, Priority, Siblings, find_person, open};
 use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
+use crate::service::attachments::{self, FileRef};
 use crate::service::events::{EventActor, NewEvent};
 use crate::service::search::{Entry, to_fts};
 use crate::service::wiki::PageRef;
@@ -50,6 +51,8 @@ pub struct Card {
     pub blocks: Vec<Link>,
     /// The pages linked to it; see `pages`. Not those that its texts mention.
     pub pages: Vec<PageRef>,
+    /// In the order they were attached.
+    pub attachments: Vec<FileRef>,
     /// The active claim.
     pub claim: Option<Claim>,
     /// The last claim, if it ran out and nobody took the card since.
@@ -145,7 +148,7 @@ impl Card {
         payload
     }
 
-    pub(super) fn record(
+    pub(in crate::service) fn record(
         &self,
         tx: &WriteTx,
         access: &Access,
@@ -204,6 +207,7 @@ fn select() -> String {
                  FROM card_pages cp JOIN pages p ON p.id = cp.page_id
                  JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
                  WHERE cp.card_id = c.id) AS pages,
+                {} AS attachments,
                 cl.agent_id, ca.name AS agent_name, cl.claimed_at, cl.expires_at, cl.lease_seconds,
                 cl.expiry_logged,
                 (SELECT count(*) FROM card_comments cc WHERE cc.card_id = c.id) AS comments
@@ -215,6 +219,7 @@ fn select() -> String {
          LEFT JOIN agents ca ON ca.id = cl.agent_id",
         links("card_id", "blocker_id"),
         links("blocker_id", "card_id"),
+        attachments::refs("card_id", "c.id"),
     )
 }
 
@@ -278,6 +283,7 @@ fn from_row(row: &Row, now: Timestamp) -> rusqlite::Result<Card> {
         blocked_by: serde_json::from_str(&json("blocked_by")?).unwrap_or_default(),
         blocks: serde_json::from_str(&json("blocks")?).unwrap_or_default(),
         pages: serde_json::from_str(&json("pages")?).unwrap_or_default(),
+        attachments: serde_json::from_str(&json("attachments")?).unwrap_or_default(),
         claim,
         expired_claim,
         comments: row.get("comments")?,
@@ -289,7 +295,11 @@ fn from_row(row: &Row, now: Timestamp) -> rusqlite::Result<Card> {
 }
 
 /// Finds a card of the workspace by id or key, archived or not. Keys match in any case.
-pub(super) fn find(connection: &Connection, access: &Access, reference: &str) -> Result<Card> {
+pub(in crate::service) fn find(
+    connection: &Connection,
+    access: &Access,
+    reference: &str,
+) -> Result<Card> {
     let now = Timestamp::now();
     connection
         .prepare_cached(&format!(
@@ -882,7 +892,7 @@ fn names_assignee(connection: &Connection, card: &Card, reference: &str) -> Resu
 }
 
 /// Notes that the card changed now, and gives it a new version if what changed is versioned.
-pub(super) fn touch(tx: &WriteTx, card_id: &str, versioned: bool) -> Result<()> {
+pub(in crate::service) fn touch(tx: &WriteTx, card_id: &str, versioned: bool) -> Result<()> {
     tx.execute(
         "UPDATE cards SET updated_at = ?1, version = version + ?2 WHERE id = ?3",
         (Timestamp::now(), versioned, card_id),

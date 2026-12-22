@@ -30,6 +30,15 @@ impl Failure {
         }
     }
 
+    /// The same, saying which file it is about.
+    pub fn in_file(mut self, file: &str) -> Self {
+        let message = format!("{file}: {}", self.message());
+        if let Some(error) = &mut self.error {
+            error["message"] = message.into();
+        }
+        self
+    }
+
     pub fn silent(exit: u8) -> Self {
         Self { exit, error: None }
     }
@@ -49,7 +58,7 @@ impl Failure {
     /// The API's `error` object, or None if the answer was not from feedme.
     pub fn from_api(status: u16, error: Option<Value>) -> Self {
         let exit = match status {
-            400 | 422 => USAGE,
+            400 | 413 | 422 => USAGE,
             401 | 403 => AUTH,
             404 => NOT_FOUND,
             409 => CONFLICT,

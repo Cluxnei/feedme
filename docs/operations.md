@@ -38,6 +38,10 @@ Suspending and banning, for people, agents and workspaces that misuse the instan
   everybody as one address ([configuration](configuration.md)).
 - Turn response buffering off for `/w/*/events` and `/api/v1/workspaces/*/events/stream`, which are
   long-lived.
+- Do not log addresses under `/upload/`: for 10 minutes, one is as good as a token. The error log counts too.
+- feedme gives up on a body slower than 64 KB a second. Buffering request bodies in front of it, as nginx does unless
+  told not to, spares slow senders of images in comments that.
+- Let bodies of 41 MB in, for the images of a comment: four times `FEEDME_MAX_FILE_MB`, and 1 MB more.
 - `/healthz` answers 200 while the database does.
 - Every answer says `X-Robots-Tag: noindex`, so search engines leave an instance out. Do not add a `robots.txt` that
   keeps them away: they would never read that, and could still list an address they saw linked.
@@ -61,7 +65,8 @@ Suspending and banning, for people, agents and workspaces that misuse the instan
 A new version applies its migrations when it starts. They only go forward, so back up first; the deploy
 below does. Run one server per database: throttling and live updates live in its memory.
 
-Without the deploy below, back up with `sqlite3 feedme.db ".backup copy.db"`, never by copying the file
+Without the deploy below, back up the database first and then the directory `files` beside it. For the database,
+use `sqlite3 feedme.db ".backup copy.db"`, never by copying the file
 while the server runs.
 
 ## Releasing
@@ -527,7 +532,7 @@ docker run --rm --volume feedme_data:/data busybox:1.37 sh -c 'rm -f /data/repla
 before each deploy; `replaced-…`, a database that a restore or a rollback took out; and `undo-…`, from
 `resolve keep`. Each name has the time in
 UTC and the version that wrote it. Each is a whole SQLite database, gzipped, whose integrity was checked. They
-hold password hashes and everything people wrote, and they are **on the same disk as the database**: copy them to
+hold password hashes and everything people wrote, but not the [files](#files) that are attached, and they are **on the same disk as the database**: copy them to
 another machine, too.
 
 ```sh
@@ -541,6 +546,40 @@ A restore checks the file before it touches anything, stops feedme, swaps the da
 `/healthz`; if feedme does not come up, it puts the previous database back. *Undo:* restore the `replaced-…`
 file it names. Everything written since the backup is gone from feedme, and what was revoked since is valid again:
 check tokens, members and passwords.
+
+#### Files
+
+Attached files are not in the database, nor in its backups. They are in the directory `files` of the same volume.
+A file never changes, so `feedme-ctl backup` copies each one **once**, to `backups/files`, however many backups of the
+database there are: plan disk for twice the files, and up to twice that again for the removed ones that wait. When the
+disk is short the backup stops, and says so. Copy `backups/` to another machine with everything in it.
+
+- **A restore** puts back the files that the backup's database knows and the volume does not have. **A rollback**
+  touches no file and needs none: whichever database is in place finds its own.
+- **What is in a removed file is deleted 30 days later** (`FEEDME_KEEP_REMOVED_FILES_DAYS`), and leaves `backups/files`
+  30 days after that. A database restored within that time finds all of its files; one from before may show a file that
+  answers `404`.
+- Files that no database entry refers to, such as those that came after the backup you restored, are deleted 30 days
+  after they are first noticed: undo the restore before that, and they are there.
+- To delete what is in removed files now, for one that should never have been attached or to have room:
+  `docker compose exec feedme /feedme admin delete-removed-files`. Its copy in `backups/files` or
+  `backups/files-removed` has the same name, which is the file's id: delete that too.
+
+feedme's own settings about files, [limits](configuration.md) and [where they are](configuration.md#where-files-are), go under
+`environment` in `compose.yaml`: what is only in `.env` does not reach the container.
+
+**With files in S3**, `feedme-ctl` backs up the database alone, and says on a restore how many files it did not find in
+the volume. The 30 days still hold, so a restored database finds its files in the bucket. What no command here covers is
+losing the bucket: turn on versioning or replication in the service, or copy it elsewhere with
+`feedme admin copy-files --from s3 --to dir --files-dir …`. Never let two instances share a bucket and prefix if one
+has a copy of the other's database, a rehearsal say: each would delete files that only the other knows.
+
+What files take now, by workspace:
+
+```sql
+SELECT w.slug, count(*), sum(a.size) / 1048576 AS mb
+FROM attachments a JOIN workspaces w ON w.id = a.workspace_id GROUP BY w.slug;
+```
 
 On a new server: steps 3 and 4 with the version in the backup's name, or a later one; then restore.
 
