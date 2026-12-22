@@ -5,17 +5,30 @@ use super::shell::csrf_field;
 use super::{PRODUCT, Sample};
 use crate::Language;
 
+/// `unsent` is a comment that the end of the session kept from being posted, as its author's id and its
+/// text. It goes along with the form, so that it is still there after logging in.
 pub fn login_form(
     lang: Language,
     csrf: &str,
     username: &str,
     next: &str,
     error: Option<&str>,
+    unsent: Option<(&str, &str)>,
 ) -> Html {
     html! {
         form.login method="post" action="/login" {
             h1 { (symbol()) (PRODUCT) }
             @if let Some(error) = error { p.error role="alert" { (error) } }
+            @if let Some((author, body)) = unsent {
+                p.notice role="status" {
+                    (lang.pick(
+                        "Your session ended before your comment was sent. Log in, and it will be back in its box.",
+                        "Sua sessão terminou antes de o comentário ser enviado. Entre, e ele estará de volta na caixa de texto.",
+                    ))
+                }
+                input type="hidden" name="author" value=(author);
+                input type="hidden" name="body" value=(body);
+            }
             (csrf_field(csrf))
             input type="hidden" name="next" value=(next);
             label {
@@ -42,15 +55,16 @@ pub fn wrong_login(lang: Language) -> &'static str {
 
 pub fn samples(lang: Language) -> Vec<Sample> {
     // A fieldset that is disabled: the sample must not submit, nor take the focus.
-    let sample = |username, error| {
-        html! { fieldset.bare disabled { (login_form(lang, "", username, "", error)) } }
+    let sample = |username, error, unsent| {
+        html! { fieldset.bare disabled { (login_form(lang, "", username, "", error, unsent)) } }
     };
     vec![(
         "Login",
         html! {
             div.row.top {
-                (sample("", None))
-                (sample("ana", Some(wrong_login(lang))))
+                (sample("", None, None))
+                (sample("ana", Some(wrong_login(lang)), None))
+                (sample("", None, Some(("", ""))))
             }
         },
     )]

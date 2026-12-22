@@ -1,12 +1,13 @@
 //! The board and the card pages. Reading, and commenting.
 
 use axum::extract::{Path, Query, State};
-use axum::response::Redirect;
+use axum::response::{IntoResponse, Redirect, Response};
 use axum::{Router, routing::get};
 use maud::{Html, html};
 use serde::Deserialize;
 
-use super::{CsrfForm, Cx, WebResult, activity, board_settings, wiki};
+use super::comments::Posted;
+use super::{Cx, WebResult, activity, board_settings, wiki};
 use crate::page::{Page, PageRequest};
 use crate::service::Role;
 use crate::service::board::boards::{self, Board};
@@ -18,7 +19,7 @@ use crate::service::events::{self, Event, Filter};
 use crate::time::Timestamp;
 use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::board::{self as view, priority};
-use crate::ui::comment::{comment, comment_form};
+use crate::ui::comment::{CommentForm, comment, comment_form};
 use crate::ui::shell::{Nav, page_header, page_header_with};
 use crate::ui::{
     Author, CardLink, Status, Who, card_link, live_region, page_link, relative_time, status, tag,
@@ -165,7 +166,7 @@ fn column_path(ws: &str, card: &Card) -> String {
     format!("/w/{ws}/board?board={board}#column-{column}")
 }
 
-fn card_path(ws: &str, reference: &str) -> String {
+pub(super) fn card_path(ws: &str, reference: &str) -> String {
     format!("/w/{ws}/cards/{reference}")
 }
 
@@ -236,12 +237,23 @@ async fn show_card(
     Path((_, reference)): Path<(String, String)>,
     Query(older): Query<Older>,
 ) -> WebResult<Html> {
+    card_page(&app, &cx, &reference, older.comments, None).await
+}
+
+/// `unsent` is a comment to put back in its box: see `web::comments`.
+pub(super) async fn card_page(
+    app: &App,
+    cx: &Cx,
+    reference: &str,
+    older: Option<String>,
+    unsent: Option<&str>,
+) -> WebResult<Html> {
     let lang = cx.lang;
-    let latest = older.comments.is_none();
-    let loaded = load_card(&app, &cx, &reference, older.comments).await?;
+    let latest = older.is_none();
+    let loaded = load_card(app, cx, reference, older).await?;
     let card = &loaded.card;
     let path = cx.path(&format!("cards/{}", card.key));
-    let content = content(&cx, &loaded);
+    let content = content(cx, &loaded);
     let content = html! {
         (page_header(lang, &card.key, latest))
         @if latest {
@@ -251,7 +263,15 @@ async fn show_card(
             p { a href=(path) { (lang.pick("Back to the latest comments", "Voltar aos comentários mais recentes")) } }
         }
         @if cx.access.role >= Role::Member {
-            (comment_form(lang, &path, &cx.session.csrf))
+            (comment_form(lang, &CommentForm {
+                action: &path,
+                csrf: &cx.session.csrf,
+                author: &cx.session.user.id,
+                text: unsent.unwrap_or_default(),
+                unsent: unsent.is_some(),
+                edited_at: None,
+                cancel: None,
+            }))
         } @else {
             p.muted.card-section {
                 (lang.pick(
@@ -263,7 +283,7 @@ async fn show_card(
         @let title = lang.pick("History", "Histórico");
         section.card-section aria-label=(title) {
             h2 { (title) }
-            (live_region(&format!("{path}/history"), &["card"], history(&app, &cx, card).await?))
+            (live_region(&format!("{path}/history"), &["card"], history(app, cx, card).await?))
         }
     };
     Ok(cx.page(&format!("{} {}", card.key, card.title), Nav::Board, content))
@@ -426,7 +446,10 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
                 p { a href={ (card_path(cx.slug(), &card.key)) "?" (query) } { (lang.pick("Earlier comments", "Comentários anteriores")) } }
             }
             @for (item, body) in comments.items.iter().zip(bodies).rev() {
-                (comment(lang, &item.id, &person(cx.slug(), &item.author, card.claim.as_ref()), body.clone(), item.created_at, item.edited_at.is_some()))
+                @let own = item.author.kind == "user" && item.author.id == cx.session.user.id;
+                @let edit = (own && cx.access.role >= Role::Member)
+                    .then(|| super::comments::edit_path(cx.slug(), &card.key, &item.id));
+                (comment(lang, &item.id, &person(cx.slug(), &item.author, card.claim.as_ref()), body.clone(), item.created_at, item.edited_at.is_some(), edit.as_deref()))
             }
             @if comments.items.is_empty() { p.muted { (lang.pick("No comments yet.", "Nenhum comentário ainda.")) } }
         }
@@ -476,25 +499,21 @@ async fn history(app: &App, cx: &Cx, card: &Card) -> WebResult<Html> {
     })
 }
 
-#[derive(Deserialize)]
-struct NewComment {
-    body: String,
-}
-
 async fn post_comment(
     State(app): State<App>,
-    cx: Cx,
     Path((_, reference)): Path<(String, String)>,
-    CsrfForm(NewComment { body }): CsrfForm<NewComment>,
-) -> WebResult<Redirect> {
+    Posted { cx, body, expired }: Posted,
+) -> WebResult<Response> {
+    if expired {
+        let page = card_page(&app, &cx, &reference, None, Some(&body)).await?;
+        return Ok(page.into_response());
+    }
     let path = card_path(cx.slug(), &reference);
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
-    // Browsers send a form's line breaks as CRLF.
-    let body = body.replace("\r\n", "\n");
     let created = app
         .call(move |app| comments::create(app, &actor, &slug, &reference, body))
         .await?;
-    Ok(Redirect::to(&format!("{path}#comment-{}", created.id)))
+    Ok(Redirect::to(&format!("{path}#comment-{}", created.id)).into_response())
 }
 
 // ---- Events and search ----
