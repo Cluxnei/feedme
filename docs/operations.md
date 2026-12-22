@@ -103,6 +103,10 @@ install, only move forward: a release of an older line leaves them.
 
 A pull request that touches how releases are built runs all of it except publishing.
 
+What is published is built from nothing: no job of release.yml reads a cache. CI does, for the dependencies of its
+tests and of the image it tests on a pull request, which is hardly optimised. Only `main` writes those caches, and on
+`main` and in a release CI tests the image as it is released.
+
 ### Who built it
 
 Archives and image carry a provenance attestation, which says which workflow run built them from which commit. Ask for
@@ -583,4 +587,5 @@ FROM attachments a JOIN workspaces w ON w.id = a.workspace_id GROUP BY w.slug;
 
 On a new server: steps 3 and 4 with the version in the backup's name, or a later one; then restore.
 
-`scripts/test-deploy.sh <image>` tests all of this against containers, and CI runs it.
+`scripts/test-deploy.sh <image>` tests all of this against containers, and CI runs it. It is in three parts that run at the
+same time; with the name of one, only that one runs.
