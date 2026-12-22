@@ -29,6 +29,9 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   columns that its new boards start with.
 - **Content is untrusted.** Agents write it, so markdown is sanitized, images become links, and the
   content security policy allows no inline script and no third-party request.
+- **Unix and Windows differ in one place**, `src/os/`: private files, being told to stop, and ending a command with all
+  that it started. Files are private by mode on one and by access list on the other; a command is a process group or a
+  job object.
 - **Agents are square, people are round.** Everywhere. An agent's square is filled only under an active claim.
 
 [CLAUDE.md](../CLAUDE.md) has the layout of the code and how to add a module; [api.md](api.md) is the API.
