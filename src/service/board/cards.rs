@@ -11,7 +11,7 @@ use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
 use crate::service::attachments::{self, FileRef};
-use crate::service::events::NewEvent;
+use crate::service::events::{EventActor, NewEvent};
 use crate::service::search::{Entry, to_fts};
 use crate::service::wiki::PageRef;
 use crate::service::{check_labels, check_text, new_id, query_all};
@@ -20,6 +20,11 @@ use crate::{App, Error, Result};
 
 const TITLE_MAX: usize = 200;
 const DESCRIPTION_MAX: usize = 50_000;
+/// How many cards one can wait for, and how many pages it can have. Every change to a card reads them all
+/// while nobody else can write.
+pub(super) const LINKS_MAX: usize = 100;
+/// How many cards one can hold up, and how many a page can be linked to.
+pub(super) const LINKED_FROM_MAX: usize = 500;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Card {
@@ -29,6 +34,9 @@ pub struct Card {
     pub title: String,
     /// Markdown.
     pub description: String,
+    /// Who wrote the description last, and when.
+    pub description_by: Option<EventActor>,
+    pub description_at: Option<Timestamp>,
     pub labels: Vec<String>,
     pub priority: Priority,
     pub assignee: Option<Person>,
@@ -187,6 +195,8 @@ fn select() -> String {
         "SELECT c.id, c.key, c.title, c.description, c.labels, c.priority, c.position, c.version,
                 c.archived_at, c.created_at, c.updated_at,
                 c.assignee_kind, c.assignee_id, coalesce(au.display_name, aa.name) AS assignee_name,
+                c.description_by_kind, c.description_by_id, c.description_at,
+                coalesce(du.display_name, da.name, 'system') AS description_by_name,
                 bo.id AS board_id, bo.name AS board_name,
                 bo.archived_at IS NOT NULL AS board_archived,
                 col.id AS column_id, col.name AS column_name, col.kind AS column_kind,
@@ -204,6 +214,8 @@ fn select() -> String {
          {FROM}
          LEFT JOIN users au ON c.assignee_kind = 'user' AND au.id = c.assignee_id
          LEFT JOIN agents aa ON c.assignee_kind = 'agent' AND aa.id = c.assignee_id
+         LEFT JOIN users du ON c.description_by_kind = 'user' AND du.id = c.description_by_id
+         LEFT JOIN agents da ON c.description_by_kind = 'agent' AND da.id = c.description_by_id
          LEFT JOIN agents ca ON ca.id = cl.agent_id",
         links("card_id", "blocker_id"),
         links("blocker_id", "card_id"),
@@ -238,11 +250,21 @@ fn from_row(row: &Row, now: Timestamp) -> rusqlite::Result<Card> {
             name: row.get("assignee_name")?,
         }),
     };
+    let description_by = match row.get::<_, Option<String>>("description_by_kind")? {
+        None => None,
+        Some(kind) => Some(EventActor {
+            kind,
+            id: row.get("description_by_id")?,
+            name: row.get("description_by_name")?,
+        }),
+    };
     Ok(Card {
         id: row.get("id")?,
         key: row.get("key")?,
         title: row.get("title")?,
         description: row.get("description")?,
+        description_by,
+        description_at: row.get("description_at")?,
         labels: serde_json::from_str(&json("labels")?).unwrap_or_default(),
         priority: row.get("priority")?,
         assignee,
@@ -380,10 +402,12 @@ pub fn list(
                      AND (:claimed IS NULL
                           OR (cl.expires_at IS NOT NULL AND cl.expires_at > :now) = :claimed)
                      AND (:words IS NULL OR c.id IN
-                          (SELECT s.subject_id FROM search_fts
+                          (SELECT coalesce(cc.card_id, s.subject_id) FROM search_fts
                            JOIN search_entries s ON s.id = search_fts.rowid
+                           LEFT JOIN card_comments cc
+                             ON s.kind = 'comment' AND cc.id = s.subject_id
                            WHERE search_fts MATCH :words AND s.workspace_id = :workspace
-                             AND s.kind = 'card'))
+                             AND s.kind IN ('card', 'comment')))
                      AND (:after_board IS NULL OR (bo.position, col.position, c.position)
                           > (:after_board, :after_column, :after_card))
                    ORDER BY bo.position, col.position, c.position LIMIT :limit) card
@@ -504,21 +528,11 @@ pub(super) fn check_markdown(field: &'static str, value: String, max: usize) -> 
     Ok(value)
 }
 
-/// Puts the card in the search index as it is now, comments included.
+/// Puts the card in the search index as it is now. Its comments are entries of their own.
 pub(super) fn index(tx: &WriteTx, access: &Access, card: &Card) -> Result<()> {
-    let comments = query_all(
-        tx,
-        "SELECT body FROM card_comments WHERE card_id = ?1 ORDER BY id",
-        [&card.id],
-        |row| row.get::<_, String>(0),
-    )?;
     let labels = card.labels.join(" ");
-    let texts = [card.description.as_str(), &labels];
-    let body: Vec<&str> = texts
-        .into_iter()
-        .chain(comments.iter().map(String::as_str))
-        .filter(|text| !text.is_empty())
-        .collect();
+    let mut body = vec![card.description.as_str(), &labels];
+    body.retain(|text| !text.is_empty());
     tx.index(
         access,
         Entry {
@@ -572,11 +586,16 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewCard) -> Result<Card
             }
             boards::find_open(tx, &access, Some(&column.board_id))?;
         }
-        let blockers = new
-            .blocked_by
-            .iter()
-            .map(|blocker| find(tx, &access, blocker))
-            .collect::<Result<Vec<_>>>()?;
+        if new.blocked_by.len() > LINKS_MAX {
+            let message = format!("a card can wait for at most {LINKS_MAX} others");
+            return Err(Error::invalid("blocked_by", message));
+        }
+        let mut blockers = Vec::new();
+        for blocker in &new.blocked_by {
+            let blocker = find(tx, &access, blocker)?;
+            check_blocks(&blocker)?;
+            blockers.push(blocker);
+        }
 
         let key: String = tx.query_row(
             "UPDATE board_settings SET last_card_number = last_card_number + 1
@@ -589,8 +608,9 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewCard) -> Result<Card
         let (id, now) = (new_id(), Timestamp::now());
         tx.execute(
             "INSERT INTO cards (id, workspace_id, key, column_id, position, title, description,
-                 labels, priority, assignee_kind, assignee_id, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)",
+                 labels, priority, assignee_kind, assignee_id, created_at, updated_at,
+                 description_by_kind, description_by_id, description_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?12)",
             (
                 &id,
                 &access.workspace.id,
@@ -604,6 +624,8 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewCard) -> Result<Card
                 assignee.as_ref().map(|person| &person.kind),
                 assignee.as_ref().map(|person| &person.id),
                 now,
+                actor.kind(),
+                actor.id(),
             ),
         )?;
         // Nothing depends on a new card yet, so these cannot close a cycle.
@@ -626,6 +648,17 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewCard) -> Result<Card
         card.record(tx, &access, "created", more)?;
         Ok(card)
     })
+}
+
+/// Whether one more card can wait for this one.
+fn check_blocks(blocker: &Card) -> Result<()> {
+    if blocker.blocks.len() < LINKED_FROM_MAX {
+        return Ok(());
+    }
+    Err(Error::Conflict(format!(
+        "{LINKED_FROM_MAX} cards wait for {} already, the most that can",
+        blocker.key
+    )))
 }
 
 /// Makes room for a card in a column; see `Siblings::make_room`.
@@ -783,6 +816,13 @@ pub fn update(app: &App, actor: &Actor, slug: &str, card: &str, patch: CardPatch
                     &card.id,
                 ),
             )?;
+            if next.description != card.description {
+                tx.execute(
+                    "UPDATE cards SET description_by_kind = ?1, description_by_id = ?2,
+                         description_at = ?3 WHERE id = ?4",
+                    (actor.kind(), actor.id(), now, &card.id),
+                )?;
+            }
             next.record(tx, &access, "updated", json!({ "changes": changes }))?;
         }
         if let Some(archived) = archived {
@@ -901,6 +941,13 @@ pub fn add_blocker(
             return Ok(card);
         }
         claims::refuse_others(&access, &card, "blockers")?;
+        if card.blocked_by.len() >= LINKS_MAX {
+            return Err(Error::Conflict(format!(
+                "{} waits for {LINKS_MAX} cards already, the most that it can",
+                card.key
+            )));
+        }
+        check_blocks(&blocker)?;
         let cycle: bool = tx.query_row(
             "WITH RECURSIVE waits_for (id) AS (
                  SELECT ?1
