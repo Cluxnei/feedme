@@ -1,6 +1,6 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::routing::{get, put};
+use axum::routing::get;
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::{ApiResult, Body, Caller, Params};
 use crate::page::{Page, PageRequest};
 use crate::service::members::{self, Member};
+use crate::service::usage::{self, Standing};
 use crate::service::workspaces::{self, Workspace};
 use crate::service::{Role, agents};
 use crate::{App, Error};
@@ -19,7 +20,10 @@ pub fn router() -> Router<App> {
         .route("/workspaces/{ws}/members", get(list_members))
         .route(
             "/workspaces/{ws}/members/{username}",
-            put(set_member).delete(remove_member),
+            get(show_member)
+                .put(set_member)
+                .patch(set_member_role)
+                .delete(remove_member),
         )
 }
 
@@ -28,6 +32,15 @@ pub async fn me(State(app): State<App>, caller: Caller) -> ApiResult<Json<Value>
     let current = app.call(move |app| agents::current(app, &caller.actor));
     let (agent, workspace) = current.await?.ok_or(Error::Unauthenticated)?;
     Ok(Json(json!({ "agent": agent, "workspace": workspace })))
+}
+
+/// How far the calling agent and its workspace are from their limits.
+pub async fn my_limits(State(app): State<App>, caller: Caller) -> ApiResult<Json<Standing>> {
+    let standing = app.call(move |app| {
+        let (_, ws) = agents::current(app, &caller.actor)?.ok_or(Error::Unauthenticated)?;
+        usage::standing(app, &caller.actor, &ws)
+    });
+    Ok(Json(standing.await?))
 }
 
 async fn list(
@@ -73,6 +86,15 @@ async fn list_members(
     Ok(Json(list.await?))
 }
 
+async fn show_member(
+    State(app): State<App>,
+    caller: Caller,
+    Path((ws, username)): Path<(String, String)>,
+) -> ApiResult<Json<Member>> {
+    let member = app.call(move |app| members::get(app, &caller.actor, &ws, &username));
+    Ok(Json(member.await?))
+}
+
 #[derive(Deserialize)]
 struct SetMember {
     role: Role,
@@ -85,6 +107,16 @@ async fn set_member(
     Body(body): Body<SetMember>,
 ) -> ApiResult<Json<Member>> {
     let set = app.call(move |app| members::set(app, &caller.actor, &ws, &username, body.role));
+    Ok(Json(set.await?))
+}
+
+async fn set_member_role(
+    State(app): State<App>,
+    caller: Caller,
+    Path((ws, username)): Path<(String, String)>,
+    Body(body): Body<SetMember>,
+) -> ApiResult<Json<Member>> {
+    let set = app.call(move |app| members::set_role(app, &caller.actor, &ws, &username, body.role));
     Ok(Json(set.await?))
 }
 

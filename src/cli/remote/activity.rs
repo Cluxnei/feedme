@@ -48,7 +48,7 @@ pub struct Activity {
     /// Only what happened to a kind of thing: card, page, board, column, agent…
     #[arg(long)]
     kind: Option<String>,
-    /// Only what this agent did, by name or id, or the person with this id
+    /// Only what this agent did, by name or id, or this person, by username or id
     #[arg(long)]
     actor: Option<String>,
     /// Go on printing events as they happen, oldest first, until interrupted. Survives a lost
@@ -76,10 +76,20 @@ pub fn run(args: Activity, client: &Client, output: Output) -> Result<()> {
     let subject = subject.map(|subject| text(&subject, "/id").to_owned());
     let actor = match args.actor {
         None => None,
-        // The log knows them by id. What is not an agent may be a person's.
+        // The log knows them by id.
         Some(actor) => Some(match client.fetch(&["agents", &actor]) {
             Ok(agent) => text(&agent, "/id").to_owned(),
+            // The id of a person, who may have left since.
             Err(failure) if failure.exit == NOT_FOUND && actor.len() == 36 => actor,
+            Err(failure) if failure.exit == NOT_FOUND => {
+                let member = client.fetch(&["members", &actor]);
+                let missing = "no agent or person here has this name";
+                let member = member.map_err(|error| match error.exit {
+                    NOT_FOUND => Failure::new(NOT_FOUND, "not_found", missing),
+                    _ => error,
+                })?;
+                text(&member, "/user_id").to_owned()
+            }
             Err(failure) => return Err(failure),
         }),
     };

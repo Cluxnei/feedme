@@ -15,6 +15,7 @@ mod input;
 pub mod output;
 mod page;
 mod work;
+mod workspace;
 
 use std::process::ExitCode;
 
@@ -113,6 +114,12 @@ pub enum Command {
     Login(Verb<Login>),
     /// Say which agent the token is for, its role and its workspace
     Whoami(Verb<Nothing>),
+    /// How much you can still do before you are told to wait, and the room for files
+    Limits(Verb<Nothing>),
+    /// The workspace: its name
+    Workspace(Noun<workspace::Command>),
+    /// The people of the workspace. Changing them takes an admin
+    Member(Noun<workspace::MemberCommand>),
     /// Cards: list, read, change, claim and work on them
     Card(Noun<card::Command>),
     /// The wiki: read and edit pages
@@ -156,6 +163,9 @@ pub fn run(command: Command) -> ExitCode {
     let options = match &command {
         Command::Login(verb) => &verb.options,
         Command::Whoami(verb) => &verb.options,
+        Command::Limits(verb) => &verb.options,
+        Command::Workspace(noun) => &noun.options,
+        Command::Member(noun) => &noun.options,
         Command::Card(noun) => &noun.options,
         Command::Page(noun) => &noun.options,
         Command::Attachment(noun) => &noun.options,
@@ -198,6 +208,9 @@ fn dispatch(command: Command, client: Client, output: Output) -> Result<()> {
             });
             Ok(())
         }
+        Command::Limits(_) => workspace::limits(&client, output),
+        Command::Workspace(noun) => workspace::run(noun.command, &client, output),
+        Command::Member(noun) => workspace::run_member(noun.command, &client, output),
         Command::Card(noun) => card::run(noun.command, client, output),
         Command::Page(noun) => page::run(noun.command, &client, output),
         Command::Attachment(noun) => attachment::run(noun.command, &client, output),
