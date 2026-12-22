@@ -7,6 +7,8 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use common::World;
+use feedme::service::audit::Via;
+use feedme::service::suspensions::{self, Kind, NewSuspension};
 use feedme::service::{Role, tokens};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -141,6 +143,20 @@ async fn a_403_is_read_by_who_is_still_sending() {
     refused(address, request, 403, "browsers cannot").await;
     let request = "POST /login\nsec-fetch-site: cross-site";
     refused(address, request, 403, "</html>").await;
+
+    let bot = w.agent("casa", "bot", Role::Member);
+    let new = NewSuspension {
+        reason: "too many cards".into(),
+        note: None,
+        until: None,
+        ban: false,
+    };
+    suspensions::suspend(&w.app, &w.root, Via::Web, Kind::Agent, "casa/bot", new).unwrap();
+    let request = format!(
+        "POST /api/v1/workspaces/casa/cards\nauthorization: Bearer {}",
+        bot.token
+    );
+    refused(address, &request, 403, "too many cards").await;
 }
 
 #[tokio::test]
