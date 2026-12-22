@@ -6,6 +6,15 @@ binaries, the image's digest and every pull request.
 ## Unreleased
 
 - Search engines are told not to list an instance's pages.
+- A refused API or MCP request (401) says whether no token was sent, or the one sent is unknown or revoked.
+- MCP answers call a card's or page's version a `rev` (`FEE-8 rev 2`), which no longer reads like a product's
+  version. The parameters are still `version` and `base_version`.
+- MCP's `read_page` says when the slug asked for is an old one, and what the page is called now.
+- Fixed in MCP: parameter examples that used another workspace's card prefix, contradictions in the
+  descriptions of `edit_page` and `update_card`, "board Board" in `overview`, a name printed twice in
+  `activity`, and two ways of saying that the wiki is empty.
+- The MCP documentation has a troubleshooting section, the approval setting Codex needs, and when an agent
+  should be an `admin`.
 
 ## 1.0.0 (2026-12-22)
 
