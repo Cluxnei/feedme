@@ -34,6 +34,8 @@ too (`created_by` in the agent list says whose each one is).
 - Turn response buffering off for `/w/*/events` and `/api/v1/workspaces/*/events/stream`, which are
   long-lived.
 - `/healthz` answers 200 while the database does.
+- Every answer says `X-Robots-Tag: noindex`, so search engines leave an instance out. Do not add a `robots.txt` that
+  keeps them away: they would never read that, and could still list an address they saw linked.
 
 [deploy/nginx/feedme.conf](../deploy/nginx/feedme.conf) does all of this for nginx behind Cloudflare.
 
