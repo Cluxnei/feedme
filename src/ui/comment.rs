@@ -1,6 +1,6 @@
 use maud::{Html, html};
 
-use super::{Author, Sample, Who, markdown, relative_time, shell::csrf_field};
+use super::{Author, Sample, Who, form::refusal, markdown, relative_time, shell::csrf_field};
 use crate::Language;
 use crate::time::Timestamp;
 
@@ -27,14 +27,23 @@ pub fn comment(
 /// Posts `body` and `images`, of up to `max_file` bytes each, to `action`. Keep it out of live regions.
 /// assets/live.js also takes images that are pasted or dropped, and says before sending when they are
 /// too much, or when there is neither text nor image: without it, the server says so.
-pub fn comment_form(lang: Language, action: &str, csrf: &str, max_file: u64) -> Html {
+///
+/// `refused` is why the one before was not posted, and its text, which is not lost.
+pub fn comment_form(
+    lang: Language,
+    action: &str,
+    csrf: &str,
+    max_file: u64,
+    refused: Option<(&str, &str)>,
+) -> Html {
     let mb = max_file / (1024 * 1024);
     let all = 4 * mb;
     html! {
         form.comment-form method="post" action=(action) enctype="multipart/form-data" {
             (csrf_field(csrf))
+            @if let Some((message, _)) = refused { (refusal(message)) }
             textarea name="body" rows="3" maxlength="20000" aria-label=(lang.pick("Comment", "Comentário"))
-                     placeholder=(lang.pick("Write a comment (markdown)", "Escreva um comentário (markdown)")) {}
+                     placeholder=(lang.pick("Write a comment (markdown)", "Escreva um comentário (markdown)")) { @if let Some((_, text)) = refused { (text) } }
             label {
                 (lang.pick(
                     "Images: choose, paste or drop them",
@@ -66,7 +75,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
                 "Yes. This is how `throttle.rs` does it:\n\n- 5 per user and address\n- 30 per address",
                 "Sim. Ficou assim em `throttle.rs`:\n\n- 5 por usuário e endereço\n- 30 por endereço",
             )), ago(4), true))
-            (comment_form(lang, "#", "", 10 * 1024 * 1024))
+            (comment_form(lang, "#", "", 10 * 1024 * 1024, None))
         },
     )]
 }

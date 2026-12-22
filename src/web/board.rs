@@ -1,7 +1,8 @@
 //! The board and the card pages. Reading, and commenting.
 
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::response::Redirect;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Redirect, Response};
 use axum::{Router, routing::get};
 use maud::{Html, html};
 use serde::Deserialize;
@@ -24,7 +25,7 @@ use crate::ui::shell::{Nav, page_header, page_header_with};
 use crate::ui::{
     Author, CardLink, Status, Who, card_link, live_region, page_link, relative_time, status, tag,
 };
-use crate::{App, Language, Result};
+use crate::{App, Error, Language, Result};
 
 /// Cards shown in a column. More than that and nobody reads them; the count tells the rest.
 const COLUMN_LIMIT: usize = 100;
@@ -243,12 +244,23 @@ async fn show_card(
     Path((_, reference)): Path<(String, String)>,
     Query(older): Query<Older>,
 ) -> WebResult<Html> {
+    card_page(&app, &cx, &reference, older.comments, None).await
+}
+
+/// `refused` is a comment that was not posted: why, and its text.
+async fn card_page(
+    app: &App,
+    cx: &Cx,
+    reference: &str,
+    older: Option<String>,
+    refused: Option<(&str, &str)>,
+) -> WebResult<Html> {
     let lang = cx.lang;
-    let latest = older.comments.is_none();
-    let loaded = load_card(&app, &cx, &reference, older.comments).await?;
+    let latest = older.is_none();
+    let loaded = load_card(app, cx, reference, older).await?;
     let card = &loaded.card;
     let path = cx.path(&format!("cards/{}", card.key));
-    let content = content(&cx, &loaded);
+    let content = content(cx, &loaded);
     let content = html! {
         (page_header(lang, &card.key, latest))
         @if latest {
@@ -258,7 +270,7 @@ async fn show_card(
             p { a href=(path) { (lang.pick("Back to the latest comments", "Voltar aos comentários mais recentes")) } }
         }
         @if cx.access.role >= Role::Member {
-            (comment_form(lang, &path, &cx.session.csrf, app.config().max_file))
+            (comment_form(lang, &path, &cx.session.csrf, app.config().max_file, refused))
         } @else {
             p.muted.card-section {
                 (lang.pick(
@@ -270,7 +282,7 @@ async fn show_card(
         @let title = lang.pick("History", "Histórico");
         section.card-section aria-label=(title) {
             h2 { (title) }
-            (live_region(&format!("{path}/history"), &["card"], history(&app, &cx, card).await?))
+            (live_region(&format!("{path}/history"), &["card"], history(app, cx, card).await?))
         }
     };
     Ok(cx.page(&format!("{} {}", card.key, card.title), Nav::Board, content))
@@ -499,15 +511,42 @@ async fn post_comment(
         images,
         room: _room,
     }: CommentForm,
-) -> WebResult<Redirect> {
+) -> WebResult<Response> {
     let path = card_path(cx.slug(), &reference);
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
-    let created = app
-        .call(move |app| {
-            comments::create_with_images(app, &actor, &slug, &reference, body, &images)
-        })
-        .await?;
-    Ok(Redirect::to(&format!("{path}#comment-{}", created.id)))
+    let created = {
+        let (card, body) = (reference.clone(), body.clone());
+        app.call(move |app| comments::create_with_images(app, &actor, &slug, &card, body, &images))
+            .await
+    };
+    let error = match created {
+        Ok(created) => {
+            let to = format!("{path}#comment-{}", created.id);
+            return Ok(Redirect::to(&to).into_response());
+        }
+        Err(error) => error,
+    };
+    // Back to the form, with what was written still in it.
+    let Error::Invalid { field, .. } = &error else {
+        return Err(error.into());
+    };
+    let message = match *field {
+        "body" if body.trim().is_empty() => cx.lang.pick(
+            "Write something, or choose an image.",
+            "Escreva algo ou escolha uma imagem.",
+        ),
+        "body" => cx.lang.pick(
+            "The comment is too long: it can have up to 20,000 characters.",
+            "O comentário é longo demais: ele pode ter até 20.000 caracteres.",
+        ),
+        "images" => cx.lang.pick(
+            "Only PNG, JPEG, WebP and GIF images can be added. Choose the images again.",
+            "Só dá para juntar imagens PNG, JPEG, WebP e GIF. Escolha as imagens de novo.",
+        ),
+        _ => return Err(error.into()),
+    };
+    let page = card_page(&app, &cx, &reference, None, Some((message, &body))).await?;
+    Ok((StatusCode::UNPROCESSABLE_ENTITY, page).into_response())
 }
 
 // ---- Events and search ----

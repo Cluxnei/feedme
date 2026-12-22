@@ -1069,6 +1069,30 @@ async fn people_comment_with_images() {
         comment(&w, &ana, &nothing).await.status(),
         StatusCode::UNPROCESSABLE_ENTITY
     );
+    // Refused, it is on its page again with the reason and its text, script or no script.
+    let long = "<b>é".repeat(5_001);
+    let text_file = part("images", Some("a.png"), b"<html>");
+    for (parts, reason, kept) in [
+        (nothing.to_vec(), "Write something, or choose an image.", ""),
+        (
+            vec![csrf.clone(), part("body", None, long.as_bytes())],
+            "The comment is too long",
+            "&lt;b&gt;é&lt;b&gt;é",
+        ),
+        (
+            vec![csrf.clone(), part("body", None, b"Keep this"), text_file],
+            "Choose the images again",
+            ">Keep this</textarea>",
+        ),
+    ] {
+        let page = text(comment(&w, &ana, &parts).await).await;
+        let (_, form) = page.split_once("class=\"comment-form\"").expect("the form");
+        assert!(
+            form.contains(reason) && form.contains(kept),
+            "{reason}: {form}"
+        );
+        assert!(form.contains("role=\"alert\""), "{form}");
+    }
     let before = w.count("SELECT count(*) FROM attachments");
     let image = part("images", Some("d.png"), &picture(8, 8, ImageFormat::Png));
     for (parts, status) in [

@@ -210,6 +210,32 @@ async fn refusals_speak_the_language_too() {
             assert!(in_language(&page, code) && page.contains(title), "{page}");
         }
     }
+    // An empty comment comes back to its form, in the language of the page it was on.
+    let new = NewCard {
+        title: "zz".into(),
+        ..NewCard::default()
+    };
+    let key = cards::create(&w.app, &w.ana, "casa", new).unwrap().key;
+    let path = format!("/w/casa/cards/{key}");
+    let (_, page) = get(&w, &path, &[("cookie", &session)]).await;
+    let form = format!(
+        "--limit\r\nContent-Disposition: form-data; name=\"csrf\"\r\n\r\n{}\r\n--limit--\r\n",
+        csrf(&page)
+    );
+    for (code, message) in [
+        ("en", "Write something, or choose an image."),
+        ("pt-BR", "Escreva algo ou escolha uma imagem."),
+    ] {
+        let request = Request::post(&path)
+            .header("cookie", &session)
+            .header("accept-language", code)
+            .header("content-type", "multipart/form-data; boundary=limit")
+            .body(Body::from(form.clone()));
+        let refused = w.send(request.unwrap()).await;
+        assert_eq!(refused.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let page = text(refused).await;
+        assert!(in_language(&page, code) && page.contains(message), "{page}");
+    }
     // Only the script reads the stream: its errors stay JSON.
     let (_, error) = get(&w, "/w/loja/events", &[("cookie", &session)]).await;
     assert!(error.starts_with('{'), "{error}");
