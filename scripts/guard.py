@@ -724,25 +724,55 @@ def pre_push(remote):
     return status
 
 
+HOOKS = ("pre-commit", "pre-push")
+# In .git/hooks, and not in core.hooksPath, which may be somebody's already. Other branches may not have the guard.
+HOOK = """#!/bin/sh
+# Made by feedme's scripts/guard.sh install: runs the hook of the branch that is checked out.
+[ -z "$GUARD_PROBE" ] || { echo guard-is-here; exit 0; }
+hook=$(git rev-parse --show-toplevel)/.githooks/%s
+[ ! -f "$hook" ] || exec "$hook" "$@"
+"""
+
+
 def install():
-    current = subprocess.run(["git", "config", "core.hooksPath"], stdout=subprocess.PIPE).stdout.decode().strip()
-    if current not in ("", ".githooks"):
-        raise Stop("core.hooksPath is already %s. Call .githooks/pre-commit and .githooks/pre-push from the hooks there." % current)
-    if not current:
-        hooks = os.path.join(git_text("rev-parse", "--git-common-dir").strip(), "hooks")
-        own = [h for h in (os.listdir(hooks) if os.path.isdir(hooks) else []) if not h.endswith(".sample")]
-        if own:
-            raise Stop("you have hooks of your own in %s, which this would turn off: %s. Call .githooks/pre-commit and "
-                       ".githooks/pre-push from them." % (hooks, ", ".join(sorted(own))))
-    target = tools_dir()
+    folder = os.path.join(os.path.abspath(git_text("rev-parse", "--git-common-dir").strip()), "hooks")
     shell = shutil.which("bash")
     if not shell:
         raise Stop("bash is missing. On Windows, run this in Git Bash.")
-    if subprocess.run([shell, "scripts/security-tools.sh", target.replace("\\", "/"), "gitleaks"], cwd=ROOT).returncode:
+    if subprocess.run([shell, "scripts/security-tools.sh", tools_dir().replace("\\", "/"), "gitleaks"], cwd=ROOT).returncode:
         raise Stop("gitleaks could not be downloaded, so nothing was installed.")
-    git("config", "core.hooksPath", ".githooks")
+    for name in HOOKS:
+        path = os.path.join(folder, name)
+        if os.path.exists(path):
+            with open(path, encoding="utf-8", errors="replace") as file:
+                if "scripts/guard.sh install" not in file.read():
+                    raise Stop("you have a %s hook of your own, which was left alone. Call .githooks/%s from it; gitleaks "
+                               "is installed already." % (name, name))
+    os.makedirs(folder, exist_ok=True)
+    for name in HOOKS:
+        path = os.path.join(folder, name)
+        with open(path, "w", encoding="utf-8", newline="\n") as file:
+            file.write(HOOK % name)
+        os.chmod(path, 0o755)
+    for name in HOOKS:
+        # Where core.hooksPath is set, git only gets to these if the hooks there call them.
+        if not reached(name):
+            raise Stop("installed, but git does not run it: core.hooksPath is set, and there is no %s there that calls the "
+                       "one of the repository. Call .githooks/%s from it." % (name, name))
     print("guard: installed. Every commit and every push is checked from now on, in all worktrees of this clone.")
     return 0
+
+
+def reached(name):
+    path = subprocess.run(["git", "config", "--type=path", "core.hooksPath"], stdout=subprocess.PIPE).stdout.decode().strip()
+    if not path:
+        return True
+    hook = os.path.join(git_text("rev-parse", "--show-toplevel").strip(), path, name)
+    if not os.path.exists(hook):
+        return False
+    done = subprocess.run([shutil.which("sh") or "sh", hook, "origin", "probe"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, env={**os.environ, "GUARD_PROBE": "1"})
+    return b"guard-is-here" in done.stdout
 
 
 def main(args):

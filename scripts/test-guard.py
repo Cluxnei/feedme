@@ -180,7 +180,9 @@ class Clone(unittest.TestCase):
         self.write("Cargo.lock", self.lock("1.0.0", "axum"))
         self.commit("feat: start")
         self.git("push", "-q", "origin", "main")
-        self.git("config", "core.hooksPath", ".githooks")
+        for name in guard.HOOKS:
+            self.write(".git/hooks/" + name, guard.HOOK % name)
+            os.chmod(os.path.join(self.root, ".git", "hooks", name), 0o755)
         self.git("switch", "-q", "-c", "work")
 
     def lock(self, version, *crates):
@@ -253,15 +255,27 @@ class Clone(unittest.TestCase):
             self.assertNotEqual(0, done.returncode)
             self.assertIn("Python 3.9", done.stdout)
 
-    def test_install_leaves_the_hooks_that_are_there(self):
+    def test_install(self):
+        """It says when git would not run the hooks, and leaves the ones that are there."""
+        self.write("scripts/security-tools.sh", "# gitleaks/gitleaks tag=v" + guard.pinned_gitleaks() + "\n")  # downloads nothing
+
+        def install():
+            done = self.run_it(sys.executable, "scripts/guard.py", "install")
+            return done.returncode, done.stdout
+        self.assertEqual(0, install()[0])
         self.git("config", "core.hooksPath", "mine")
-        done = self.run_it(sys.executable, "scripts/guard.py", "install")
-        self.assertEqual(2, done.returncode, done.stdout)
+        self.assertIn("core.hooksPath", install()[1])
+        # As a folder of hooks for every repository does it.
+        for name in guard.HOOKS:
+            self.write("mine/" + name, '#!/bin/sh\nexec "$(git rev-parse --git-common-dir)/hooks/%s" "$@"\n' % name)
+        self.assertEqual(0, install()[0])
         self.git("config", "--unset", "core.hooksPath")
         self.write(".git/hooks/pre-push", "#!/bin/sh\n")
-        done = self.run_it(sys.executable, "scripts/guard.py", "install")
-        self.assertEqual(2, done.returncode, done.stdout)
-        self.assertIn("pre-push", done.stdout)
+        status, said = install()
+        self.assertEqual(2, status, said)
+        self.assertIn("pre-push hook of your own", said)
+        with open(os.path.join(self.root, ".git", "hooks", "pre-push"), encoding="utf-8") as file:
+            self.assertEqual("#!/bin/sh\n", file.read())
 
     def test_secrets_of_feedme(self):
         codes = {"feedme-token": "fdm_" + random(43), "feedme-code": "fdc_" + random(22), "feedme-session": "feedme_session=" + random(43),
