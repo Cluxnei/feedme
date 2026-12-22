@@ -243,6 +243,21 @@ every deploy and restore stops there until you choose. feedme's own output is in
 - `~/apps/feedme/bin/feedme-ctl resolve back` starts the previous version. If the new one had migrated the database,
   the one from before is put back, and **what was written since is then only in the `replaced-…` backup**.
 
+### A replaced database that cannot be backed up
+
+A restore or a rollback that swaps the database keeps the one it took out as a `replaced-…` backup. If that failed,
+because it is damaged or the disk is full, it stays in the volume as `replaced.db`, maybe the only copy. The next
+deploy, restore or `resolve back` tries again, and stops before touching anything if it still cannot. Free some
+disk if that is why. If the database is damaged, take it out as it is:
+
+```sh
+cd ~/apps/feedme
+docker compose cp feedme:/data/replaced.db backups/damaged.db
+docker compose cp feedme:/data/replaced.db-wal backups/damaged.db-wal   # "not found" is fine: it may not have one
+ls -l backups/damaged.db*                                               # before removing the original
+docker run --rm --volume feedme_data:/data busybox:1.37 sh -c 'rm -f /data/replaced.db*'
+```
+
 ### Backups and restoring
 
 `~/apps/feedme/backups` keeps the last 7 (`FEEDME_KEEP_BACKUPS`) of each kind: `daily-…`; `deploy-…`, from

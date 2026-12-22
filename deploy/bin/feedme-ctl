@@ -159,6 +159,17 @@ archive_replaced() {
     fi
 }
 
+# One that could not be archived then may be the only copy, and the next swap needs its place. Before
+# feedme is stopped for anything that may swap: archive it now, or go no further.
+clear_replaced() {
+    has_data && tool exists replaced.db || return 0
+    say "a database replaced earlier was never backed up: doing it first"
+    archive_replaced
+    if tool exists replaced.db; then
+        die "stopped, with nothing changed: see 'A replaced database that cannot be backed up' in docs/operations.md"
+    fi
+}
+
 # --- Deploy ------------------------------------------------------------------------------------------
 
 # While a release is being switched, `deploying` says from what to what, so that the next deploy can tell
@@ -270,6 +281,7 @@ resolve() {
     read_marker
     if [ "$1" = back ]; then
         [ -n "$old_image" ] || die "there is no previous version to go back to"
+        clear_replaced
         roll_back
         return
     fi
@@ -293,6 +305,7 @@ deploy() {
     if [ -n "$FEEDME_VERSION" ] && [ -z "$downgrade" ] && older "$version" "$FEEDME_VERSION"; then
         die "refused: $version is older than $FEEDME_VERSION, which is running"
     fi
+    clear_replaced
     free=$(df --output=avail -m . | tail -n 1)
     [ "$free" -ge "$FEEDME_MIN_FREE_MB" ] || die "not enough free disk"
 
@@ -330,6 +343,7 @@ restore() {
     local file=$1 current unknown
     finish_interrupted
     [ -n "$FEEDME_IMAGE" ] || die "deploy a version first: the one in the backup's name, or a later one"
+    clear_replaced
     tool receive <"$file" || die "this backup is not usable: nothing was changed"
     # A version does not know what a later one did to the database. An unreadable database cannot say.
     if current=$(tool migrations feedme.db); then

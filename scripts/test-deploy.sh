@@ -222,6 +222,11 @@ runs 1.1.0
 [[ $(agents) == *before-unhealthy* ]] || fail "the rollback lost data"
 passed "an unhealthy version is rolled back"
 
+# A database replaced earlier, still waiting to be archived: the rollback needs its place, not its loss.
+in_volume() { docker run --rm --user 65532:65532 -v "${name}_data:/data" "$python_image" "$@"; }
+in_volume python3 -c "
+import sqlite3
+sqlite3.connect('/data/feedme.db').backup(sqlite3.connect('/data/replaced.db'))"
 add_agent before-migration
 refuses 'put back the copy from before' deploy 1.3.0
 runs 1.1.0
@@ -232,7 +237,13 @@ fi
 ! docker run --rm --user 65532:65532 -v "${name}_data:/data" "$python_image" python3 -c \
     'import sqlite3; print(sqlite3.connect("/data/feedme.db").execute("SELECT name FROM sqlite_schema").fetchall())' |
     grep -q left_behind || fail "the failed migration is still in the database"
-passed "a failed migration is rolled back, database included"
+[ "$(host 'ls backups/replaced-* | wc -l')" = 2 ] || fail "a replaced database was not archived"
+[[ $(agents "$(host 'ls backups/replaced-* | head -n 1')") == *before-unhealthy* &&
+    $(agents "$(host 'ls backups/replaced-* | head -n 1')") != *before-migration* ]] ||
+    fail "the database replaced earlier was lost"
+[[ $(agents "$(host 'ls backups/replaced-* | tail -n 1')") == *before-migration* ]] ||
+    fail "the migrated database was not archived"
+passed "a failed migration is rolled back, database included, and an older replaced one kept"
 
 docker stop "$name-feedme-1" >/dev/null
 host "echo '1.2.0 ${releases[1.2.0]} 1.1.0 ${releases[1.1.0]} -' >deploying"
@@ -256,6 +267,14 @@ database.execute('INSERT INTO schema_migrations VALUES (?, 0)', ('9000_$1',))
 database.commit()"
     add_agent "written-on-${1//./-}"
 }
+# A replaced database that cannot be archived, and the way out that docs/operations.md gives.
+plant_damaged() { in_volume sh -c 'echo the only copy >/data/replaced.db'; }
+damaged_is_there() { [ "$(in_volume cat /data/replaced.db)" = 'the only copy' ] || fail "the only copy was lost"; }
+take_damaged_out() {
+    host 'rm -f backups/damaged.db; docker compose cp feedme:/data/replaced.db backups/damaged.db' >/dev/null 2>&1
+    [ "$(host 'cat backups/damaged.db')" = 'the only copy' ] || fail "the damaged database was not copied out"
+    docker run --rm --volume "${name}_data:/data" busybox:1.37 sh -c 'rm -f /data/replaced.db*'
+}
 volume_has() { docker run --rm -v "${name}_data:/data:ro" "$python_image" test -s "/data/$1"; }
 
 interrupt 1.4.0
@@ -278,6 +297,11 @@ if ! volume_has undo.db || ! volume_has feedme.db || ! host '[ -e deploying ]'; 
     fail "it did not keep both databases"
 fi
 [[ $(agents) == *written-on-1-6-0* ]] || fail "it changed the database"
+plant_damaged
+refuses 'stopped, with nothing changed' ctl resolve back
+damaged_is_there
+if ! volume_has undo.db || ! host '[ -e deploying ]'; then fail "resolve back changed something"; fi
+take_damaged_out
 succeeds 'rolled back to 1.5.0' ctl resolve back
 runs 1.5.0
 [[ $(agents) != *written-on-1-6-0* && $(agents) == *written-on-1-4-0* ]] || fail "back is not the database from before"
@@ -299,6 +323,19 @@ passed "an interrupted deploy that does not answer is left to a person, who can 
 host "head -c 3000 $backup >backups/cut.db.gz; echo no | gzip >backups/other.db.gz"
 refuses 'not usable: nothing was changed' ctl restore backups/cut.db.gz
 refuses 'not usable: nothing was changed' ctl restore backups/other.db.gz
+plant_damaged
+started=$(docker inspect -f '{{.State.StartedAt}}' "$name-feedme-1")
+refuses 'stopped, with nothing changed' ctl restore "$backup"
+refuses 'stopped, with nothing changed' ctl deploy --allow-downgrade 1.0.0 "${releases[1.0.0]}"
+damaged_is_there
+# Nor by the tool itself, whoever calls it.
+docker exec -i "$name-server" cat /home/ubuntu/apps/feedme/bin/sqlite-tool.py >"$work/tool.py"
+refuses 'there is a replaced.db already' in_volume python3 -c "$(<"$work/tool.py")" swap feedme.db
+damaged_is_there
+runs 1.7.0
+[ "$started" = "$(docker inspect -f '{{.State.StartedAt}}' "$name-feedme-1")" ] || fail "feedme was stopped"
+take_damaged_out
+passed "a replaced database that cannot be archived is never overwritten"
 succeeds "restored" ctl restore "$backup"
 runs 1.7.0
 [[ $(agents) == *first* && $(agents) != *before-migration* ]] || fail "the backup is not what runs"

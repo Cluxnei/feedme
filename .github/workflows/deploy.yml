@@ -17,10 +17,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: deploy-production
-  cancel-in-progress: false
-
 defaults:
   run:
     shell: bash
@@ -71,6 +67,11 @@ jobs:
     needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # Here and not on the workflow: a run that every finished release build starts, and that skips this job,
+    # would otherwise take the place of a manual deploy that is waiting.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     environment:
       name: production
       url: ${{ vars.FEEDME_URL }}

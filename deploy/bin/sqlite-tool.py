@@ -7,7 +7,8 @@ user cannot read the volume and feedme's image has nothing but its own binary.
   snapshot      the same copy, kept in the volume as undo.db
   receive       a gzipped backup on stdin, verified, into incoming.db
   migrations NAME   the migrations applied to the database NAME, one per line
-  swap NAME     feedme.db becomes replaced.db, and NAME becomes feedme.db (feedme must be stopped)
+  swap NAME     feedme.db becomes replaced.db, and NAME becomes feedme.db (feedme must be stopped);
+                refused while there is a replaced.db, which may be the only copy of what is in it
   unswap        replaced.db becomes feedme.db again (feedme must be stopped)
   exists NAME   whether it is there, as the exit status
   remove NAME...
@@ -127,7 +128,8 @@ def main(command, *names):
     elif command == "swap":
         if not os.path.exists(path(names[0])):
             sys.exit(f"no {names[0]}")
-        remove("replaced.db")
+        if os.path.exists(path("replaced.db")):
+            sys.exit("there is a replaced.db already")
         # Restoring is also for when the database is gone.
         if os.path.exists(path(LIVE)):
             move(LIVE, "replaced.db")
