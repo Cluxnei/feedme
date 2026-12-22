@@ -1,0 +1,70 @@
+name: Coverage
+
+# Apart from CI, so that nothing waits for it. docs/architecture.md, "Tests", says how to read it.
+on:
+  pull_request:
+    paths:
+      - src/**
+      - tests/**
+      - migrations/**
+      - build.rs
+      - Cargo.*
+      - rust-toolchain.toml
+      - .github/coverage.json
+      - .github/workflows/coverage.yml
+      - scripts/coverage.py
+  # Leaves the cache that pull requests start from.
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # The counters are in a mapped file as they grow, instead of written at the exit: tests kill servers.
+      RUSTFLAGS: -C llvm-args=-runtime-counter-relocation
+      LLVM_PROFILE_FILE_NAME: feedme-%4m%c.profraw
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The merge and what it merges into, whose floor this one is compared with.
+          fetch-depth: 2
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: coverage-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+      - run: rustup toolchain install && rustup component add llvm-tools
+      - name: cargo-llvm-cov 0.9.4
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/llvm-cov.tar.gz" \
+            https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.4/cargo-llvm-cov-x86_64-unknown-linux-musl.tar.gz
+          echo "bbb821cd0a04d712d80a667724b86139373fdf534e51cdbf158ece6d90613267  $RUNNER_TEMP/llvm-cov.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/llvm-cov.tar.gz" -C ~/.cargo/bin cargo-llvm-cov
+      - run: cargo llvm-cov --locked --no-report
+      - run: |
+          cargo llvm-cov report --json --output-path target/coverage.json
+          cargo llvm-cov report --html --output-dir target/coverage
+      - name: The floor
+        run: |
+          git show HEAD^1:.github/coverage.json > target/base.json || echo '{}' > target/base.json
+          scripts/coverage.py target/coverage.json --base target/base.json
+      # Every line, with how many times it ran.
+      - if: success() || failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: |
+            target/coverage/html
+            target/coverage.json
+          retention-days: 7
