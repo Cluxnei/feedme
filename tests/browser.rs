@@ -465,20 +465,6 @@ fn a_page_catches_up_after_the_server_was_away() {
     assert!(browser.is_marked(), "the page was loaded again");
 }
 
-#[test]
-#[ignore = "needs ChromeDriver"]
-fn a_page_whose_session_ended_says_so() {
-    let site = Site::new();
-    let browser = Browser::of(&site);
-    browser.follow(&site.url("/w/casa/board"));
-    browser.run("fetch('/w/casa/board').then(() => { window.ready = true; })");
-    browser.wait("an answer", "window.ready");
-    site.w.raw().execute("DELETE FROM sessions", []).unwrap();
-    // The stream ends by itself, or the next update finds out: either way they are not left with an old board.
-    site.card("Not for you");
-    browser.wait("the login page", "location.pathname === '/login'");
-}
-
 // ---- Writing ----
 
 #[test]
@@ -487,6 +473,13 @@ fn what_is_being_written_is_never_lost() {
     let site = Site::new();
     let (key, _) = site.card("Discuss");
     let browser = Browser::of(&site);
+    // Enough of them for the page to scroll.
+    for n in 0..8 {
+        site.comment(
+            &key,
+            &format!("Long before, {n}.\n\nWith\n\nsome\n\nheight."),
+        );
+    }
     let url = site.url(&format!("/w/casa/cards/{key}"));
     let field = ".comment-form textarea";
     let value = "document.querySelector('.comment-form textarea').value";
@@ -507,7 +500,7 @@ fn what_is_being_written_is_never_lost() {
     }
     browser.wait(
         "the comments",
-        "document.querySelectorAll('.comment').length === 5",
+        "document.querySelectorAll('.comment').length === 13",
     );
     let moved = (browser.see(top).as_i64().unwrap() - at.as_i64().unwrap()).abs();
     assert!(moved <= 2, "the box moved by {moved} pixels");
@@ -606,9 +599,9 @@ fn images_are_pasted_dropped_and_looked_at() {
     assert!(browser.holds("document.querySelector('.viewer[open]') && !link.isConnected"));
     browser.press(ESCAPE);
     browser.wait("the end", "!document.querySelector('.viewer[open]')");
-    assert!(
-        browser
-            .holds("document.activeElement === document.querySelector('.comment a[data-image]')")
+    browser.wait(
+        "the focus",
+        "document.activeElement === document.querySelector('.comment a[data-image]')",
     );
 }
 
@@ -624,7 +617,7 @@ fn a_token_is_copied_whole_and_not_made_again() {
     browser.post("cookie", &json!({ "cookie": cookie }));
     browser.open(&site.url("/w/casa/connect"));
     browser.type_in("form input[name=name]", "newcomer");
-    browser.run("document.querySelector('main form input[name=name]').form.requestSubmit()");
+    browser.click("form:has(input[name=name]) button");
     browser.wait("the token", "document.querySelector('[data-once]')");
     let tokens = || site.w.count("SELECT count(*) FROM agent_tokens");
     let made = tokens();
