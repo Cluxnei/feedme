@@ -39,6 +39,18 @@ too (`created_by` in the agent list says whose each one is).
 
 [deploy/nginx/feedme.conf](../deploy/nginx/feedme.conf) does all of this for nginx behind Cloudflare.
 
+## On Windows
+
+`feedme serve` runs there too, and is tested there, on x86_64 and ARM64 ([installing](cli.md#setting-up)):
+
+- Ctrl+C, Ctrl+Break and closing its window stop it in order. If Windows ends it before it is done, or somebody does by
+  force, what was saved stays saved: every change is in SQLite's log before it is answered.
+- It is not a Windows service: it lasts as long as its window or the session it runs in. To have it always on, use the
+  image on a server, or a task in Task Scheduler that starts it, which stops it by force.
+- Only the user who runs it can read the database's files, on NTFS or ReFS. `feedme admin` has to run as that same user.
+  A database that was copied there has the permissions of its folder instead.
+- The deploy below is for Linux.
+
 ## Upgrades
 
 A new version applies its migrations when it starts. They only go forward, so back up first; the deploy
@@ -60,8 +72,8 @@ approve it ([below](#who-can-release)).
 2. Read its changelog. To change an entry, edit the description of the pull request it came from, merged or not, and
    run *Release please* by hand (*Actions → Release please → Run workflow*). An edit in the release's own branch is
    lost at the next merge.
-3. Its dry run should have a green `macos`: if GitHub had no Mac, *Re-run failed jobs* until it has one, because the
-   release itself does not wait.
+3. Its dry run should have a green `macos` and `windows`: if GitHub had no runner for one, *Re-run failed jobs* until it
+   has, because the release itself does not wait.
 4. Merge it. That tags the commit, and the tag starts release.yml.
 5. Once the release is out, a pull request that makes the READMEs name it opens by itself. What else they say about
    the new version goes in that one. **Until then they stay on the version before**: they are read on `main`, and
@@ -71,13 +83,13 @@ For a version of your choice, or a pre-release, the changelog block of a pull re
 `Release-As: 1.3.0-rc.1` below an entry; alone, release-please ignores it. After a pre-release, say the next version
 the same way: release-please would count on from it.
 
-[release.yml](../.github/workflows/release.yml) runs CI's checks, builds static binaries for Linux
-and binaries for macOS, on x86_64 and aarch64 each, and publishes a GitHub Release with them, their
-`SHA256SUMS` and `install.sh`, the public pages of `site/` as `feedme-site.tar.gz`, and the image
-`ghcr.io/cluxnei/feedme:1.2.3`, which is also `1.2`, `1` and `latest`.
-It refuses a tag that is not on `main` or not the version in `Cargo.toml`. A version with a suffix
-(`1.2.3-rc.1`) is a pre-release: it moves none of those three, and is never deployed by itself. They, and the
-latest release that `install.sh` installs, only move forward: a release of an older line leaves them.
+[release.yml](../.github/workflows/release.yml) runs CI's checks, builds static binaries for Linux and
+binaries for macOS and Windows, on x86_64 and aarch64 each, and publishes a GitHub Release with them, their
+`SHA256SUMS`, `install.sh` and `install.ps1`, the public pages of `site/` as `feedme-site.tar.gz`, and the
+image `ghcr.io/cluxnei/feedme:1.2.3`, which is also `1.2`, `1` and `latest`. It refuses a tag that is not on
+`main` or not the version in `Cargo.toml`. A version with a suffix (`1.2.3-rc.1`) is a pre-release: it moves
+none of those three, and is never deployed by itself. They, and the latest release that the install scripts
+install, only move forward: a release of an older line leaves them.
 
 A pull request that touches how releases are built runs all of it except publishing.
 
@@ -105,6 +117,11 @@ published anyway, the release notes say that those two were not tried, and the r
 jobs* then tries them again. If they turn out to be broken, release a fixed version; until then `install.sh` tells
 people on a Mac, and leaves what they had. A run that ended as failed does not start a deploy by itself
 (`DEPLOY_AFTER_RELEASE`): start it by hand.
+
+The Windows binaries are the same: built on Linux ([build-windows.sh](../scripts/build-windows.sh)), then tried on
+Windows, x86_64 and ARM64, with `install.ps1` and, on x86_64, the tests. A failure publishes nothing; a missing runner is
+said in the notes. They link to MinGW-w64's libraries, and what CI tests on every pull request to Microsoft's: only
+the release's own job tries the very files that people get. They are not signed ([what that means](cli.md#on-windows)).
 
 If *Release please* failed, run it by hand: it looks at how things are and does what is missing. A version that was
 merged and has no tag gets it, on the commit that brought it. While that has not worked, no new release pull request

@@ -6,14 +6,14 @@ mod mcp;
 mod remote;
 mod serve;
 
-use std::fs::OpenOptions;
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{CommandFactory, Parser, Subcommand};
 use clap_complete::Shell;
+
+use crate::os;
 
 #[derive(Parser)]
 #[command(
@@ -50,23 +50,20 @@ struct Database {
 
 impl Database {
     /// Creates the file and its directory if missing. The file holds password hashes, so only its
-    /// owner can read it; SQLite gives its companions (-wal, -shm) the same permissions.
+    /// owner can read it, and neither can others read its companions (`os::private_sqlite_files`).
     fn prepared(&self) -> anyhow::Result<PathBuf> {
         if let Some(parent) = self.path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
             std::fs::create_dir_all(parent)
                 .map_err(|error| anyhow::anyhow!("cannot create {}: {error}", parent.display()))?;
         }
-        OpenOptions::new()
-            .create(true)
-            .append(true)
-            .mode(0o600)
-            .open(&self.path)
+        os::private_file(&self.path, false)
             .map_err(|error| anyhow::anyhow!("cannot open {}: {error}", self.path.display()))?;
         Ok(self.path.clone())
     }
 }
 
 pub fn run() -> ExitCode {
+    os::prepare_terminal();
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
         Err(error) => return remote::refuse(&error),

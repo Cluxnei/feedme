@@ -46,6 +46,7 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 | `src/ui/` | Design system: functions from data to markup, no database |
 | `src/language.rs`, `src/web/language.rs` | The two languages; how a request gets one, and the switcher |
 | `src/http.rs` | Joins the surfaces; the SSE stream both `api` and `web` serve |
+| `src/os/` | What Unix and Windows do differently, behind the same functions. No `cfg` for a system elsewhere in `src/` |
 | `src/db.rs`, `src/app.rs` | Transactions; `App`, which every service function takes |
 | `migrations/`, `assets/css/` | Embedded by `build.rs` in name order: add a file, edit no list |
 | `tests/common/` | `World`: two workspaces and someone in each role |
@@ -115,6 +116,7 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 
 ## Rules that are easy to break
 
+- A file with secrets or people's content is made with `os::private_file`, never with a mode of its own: Windows has none.
 - `Actor::System` is for `cli::admin` only. Never build it from a request.
 - A workspace the actor is not in is `not_found`, never `forbidden`.
 - The events table is append-only (triggers enforce it), and streams read it: do not send data through
