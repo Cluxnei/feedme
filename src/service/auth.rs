@@ -5,7 +5,7 @@ use rusqlite::OptionalExtension;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use super::access::{Access, Actor, Role};
+use super::access::{Access, Actor, Role, role_in};
 use super::events::NewEvent;
 use super::{suspensions, users};
 use crate::time::Timestamp;
@@ -55,6 +55,17 @@ pub fn authenticate(app: &App, credential: &Credential) -> Result<Actor> {
 /// many (`usage`). `client` is the address it came from: only a credential that is not accepted counts
 /// against it.
 pub fn admit(app: &App, credential: &Credential, client: &str) -> Result<Actor> {
+    admit_from(app, credential, client, None)
+}
+
+/// `admit` from a browser with a `device` (`LoggedIn`). One that somebody logged in with before is counted
+/// like any other, and never told to wait for what others do at its address: its session only ran out.
+pub fn admit_from(
+    app: &App,
+    credential: &Credential,
+    client: &str,
+    device: Option<&str>,
+) -> Result<Actor> {
     match identify(app, credential) {
         Ok(identified) => {
             app.usage()
@@ -63,7 +74,11 @@ pub fn admit(app: &App, credential: &Credential, client: &str) -> Result<Actor> 
             Ok(identified.actor)
         }
         Err(error @ (Error::Unauthenticated | Error::Suspended(_))) => {
-            app.usage().refused(client)?;
+            if let Err(held_up) = app.usage().refused(client)
+                && !was_here_before(app, device, None)?
+            {
+                return Err(held_up);
+            }
             Err(error)
         }
         Err(error) => Err(error),
@@ -107,6 +122,10 @@ fn identify(app: &App, credential: &Credential) -> Result<Identified> {
                 .optional()?
                 .ok_or(Error::Unauthenticated)?;
             let actor = Actor::agent(agent);
+            // Whoever answered for it left: nothing it was given works any more.
+            if role_in(connection, &actor, &workspace_id)?.is_none() {
+                return Err(Error::Unauthenticated);
+            }
             suspensions::refuse_actor(connection, &actor)?;
             let stale = last_used
                 .is_none_or(|at| at.plus_seconds(USE_KEPT_FOR) <= Timestamp::now())
@@ -193,6 +212,21 @@ pub struct LoggedIn {
     pub device: String,
 }
 
+/// Whether somebody logged in with this browser before: to this account, or to any.
+fn was_here_before(app: &App, device: Option<&str>, username: Option<&str>) -> Result<bool> {
+    let Some(device) = device else {
+        return Ok(false);
+    };
+    app.read(|connection| {
+        Ok(connection.query_row(
+            "SELECT EXISTS (SELECT 1 FROM login_devices d JOIN users u ON u.id = d.user_id
+                 WHERE d.token_hash = ?1 AND (?2 IS NULL OR u.username = ?2))",
+            (hash_secret(device), username),
+            |row| row.get(0),
+        )?)
+    })
+}
+
 /// `log_in_from` a browser that was never here before. Returns the secret for the session cookie.
 pub fn log_in(app: &App, username: &str, password: &str, client: &str) -> Result<String> {
     log_in_from(app, username, password, client, None).map(|secrets| secrets.session)
@@ -209,18 +243,8 @@ pub fn log_in_from(
     device: Option<&str>,
 ) -> Result<LoggedIn> {
     let username = username.trim().to_lowercase();
-    let known = match device {
-        None => None,
-        Some(device) => app.read(|connection| {
-            let known = connection.query_row(
-                "SELECT EXISTS (SELECT 1 FROM login_devices d JOIN users u ON u.id = d.user_id
-                     WHERE d.token_hash = ?1 AND u.username = ?2)",
-                (hash_secret(device), &username),
-                |row| row.get::<_, bool>(0),
-            )?;
-            Ok(known.then(|| device.to_owned()))
-        })?,
-    };
+    let known = was_here_before(app, device, Some(&username))?;
+    let known = device.filter(|_| known).map(str::to_owned);
     // Counted before the slow check, so parallel guesses cannot slip past the limit.
     let counted_as = match &known {
         Some(device) => format!("device {}", URL_SAFE_NO_PAD.encode(hash_secret(device))),

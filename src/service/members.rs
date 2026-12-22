@@ -7,6 +7,7 @@ use serde_json::json;
 use super::access::{Access, Actor, Role};
 use super::board::claims;
 use super::events::NewEvent;
+use super::suspensions::Kind;
 use super::{agents, codes, query_all, suspensions, tokens, users};
 use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
@@ -133,7 +134,7 @@ pub fn remove(app: &App, actor: &Actor, slug: &str, username: &str) -> Result<Re
         let mut stopped = Vec::new();
         for (id, name) in agents::of_user(tx, &access, &user.id)? {
             tokens::revoke_all(tx, &id)?;
-            let released = claims::release_held(tx, &access, &id)?;
+            let released = claims::release_all(tx, &access, &id)?;
             stopped.push(StoppedAgent { name, released });
         }
         let names: Vec<&str> = stopped.iter().map(|agent| agent.name.as_str()).collect();
@@ -141,7 +142,7 @@ pub fn remove(app: &App, actor: &Actor, slug: &str, username: &str) -> Result<Re
             "DELETE FROM memberships WHERE workspace_id = ?1 AND user_id = ?2",
             (&access.workspace.id, &user.id),
         )?;
-        codes::end_of_user(tx, &access, &user.id)?;
+        codes::end_of(tx, Kind::User, &user.id, Some(&access.workspace))?;
         tx.record(
             &access,
             NewEvent {

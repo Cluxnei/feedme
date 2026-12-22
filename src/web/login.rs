@@ -24,7 +24,7 @@ use crate::{App, Error, Language};
 pub(super) const LOGIN_COOKIE: &str = "feedme_login";
 
 /// Says that somebody logged in here before (`auth::LoggedIn::device`).
-const DEVICE_COOKIE: &str = "feedme_device";
+pub(super) const DEVICE_COOKIE: &str = "feedme_device";
 const DEVICE_DAYS: i64 = 365;
 
 /// Each check takes 19 MiB and a core for a moment: do not let a burst take them all.
@@ -201,7 +201,7 @@ async fn log_in(
             };
             let mut session = cookie(&app, COOKIE, session, "/", SameSite::Lax);
             session.set_max_age(time::Duration::days(auth::SESSION_DAYS));
-            let mut device = cookie(&app, DEVICE_COOKIE, device, "/login", SameSite::Strict);
+            let mut device = cookie(&app, DEVICE_COOKIE, device, "/", SameSite::Lax);
             device.set_max_age(time::Duration::days(DEVICE_DAYS));
             // Not through the jar, which has no order: the same login gets the same answer.
             let set = [session, device].map(|cookie| (header::SET_COOKIE, cookie.to_string()));

@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use serde::Serialize;
 use serde_json::json;
 
-use super::access::{Access, Actor, Role, role_of_user};
+use super::access::{Access, Actor, Role};
 use super::agents::Agent;
 use super::events::NewEvent;
 use super::{agents, auth, check_text, new_id, query_all};
@@ -89,16 +89,7 @@ pub(super) fn insert(
     agent: &Agent,
     label: &str,
 ) -> Result<CreatedToken> {
-    if role_of_user(tx, &agent.created_by, &access.workspace.id)?.is_none() {
-        let created_by = agents::accountable(tx, access)?;
-        // One from before the person left would be theirs to use again. Removing somebody revokes them, but
-        // did not always.
-        revoke_all(tx, &agent.id)?;
-        tx.execute(
-            "UPDATE agents SET created_by = ?1 WHERE id = ?2",
-            (&created_by, &agent.id),
-        )?;
-    }
+    agents::adopt_if_left(tx, access, agent)?;
     let secret = format!("fdm_{}", auth::new_secret()?);
     let token = Token {
         id: new_id(),

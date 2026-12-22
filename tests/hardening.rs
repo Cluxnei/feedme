@@ -6,12 +6,15 @@ mod common;
 use axum::body::Body;
 use axum::http::{Request, header};
 use common::World;
+use feedme::service::audit::Via;
 use feedme::service::auth::{self, Credential};
 use feedme::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
 use feedme::service::board::{boards, comments};
+use feedme::service::connect::{self, Start};
+use feedme::service::suspensions::{self, Kind, NewSuspension};
 use feedme::service::wiki::{self, NewPage};
-use feedme::service::{Actor, Role, agents, events, members, search, tokens, workspaces};
+use feedme::service::{Actor, Role, agents, codes, events, members, search, tokens, workspaces};
 use feedme::{App, Config, http};
 use serde_json::json;
 use tower::ServiceExt;
@@ -343,4 +346,140 @@ fn an_agent_left_behind_by_an_older_version_stays_stopped() {
     // A second token leaves the first one alone.
     tokens::create(&w.app, &w.root, "casa", "bot", "second").unwrap();
     assert_eq!(code(log_in(&new.secret)), "ok");
+}
+
+// ---- Every way to a token, and what a suspension and a removal have in common ----
+
+fn authenticates(w: &World, token: &str) -> &'static str {
+    code(auth::authenticate(&w.app, &Credential::Token(token.into())))
+}
+
+fn suspend(w: &World, name: &str) {
+    let new = NewSuspension {
+        ban: false,
+        until: None,
+        reason: "spam".into(),
+        note: None,
+    };
+    suspensions::suspend(&w.app, &w.root, Via::Web, Kind::User, name, new).unwrap();
+}
+
+fn reinstate(w: &World, name: &str) {
+    suspensions::reinstate(&w.app, &w.root, Via::Web, Kind::User, name, "sorted out").unwrap();
+}
+
+#[test]
+fn every_way_to_a_token_takes_over_an_agent_left_behind() {
+    type Way = fn(&World, &str) -> String;
+    let ways: [(&str, Way); 4] = [
+        ("create", |w, _| {
+            let new = tokens::create(&w.app, &w.root, "casa", "bot", "new");
+            new.unwrap().secret
+        }),
+        ("replace", |w, old| {
+            let new = tokens::replace(&w.app, &w.root, "casa", "bot", old);
+            new.unwrap().secret
+        }),
+        ("begin", |w, _| {
+            let start = Start::Again {
+                agent: "bot".into(),
+                replaces: None,
+            };
+            let setup = connect::begin(&w.app, &w.root, "casa", &start).unwrap();
+            assert_eq!(Some(setup.agent.created_by.as_str()), w.root.id());
+            setup.token.secret
+        }),
+        ("exchange", |w, _| {
+            let made = codes::create(&w.app, &w.root, "casa", "bot").unwrap();
+            codes::exchange(&w.app, &made.code, "x").unwrap().secret
+        }),
+    ];
+    for (name, way) in ways {
+        let w = World::new();
+        let (old, actor, _) = with_anas_agent(&w);
+        let page = tokens::list(&w.app, &w.root, "casa", "bot", &Default::default());
+        let old_id = page.unwrap().items[0].id.clone();
+        // As an older version left it: suspended besides, which was about the one who left.
+        suspend(&w, "ana");
+        let gone =
+            "DELETE FROM memberships WHERE user_id = (SELECT id FROM users WHERE username = 'ana')";
+        w.raw().execute(gone, []).unwrap();
+        assert_eq!(authenticates(&w, &old), "unauthenticated", "{name}");
+
+        let new = way(&w, &old_id);
+        assert_eq!(authenticates(&w, &new), "ok", "{name}");
+        assert_eq!(authenticates(&w, &old), "unauthenticated", "{name}");
+        assert_eq!(
+            code(workspaces::get(&w.app, &actor, "casa")),
+            "ok",
+            "{name}"
+        );
+        let agent = agents::get(&w.app, &w.root, "casa", "bot").unwrap();
+        assert_eq!(Some(agent.created_by.as_str()), w.root.id(), "{name}");
+        // Nor does what becomes of the one who left matter to it.
+        reinstate(&w, "ana");
+        assert_eq!(authenticates(&w, &old), "unauthenticated", "{name}");
+    }
+}
+
+#[test]
+fn an_agent_whose_person_is_suspended_but_still_there_stays_stopped() {
+    let w = World::new();
+    let (old, actor, _) = with_anas_agent(&w);
+    suspend(&w, "ana");
+    let new = tokens::create(&w.app, &w.root, "casa", "bot", "new").unwrap();
+    for token in [&old, &new.secret] {
+        assert_eq!(authenticates(&w, token), "suspended");
+    }
+    let made = codes::create(&w.app, &w.root, "casa", "bot").unwrap();
+    let exchanged = codes::exchange(&w.app, &made.code, "x");
+    assert_eq!(code(exchanged), "forbidden");
+    let agent = agents::get(&w.app, &w.root, "casa", "bot").unwrap();
+    assert_eq!(Some(agent.created_by.as_str()), w.ana.id());
+    assert_eq!(code(workspaces::get(&w.app, &actor, "casa")), "suspended");
+}
+
+#[test]
+fn what_a_removal_ended_stays_ended() {
+    let w = World::new();
+    let (token, bot, key) = with_anas_agent(&w);
+    suspend(&w, "ana");
+    members::remove(&w.app, &w.root, "casa", "ana").unwrap();
+    reinstate(&w, "ana");
+    // Not even when they come back.
+    members::set(&w.app, &w.root, "casa", "ana", Role::Admin).unwrap();
+    assert_eq!(authenticates(&w, &token), "unauthenticated");
+    let card = cards::get(&w.app, &w.root, "casa", &key).unwrap();
+    assert!(card.claim.is_none());
+
+    // The codes that they made, that their agents made, and for their agents.
+    w.agent("casa", "other", Role::Member);
+    let code_of =
+        |actor: &Actor, agent: &str| codes::create(&w.app, actor, "casa", agent).unwrap().code;
+    let made = [
+        code_of(&w.ana, "other"),
+        code_of(&bot, "other"),
+        code_of(&w.root, "bot"),
+    ];
+    let others = code_of(&w.root, "other");
+    members::remove(&w.app, &w.root, "casa", "ana").unwrap();
+    members::set(&w.app, &w.root, "casa", "ana", Role::Admin).unwrap();
+    for (n, made) in made.iter().enumerate() {
+        let exchanged = codes::exchange(&w.app, made, "x");
+        assert_eq!(code(exchanged), "forbidden", "{n}");
+    }
+    assert_eq!(code(codes::exchange(&w.app, &others, "x")), "ok");
+}
+
+#[test]
+fn codes_are_guessed_at_from_a_network() {
+    let w = World::new();
+    for n in 0..10 {
+        let tried = codes::exchange(&w.app, "fdc_wrong", &format!("2001:db8:0:1::{n}"));
+        assert_eq!(code(tried), "forbidden");
+    }
+    let tried = codes::exchange(&w.app, "fdc_wrong", "2001:db8:0:1:ff::1");
+    assert_eq!(code(tried), "rate_limited");
+    let elsewhere = codes::exchange(&w.app, "fdc_wrong", "2001:db8:0:2::1");
+    assert_eq!(code(elsewhere), "forbidden");
 }

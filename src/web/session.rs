@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 
+use super::login::DEVICE_COOKIE;
 use super::{WebError, WebResult, activity};
 use crate::http::client_address;
 use crate::page::PageRequest;
@@ -59,7 +60,10 @@ impl FromRequestParts<App> for Session {
         let client = client_address(app, &parts.headers, &parts.extensions);
         let jar = CookieJar::from_headers(&parts.headers);
         let secret = jar.get(COOKIE).ok_or_else(login)?.value().to_owned();
-        Self::open(app, secret, Some(client))
+        let device = jar
+            .get(DEVICE_COOKIE)
+            .map(|cookie| cookie.value().to_owned());
+        Self::open(app, secret, Some((client, device)))
             .await
             .map_err(|error| match error {
                 Error::Unauthenticated => login(),
@@ -69,20 +73,22 @@ impl FromRequestParts<App> for Session {
 }
 
 impl Session {
-    /// The session that a cookie's secret opens. `client` is the address of a request that comes in
-    /// with it, which `auth::admit` counts; None for the one that has just logged in.
+    /// The session that a cookie's secret opens. `from` is the address of a request that comes in
+    /// with it, and its browser's device, for `auth::admit_from`; None for the one that has just logged in.
     pub(super) async fn open(
         app: &App,
         secret: String,
-        client: Option<String>,
+        from: Option<(String, Option<String>)>,
     ) -> Result<Self, Error> {
         let csrf = csrf_token(&secret);
         let credential = Credential::Session(secret);
         let found = {
             let credential = credential.clone();
             app.call(move |app| {
-                let actor = match &client {
-                    Some(client) => auth::admit(app, &credential, client)?,
+                let actor = match &from {
+                    Some((client, device)) => {
+                        auth::admit_from(app, &credential, client, device.as_deref())?
+                    }
                     None => auth::authenticate(app, &credential)?,
                 };
                 let user = users::current(app, &actor)?.ok_or(Error::Unauthenticated)?;

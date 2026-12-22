@@ -1,7 +1,7 @@
 //! Throttling of logins and of what gives access, in memory: feedme is one process, and a restart forgiving everyone is fine.
 
 use std::collections::HashMap;
-use std::net::{IpAddr, Ipv6Addr};
+use std::net::IpAddr;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -30,19 +30,16 @@ pub struct Throttle {
     anywhere: Mutex<HashMap<String, Vec<Instant>>>,
 }
 
-/// Who an address is counted as. One customer of a provider has a whole /64 of IPv6, so that is what
-/// counts, and an IPv4 address is itself however it is written.
-fn network(client: &str) -> String {
-    match client
-        .parse::<IpAddr>()
-        .map(|address| address.to_canonical())
-    {
-        Ok(IpAddr::V6(address)) => {
-            let [a, b, c, d, ..] = address.segments();
-            format!("{}/64", Ipv6Addr::new(a, b, c, d, 0, 0, 0, 0))
+/// Who an address is counted as, here and in `usage`: one of IPv6 stands for its /64, which is what one
+/// customer gets, and one of IPv4 is itself however it is written. Never long, whatever is sent.
+pub(super) fn network(address: &str) -> String {
+    match address.parse::<IpAddr>().map(|ip| ip.to_canonical()) {
+        Ok(IpAddr::V4(ip)) => ip.to_string(),
+        Ok(IpAddr::V6(ip)) => {
+            let [a, b, c, d, ..] = ip.segments();
+            format!("{a:x}:{b:x}:{c:x}:{d:x}::/64")
         }
-        Ok(address) => address.to_string(),
-        Err(_) => client.to_owned(),
+        Err(_) => address.chars().take(45).collect(),
     }
 }
 

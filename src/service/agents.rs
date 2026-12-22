@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use serde::Serialize;
 use serde_json::json;
 
-use super::access::{Access, Actor, Role, role_in};
+use super::access::{Access, Actor, Role, role_in, role_of_user};
 use super::events::NewEvent;
 use super::search::Entry;
 use super::{check_handle, new_id, query_all, tokens};
@@ -121,6 +121,23 @@ pub(super) fn accountable(connection: &Connection, access: &Access) -> Result<St
         Actor::Agent { id } => Ok(find(connection, access, id)?.created_by),
         Actor::System => Err(Error::Forbidden("an agent is created by a user".into())),
     }
+}
+
+/// Has the actor of `access` answer for an agent whose person left the workspace. One whose person is still
+/// there, suspended or not, stays theirs.
+pub(super) fn adopt_if_left(tx: &WriteTx, access: &Access, agent: &Agent) -> Result<()> {
+    if role_of_user(tx, &agent.created_by, &access.workspace.id)?.is_some() {
+        return Ok(());
+    }
+    let created_by = accountable(tx, access)?;
+    // One from before the person left would be theirs to use again. Removing somebody revokes them, but
+    // did not always.
+    tokens::revoke_all(tx, &agent.id)?;
+    tx.execute(
+        "UPDATE agents SET created_by = ?1 WHERE id = ?2",
+        (&created_by, &agent.id),
+    )?;
+    Ok(())
 }
 
 /// The active agents that a user answers for, as (id, name).
