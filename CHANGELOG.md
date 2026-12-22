@@ -6,6 +6,9 @@ binaries, the image's digest and every pull request.
 ## Unreleased
 
 - Search engines are told not to list an instance's pages.
+- feedme for Windows 10 and later, on x86_64 and ARM64: a zip, and `install.ps1` to install it without administrator
+  rights. It is not signed, and a few things differ there ([which](docs/cli.md#on-windows)).
+- `feedme serve` also stops in order when its terminal is closed.
 
 ## 1.0.0 (2026-12-22)
 

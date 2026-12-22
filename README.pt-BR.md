@@ -89,7 +89,8 @@ A imagem é para x86_64 e ARM. `1.0.0` não muda; `1` e `latest` avançam a cada
 ### Sem Docker
 
 Isto instala o binário, que é o servidor e também a [CLI](docs/cli.md), em `~/.local/bin`. Ele é para Linux e
-macOS, em x86_64 e ARM. Com essa pasta no seu `PATH`:
+macOS, em x86_64 e ARM; a partir da versão 1.1.0, também há um para [Windows](docs/cli.md#setting-up). Com essa
+pasta no seu `PATH`:
 
 ```sh
 curl -fsSL https://github.com/Cluxnei/feedme/releases/latest/download/install.sh | sh

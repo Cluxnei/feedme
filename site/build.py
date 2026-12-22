@@ -210,7 +210,7 @@ def structured(name, lang):
         "url": BASE_URL + page["path"],
         "image": f"{BASE_URL}og/home.{lang}.png",
         "applicationCategory": "DeveloperApplication",
-        "operatingSystem": "Linux, macOS",
+        "operatingSystem": "Linux, macOS, Windows",
         "softwareVersion": version(),
         "license": f"{REPO}/blob/main/LICENSE",
         "downloadUrl": f"{REPO}/releases/latest",

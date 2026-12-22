@@ -39,6 +39,18 @@ too (`created_by` in the agent list says whose each one is).
 
 [deploy/nginx/feedme.conf](../deploy/nginx/feedme.conf) does all of this for nginx behind Cloudflare.
 
+## On Windows
+
+`feedme serve` runs there too, and is tested there, on x86_64 and ARM64 ([installing](cli.md#setting-up)):
+
+- Ctrl+C, Ctrl+Break and closing its window stop it in order. If Windows ends it before it is done, or somebody does by
+  force, what was saved stays saved: every change is in SQLite's log before it is answered.
+- It is not a Windows service: it lasts as long as its window or the session it runs in. To have it always on, use the
+  image on a server, or a task in Task Scheduler that starts it, which stops it by force.
+- Only the user who runs it can read the database's files, on NTFS or ReFS. `feedme admin` has to run as that same user.
+  A database that was copied there has the permissions of its folder instead.
+- The deploy below is for Linux.
+
 ## Upgrades
 
 A new version applies its migrations when it starts. They only go forward, so back up first; the deploy
@@ -52,18 +64,18 @@ while the server runs.
 1. Set `version` in `Cargo.toml` (and `Cargo.lock`, with `cargo check`), say what is new in
    [CHANGELOG.md](../CHANGELOG.md), and merge that to `main`. **Leave the READMEs on the version before**: they are
    read on `main`, and their quickstart must name an image that exists.
-   Its dry run should have a green `macos`: if GitHub had no Mac, *Re-run failed jobs* until it has one, because the
-   release itself does not wait.
+   Its dry run should have a green `macos` and `windows`: if GitHub had no runner for one, *Re-run failed jobs* until it
+   has, because the release itself does not wait.
 2. Tag that commit and push the tag: `git tag v1.2.3 && git push origin v1.2.3`. Wait for the release.
 3. `scripts/set-readme-version.sh 1.2.3`, and merge that. It refuses a version that is not released yet. What else
    the READMEs say about the new version goes in the same pull request.
 
 [release.yml](../.github/workflows/release.yml) runs CI's checks, builds static binaries for Linux
-and binaries for macOS, on x86_64 and aarch64 each, and publishes a GitHub Release with them, their
-`SHA256SUMS` and `install.sh`, and the image `ghcr.io/cluxnei/feedme:1.2.3`, which is also `1.2`, `1` and
+and binaries for macOS and Windows, on x86_64 and aarch64 each, and publishes a GitHub Release with them, their
+`SHA256SUMS`, `install.sh` and `install.ps1`, and the image `ghcr.io/cluxnei/feedme:1.2.3`, which is also `1.2`, `1` and
 `latest`. It refuses a tag that is not on `main` or not the version in `Cargo.toml`. A version with a suffix
 (`1.2.3-rc.1`) is a pre-release: it moves none of those three, and is never deployed by itself. They, and the
-latest release that `install.sh` installs, only move forward: a release of an older line leaves them.
+latest release that the install scripts install, only move forward: a release of an older line leaves them.
 
 Archives and image carry a provenance attestation, which says which workflow run built them from which commit:
 
@@ -86,6 +98,11 @@ published anyway, the release notes say that those two were not tried, and the r
 jobs* then tries them again. If they turn out to be broken, release a fixed version; until then `install.sh` tells
 people on a Mac, and leaves what they had. A run that ended as failed does not start a deploy by itself
 (`DEPLOY_AFTER_RELEASE`): start it by hand.
+
+The Windows binaries are the same: built on Linux ([build-windows.sh](../scripts/build-windows.sh)), then tried on
+Windows, x86_64 and ARM64, with `install.ps1` and, on x86_64, the tests. A failure publishes nothing; a missing runner is
+said in the notes. They link to MinGW-w64's libraries, and what CI tests on every pull request to Microsoft's: only
+the release's own job tries the very files that people get. They are not signed ([what that means](cli.md#on-windows)).
 
 ## Deploying to a server
 
