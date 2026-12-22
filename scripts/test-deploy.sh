@@ -404,7 +404,11 @@ agent() {
     docker exec -i -e FEEDME_URL=http://127.0.0.1:3000 -e FEEDME_TOKEN="$token" "$name-feedme-1" /feedme "$@"
 }
 card=$(agent card create Files --json | grep -o '"key":"[^"]*"' | head -n 1 | cut -d '"' -f 4)
-attach() { printf 'content of %s' "$1" | agent card attach "$card" - --name "$1" --json | grep -o '"id":"[^"]*"' | head -n 1 | cut -d '"' -f 4; }
+# attach <name>: prints the file's id. Its author has one too, in the same answer.
+attach() {
+    printf 'content of %s' "$1" | agent card attach "$card" - --name "$1" --json |
+        python3 -c 'import json, sys; print(json.load(sys.stdin)["items"][0]["id"])'
+}
 one=$(attach one.txt)
 succeeds 'files: 1 new' ctl backup
 two=$(attach two.txt)
