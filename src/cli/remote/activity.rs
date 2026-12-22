@@ -94,10 +94,9 @@ pub fn run(args: Activity, client: &Client, output: Output) -> Result<()> {
         return Ok(());
     }
 
-    let since = match args.since {
-        Some(since) => since,
-        None => client.latest_event()?,
-    };
+    // Asked for even if not needed: a server that was never there is an error, not a lost connection.
+    let latest = client.latest_event()?;
+    let since = args.since.unwrap_or(latest);
     let is = |wanted: &Option<String>, found: &str| {
         wanted.as_deref().is_none_or(|wanted| wanted == found)
     };

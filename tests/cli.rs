@@ -353,6 +353,28 @@ fn exit_codes_and_errors() {
     let none = none.exits(5);
     assert_eq!(none.out, "{\"card\":null}\n");
     assert!(none.err.contains("nothing_ready"));
+
+    // So are those about the arguments, wherever `--json` is among them.
+    for args in [
+        &["card", "create", "--json"][..],
+        &["--json", "card", "list"],
+        &["card", "create", "x", "--priority", "huge", "--json"],
+        &["card", "list", "--json", "--nonsense"],
+        &["card", "list", "--json", "--claimed", "--unclaimed"],
+        &["card", "--json"],
+    ] {
+        let refused = cli.run(args).exits(2);
+        assert_eq!(refused.out, "", "{args:?}");
+        let error: Value = serde_json::from_str(&refused.err).unwrap();
+        assert_eq!(error["error"]["code"], "usage", "{args:?}");
+        let message = error["error"]["message"].as_str().unwrap();
+        assert!(!message.is_empty() && !message.starts_with("error:"));
+    }
+    let plain = cli.run(&["card", "work", "--", "x", "--json"]).exits(2);
+    assert!(plain.err.starts_with("error: "), "{}", plain.err);
+    let help = cli.ok(&["card", "list", "--json", "--help"]);
+    assert!(help.contains("Usage:"));
+    assert!(cli.ok(&["--version"]).starts_with("feedme "));
 }
 
 #[test]
@@ -857,6 +879,26 @@ fn work_renews_the_claim_and_leaves_or_finishes_the_card() {
 }
 
 #[test]
+fn work_lets_the_command_use_feedme_too() {
+    let s = Server::new();
+    let cli = s.member();
+    let key = cli.card("Work");
+    // Giving the card back is not losing it.
+    let script = format!("{FEEDME} card release {key}");
+    let ran = cli.run(&["card", "work", &key, "--", "sh", "-c", &script]);
+    ran.exits(0).says("was released");
+
+    // This machine, by an address that does not say so.
+    let exposed = Cli {
+        url: Some(cli.url.clone().unwrap().replace("127.0.0.1", "0.0.0.0")),
+        ..cli.clone()
+    };
+    exposed.run(&["whoami"]).exits(2).says("--allow-http");
+    let args = ["card", "work", &key, "--allow-http", "--", FEEDME, "whoami"];
+    assert!(exposed.run(&args).exits(0).out.starts_with("codex"));
+}
+
+#[test]
 fn work_releases_the_card_on_failure_and_on_a_signal() {
     let s = Server::new();
     let cli = s.member();
@@ -952,6 +994,7 @@ fn activity_follows_and_resumes_without_a_gap() {
     let mut all = cli.start(&["activity", "--follow", "--since", "0", "--json"]);
     wait_for(&all.out, "\"Before\"");
     s.stop();
+    cli.run(&["activity", "--follow", "--since", "0"]).exits(7);
     wait_for(&all.err, "reconnecting");
     s.start();
     // Written before either is back, most likely.

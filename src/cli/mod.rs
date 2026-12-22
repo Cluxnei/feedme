@@ -67,7 +67,11 @@ impl Database {
 }
 
 pub fn run() -> ExitCode {
-    let result = match Cli::parse().command {
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(error) => return remote::refuse(&error),
+    };
+    let result = match cli.command {
         Command::Serve(args) => serve::run(args),
         Command::Mcp(args) => mcp::run(args),
         Command::Admin(args) => admin::run(args),

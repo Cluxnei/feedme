@@ -207,6 +207,16 @@ fn succeed(client: &Client, output: Output, key: &str, done: bool) -> Result<()>
             Ok(())
         }
         Err(failure) if finished(&failure) => Ok(()),
+        // Or given it back, which is its to do. Whoever loses a claim leaves another trace: the
+        // claim that expired, or that of the next agent.
+        Err(failure) if failure.exit == CONFLICT => {
+            let card = client.fetch(&["cards", key])?;
+            if card["claim"].is_null() && card["expired_claim"].is_null() {
+                output.note(&format!("{key} was released"));
+                return Ok(());
+            }
+            Err(failure)
+        }
         Err(failure) => Err(failure),
     }
 }
@@ -241,6 +251,9 @@ fn spawn(command: &[String], key: &str, client: &Client) -> std::io::Result<Chil
     child
         .env("FEEDME_CARD", key)
         .env("FEEDME_URL", client.base());
+    if client.is_exposed() {
+        child.env("FEEDME_ALLOW_HTTP", "true");
+    }
     if !std::io::stdin().is_terminal() {
         // So that a signal reaches all that the command started. At a terminal it stays in our
         // group, or it could not read from it, and the terminal's own signals reach it anyway.

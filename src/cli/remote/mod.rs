@@ -20,7 +20,7 @@ use std::process::ExitCode;
 use clap::Subcommand;
 use clap::builder::BoolishValueParser;
 
-use failure::Result;
+use failure::{Failure, Result};
 use http::Client;
 use output::{Output, lines, text};
 
@@ -113,6 +113,23 @@ pub enum Command {
     Agent(Noun<agents::Command>),
     /// The tokens of an agent. Takes an admin
     Token(Noun<agents::TokenCommand>),
+}
+
+/// What clap has to say instead of a command: help, the version, or what is wrong with the
+/// arguments, which is an error like any other to whoever asked for JSON.
+pub fn refuse(error: &clap::Error) -> ExitCode {
+    // Not parsed, so looked for. What comes after `--` is another command's.
+    let mut args = std::env::args_os().skip(1).take_while(|arg| arg != "--");
+    if error.use_stderr() && args.any(|arg| arg == "--json") {
+        let message = error.render().to_string();
+        let message = message.trim();
+        let failure = Failure::usage(message.strip_prefix("error: ").unwrap_or(message));
+        Output::new(true).failure(&failure);
+        return ExitCode::from(failure.exit);
+    }
+    // Nobody is left to tell if this fails.
+    let _ = error.print();
+    ExitCode::from(error.exit_code() as u8)
 }
 
 pub fn run(command: Command) -> ExitCode {

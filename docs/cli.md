@@ -52,6 +52,8 @@ while feedme card work --next --wait --done -- ./agent.sh; do :; done
   10 seconds to end, and the claim is released.
 - The claim is **lost** (it was released, or no renewal got through for a whole lease): the command is
   stopped the same way, and the exit code is 4. If the command finished or archived the card itself, it goes on.
+- At a terminal, stopping reaches only the command itself, not what it started in turn. Otherwise it reaches all
+  of it.
 - If `card work` itself is killed with SIGKILL, the lease runs out by itself, but the command goes on.
 
 `--wait` listens to the workspace's events rather than asking again and again, and outlives a server that
@@ -85,7 +87,7 @@ command, prints the API's own answer on one line, with the shapes in [api.md](ap
 - lists: `{"items": […], "next_cursor": …}`. `--limit`, `--cursor`, or `--all` for everything at once
 - `activity --follow`: one event per line
 - what answers nothing (`column delete`, `agent deactivate`, `token revoke`): `{"ok": true}`
-- stderr has one object per line: `{"error": {"code", "message", …}}` as in the API, or `{"note": "…"}`. Besides
+- stderr, wrong usage included, has one object per line: `{"error": {"code", "message", …}}` as in the API, or `{"note": "…"}`. Besides
   the API's, codes are `usage`, `network`, `nothing_ready`, `no_token`, `insecure_url`, `redirected`,
   `unexpected_answer`, `config`, `claim_lost`, `command` and `signals`
 

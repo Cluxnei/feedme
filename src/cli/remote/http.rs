@@ -24,6 +24,7 @@ const MAX_ANSWER: u64 = 64 * 1024 * 1024;
 pub struct Server {
     base: String,
     loopback: bool,
+    encrypted: bool,
 }
 
 impl Server {
@@ -61,6 +62,7 @@ impl Server {
         Ok(Self {
             base: base.to_owned(),
             loopback,
+            encrypted: scheme == "https",
         })
     }
 }
@@ -69,6 +71,7 @@ pub struct Client {
     agent: Agent,
     base: String,
     authorization: String,
+    exposed: bool,
     workspace: OnceLock<String>,
 }
 
@@ -99,6 +102,7 @@ impl Client {
         }
         Ok(Self {
             agent: config.build().new_agent(),
+            exposed: !server.loopback && !server.encrypted,
             base: server.base,
             authorization: format!("Bearer {token}"),
             workspace: OnceLock::new(),
@@ -107,6 +111,11 @@ impl Client {
 
     pub fn base(&self) -> &str {
         &self.base
+    }
+
+    /// Whether it took `--allow-http` to get here.
+    pub fn is_exposed(&self) -> bool {
+        self.exposed
     }
 
     fn url(&self, path: &[&str], query: &Query) -> String {
@@ -323,7 +332,7 @@ impl<'c> Follow<'c> {
     }
 
     /// Blocks until there is one. Fails only on what trying again would not change, like a token
-    /// that was revoked, or when there was no server to begin with.
+    /// that was revoked.
     pub fn next(&mut self) -> Result<Value> {
         let mut line = Vec::new();
         loop {
