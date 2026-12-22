@@ -1,0 +1,18 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#faf9f6, #161614);
+  --surface: light-dark(#fff, #1f1f1c);
+  --line: light-dark(#e4e1d8, #33322d);
+  --text: light-dark(#23221e, #eceae3);
+  --muted: light-dark(#6b685f, #a09c90);
+  --accent: light-dark(#b8450f, #ff9a5c);
+  --ok: light-dark(#2c7a4b, #6fce94);
+  --on-accent: light-dark(#fff, #161614);
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --ok-soft: color-mix(in srgb, var(--ok) 14%, transparent);
+  --hover: color-mix(in srgb, var(--text) 5%, transparent);
+  --radius: 6px;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }

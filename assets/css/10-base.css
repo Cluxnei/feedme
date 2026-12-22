@@ -1,0 +1,60 @@
+*, ::before, ::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: none; text-size-adjust: none; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.45 system-ui, sans-serif;
+}
+h1, h2, h3, p, ul, ol { margin: 0; }
+h1 { font-size: 16px; }
+h2 { font-size: 13px; }
+ul, ol { padding: 0; list-style: none; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:not(:hover) { text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); }
+em { font-style: normal; font-weight: 600; }
+mark { background: var(--accent-soft); color: inherit; border-radius: 2px; }
+time { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+input:not([type="checkbox"], [type="hidden"]), textarea {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+button {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button:hover { background: linear-gradient(var(--hover), var(--hover)) var(--surface); }
+button.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+button.quiet { padding: 4px 6px; border-color: transparent; background: none; color: var(--muted); }
+button.quiet:hover { background: var(--hover); color: var(--text); }
+
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.row.top { align-items: flex-start; gap: 16px; }
+.spacer { flex: 1; }
+.muted { color: var(--muted); }
+.bare { margin: 0; padding: 0; border: 0; min-width: 0; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 8px; top: 8px; z-index: 1; padding: 6px; background: var(--surface); }
+
+/* Fields under 16px make iOS zoom in; fingers need more room than a pointer. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="hidden"]), textarea { font-size: 16px; }
+  button { min-height: 40px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .is-new { animation: arrive 2.5s ease-out; }
+  @keyframes arrive { from { background-color: var(--accent-soft); } }
+}

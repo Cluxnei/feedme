@@ -1,0 +1,181 @@
+//! Who is looking at the page, and the forms they can post.
+
+use std::collections::HashMap;
+
+use axum::RequestPartsExt;
+use axum::extract::{FromRequest, FromRequestParts, Path, RawForm, Request};
+use axum::http::request::Parts;
+use axum_extra::extract::CookieJar;
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use maud::{Html, html};
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use sha2::{Digest, Sha256};
+
+use super::{WebError, WebResult};
+use crate::page::PageRequest;
+use crate::service::users::{self, User};
+use crate::service::{Access, Actor, auth, auth::Credential, events, workspaces};
+use crate::ui::layout::{Document, document};
+use crate::ui::shell::{Nav, Shell, navigation};
+use crate::{App, Error};
+
+pub const COOKIE: &str = "feedme_session";
+
+/// The CSRF token of a browser, derived from a cookie only it and we know.
+pub fn csrf_token(cookie: &str) -> String {
+    URL_SAFE_NO_PAD.encode(Sha256::digest(format!("csrf:{cookie}")))
+}
+
+/// Parses a posted form after checking its `csrf` field against the browser's cookie.
+pub fn parse_form<T: DeserializeOwned>(body: &[u8], cookie: &str) -> Result<T, Error> {
+    #[derive(Deserialize)]
+    struct Csrf {
+        csrf: String,
+    }
+    let invalid = |error: serde_urlencoded::de::Error| Error::BadRequest(error.to_string());
+    let Csrf { csrf } = serde_urlencoded::from_bytes(body).map_err(invalid)?;
+    if csrf != csrf_token(cookie) {
+        return Err(Error::Forbidden("invalid CSRF token".into()));
+    }
+    serde_urlencoded::from_bytes(body).map_err(invalid)
+}
+
+/// A logged-in person.
+pub struct Session {
+    pub actor: Actor,
+    pub user: User,
+    pub credential: Credential,
+    pub csrf: String,
+}
+
+impl FromRequestParts<App> for Session {
+    type Rejection = WebError;
+
+    async fn from_request_parts(parts: &mut Parts, app: &App) -> WebResult<Self> {
+        let here = parts.uri.path_and_query().map_or("/", |path| path.as_str());
+        let login = || WebError::Login(here.to_owned());
+        let jar = CookieJar::from_headers(&parts.headers);
+        let secret = jar.get(COOKIE).ok_or_else(login)?.value().to_owned();
+        let csrf = csrf_token(&secret);
+        let credential = Credential::Session(secret);
+        let found = {
+            let credential = credential.clone();
+            app.call(move |app| {
+                let actor = auth::authenticate(app, &credential)?;
+                let user = users::current(app, &actor)?.ok_or(Error::Unauthenticated)?;
+                Ok((actor, user))
+            })
+        };
+        let (actor, user) = found.await.map_err(|error| match error {
+            Error::Unauthenticated => login(),
+            other => other.into(),
+        })?;
+        Ok(Self {
+            actor,
+            user,
+            credential,
+            csrf,
+        })
+    }
+}
+
+/// The context of a page under `/w/{ws}`: a session with access to that workspace. A handler that
+/// takes one cannot be reached by anybody else.
+pub struct Cx {
+    pub session: Session,
+    pub access: Access,
+    /// The workspaces to switch to, as (slug, name).
+    workspaces: Vec<(String, String)>,
+    /// The newest event when the page began to render: its live updates start there.
+    since: i64,
+}
+
+impl FromRequestParts<App> for Cx {
+    type Rejection = WebError;
+
+    async fn from_request_parts(parts: &mut Parts, app: &App) -> WebResult<Self> {
+        let session = Session::from_request_parts(parts, app).await?;
+        let Path(mut path) = parts
+            .extract::<Path<HashMap<String, String>>>()
+            .await
+            .map_err(|_| Error::NotFound("page"))?;
+        let slug = path.remove("ws").ok_or(Error::NotFound("page"))?;
+        let actor = session.actor.clone();
+        let (access, workspaces, since) = app
+            .call(move |app| {
+                let since = events::latest_id(app, &actor, &slug)?;
+                let access = workspaces::get(app, &actor, &slug)?;
+                let all = PageRequest {
+                    limit: Some(100),
+                    cursor: None,
+                };
+                let workspaces = workspaces::list(app, &actor, &all)?;
+                Ok((access, workspaces, since))
+            })
+            .await?;
+        Ok(Self {
+            session,
+            access,
+            workspaces: workspaces
+                .items
+                .into_iter()
+                .map(|workspace| (workspace.slug, workspace.name))
+                .collect(),
+            since,
+        })
+    }
+}
+
+impl Cx {
+    pub fn slug(&self) -> &str {
+        &self.access.workspace.slug
+    }
+
+    /// A path under this workspace: `cx.path("board")` is `/w/casa/board`.
+    pub fn path(&self, rest: &str) -> String {
+        format!("/w/{}/{rest}", self.slug())
+    }
+
+    /// The full page: the navigation around `content`, following the workspace's events.
+    pub fn page(&self, title: &str, current: Nav, content: Html) -> Html {
+        let workspace = &self.access.workspace;
+        let shell = Shell {
+            workspace: (&workspace.slug, &workspace.name),
+            workspaces: &self.workspaces,
+            user: &self.session.user.display_name,
+            csrf: &self.session.csrf,
+            current,
+        };
+        document(
+            Document {
+                title: &format!("{title} · {}", workspace.name),
+                theme: None,
+                events: Some(format!("{}?since={}", self.path("events"), self.since)),
+            },
+            html! {
+                a.skip href="#main" { "Pular para o conteúdo" }
+                div.app {
+                    (navigation(&shell))
+                    main #main { (content) }
+                }
+            },
+        )
+    }
+}
+
+/// A form posted by a logged-in person, its CSRF token checked. Take it last in a handler.
+pub struct CsrfForm<T>(pub T);
+
+impl<T: DeserializeOwned> FromRequest<App> for CsrfForm<T> {
+    type Rejection = WebError;
+
+    async fn from_request(request: Request, app: &App) -> WebResult<Self> {
+        let jar = CookieJar::from_headers(request.headers());
+        let cookie = jar.get(COOKIE).ok_or(Error::Unauthenticated)?;
+        let RawForm(body) = RawForm::from_request(request, app)
+            .await
+            .map_err(|rejection| Error::BadRequest(rejection.body_text()))?;
+        Ok(Self(parse_form(&body, cookie.value())?))
+    }
+}

@@ -1,0 +1,125 @@
+//! A database with two workspaces, `casa` and `loja`, and someone in each role.
+#![allow(dead_code)] // Each test binary uses a part of it.
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, Response, StatusCode, header};
+use feedme::service::{Actor, Role, agents, members, tokens, users, workspaces};
+use feedme::{App, Config, http};
+use http_body_util::BodyExt;
+use serde_json::Value;
+use tempfile::TempDir;
+use tower::ServiceExt;
+
+pub const PASSWORD: &str = "correct horse battery";
+
+pub struct World {
+    pub app: App,
+    pub dir: TempDir,
+    /// Instance admin, and admin of both workspaces.
+    pub root: Actor,
+    /// Member of casa only, with `PASSWORD`.
+    pub ana: Actor,
+    /// Viewer of casa only.
+    pub rui: Actor,
+    /// In no workspace.
+    pub outsider: Actor,
+}
+
+impl World {
+    pub fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let app = App::open(Config::new(dir.path().join("test.db"))).unwrap();
+        let user = |name: &str, is_admin| {
+            let new = users::NewUser {
+                username: name.into(),
+                display_name: None,
+                password: PASSWORD.into(),
+                is_admin,
+            };
+            Actor::user(users::create(&app, &Actor::System, new).unwrap().id)
+        };
+        let root = user("root", true);
+        let ana = user("ana", false);
+        let rui = user("rui", false);
+        let outsider = user("outsider", false);
+        workspaces::create(&app, &root, "casa", "Casa").unwrap();
+        workspaces::create(&app, &root, "loja", "Loja").unwrap();
+        members::set(&app, &root, "casa", "ana", Role::Member).unwrap();
+        members::set(&app, &root, "casa", "rui", Role::Viewer).unwrap();
+        Self {
+            app,
+            dir,
+            root,
+            ana,
+            rui,
+            outsider,
+        }
+    }
+
+    pub fn agent(&self, workspace: &str, name: &str, role: Role) -> TestAgent {
+        let agent = agents::create(&self.app, &self.root, workspace, name, role).unwrap();
+        let created = tokens::create(&self.app, &self.root, workspace, name, "test").unwrap();
+        TestAgent {
+            actor: Actor::agent(&agent.id),
+            id: agent.id,
+            token: created.secret,
+            token_id: created.token.id,
+        }
+    }
+
+    /// Another connection to the same file, as another process would have.
+    pub fn raw(&self) -> rusqlite::Connection {
+        rusqlite::Connection::open(self.dir.path().join("test.db")).unwrap()
+    }
+
+    pub fn count(&self, sql: &str) -> i64 {
+        self.raw().query_row(sql, [], |row| row.get(0)).unwrap()
+    }
+
+    pub fn router(&self) -> Router {
+        http::router(self.app.clone())
+    }
+
+    pub async fn send(&self, request: Request<Body>) -> Response<Body> {
+        self.router().oneshot(request).await.unwrap()
+    }
+
+    /// Calls the API and returns the status and the JSON answer, Null if empty.
+    pub async fn api(
+        &self,
+        token: &str,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let request = Request::builder()
+            .method(method)
+            .uri(format!("/api/v1{path}"))
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(body.map_or(Body::empty(), |body| Body::from(body.to_string())))
+            .unwrap();
+        let response = self.send(request).await;
+        let status = response.status();
+        let text = text(response).await;
+        let json = if text.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_str(&text).unwrap_or_else(|_| panic!("not JSON: {text}"))
+        };
+        (status, json)
+    }
+}
+
+pub struct TestAgent {
+    pub actor: Actor,
+    pub id: String,
+    pub token: String,
+    pub token_id: String,
+}
+
+pub async fn text(response: Response<Body>) -> String {
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    String::from_utf8(bytes.to_vec()).unwrap()
+}

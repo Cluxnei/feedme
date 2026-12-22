@@ -1,0 +1,155 @@
+//! Which users are in a workspace, and as what. A workspace always keeps a human admin.
+
+use rusqlite::{Connection, OptionalExtension};
+use serde::Serialize;
+use serde_json::json;
+
+use super::access::{Access, Actor, Role};
+use super::events::NewEvent;
+use super::{query_all, users};
+use crate::page::{Page, PageRequest};
+use crate::time::Timestamp;
+use crate::{App, Error, Result};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Member {
+    pub user_id: String,
+    pub username: String,
+    pub display_name: String,
+    pub role: Role,
+    pub created_at: Timestamp,
+}
+
+pub fn list(app: &App, actor: &Actor, slug: &str, page: &PageRequest) -> Result<Page<Member>> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        let rows = query_all(
+            connection,
+            "SELECT u.id, u.username, u.display_name, m.role, m.created_at
+             FROM memberships m JOIN users u ON u.id = m.user_id
+             WHERE m.workspace_id = ?1 AND (?2 IS NULL OR u.username > ?2)
+             ORDER BY u.username LIMIT ?3",
+            (&access.workspace.id, page.after::<String>()?, page.fetch()),
+            |row| {
+                Ok(Member {
+                    user_id: row.get(0)?,
+                    username: row.get(1)?,
+                    display_name: row.get(2)?,
+                    role: row.get(3)?,
+                    created_at: row.get(4)?,
+                })
+            },
+        )?;
+        Ok(Page::build(rows, page, |member| member.username.clone()))
+    })
+}
+
+/// Adds an existing user, or changes their role. Setting the role they have changes nothing.
+pub fn set(app: &App, actor: &Actor, slug: &str, username: &str, role: Role) -> Result<Member> {
+    app.write(|tx| {
+        let access = Access::require(tx, actor, slug, Role::Admin)?;
+        let user = users::find_by_username(tx, username)?.ok_or(Error::NotFound("user"))?;
+        let current = role_of(tx, &access, &user.id)?;
+        let now = Timestamp::now();
+        if let Some((previous, created_at)) = current
+            && previous == role
+        {
+            return Ok(member(user, role, created_at));
+        }
+        if current.is_some_and(|(previous, _)| previous == Role::Admin) {
+            keep_an_admin(tx, &access, &user.id)?;
+        }
+        tx.execute(
+            "INSERT INTO memberships (workspace_id, user_id, role, created_at)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = excluded.role",
+            (&access.workspace.id, &user.id, role, now),
+        )?;
+        tx.record(
+            &access,
+            NewEvent {
+                verb: if current.is_some() {
+                    "role_changed"
+                } else {
+                    "added"
+                },
+                subject_type: "member",
+                subject_id: &user.id,
+                payload: json!({
+                    "username": user.username,
+                    "name": user.display_name,
+                    "role": role,
+                    "from": current.map(|(previous, _)| previous),
+                }),
+            },
+        )?;
+        let created_at = current.map_or(now, |(_, created_at)| created_at);
+        Ok(member(user, role, created_at))
+    })
+}
+
+pub fn remove(app: &App, actor: &Actor, slug: &str, username: &str) -> Result<()> {
+    app.write(|tx| {
+        let access = Access::require(tx, actor, slug, Role::Admin)?;
+        let missing = || Error::NotFound("member");
+        let user = users::find_by_username(tx, username)?.ok_or_else(missing)?;
+        let (role, _) = role_of(tx, &access, &user.id)?.ok_or_else(missing)?;
+        if role == Role::Admin {
+            keep_an_admin(tx, &access, &user.id)?;
+        }
+        tx.execute(
+            "DELETE FROM memberships WHERE workspace_id = ?1 AND user_id = ?2",
+            (&access.workspace.id, &user.id),
+        )?;
+        tx.record(
+            &access,
+            NewEvent {
+                verb: "removed",
+                subject_type: "member",
+                subject_id: &user.id,
+                payload: json!({ "username": user.username, "name": user.display_name }),
+            },
+        )?;
+        Ok(())
+    })
+}
+
+fn member(user: users::User, role: Role, created_at: Timestamp) -> Member {
+    Member {
+        user_id: user.id,
+        username: user.username,
+        display_name: user.display_name,
+        role,
+        created_at,
+    }
+}
+
+fn role_of(
+    connection: &Connection,
+    access: &Access,
+    user_id: &str,
+) -> Result<Option<(Role, Timestamp)>> {
+    Ok(connection
+        .query_row(
+            "SELECT role, created_at FROM memberships WHERE workspace_id = ?1 AND user_id = ?2",
+            (&access.workspace.id, user_id),
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?)
+}
+
+fn keep_an_admin(connection: &Connection, access: &Access, leaving: &str) -> Result<()> {
+    let others: bool = connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM memberships
+             WHERE workspace_id = ?1 AND role = 'admin' AND user_id <> ?2)",
+        (&access.workspace.id, leaving),
+        |row| row.get(0),
+    )?;
+    if others {
+        Ok(())
+    } else {
+        Err(Error::Conflict(
+            "a workspace needs at least one admin among its members".into(),
+        ))
+    }
+}

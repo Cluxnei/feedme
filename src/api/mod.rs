@@ -1,0 +1,141 @@
+//! The JSON API under /api/v1, for agents: bearer tokens only, so no CSRF to think about.
+//! Documented in docs/api.md.
+
+mod agents;
+mod board;
+mod events;
+mod search;
+mod wiki;
+mod workspaces;
+
+use axum::extract::{FromRequest, FromRequestParts, Query, Request};
+use axum::http::{HeaderValue, StatusCode, header, request::Parts};
+use axum::response::{IntoResponse, Response};
+use axum::{Json, Router, routing::get};
+use serde::de::DeserializeOwned;
+use serde_json::json;
+
+use crate::service::{Actor, auth, auth::Credential};
+use crate::{App, Error};
+
+pub fn router() -> Router<App> {
+    Router::new()
+        .route("/me", get(workspaces::me))
+        .merge(workspaces::router())
+        .merge(agents::router())
+        .merge(events::router())
+        .merge(search::router())
+        .merge(board::router())
+        .merge(wiki::router())
+        .fallback(async || ApiError(Error::NotFound("endpoint")))
+        .method_not_allowed_fallback(async || {
+            error_response(
+                StatusCode::METHOD_NOT_ALLOWED,
+                "method_not_allowed",
+                "method not allowed",
+                None,
+            )
+        })
+}
+
+pub type ApiResult<T> = Result<T, ApiError>;
+
+/// `{"error": {"code", "message", "field"?}}` with the matching status.
+pub struct ApiError(pub Error);
+
+impl From<Error> for ApiError {
+    fn from(error: Error) -> Self {
+        Self(error)
+    }
+}
+
+fn error_response(status: StatusCode, code: &str, message: &str, field: Option<&str>) -> Response {
+    let mut error = json!({ "code": code, "message": message });
+    if let Some(field) = field {
+        error["field"] = field.into();
+    }
+    (status, Json(json!({ "error": error }))).into_response()
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let error = self.0;
+        if let Error::Internal(cause) = &error {
+            tracing::error!("{cause:#}");
+        }
+        let status = StatusCode::from_u16(error.status()).expect("a valid status");
+        let field = match &error {
+            Error::Invalid { field, .. } => Some(*field),
+            _ => None,
+        };
+        let mut response = error_response(status, error.code(), &error.to_string(), field);
+        let headers = response.headers_mut();
+        match error {
+            Error::Unauthenticated => {
+                headers.insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+            }
+            Error::RateLimited { retry_after } => {
+                headers.insert(header::RETRY_AFTER, retry_after.into());
+            }
+            _ => {}
+        }
+        response
+    }
+}
+
+/// Who is calling, from `Authorization: Bearer <token>`.
+pub struct Caller {
+    pub actor: Actor,
+    pub credential: Credential,
+}
+
+impl FromRequestParts<App> for Caller {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, app: &App) -> ApiResult<Self> {
+        let token = parts
+            .headers
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split_once(' '))
+            .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
+            .map(|(_, token)| token.trim().to_owned())
+            .ok_or(Error::Unauthenticated)?;
+        let credential = Credential::Token(token);
+        let actor = {
+            let credential = credential.clone();
+            app.call(move |app| auth::authenticate(app, &credential))
+                .await?
+        };
+        Ok(Self { actor, credential })
+    }
+}
+
+/// A JSON body, refused in the API's error shape.
+pub struct Body<T>(pub T);
+
+impl<T: DeserializeOwned> FromRequest<App> for Body<T> {
+    type Rejection = ApiError;
+
+    async fn from_request(request: Request, app: &App) -> ApiResult<Self> {
+        match Json::from_request(request, app).await {
+            Ok(Json(value)) => Ok(Self(value)),
+            Err(rejection) => Err(Error::BadRequest(rejection.body_text()).into()),
+        }
+    }
+}
+
+/// The query string, refused in the API's error shape. Take one per struct (`PageRequest`, then
+/// a filter) rather than `#[serde(flatten)]`, which cannot parse numbers from a query.
+pub struct Params<T>(pub T);
+
+impl<T: DeserializeOwned> FromRequestParts<App> for Params<T> {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, _: &App) -> ApiResult<Self> {
+        match Query::try_from_uri(&parts.uri) {
+            Ok(Query(value)) => Ok(Self(value)),
+            Err(rejection) => Err(Error::BadRequest(rejection.body_text()).into()),
+        }
+    }
+}

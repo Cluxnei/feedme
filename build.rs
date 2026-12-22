@@ -1,0 +1,42 @@
+//! Embeds `migrations/*.sql` and `assets/` in the binary, so that adding a migration or a
+//! stylesheet is adding a file: no list to edit, nothing for parallel branches to conflict on.
+
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::{env, fs};
+
+fn sorted(dir: &str, extension: &str) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = fs::read_dir(dir)
+        .unwrap_or_else(|error| panic!("cannot read {dir}: {error}"))
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|found| found == extension))
+        .collect();
+    files.sort();
+    files
+}
+
+fn main() {
+    println!("cargo:rerun-if-changed=migrations");
+    println!("cargo:rerun-if-changed=assets");
+    let root = env::var("CARGO_MANIFEST_DIR").unwrap();
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+
+    let mut migrations = String::from("&[\n");
+    for path in sorted("migrations", "sql") {
+        let name = path.file_stem().unwrap().to_str().unwrap();
+        let full = Path::new(&root).join(&path);
+        migrations += &format!("    ({name:?}, include_str!({full:?})),\n");
+    }
+    migrations += "]\n";
+    fs::write(out.join("migrations.rs"), migrations).unwrap();
+
+    let css: String = sorted("assets/css", "css")
+        .iter()
+        .map(|path| fs::read_to_string(path).unwrap())
+        .collect();
+    let js = fs::read_to_string("assets/live.js").unwrap();
+    let mut hasher = DefaultHasher::new();
+    (&css, &js).hash(&mut hasher);
+    println!("cargo:rustc-env=ASSET_VERSION={:016x}", hasher.finish());
+    fs::write(out.join("app.css"), css).unwrap();
+}

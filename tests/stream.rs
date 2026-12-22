@@ -1,0 +1,147 @@
+mod common;
+
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use common::World;
+use feedme::service::{Role, agents, tokens, workspaces};
+use http_body_util::BodyExt;
+use serde_json::Value;
+
+struct Stream(Body, String);
+
+impl Stream {
+    async fn open(w: &World, token: &str, query: &str, last_id: Option<i64>) -> Self {
+        let mut request = Request::builder()
+            .uri(format!("/api/v1/workspaces/casa/events/stream{query}"))
+            .header(header::AUTHORIZATION, format!("Bearer {token}"));
+        if let Some(id) = last_id {
+            request = request.header("last-event-id", id);
+        }
+        let response = w.send(request.body(Body::empty()).unwrap()).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers()[header::CONTENT_TYPE],
+            "text/event-stream"
+        );
+        Self(response.into_body(), String::new())
+    }
+
+    /// The next event, skipping keep-alives. None once the stream ended.
+    async fn next(&mut self) -> Option<Value> {
+        loop {
+            while let Some(end) = self.1.find("\n\n") {
+                let block: String = self.1.drain(..end + 2).collect();
+                let field = |name| block.lines().find_map(|line: &str| line.strip_prefix(name));
+                if let Some(data) = field("data: ") {
+                    let event: Value = serde_json::from_str(data).unwrap();
+                    assert_eq!(field("id: "), Some(event["id"].to_string().as_str()));
+                    return Some(event);
+                }
+            }
+            let frame = tokio::time::timeout(Duration::from_secs(5), self.0.frame());
+            let frame = frame.await.expect("the stream went quiet")?.unwrap();
+            self.1 += std::str::from_utf8(&frame.into_data().unwrap()).unwrap();
+        }
+    }
+
+    async fn next_name(&mut self) -> String {
+        let event = self.next().await.expect("the stream ended");
+        event["payload"]["name"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    }
+}
+
+fn rename(w: &World, workspace: &str, name: &str) {
+    workspaces::rename(&w.app, &w.root, workspace, name).unwrap();
+}
+
+#[tokio::test]
+async fn follows_only_its_workspace_from_now_on() {
+    let w = World::new();
+    let agent = w.agent("casa", "bot", Role::Viewer);
+    let mut stream = Stream::open(&w, &agent.token, "", None).await;
+    rename(&w, "loja", "other");
+    rename(&w, "casa", "one");
+    rename(&w, "casa", "two");
+    assert_eq!(stream.next_name().await, "one");
+    assert_eq!(stream.next_name().await, "two");
+}
+
+#[tokio::test]
+async fn resumes_after_the_last_event_seen() {
+    let w = World::new();
+    let agent = w.agent("casa", "bot", Role::Viewer);
+    let mut stream = Stream::open(&w, &agent.token, "", None).await;
+    rename(&w, "casa", "seen");
+    let seen = stream.next().await.unwrap()["id"].as_i64().unwrap();
+    drop(stream);
+
+    // More than one batch of the stream, with another workspace's events in between.
+    for n in 0..230 {
+        rename(&w, "casa", &format!("missed {n}"));
+        if n % 50 == 0 {
+            rename(&w, "loja", "other");
+        }
+    }
+    // The header, which a reconnecting browser sends, wins over the URL it first opened.
+    let mut stream = Stream::open(&w, &agent.token, "?since=0", Some(seen)).await;
+    for n in 0..230 {
+        assert_eq!(stream.next_name().await, format!("missed {n}"));
+    }
+    rename(&w, "casa", "live again");
+    assert_eq!(stream.next_name().await, "live again");
+}
+
+#[tokio::test]
+async fn an_event_written_by_another_process_is_not_skipped() {
+    let w = World::new();
+    let agent = w.agent("casa", "bot", Role::Viewer);
+    let mut stream = Stream::open(&w, &agent.token, "", None).await;
+    // Unannounced here, as when an admin command runs beside the server.
+    let elsewhere = feedme::App::open(feedme::Config::new(w.dir.path().join("test.db"))).unwrap();
+    workspaces::rename(&elsewhere, &w.root, "casa", "elsewhere").unwrap();
+    rename(&w, "casa", "here");
+    assert_eq!(stream.next_name().await, "elsewhere");
+    assert_eq!(stream.next_name().await, "here");
+}
+
+#[tokio::test]
+async fn ends_with_the_token_or_the_agent() {
+    let w = World::new();
+    let revoked = w.agent("casa", "revoked", Role::Viewer);
+    let retired = w.agent("casa", "retired", Role::Viewer);
+    let mut first = Stream::open(&w, &revoked.token, "", None).await;
+    let mut second = Stream::open(&w, &retired.token, "", None).await;
+
+    tokens::revoke(&w.app, &w.root, "casa", "revoked", &revoked.token_id).unwrap();
+    rename(&w, "casa", "secret");
+    assert!(first.next().await.is_none());
+
+    second.next().await.unwrap();
+    second.next().await.unwrap();
+    agents::deactivate(&w.app, &w.root, "casa", "retired").unwrap();
+    assert!(second.next().await.is_none());
+}
+
+#[tokio::test]
+async fn ends_when_the_server_shuts_down() {
+    let w = World::new();
+    let agent = w.agent("casa", "bot", Role::Viewer);
+    let mut stream = Stream::open(&w, &agent.token, "", None).await;
+    w.app.shut_down();
+    assert!(stream.next().await.is_none());
+}
+
+#[tokio::test]
+async fn refuses_strangers() {
+    let w = World::new();
+    let other = w.agent("loja", "other", Role::Admin);
+    for (token, status) in [(other.token.as_str(), 404), ("nope", 401)] {
+        let path = "/workspaces/casa/events/stream";
+        assert_eq!(w.api(token, "GET", path, None).await.0.as_u16(), status);
+    }
+}

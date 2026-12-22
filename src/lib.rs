@@ -1,0 +1,21 @@
+//! feedme: a board and wiki written by agents and followed by humans.
+//!
+//! `service` holds the domain and every permission check. `api`, `web`, `mcp` and `cli` are thin
+//! surfaces over it, and `ui` is the design system `web` draws with. See CLAUDE.md for how to add
+//! a module.
+
+pub mod api;
+pub mod app;
+pub mod cli;
+pub mod db;
+pub mod error;
+pub mod http;
+pub mod mcp;
+pub mod page;
+pub mod service;
+pub mod time;
+pub mod ui;
+pub mod web;
+
+pub use app::{App, Config};
+pub use error::{Error, Result};
