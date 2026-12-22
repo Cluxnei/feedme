@@ -84,7 +84,7 @@ async fn resumes_after_the_last_event_seen() {
     for n in 0..230 {
         rename(&w, "casa", &format!("missed {n}"));
         if n % 50 == 0 {
-            rename(&w, "loja", "other");
+            rename(&w, "loja", &format!("other {n}"));
         }
     }
     // The header, which a reconnecting browser sends, wins over the URL it first opened.

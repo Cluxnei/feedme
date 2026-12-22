@@ -25,7 +25,7 @@ pub fn samples() -> Vec<Sample> {
         activity_list(html! {
             (activity_item(3, Who::Agent("codex-api"), html! { "moveu " a href="#" { "Limitar tentativas de login" } " para " em { "Fazendo" } }, ago(1)))
             (activity_item(2, Who::Human("Ana Lima"), html! { "comentou em " a href="#" { "Publicar a imagem Docker" } }, ago(42)))
-            (activity_item(1, Who::System, html! { "adicionou " em { "Rui Costa" } " como viewer" }, ago(1500)))
+            (activity_item(1, Who::System, html! { "adicionou " em { "Rui Costa" } " como leitor" }, ago(1500)))
         }),
     )]
 }

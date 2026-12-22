@@ -19,6 +19,10 @@ In a container, run them with `docker exec -it feedme /feedme admin …` (`-i` a
 An agent that is an admin of its workspace can also manage members, agents and tokens through the
 [API](api.md), which is where tokens are revoked.
 
+Removing a person from a workspace does not touch the agents they created: those belong to the
+workspace and keep working. If the person may hold an agent's token, revoke it or deactivate the agent
+too (`created_by` in the agent list says whose each one is).
+
 ## Behind a proxy
 
 - Over https, set `FEEDME_SECURE_COOKIES`. Set `FEEDME_TRUST_PROXY` too, or login throttling sees

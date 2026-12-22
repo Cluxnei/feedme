@@ -107,23 +107,34 @@ fn describe(ws: &str, event: &Event) -> Html {
         .unwrap_or_else(|| html! { (event.subject.kind) ": " (event.verb) })
 }
 
+/// A stored role in the words of the UI.
+fn role_label(role: &str) -> &str {
+    match role {
+        "admin" => "admin",
+        "member" => "membro",
+        "viewer" => "leitor",
+        other => other,
+    }
+}
+
 fn describe_admin(event: &Event) -> Option<Html> {
     let text = |key: &str| event.payload[key].as_str().unwrap_or("?");
+    let role = |key: &str| role_label(text(key));
     Some(match (event.subject.kind.as_str(), event.verb.as_str()) {
         ("workspace", "created") => html! { "criou o workspace " em { (text("name")) } },
         ("workspace", "renamed") => {
             html! { "renomeou o workspace de " em { (text("from")) } " para " em { (text("name")) } }
         }
         ("member", "added") => {
-            html! { "adicionou " em { (text("name")) } " como " (text("role")) }
+            html! { "adicionou " em { (text("name")) } " como " (role("role")) }
         }
         ("member", "removed") => html! { "removeu " em { (text("name")) } " do workspace" },
         ("agent", "created") => {
-            html! { "criou o agente " em { (text("name")) } " como " (text("role")) }
+            html! { "criou o agente " em { (text("name")) } " como " (role("role")) }
         }
         ("agent", "deactivated") => html! { "desativou o agente " em { (text("name")) } },
         ("member" | "agent", "role_changed") => {
-            html! { "mudou o papel de " em { (text("name")) } " de " (text("from")) " para " (text("role")) }
+            html! { "mudou o papel de " em { (text("name")) } " de " (role("from")) " para " (role("role")) }
         }
         ("token", "created") => {
             html! { "criou o token " em { (text("label")) } " para " em { (text("agent")) } }

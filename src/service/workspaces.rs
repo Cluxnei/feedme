@@ -79,10 +79,14 @@ pub fn get(app: &App, actor: &Actor, slug: &str) -> Result<Access> {
     app.read(|connection| Access::require(connection, actor, slug, Role::Viewer))
 }
 
+/// Renaming to the name it has changes nothing.
 pub fn rename(app: &App, actor: &Actor, slug: &str, name: &str) -> Result<Workspace> {
     app.write(|tx| {
         let access = Access::require(tx, actor, slug, Role::Admin)?;
         let name = check_text("name", name, 80)?;
+        if name == access.workspace.name {
+            return Ok(access.workspace);
+        }
         tx.execute(
             "UPDATE workspaces SET name = ?1 WHERE id = ?2",
             (&name, &access.workspace.id),

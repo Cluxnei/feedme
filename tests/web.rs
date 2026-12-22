@@ -3,7 +3,7 @@ mod common;
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode, header};
 use common::{PASSWORD, World, text};
-use feedme::service::{Role, workspaces};
+use feedme::service::{Role, agents, workspaces};
 
 /// A browser, as far as cookies and forms go.
 struct Browser<'w> {
@@ -153,6 +153,7 @@ async fn pages_show_only_ones_own_workspaces() {
     let w = World::new();
     w.agent("casa", "codex", Role::Member);
     w.agent("loja", "hidden-agent", Role::Member);
+    agents::set_role(&w.app, &w.root, "casa", "codex", Role::Viewer).unwrap();
     workspaces::rename(&w.app, &w.root, "casa", "<b>Casa</b>").unwrap();
     let mut browser = Browser::new(&w);
     browser.log_in("ana", PASSWORD, "/").await;
@@ -172,7 +173,8 @@ async fn pages_show_only_ones_own_workspaces() {
     }
 
     let (_, activity) = browser.get("/w/casa/activity").await;
-    assert!(activity.contains("criou o agente <em>codex</em> como member"));
+    assert!(activity.contains("criou o agente <em>codex</em> como membro"));
+    assert!(activity.contains("<em>codex</em> de membro para leitor"));
     assert!(activity.contains("&lt;b&gt;Casa") && !activity.contains("<b>Casa"));
     assert!(activity.contains("data-live=\"/w/casa/activity/feed\""));
     // The live region swaps in exactly what the page rendered.

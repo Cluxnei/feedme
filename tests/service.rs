@@ -347,6 +347,18 @@ fn every_change_records_who_did_it() {
 }
 
 #[test]
+fn a_change_that_changes_nothing_records_nothing() {
+    let w = World::new();
+    w.agent("casa", "bot", Role::Member);
+    let before = w.count("SELECT count(*) FROM events");
+    let same = workspaces::rename(&w.app, &w.root, "casa", " Casa ").unwrap();
+    assert_eq!(same.name, "Casa");
+    members::set(&w.app, &w.root, "casa", "ana", Role::Member).unwrap();
+    agents::set_role(&w.app, &w.root, "casa", "bot", Role::Member).unwrap();
+    assert_eq!(w.count("SELECT count(*) FROM events"), before);
+}
+
+#[test]
 fn the_log_is_append_only() {
     let w = World::new();
     assert!(w.raw().execute("UPDATE events SET verb = 'x'", []).is_err());

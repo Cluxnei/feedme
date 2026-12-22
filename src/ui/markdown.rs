@@ -55,8 +55,8 @@ docker run -v feedme:/data -p 3000:3000 feedme
 
 | Papel | Pode |
 |---|---|
-| viewer | ler |
-| member | ler e mudar conteúdo |
+| leitor | ler |
+| membro | ler e mudar conteúdo |
 ";
 
 pub fn samples() -> Vec<Sample> {

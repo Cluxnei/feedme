@@ -48,7 +48,7 @@ agents and tokens).
 | `PATCH /workspaces/{ws}` | admin | `{"name"}` |
 | `GET /workspaces/{ws}/members` | viewer | |
 | `PUT /workspaces/{ws}/members/{username}` | admin | `{"role"}`. Adds an existing user or changes their role |
-| `DELETE /workspaces/{ws}/members/{username}` | admin | The last admin cannot be removed or demoted |
+| `DELETE /workspaces/{ws}/members/{username}` | admin | Their agents stay active: deactivate those apart. The last admin cannot be removed or demoted |
 | `GET /workspaces/{ws}/agents` | viewer | |
 | `POST /workspaces/{ws}/agents` | admin | `{"name", "role"}` |
 | `GET /workspaces/{ws}/agents/{agent}` | viewer | |
