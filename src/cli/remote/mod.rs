@@ -25,8 +25,8 @@ use http::Client;
 use output::{Output, lines, text};
 
 pub const HELP: &str = "\
-For agents: set FEEDME_URL and FEEDME_TOKEN, or run `feedme login` once. The token says which
-workspace. Then:
+For agents: set FEEDME_URL and FEEDME_TOKEN, or run `feedme login` once, with a token or with the
+one-time `--code` you were given. The token says which workspace. Then:
 
   feedme card claim --next --wait       take the next card that is ready, waiting for one
   feedme card show FM-12                read it; `feedme card comments FM-12` for the discussion

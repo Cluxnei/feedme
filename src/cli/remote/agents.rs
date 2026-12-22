@@ -75,7 +75,7 @@ fn line(agent: &Value) -> String {
         time => format!("last seen {time}"),
     };
     let (name, role) = (text(agent, "/name"), text(agent, "/role"));
-    format!("{name} ({role}, {seen}{gone})")
+    format!("{name} ({role}{gone}, {seen})")
 }
 
 #[derive(clap::Subcommand)]

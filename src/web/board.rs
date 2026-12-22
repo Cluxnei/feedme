@@ -8,16 +8,17 @@ use serde::Deserialize;
 
 use super::{CsrfForm, Cx, WebResult, activity, board_settings, wiki};
 use crate::page::{Page, PageRequest};
-use crate::service::Role;
 use crate::service::board::boards::{self, Board};
 use crate::service::board::cards::{self, Card, Link};
 use crate::service::board::comments::{self, Comment};
 use crate::service::board::{Kind, Person, Priority};
 use crate::service::events::{self, Event, Filter};
+use crate::service::{Role, connect};
 use crate::time::Timestamp;
 use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::board::{self as view, priority};
 use crate::ui::comment::{comment, comment_form};
+use crate::ui::connect::first_cards;
 use crate::ui::shell::{Nav, page_header, page_header_with};
 use crate::ui::{
     CardLink, Status, Who, avatar, card_link, live_region, page_link, relative_time, status, tag,
@@ -76,7 +77,7 @@ async fn show(State(app): State<App>, cx: Cx, Query(which): Query<Which>) -> Web
                 }
             }
         }
-        (live_region(&url("board/columns", &board), &["card", "column", "board"], columns))
+        (live_region(&url("board/columns", &board), &["card", "column", "board", "agent"], columns))
     };
     Ok(cx.page(&board.name, Nav::Board, content))
 }
@@ -87,8 +88,17 @@ async fn columns(State(app): State<App>, cx: Cx, Query(which): Query<Which>) -> 
 
 async fn load_board(app: &App, cx: &Cx, board: Option<String>) -> WebResult<(Board, Html)> {
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
-    let (board, cards) = app
-        .call(move |app| cards::overview(app, &actor, &slug, board.as_deref(), COLUMN_LIMIT))
+    let (board, cards, connected) = app
+        .call(move |app| {
+            let (board, cards) =
+                cards::overview(app, &actor, &slug, board.as_deref(), COLUMN_LIMIT)?;
+            // Only asked in a workspace that is still empty.
+            let connected = match cards::exist(app, &actor, &slug)? {
+                true => None,
+                false => Some(connect::any_connected(app, &actor, &slug)?),
+            };
+            Ok((board, cards, connected))
+        })
         .await?;
     let lang = cx.lang;
     let columns = view::board(
@@ -100,14 +110,20 @@ async fn load_board(app: &App, cx: &Cx, board: Option<String>) -> WebResult<(Boa
                     @if column.cards as usize > cards.len() {
                         @let more = column.cards as usize - cards.len();
                         p.muted { (lang.pick(html! { "and " (more) " more" }, html! { "e mais " (more) })) }
-                    } @else if cards.is_empty() {
+                    } @else if cards.is_empty() && connected.is_none() {
                         p.muted.none { (lang.pick("No cards", "Nenhum card")) }
                     }
                 }))
             }
         },
     );
-    Ok((board, columns))
+    let content = html! {
+        @if let Some(connected) = connected {
+            (first_cards(lang, connected, &cx.path("connect")))
+        }
+        (columns)
+    };
+    Ok((board, content))
 }
 
 fn person(person: &Person) -> Who<'_> {

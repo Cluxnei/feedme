@@ -166,6 +166,12 @@ pub fn to_offer(app: &App, actor: &Actor, workspaces: &[Workspace]) -> Result<Ve
     Ok(offers)
 }
 
+/// Whether any agent of the workspace has ever connected.
+pub fn any_connected(app: &App, actor: &Actor, slug: &str) -> Result<bool> {
+    let agents = all_agents(app, actor, slug)?;
+    Ok(agents.iter().any(|agent| agent.last_seen_at.is_some()))
+}
+
 /// `ana-agent`, or the first of `ana-agent-2`, `ana-agent-3`… that is free.
 fn suggest(app: &App, actor: &Actor, taken: &[Agent]) -> String {
     let user = super::users::current(app, actor).ok().flatten();

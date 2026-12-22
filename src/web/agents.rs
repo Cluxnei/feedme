@@ -143,7 +143,7 @@ fn token_row(cx: &Cx, agent: &Agent, token: &Token) -> Html {
                     button name="action" value="again" formaction=(connect::path(cx, &agent.id)) aria-label=(replace) {
                         (lang.pick("Replace", "Trocar"))
                     }
-                    button.quiet name="action" value="revoke" aria-label=(revoke) { (lang.pick("Revoke", "Revogar")) }
+                    button name="action" value="revoke" aria-label=(revoke) { (lang.pick("Revoke", "Revogar")) }
                 }
             }
         },

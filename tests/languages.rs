@@ -166,10 +166,10 @@ async fn a_fragment_keeps_the_language_of_its_page() {
     let cookie = format!("{session}; feedme_language=pt-BR");
     let headers = [("cookie", cookie.as_str()), ("accept-language", "pt-BR")];
     let (_, fragment) = get(&w, "/w/casa/board/columns", &headers).await;
-    assert!(fragment.contains("Nenhum card"));
+    assert!(fragment.contains("Quem cria os cards"));
     let page = [headers[0], headers[1], ("x-page-language", "en")];
     let (_, fragment) = get(&w, "/w/casa/board/columns", &page).await;
-    assert!(fragment.contains("No cards") && !fragment.contains("Nenhum card"));
+    assert!(fragment.contains("Your agents create") && !fragment.contains("Quem cria"));
 
     // The script says so, and has no words of its own.
     let (_, script) = get(&w, "/assets/live.js", &[]).await;
@@ -573,19 +573,29 @@ async fn design_shows_either_language() {
     // The sample contents that do not depend on the language.
     let shared: BTreeSet<_> = texts(&english)
         .intersection(&texts(&portuguese))
-        .filter(|text| !may_be_shared(text))
+        // Nor what connects an agent: addresses, commands and settings.
+        .filter(|text| !may_be_shared(text) && !text.contains("feedme.example.com"))
         .cloned()
         .collect();
     let expected = [
+        "--scope user",
         "Ana Lima",
+        "Authorization: Bearer fdm_…",
         "Avatar",
+        "Claude Code",
+        "Codex",
+        "Cursor",
         "Login",
         "Markdown",
         "Rui Costa",
         "accent",
         "api",
         "bug",
+        "claude",
+        "codex",
+        "codex exec",
         "codex-api",
+        "default_tools_approval_mode = &quot;approve&quot;",
         "docker run -v feedme:/data -p 3000:3000 feedme",
         "feedme serve",
         "infra",
@@ -596,6 +606,8 @@ async fn design_shows_either_language() {
         "text",
         "throttle.rs",
         "volume",
+        "~/.codex/config.toml",
+        "~/.cursor/mcp.json",
     ];
     assert_eq!(shared, expected.map(String::from).into());
 }

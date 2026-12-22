@@ -119,22 +119,22 @@
   const once = document.querySelector('[data-once]');
   if (once) history.replaceState(null, '', once.dataset.once);
 
-  for (const button of document.querySelectorAll('.copy button')) {
-    const words = button.textContent;
-    button.hidden = false;
-    button.addEventListener('click', async () => {
-      const text = button.previousElementSibling;
-      try {
-        await navigator.clipboard.writeText(text.textContent);
-      } catch {
-        // Browsers only have a clipboard for pages over https. This way is old, and works.
-        getSelection().selectAllChildren(text);
-        if (!document.execCommand('copy')) return;
-      }
-      button.textContent = button.dataset.done;
-      setTimeout(() => { button.textContent = words; }, 2000);
-    });
-  }
+  root.dataset.script = 'on'; // shows the buttons
+  document.addEventListener('click', async ({ target }) => {
+    const button = target.closest('.copy button');
+    if (!button) return;
+    const text = button.previousElementSibling;
+    try {
+      await navigator.clipboard.writeText(text.textContent);
+    } catch {
+      // Browsers only have a clipboard for pages over https. This way is old, and works.
+      getSelection().selectAllChildren(text);
+      if (!document.execCommand('copy')) return;
+    }
+    const words = button.dataset.words ??= button.textContent;
+    button.textContent = button.dataset.done;
+    setTimeout(() => { button.textContent = words; }, 2000);
+  });
 
   for (const input of document.querySelectorAll('.choice input')) {
     const key = `choice-${input.name}`;

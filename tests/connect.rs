@@ -427,7 +427,7 @@ async fn every_step_is_in_both_languages() {
         (
             "pt-BR",
             [
-                "Passe para o seu agente",
+                "Passar para o seu agente",
                 "Não cole no agente",
                 "Esperando a primeira",
                 "Conecte-se ao",
@@ -453,6 +453,31 @@ async fn every_step_is_in_both_languages() {
             "minúsculas"
         }));
     }
+}
+
+/// Says where cards come from until there is one, by itself.
+#[tokio::test]
+async fn a_board_without_cards_says_what_to_do() {
+    let w = World::new();
+    let bot = w.agent("casa", "bot", Role::Member);
+    let rui = Person::new(&w, "rui");
+    let (_, page) = rui.get("/w/casa/board").await;
+    assert!(page.contains("Your agents create the cards") && !page.contains("No cards"));
+    assert!(page.contains("href=\"/w/casa/connect\"") && !page.contains("Ask it"));
+    let on = between(&page, "data-live-on=\"", "\"");
+    assert!(on.contains("agent") && on.contains("card"));
+
+    let fragment = between(&page, "data-live=\"", "\"");
+    w.api(&bot.token, "GET", "/me", None).await;
+    let (_, asks) = rui.get(fragment).await;
+    assert!(asks.contains("Ask it for the first ones") && !asks.contains("/connect"));
+
+    let new = json!({ "title": "First" });
+    let path = "/workspaces/casa/cards";
+    let (status, _) = w.api(&bot.token, "POST", path, Some(new)).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (_, cards) = rui.get(fragment).await;
+    assert!(!cards.contains("Your agents create") && cards.contains("No cards"));
 }
 
 // ---- After the login ----

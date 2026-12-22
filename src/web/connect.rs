@@ -17,7 +17,7 @@ use crate::service::connect::{self, Progress, Setup, Start};
 use crate::ui::connect::{Access, connected, waiting, ways};
 use crate::ui::form::{Form, field, form, name_input, panel, submit};
 use crate::ui::shell::{Nav, page_header_with};
-use crate::ui::{Who, avatar, live_region, relative_time, tag};
+use crate::ui::{Who, avatar, live_region, tag};
 use crate::{App, Error, Language};
 
 /// Of an agent's name.
@@ -200,7 +200,7 @@ fn set_up(cx: &Cx, setup: &Setup, url: &str) -> Html {
                 (panel(lang.pick("2. Connect it", "2. Conecte"), None, ways(lang, &access)))
             }
             (panel(
-                first_call_title(lang),
+                &format!("3. {}", first_call_title(lang)),
                 None,
                 watch(cx, &agent.id, &setup.token.token.id, waiting(lang, &agent.name, url)),
             ))
@@ -209,7 +209,7 @@ fn set_up(cx: &Cx, setup: &Setup, url: &str) -> Html {
 }
 
 fn first_call_title(lang: Language) -> &'static str {
-    lang.pick("3. The first call", "3. A primeira chamada")
+    lang.pick("The first call", "A primeira chamada")
 }
 
 /// The part that says when the agent has called, by itself.
@@ -303,12 +303,12 @@ async fn page(
         },
         Progress::Waiting { agent, token } => html! {
             (panel(
-                lang.pick("1. The agent and its token", "1. O agente e o token"),
+                lang.pick("Its token", "O token dele"),
                 None,
                 html! {
                     p { (lang.pick(
-                        html! { strong { (agent.name) } " got a token " (relative_time(lang, token.created_at)) ", which has not been used and cannot be shown again. A new one revokes it." },
-                        html! { strong { (agent.name) } " recebeu um token " (relative_time(lang, token.created_at)) ", que ainda não foi usado e não dá para mostrar de novo. Um novo revoga esse." },
+                        html! { strong { (agent.name) } " has a token that it has not used, and that cannot be shown again. A new one revokes it." },
+                        html! { strong { (agent.name) } " tem um token que ainda não usou, e que não dá para mostrar de novo. Um novo revoga esse." },
                     )) }
                     (form(
                         &Form { to: &path(cx, &agent.id), csrf: &cx.session.csrf, error: message.filter(|_| typed.is_none()) },
