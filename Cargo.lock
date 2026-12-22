@@ -583,6 +583,7 @@ dependencies = [
  "base64 0.22.1",
  "clap",
  "clap_complete",
+ "flate2",
  "futures-util",
  "getrandom 0.4.4",
  "http-body-util",

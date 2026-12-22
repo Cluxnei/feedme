@@ -1,6 +1,10 @@
 //! A database with two workspaces, `casa` and `loja`, and someone in each role.
 #![allow(dead_code)] // Each test binary uses a part of it.
 
+use std::io::{BufRead, BufReader};
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode, header};
@@ -146,4 +150,27 @@ pub struct TestAgent {
 pub async fn text(response: Response<Body>) -> String {
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+/// `feedme serve`, the real binary, on this database.
+pub fn server(database: &Path, address: &str) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_feedme"));
+    command
+        .args(["serve", "--listen", address, "--db"])
+        .arg(database)
+        .env("RUST_LOG", "info")
+        .env("NO_COLOR", "1")
+        .stdout(Stdio::piped());
+    command
+}
+
+/// It, once it listens, and where.
+pub fn serve_file(database: &Path, address: &str) -> (Child, String) {
+    let mut child = server(database, address).spawn().unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let line = lines.next().unwrap().unwrap();
+    let (_, address) = line.split_once("http://").expect("where it listens");
+    let address = address.trim().to_owned();
+    std::thread::spawn(move || lines.for_each(drop));
+    (child, address)
 }

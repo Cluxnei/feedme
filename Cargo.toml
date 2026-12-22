@@ -60,7 +60,10 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
+flate2 = "1"
 http-body-util = "0.1"
+# Its online backup, to test that a copy made while feedme runs is whole.
+rusqlite = { version = "0.44", features = ["backup"] }
 rmcp = { version = "3.16", default-features = false, features = ["client", "transport-child-process", "transport-streamable-http-client-reqwest"] }
 tempfile = "3"
 tokio = { version = "1", features = ["test-util"] }
