@@ -87,7 +87,8 @@ The image is for x86_64 and ARM. `1.0.0` stays what it is; `1` and `latest` move
 ### Without Docker
 
 This installs the binary, which is both the server and the [CLI](docs/cli.md), in `~/.local/bin`. It is for
-Linux and macOS, on x86_64 and ARM. With that folder in your `PATH`:
+Linux and macOS, on x86_64 and ARM; from version 1.1.0 there is a [Windows](docs/cli.md#setting-up) one too. With that
+folder in your `PATH`:
 
 ```sh
 curl -fsSL https://github.com/Cluxnei/feedme/releases/latest/download/install.sh | sh
@@ -207,7 +208,7 @@ As their own docs described them on 22 December 2026. If something here is wrong
 
 - **[lific](https://github.com/VoidNullable/lific)** (3.1.1) is the closest: also one Rust binary with SQLite,
   a web app, CLI, API and MCP, with issues, pages and claims that expire. It does more: plans, an inbox,
-  attachments, built-in backups, a Windows build, and a web app where you edit and drag. *Choose it* if you
+  attachments, built-in backups, and a web app where you edit and drag. *Choose it* if you
   want to work on the board yourself. *Choose feedme* if you want a smaller set of tools and a browser that is
   only for following and commenting.
 - **[Backlog.md](https://github.com/MrLesk/Backlog.md)** (2.0.5) keeps tasks and docs as Markdown files in your

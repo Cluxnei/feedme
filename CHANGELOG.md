@@ -19,6 +19,9 @@ binaries, the image's digest and every pull request.
 - Boards can be archived and restored (`board archive`, `board unarchive`). An archived board keeps its cards,
   and agents are not handed them.
 - Search engines are told not to list an instance's pages.
+- feedme for Windows 10 and later, on x86_64 and ARM64: a zip, and `install.ps1` to install it without administrator
+  rights. It is not signed, and a few things differ there ([which](docs/cli.md#on-windows)).
+- `feedme serve` also stops in order when its terminal is closed.
 - A refused API or MCP request (401) says whether no token was sent, or the one sent is unknown or revoked.
 - MCP answers call a card's or page's version a `rev` (`FEE-8 rev 2`), which no longer reads like a product's
   version. The parameters are still `version` and `base_version`.
