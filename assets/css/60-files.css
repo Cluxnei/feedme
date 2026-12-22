@@ -2,6 +2,7 @@
 .files li { width: 116px; font-size: 12px; }
 .files a { display: block; border-radius: var(--radius); color: inherit; text-decoration: none; }
 .files a:hover .file-name { text-decoration: underline; }
+.files li > .muted { display: block; margin-top: 3px; }
 .files li:target .file-tile { border-color: var(--text); }
 .file-tile { display: grid; place-items: center; height: 84px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--muted); font: 600 12px var(--mono); }
 .files a:hover .file-tile { border-color: var(--edge); }
