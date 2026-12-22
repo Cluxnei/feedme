@@ -28,7 +28,7 @@ rpassword = "7"
 rusqlite = { version = "0.44", features = ["bundled"] }
 schemars = "1"
 rustix = { version = "1", features = ["process"] }
-# With ring, not the default aws-lc: quicker to build, and smaller.
+# With ring, not the default aws-lc, which is a heavier build.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

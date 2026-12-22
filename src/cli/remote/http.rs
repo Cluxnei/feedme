@@ -79,8 +79,8 @@ impl Client {
         if !token.bytes().all(|byte| byte.is_ascii_graphic()) {
             return Err(Failure::usage("the token has characters that no token has"));
         }
-        // Deprecated for having no post-quantum key exchange. The one that has it, aws-lc, is several
-        // times the size, and what is protected here is a token that can be revoked.
+        // Deprecated for having no post-quantum key exchange. aws-lc has it, but is a heavier build,
+        // and what is protected here is a token that can be revoked.
         #[allow(deprecated)]
         let crypto = Arc::new(rustls::crypto::ring::default_provider());
         let tls = TlsConfig::builder().unversioned_rustls_crypto_provider(crypto);
