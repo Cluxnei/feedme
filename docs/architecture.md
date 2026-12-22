@@ -22,6 +22,13 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   open pages.
 - **The UI is server-rendered** with Maud and its own CSS. `assets/live.js` listens to the workspace's
   events and has the parts of the page that they concern fetch their HTML again. No framework, no Node.
+- **A comment being written is never lost.** One that is posted after the session ended goes through the login
+  page, inside its form, and comes back in its box, with no script needed (`src/web/comments.rs`). For what was
+  not posted yet, `live.js` keeps a draft in the browser's `localStorage`, by person and address; posting
+  clears it, and logging out clears all of them. Neither is ever in a URL, a cookie or a log. Over plain HTTP
+  browsers do not say which site a form is from, so there only the draft brings the text back.
+- **Live updates do not get in the way of who reads or writes.** A region with a selection, a field in use or
+  an open menu waits until that is over, and the box someone writes in keeps its place on the screen.
 - **The UI speaks the reader's language**, English or Brazilian Portuguese: the one they chose, kept in a cookie,
   else the browser's (`Accept-Language`), else English. A live fragment comes in the language of the page that
   asks for it. Both wordings are side by side in the code. A workspace has a language too, which only names the

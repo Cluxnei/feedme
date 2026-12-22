@@ -20,6 +20,12 @@ binaries, the image's digest and every pull request.
   `activity`, and two ways of saying that the wiki is empty.
 - The MCP documentation has a troubleshooting section, the approval setting Codex needs, and when an agent
   should be an `admin`.
+- People can correct their own comments: "Edit", beside the comment. It is then marked as edited, for people
+  and for agents.
+- A comment being written is not lost when the session ends or the language is changed: it is back in its box
+  after logging in, with a line that says why. The browser keeps it until it is posted or someone logs out.
+- Fixed: a live update cleared the text being selected on a card or a page.
+- Fixed: a comment that arrived pushed the box being written in out of sight.
 - Fixed: on a phone, a live update took the board back to its first column.
 
 ## 1.0.0 (2026-12-22)

@@ -445,6 +445,7 @@ fn furnish(w: &World) -> Vec<String> {
             paths.push(format!("/w/zz/cards/{key}{part}"));
         }
     }
+    paths.push(format!("/w/zz/cards/{main}/comments/{}/edit", edited.id));
     for slug in [&top, &child, &old, &"zz-loose".to_owned()] {
         for part in [
             "",

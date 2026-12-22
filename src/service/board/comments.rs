@@ -4,6 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use serde::Serialize;
 use serde_json::json;
 
+use super::cards::Card;
 use super::{Person, cards, open};
 use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
@@ -106,6 +107,36 @@ pub fn create(app: &App, actor: &Actor, slug: &str, card: &str, body: String) ->
     })
 }
 
+/// The comment, if the actor may edit it: its author, while a member.
+fn find_own(
+    connection: &Connection,
+    access: &Access,
+    actor: &Actor,
+    card: &str,
+    id: &str,
+) -> Result<(Card, Comment)> {
+    let card = cards::find(connection, access, card)?;
+    let comment = find(connection, &card.id, id)?;
+    if (actor.kind(), actor.id()) != (&*comment.author.kind, Some(&*comment.author.id)) {
+        return Err(Error::Forbidden("only its author edits a comment".into()));
+    }
+    Ok((card, comment))
+}
+
+/// A comment to edit, and its card. Refused to whoever `edit` would refuse.
+pub fn get_own(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    card: &str,
+    comment: &str,
+) -> Result<(Card, Comment)> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Member)?;
+        find_own(connection, &access, actor, card, comment)
+    })
+}
+
 pub fn edit(
     app: &App,
     actor: &Actor,
@@ -116,11 +147,7 @@ pub fn edit(
 ) -> Result<Comment> {
     app.write(|tx| {
         let access = open(tx, actor, slug)?;
-        let card = cards::find(tx, &access, card)?;
-        let comment = find(tx, &card.id, comment)?;
-        if (actor.kind(), actor.id()) != (&*comment.author.kind, Some(&*comment.author.id)) {
-            return Err(Error::Forbidden("only its author edits a comment".into()));
-        }
+        let (card, comment) = find_own(tx, &access, actor, card, comment)?;
         let body = check_body(body)?;
         if body == comment.body {
             return Ok(comment);

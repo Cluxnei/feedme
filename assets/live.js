@@ -9,10 +9,12 @@
   const states = new WeakMap(); // region -> { timer, loading, stale }
   const stateOf = (region) => states.get(region) ?? states.set(region, {}).get(region);
 
-  // Do not pull the page from under someone: a field in use or filled in, an open dialog or menu.
+  // Do not pull the page from under someone: a field in use or filled in, an open dialog or menu,
+  // text being selected.
   // Disabled ones are the checkboxes of a task list, whose value never equals its default.
   const inUse = (region) =>
     region.querySelector('dialog[open], :popover-open') ||
+    (!getSelection().isCollapsed && getSelection().containsNode(region, true)) ||
     [...region.querySelectorAll('input:enabled, textarea:enabled')].some(
       (field) => field === document.activeElement || field.value !== field.defaultValue);
 
@@ -60,8 +62,14 @@
     // A focused link or button keeps the focus if its replacement can be told by its address.
     const focused = region.contains(document.activeElement) && document.activeElement;
     const [id, href] = focused ? [focused.id, focused.getAttribute('href')] : [];
+    // The box someone writes in, further down, stays where they see it.
+    const field = !focused && document.activeElement?.matches('input, textarea') && document.activeElement;
+    const { top: was, bottom } = field ? field.getBoundingClientRect() : {};
     region.replaceChildren(template.content);
     for (const [node, left, top] of scrolled) node.scrollTo({ left, top, behavior: 'instant' });
+    if (bottom > 0 && was < innerHeight) {
+      scrollBy({ top: field.getBoundingClientRect().top - was, behavior: 'instant' });
+    }
     const again = (id && document.getElementById(id)) ||
       (href && region.querySelector(`[href="${CSS.escape(href)}"]`));
     if (again) again.focus({ preventScroll: true });
@@ -69,7 +77,7 @@
 
   const regions = () => document.querySelectorAll('[data-live]');
   // Whatever kept a region in use may be over.
-  for (const type of ['focusout', 'toggle', 'close', 'input']) {
+  for (const type of ['focusout', 'toggle', 'close', 'input', 'selectionchange']) {
     document.addEventListener(type, () => {
       for (const region of regions()) if (states.get(region)?.stale) refresh(region);
     }, true);
@@ -112,6 +120,46 @@
     addEventListener('pagehide', disconnect);
     follow();
   }
+
+  // ---- Drafts ----
+
+  // A comment being written stays in this browser, by person and address, until it is posted or
+  // someone logs out. Only the browser reads it: a comment that was sent without a session comes
+  // back from the server instead (web/comments.rs).
+  function drafts() {
+    // Posting leads to the comment. Anywhere else, it was refused.
+    const [from, posted] = (sessionStorage.sent ?? '').split(' ');
+    delete sessionStorage.sent;
+    if (posted && from !== location.href && location.hash.startsWith('#comment-')) delete localStorage[posted];
+
+    document.addEventListener('submit', ({ target }) => {
+      if (target.getAttribute('action') !== '/logout') return;
+      for (const key of Object.keys(localStorage)) if (key.startsWith('draft:')) delete localStorage[key];
+    });
+
+    const form = document.querySelector('.comment-form');
+    const author = form?.elements.author.value;
+    if (!author) return;
+    // The answer to logging in is this page itself, when it brings a comment back.
+    if (location.pathname === '/login') history.replaceState(null, '', form.action);
+    const field = form.elements.body;
+    const key = `draft:${author}:${form.getAttribute('action')}`;
+    const notice = form.querySelector('[hidden]');
+    const draft = localStorage[key];
+    if (notice && draft && draft !== field.value) {
+      field.value = draft;
+      notice.hidden = false;
+      // Straight back from the login page, or in another language: go on where they were.
+      const came = document.referrer.replace(location.origin, '').split('?')[0];
+      if (came === '/login' || came === location.pathname) field.focus();
+    }
+    field.addEventListener('input', () => {
+      if (field.value) localStorage[key] = field.value;
+      else delete localStorage[key];
+    });
+    form.addEventListener('submit', () => { sessionStorage.sent = `${location.href} ${key}`; });
+  }
+  try { drafts(); } catch { /* A browser that stores nothing. */ }
 
   // ---- Keyboard ----
 
