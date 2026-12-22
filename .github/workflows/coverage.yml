@@ -1,6 +1,6 @@
 name: Coverage
 
-# Apart from CI, so that nothing waits for it. docs/architecture.md, "Tests", says how to read it.
+# Apart from CI, so that nothing waits for it. CONTRIBUTING.md, "What the tests do not run", says how to read it.
 on:
   pull_request:
     paths:
