@@ -212,7 +212,7 @@ Conforme a documentação de cada uma em 22 de dezembro de 2026. Se algo aqui es
 
 - **[lific](https://github.com/VoidNullable/lific)** (3.1.1) é o mais parecido: também um binário em Rust com
   SQLite, app web, CLI, API e MCP, com issues, páginas e um prazo para quem assume uma issue. Faz mais coisas:
-  planos, caixa de entrada, anexos, backups embutidos, versão para Windows e um app web em que você edita e
+  planos, caixa de entrada, anexos, backups embutidos e um app web em que você edita e
   arrasta. *Prefira o lific* se você quer mexer no board com as próprias mãos. *Prefira o feedme* se quer menos
   ferramentas e um navegador só para acompanhar e comentar.
 - **[Backlog.md](https://github.com/MrLesk/Backlog.md)** (2.0.5) guarda tarefas e documentos em Markdown no seu

@@ -208,7 +208,7 @@ As their own docs described them on 22 December 2026. If something here is wrong
 
 - **[lific](https://github.com/VoidNullable/lific)** (3.1.1) is the closest: also one Rust binary with SQLite,
   a web app, CLI, API and MCP, with issues, pages and claims that expire. It does more: plans, an inbox,
-  attachments, built-in backups, a Windows build, and a web app where you edit and drag. *Choose it* if you
+  attachments, built-in backups, and a web app where you edit and drag. *Choose it* if you
   want to work on the board yourself. *Choose feedme* if you want a smaller set of tools and a browser that is
   only for following and commenting.
 - **[Backlog.md](https://github.com/MrLesk/Backlog.md)** (2.0.5) keeps tasks and docs as Markdown files in your
