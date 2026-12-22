@@ -188,8 +188,8 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "organize_board",
             Changes(false),
-            "Create, rename, archive or restore a board, or create, rename, move or delete one of its \
-             columns. Agents and people share them: change them when asked to.",
+            "Create, rename, archive or restore a board; create, rename, move or delete a column. Only \
+             when asked to: everyone shares them.",
             organize_board,
         ),
     ]
@@ -1099,13 +1099,13 @@ struct OrganizeBoard {
     action: BoardAction,
     /// Its name. For columns, default: the only board
     board: Option<String>,
-    /// The one to rename, move or delete
+    /// The one to change
     column: Option<String>,
-    /// The new name, to create or rename
+    /// The new name
     name: Option<String>,
-    /// For create_column: what being in it means. It never changes
+    /// For create_column. It never changes
     kind: Option<Kind>,
-    /// For create_column and move_column: "top" (first), "bottom" (last), "before Done", "after Done"
+    /// Of a column: "top" (first), "bottom" (last), "before Done", "after Done"
     place: Option<String>,
 }
 
