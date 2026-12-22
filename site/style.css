@@ -97,6 +97,9 @@ figcaption { margin-top: 10px; color: var(--muted); font-size: 14.5px; }
 .step .app { container-type: inline-size; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); }
 .step .app .board { padding: 0; }
 .step .app .column { flex: 1 1 0; min-width: 0; max-width: none; }
+/* Its columns are narrower than the product's: what does not fit in a footer goes to a second line, whole. */
+.step .app .card-foot { flex-wrap: wrap; }
+.step .app .card-foot > * { white-space: nowrap; }
 @container (max-width: 520px) {
   .step .app .board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 }
