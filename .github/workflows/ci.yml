@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      # v6.0.3 or later: this repository uses SHA-256 object ids, which older ones cannot fetch.
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+      # rustup is on the runner; rust-toolchain.toml says which version and components.
+      - run: rustup toolchain install
+      - run: scripts/check-asset-budget.sh
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      # v6.0.3 or later: this repository uses SHA-256 object ids, which older ones cannot fetch.
+      - uses: actions/checkout@v7
+      - run: docker build -t feedme .
+      - run: scripts/smoke-test-image.sh feedme

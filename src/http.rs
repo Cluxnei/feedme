@@ -1,0 +1,165 @@
+//! What the HTTP surfaces share: the router that joins them, and the event stream.
+
+use std::convert::Infallible;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Router;
+use axum::extract::{ConnectInfo, Request, State};
+use axum::http::{Extensions, HeaderMap, HeaderValue, header};
+use axum::middleware::{self, Next};
+use axum::response::sse::{Event, Sse};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use futures_util::Stream;
+use tokio::sync::broadcast::error::RecvError;
+use tower_http::trace::TraceLayer;
+
+use crate::service::{auth, auth::Credential, events, workspaces};
+use crate::{App, Error, Result, api, mcp, web};
+
+pub fn router(app: App) -> Router {
+    Router::new()
+        .nest("/api/v1", api::router())
+        .merge(mcp::router())
+        .merge(web::router())
+        .route("/healthz", get(healthz))
+        .layer(middleware::from_fn(security_headers))
+        .layer(TraceLayer::new_for_http())
+        .with_state(app)
+}
+
+/// 200 once the database answers.
+async fn healthz(State(app): State<App>) -> Response {
+    let check = app.call(|app| app.read(|db| Ok(db.query_row("SELECT 1", [], |_| Ok(()))?)));
+    match check.await {
+        Ok(()) => "ok".into_response(),
+        Err(_) => (axum::http::StatusCode::SERVICE_UNAVAILABLE, "database").into_response(),
+    }
+}
+
+/// No inline script or style anywhere, and no third-party request: content written by agents is
+/// shown to people, and must not be able to run or to phone home.
+async fn security_headers(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    for (name, value) in [
+        (
+            header::CONTENT_SECURITY_POLICY,
+            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; \
+             connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+        ),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::REFERRER_POLICY, "same-origin"),
+    ] {
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+    // Pages and answers are private to who asked. Assets set their own policy.
+    headers
+        .entry(header::CACHE_CONTROL)
+        .or_insert(HeaderValue::from_static("no-store"));
+    response
+}
+
+/// The address a request came from, for throttling.
+pub fn client_address(app: &App, headers: &HeaderMap, extensions: &Extensions) -> String {
+    let forwarded = headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .next_back()
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.rsplit(',').next());
+    match (app.config().trust_proxy, forwarded) {
+        (true, Some(address)) => address.trim().to_owned(),
+        _ => extensions
+            .get::<ConnectInfo<SocketAddr>>()
+            .map_or_else(|| "unknown".into(), |info| info.0.ip().to_string()),
+    }
+}
+
+/// Between two keep-alives. Each also re-checks the credential, and picks up what another process
+/// (the admin commands) wrote to the database.
+const HEARTBEAT: Duration = Duration::from_secs(15);
+const BATCH: usize = 200;
+
+/// The workspace's events as they happen, each with its id. Starts after `Last-Event-ID`, else
+/// after `since`, else now. Ends as soon as the credential or the access is gone.
+pub async fn event_stream(
+    app: App,
+    credential: Credential,
+    slug: String,
+    headers: &HeaderMap,
+    since: Option<i64>,
+) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>> + use<>>> {
+    let resume = match headers.get("last-event-id") {
+        None => since,
+        Some(value) => Some(
+            value
+                .to_str()
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .ok_or_else(|| Error::BadRequest("invalid Last-Event-ID".into()))?,
+        ),
+    };
+    // Listen before reading: whatever commits in between is announced to us.
+    let mut changes = app.changes();
+    let mut shutdown = app.shutdown_signal();
+    let (workspace_id, mut last) = {
+        let (credential, slug) = (credential.clone(), slug.clone());
+        app.call(move |app| {
+            let actor = auth::authenticate(app, &credential)?;
+            let last = match resume {
+                Some(id) => id,
+                None => events::latest_id(app, &actor, &slug)?,
+            };
+            let access = workspaces::get(app, &actor, &slug)?;
+            Ok((Arc::<str>::from(access.workspace.id), last))
+        })
+        .await?
+    };
+
+    Ok(Sse::new(async_stream::stream! {
+        let mut heartbeat = tokio::time::interval(HEARTBEAT);
+        // The first tick is immediate, and sends the client its headers.
+        while !*shutdown.borrow() {
+            loop {
+                let (credential, slug) = (credential.clone(), slug.clone());
+                let batch = app.call(move |app| {
+                    let actor = auth::authenticate(app, &credential)?;
+                    events::since(app, &actor, &slug, last, BATCH)
+                });
+                let batch = match batch.await {
+                    Ok(batch) => batch,
+                    Err(error) => {
+                        tracing::debug!(%error, "event stream closed");
+                        return;
+                    }
+                };
+                let more = batch.len() == BATCH;
+                for event in batch {
+                    last = event.id;
+                    let json = serde_json::to_string(&event).expect("an event serializes");
+                    yield Ok(Event::default().id(event.id.to_string()).data(json));
+                }
+                if !more {
+                    break;
+                }
+            }
+            let beat = loop {
+                tokio::select! {
+                    _ = heartbeat.tick() => break true,
+                    _ = shutdown.changed() => break false,
+                    change = changes.recv() => match change {
+                        Ok(changed) if changed != workspace_id => {}
+                        Ok(_) | Err(RecvError::Lagged(_)) => break false,
+                        Err(RecvError::Closed) => return,
+                    },
+                }
+            };
+            if beat {
+                yield Ok(Event::default().comment("ping"));
+            }
+        }
+    }))
+}

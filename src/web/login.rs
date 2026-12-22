@@ -1,0 +1,211 @@
+use axum::extract::{Query, RawForm, State};
+use axum::http::{Extensions, HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Redirect, Response};
+use axum::routing::{get, post};
+use axum::{Router, http::header};
+use axum_extra::extract::CookieJar;
+use axum_extra::extract::cookie::{Cookie, SameSite};
+use maud::{Html, html};
+use serde::Deserialize;
+use tokio::sync::Semaphore;
+
+use super::session::{COOKIE, csrf_token, parse_form};
+use super::{CsrfForm, Session, WebResult};
+use crate::http::client_address;
+use crate::service::auth;
+use crate::ui::layout::{Document, document};
+use crate::ui::login::login_form;
+use crate::{App, Error};
+
+/// Identifies the browser before it has a session, so that the login form has a CSRF token too.
+const LOGIN_COOKIE: &str = "feedme_login";
+
+/// Each check takes 19 MiB and a core for a moment: do not let a burst take them all.
+static PASSWORD_CHECKS: Semaphore = Semaphore::const_new(4);
+
+pub fn router() -> Router<App> {
+    Router::new()
+        .route("/login", get(show).post(log_in))
+        .route("/logout", post(log_out))
+}
+
+fn cookie(
+    app: &App,
+    name: &'static str,
+    value: String,
+    path: &'static str,
+    same_site: SameSite,
+) -> Cookie<'static> {
+    Cookie::build((name, value))
+        .path(path)
+        .http_only(true)
+        .same_site(same_site)
+        .secure(app.config().secure_cookies)
+        .build()
+}
+
+/// A path on this site, or the start page: never a redirect elsewhere.
+fn local_path(next: &str) -> &str {
+    let elsewhere =
+        next.starts_with("//") || next.contains(['\\']) || next.contains(char::is_control);
+    if next.starts_with('/') && !elsewhere {
+        next
+    } else {
+        "/"
+    }
+}
+
+fn page(csrf: &str, username: &str, next: &str, error: Option<&str>) -> Html {
+    let form = login_form(csrf, username, next, error);
+    document(
+        Document {
+            title: "Entrar",
+            ..Document::default()
+        },
+        html! { main.single { (form) } },
+    )
+}
+
+#[derive(Deserialize)]
+struct Next {
+    #[serde(default)]
+    next: String,
+}
+
+/// The form, with the cookie its token derives from.
+fn fresh_form(
+    app: &App,
+    jar: CookieJar,
+    username: &str,
+    next: &str,
+    error: Option<&str>,
+) -> WebResult<(CookieJar, Html)> {
+    let secret = match jar.get(LOGIN_COOKIE) {
+        Some(cookie) => cookie.value().to_owned(),
+        None => auth::new_secret()?,
+    };
+    let markup = page(&csrf_token(&secret), username, next, error);
+    let jar = jar.add(cookie(
+        app,
+        LOGIN_COOKIE,
+        secret,
+        "/login",
+        SameSite::Strict,
+    ));
+    Ok((jar, markup))
+}
+
+async fn show(
+    State(app): State<App>,
+    session: Result<Session, super::WebError>,
+    jar: CookieJar,
+    Query(Next { next }): Query<Next>,
+) -> WebResult<Response> {
+    if session.is_ok() {
+        return Ok(Redirect::to(local_path(&next)).into_response());
+    }
+    Ok(fresh_form(&app, jar, "", &next, None)?.into_response())
+}
+
+#[derive(Deserialize)]
+struct Login {
+    username: String,
+    password: String,
+    #[serde(default)]
+    next: String,
+}
+
+async fn log_in(
+    State(app): State<App>,
+    jar: CookieJar,
+    headers: HeaderMap,
+    extensions: Extensions,
+    RawForm(body): RawForm,
+) -> WebResult<Response> {
+    let secret = jar
+        .get(LOGIN_COOKIE)
+        .map(|cookie| cookie.value().to_owned());
+    let login: Login = match parse_form(&body, secret.as_deref().unwrap_or_default()) {
+        Ok(login) if secret.is_some() => login,
+        Err(error @ Error::BadRequest(_)) => return Err(error.into()),
+        // The cookie went away while the form was open, or this is not our form.
+        _ => {
+            let error = Some("O formulário expirou. Tente de novo.");
+            let form = fresh_form(&app, jar, "", "", error)?;
+            return Ok((StatusCode::FORBIDDEN, form).into_response());
+        }
+    };
+
+    let client = client_address(&app, &headers, &extensions);
+    let Login {
+        username,
+        password,
+        next,
+    } = login;
+    let permit = PASSWORD_CHECKS.acquire().await;
+    let opened = {
+        let username = username.clone();
+        app.call(move |app| auth::log_in(app, &username, &password, &client))
+            .await
+    };
+    drop(permit);
+
+    let (status, error, retry_after) = match opened {
+        Ok(session) => {
+            let mut session = cookie(&app, COOKIE, session, "/", SameSite::Lax);
+            session.set_max_age(time::Duration::days(auth::SESSION_DAYS));
+            let jar = jar.add(session);
+            return Ok((jar, Redirect::to(local_path(&next))).into_response());
+        }
+        Err(Error::Unauthenticated) => (
+            StatusCode::UNAUTHORIZED,
+            "Usuário ou senha incorretos.".to_owned(),
+            None,
+        ),
+        Err(Error::RateLimited { retry_after }) => (
+            StatusCode::TOO_MANY_REQUESTS,
+            format!(
+                "Muitas tentativas. Tente de novo em {} min.",
+                retry_after.div_ceil(60)
+            ),
+            Some([(header::RETRY_AFTER, retry_after)]),
+        ),
+        Err(error) => return Err(error.into()),
+    };
+    let form = fresh_form(&app, jar, &username, &next, Some(&error))?;
+    Ok((status, retry_after, form).into_response())
+}
+
+#[derive(Deserialize)]
+struct Empty {}
+
+async fn log_out(
+    State(app): State<App>,
+    jar: CookieJar,
+    CsrfForm(Empty {}): CsrfForm<Empty>,
+) -> WebResult<Response> {
+    if let Some(session) = jar.get(COOKIE).map(|cookie| cookie.value().to_owned()) {
+        app.call(move |app| auth::log_out(app, &session)).await?;
+    }
+    let jar = jar.remove(Cookie::build(COOKIE).path("/"));
+    Ok((jar, Redirect::to("/login")).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::local_path;
+
+    #[test]
+    fn never_redirects_elsewhere() {
+        assert_eq!(local_path("/w/casa/board?x=1"), "/w/casa/board?x=1");
+        for next in [
+            "",
+            "//evil.example",
+            "https://evil.example",
+            "/\\evil",
+            "/\t/evil",
+        ] {
+            assert_eq!(local_path(next), "/", "{next:?}");
+        }
+    }
+}

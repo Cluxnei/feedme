@@ -1,0 +1,146 @@
+//! Agent API tokens. Stored hashed: the token itself exists only in the answer that creates it.
+
+use rusqlite::{OptionalExtension, Row};
+use serde::Serialize;
+use serde_json::json;
+
+use super::access::{Access, Actor, Role};
+use super::events::NewEvent;
+use super::{agents, auth, check_text, new_id, query_all};
+use crate::page::{Page, PageRequest};
+use crate::time::Timestamp;
+use crate::{App, Error, Result};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Token {
+    pub id: String,
+    pub agent_id: String,
+    pub label: String,
+    /// The first characters of the token, to recognise it by.
+    pub prefix: String,
+    pub created_at: Timestamp,
+    pub revoked_at: Option<Timestamp>,
+}
+
+#[derive(Serialize)]
+pub struct CreatedToken {
+    #[serde(flatten)]
+    pub token: Token,
+    /// The token. Shown this once.
+    pub secret: String,
+}
+
+fn from_row(row: &Row) -> rusqlite::Result<Token> {
+    Ok(Token {
+        id: row.get(0)?,
+        agent_id: row.get(1)?,
+        label: row.get(2)?,
+        prefix: row.get(3)?,
+        created_at: row.get(4)?,
+        revoked_at: row.get(5)?,
+    })
+}
+
+pub fn create(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    agent: &str,
+    label: &str,
+) -> Result<CreatedToken> {
+    app.write(|tx| {
+        let access = Access::require(tx, actor, slug, Role::Admin)?;
+        let agent = agents::find_active(tx, &access, agent)?;
+        let secret = format!("fdm_{}", auth::new_secret()?);
+        let token = Token {
+            id: new_id(),
+            agent_id: agent.id,
+            label: check_text("label", label, 80)?,
+            prefix: secret[..10].to_owned(),
+            created_at: Timestamp::now(),
+            revoked_at: None,
+        };
+        tx.execute(
+            "INSERT INTO agent_tokens (id, agent_id, label, token_hash, prefix, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            (
+                &token.id,
+                &token.agent_id,
+                &token.label,
+                auth::hash_secret(&secret),
+                &token.prefix,
+                token.created_at,
+            ),
+        )?;
+        tx.record(
+            &access,
+            NewEvent {
+                verb: "created",
+                subject_type: "token",
+                subject_id: &token.id,
+                payload: json!({
+                    "agent_id": token.agent_id, "agent": agent.name, "label": token.label,
+                }),
+            },
+        )?;
+        Ok(CreatedToken { token, secret })
+    })
+}
+
+/// Newest first, revoked ones included.
+pub fn list(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    agent: &str,
+    page: &PageRequest,
+) -> Result<Page<Token>> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Admin)?;
+        let agent = agents::find(connection, &access, agent)?;
+        let rows = query_all(
+            connection,
+            "SELECT id, agent_id, label, prefix, created_at, revoked_at FROM agent_tokens
+             WHERE agent_id = ?1 AND (?2 IS NULL OR id < ?2) ORDER BY id DESC LIMIT ?3",
+            (&agent.id, page.after::<String>()?, page.fetch()),
+            from_row,
+        )?;
+        Ok(Page::build(rows, page, |token| token.id.clone()))
+    })
+}
+
+/// Revokes a token at once, open event streams included. Revoking it again changes nothing.
+pub fn revoke(app: &App, actor: &Actor, slug: &str, agent: &str, token_id: &str) -> Result<()> {
+    app.write(|tx| {
+        let access = Access::require(tx, actor, slug, Role::Admin)?;
+        let agent = agents::find(tx, &access, agent)?;
+        let token = tx
+            .query_row(
+                "SELECT id, agent_id, label, prefix, created_at, revoked_at FROM agent_tokens
+                 WHERE id = ?1 AND agent_id = ?2",
+                (token_id, &agent.id),
+                from_row,
+            )
+            .optional()?
+            .ok_or(Error::NotFound("token"))?;
+        if token.revoked_at.is_some() {
+            return Ok(());
+        }
+        tx.execute(
+            "UPDATE agent_tokens SET revoked_at = ?1 WHERE id = ?2",
+            (Timestamp::now(), &token.id),
+        )?;
+        tx.record(
+            &access,
+            NewEvent {
+                verb: "revoked",
+                subject_type: "token",
+                subject_id: &token.id,
+                payload: json!({
+                    "agent_id": agent.id, "agent": agent.name, "label": token.label,
+                }),
+            },
+        )?;
+        Ok(())
+    })
+}

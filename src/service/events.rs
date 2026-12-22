@@ -1,0 +1,180 @@
+//! The append-only event log: what the activity feed, live updates and history are made of.
+
+use rusqlite::Row;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::access::{Access, Actor, Role};
+use super::query_all;
+use crate::db::WriteTx;
+use crate::page::{Page, PageRequest};
+use crate::time::Timestamp;
+use crate::{App, Error, Result};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Event {
+    pub id: i64,
+    pub actor: EventActor,
+    /// Past tense: `created`, `moved`.
+    pub verb: String,
+    pub subject: Subject,
+    /// What a reader needs to understand the event without looking the subject up.
+    pub payload: Value,
+    pub created_at: Timestamp,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EventActor {
+    pub kind: String,
+    pub id: Option<String>,
+    /// The current name: a user's display name, an agent's name, or `system`.
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Subject {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub id: String,
+}
+
+pub struct NewEvent<'a> {
+    pub verb: &'a str,
+    pub subject_type: &'a str,
+    pub subject_id: &'a str,
+    pub payload: Value,
+}
+
+impl WriteTx<'_> {
+    /// Records what this transaction does to the workspace. Call it in every service function that
+    /// changes something: the event commits, or rolls back, with the change.
+    pub fn record(&self, access: &Access, event: NewEvent) -> Result<i64> {
+        append(self, &access.actor, Some(&access.workspace.id), event)
+    }
+}
+
+/// `record` for the rare change made without an `Access`: a workspace's own creation, and
+/// instance-level events, whose `workspace_id` is None and which no workspace can read.
+pub(super) fn append(
+    tx: &WriteTx,
+    actor: &Actor,
+    workspace_id: Option<&str>,
+    event: NewEvent,
+) -> Result<i64> {
+    tx.execute(
+        "INSERT INTO events
+             (workspace_id, actor_kind, actor_id, verb, subject_type, subject_id, payload, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        (
+            workspace_id,
+            actor.kind(),
+            actor.id(),
+            event.verb,
+            event.subject_type,
+            event.subject_id,
+            event.payload.to_string(),
+            Timestamp::now(),
+        ),
+    )?;
+    if let Some(workspace_id) = workspace_id {
+        tx.touched.borrow_mut().push(workspace_id.to_owned());
+    }
+    Ok(tx.last_insert_rowid())
+}
+
+const SELECT: &str = "
+    SELECT e.id, e.actor_kind, e.actor_id,
+           coalesce(u.display_name, a.name, 'system') AS actor_name,
+           e.verb, e.subject_type, e.subject_id, e.payload, e.created_at
+    FROM events e
+    LEFT JOIN users u ON e.actor_kind = 'user' AND u.id = e.actor_id
+    LEFT JOIN agents a ON e.actor_kind = 'agent' AND a.id = e.actor_id";
+
+fn from_row(row: &Row) -> rusqlite::Result<Event> {
+    let payload: String = row.get(7)?;
+    Ok(Event {
+        id: row.get(0)?,
+        actor: EventActor {
+            kind: row.get(1)?,
+            id: row.get(2)?,
+            name: row.get(3)?,
+        },
+        verb: row.get(4)?,
+        subject: Subject {
+            kind: row.get(5)?,
+            id: row.get(6)?,
+        },
+        payload: serde_json::from_str(&payload).unwrap_or_default(),
+        created_at: row.get(8)?,
+    })
+}
+
+/// Narrows a listing. A subject id needs no type: ids are unique across types.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Filter {
+    pub actor: Option<String>,
+    pub subject_type: Option<String>,
+    pub subject_id: Option<String>,
+}
+
+/// Newest first.
+pub fn list(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    filter: &Filter,
+    page: &PageRequest,
+) -> Result<Page<Event>> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        let rows = query_all(
+            connection,
+            &format!(
+                "{SELECT}
+                 WHERE e.workspace_id = ?1 AND (?2 IS NULL OR e.id < ?2)
+                   AND (?3 IS NULL OR e.actor_id = ?3)
+                   AND (?4 IS NULL OR e.subject_type = ?4)
+                   AND (?5 IS NULL OR e.subject_id = ?5)
+                 ORDER BY e.id DESC LIMIT ?6"
+            ),
+            (
+                &access.workspace.id,
+                page.after::<i64>()?,
+                &filter.actor,
+                &filter.subject_type,
+                &filter.subject_id,
+                page.fetch(),
+            ),
+            from_row,
+        )?;
+        Ok(Page::build(rows, page, |event| event.id))
+    })
+}
+
+/// Oldest first, from just after `after`: how a stream catches up.
+pub fn since(app: &App, actor: &Actor, slug: &str, after: i64, limit: usize) -> Result<Vec<Event>> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        query_all(
+            connection,
+            &format!("{SELECT} WHERE e.workspace_id = ?1 AND e.id > ?2 ORDER BY e.id LIMIT ?3"),
+            (&access.workspace.id, after, limit as i64),
+            from_row,
+        )
+    })
+}
+
+/// The id of the workspace's newest event, 0 if none. A page rendered after reading it can open
+/// its stream from there without a gap.
+pub fn latest_id(app: &App, actor: &Actor, slug: &str) -> Result<i64> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        connection
+            .query_row(
+                "SELECT coalesce(max(id), 0) FROM events WHERE workspace_id = ?1",
+                [&access.workspace.id],
+                |row| row.get(0),
+            )
+            .map_err(Error::from)
+    })
+}

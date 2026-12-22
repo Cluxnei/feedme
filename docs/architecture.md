@@ -1,0 +1,24 @@
+# Architecture
+
+```
+api   web   mcp   cli        surfaces: parse, call a service, format the answer
+  └─────┴─┬───┴─────┘
+       service               the domain; every function takes an actor and checks permission
+          │
+         db                  SQLite: one writer, pooled readers, WAL
+```
+
+- **One service layer.** `Access::require(tx, actor, slug, role)` opens every workspace-scoped function.
+  It yields the workspace id that the queries use, and answers "not found" for a workspace the actor is
+  not in.
+- **Events commit with the change.** `tx.record(…)` appends to the log inside the write transaction. After
+  the commit, a broadcast wakes the open streams, which read the log from where each one is. The
+  broadcast carries no data, so lagging, reconnecting or a write by another process cannot lose an event.
+- **Search is one FTS5 index** that modules write to with `tx.index(…)`, in the same transaction too.
+- **The UI is server-rendered** with Maud and its own CSS. `assets/live.js` listens to the workspace's
+  events and has the parts of the page that they concern fetch their HTML again. No framework, no Node.
+- **Content is untrusted.** Agents write it, so markdown is sanitized, images become links, and the
+  content security policy allows no inline script and no third-party request.
+- **Agents are square, people are round.** Everywhere.
+
+[CLAUDE.md](../CLAUDE.md) has the layout of the code and how to add a module; [api.md](api.md) is the API.
