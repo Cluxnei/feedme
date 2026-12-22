@@ -1,0 +1,124 @@
+# What feedme depends on, what it publishes and what its history and workflows hold: every day, by hand, and on a
+# pull request that changes any of it. docs/operations.md, "Security checks".
+#
+# This repository and its logs are public: the token only reads, there are no secrets here, and nothing talks to a
+# running feedme.
+name: Security
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - deny.toml
+      - Dockerfile
+      - deploy/**
+      - .github/workflows/**
+      - .github/zizmor.yml
+      - .gitleaks.toml
+      - .grype.yaml
+      - scripts/security-*.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # v6.0.3 or later: this repository uses SHA-256 object ids, which older ones cannot fetch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The tags, for the last release.
+          fetch-depth: 0
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: scripts/security-tools.sh "$RUNNER_TEMP/bin" cargo-deny
+      - name: Advisories, licences and sources
+        run: '"$RUNNER_TEMP/bin/cargo-deny" --locked check'
+      # The published binaries and image hold what that release locked, not what main has now. A scanner sees
+      # nothing inside an image that is one binary, so this is what looks at it.
+      - name: Advisories in the last release
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        run: |
+          tag=$(git tag -l 'v*' --sort=-v:refname | grep -Ex 'v[0-9]+\.[0-9]+\.[0-9]+' | sed -n 1p)
+          echo "$tag"
+          mkdir "$RUNNER_TEMP/release"
+          git archive "$tag" | tar -x -C "$RUNNER_TEMP/release"
+          cp deny.toml "$RUNNER_TEMP/release/"
+          "$RUNNER_TEMP/bin/cargo-deny" --manifest-path "$RUNNER_TEMP/release/Cargo.toml" --locked check advisories
+      - if: failure()
+        run: >-
+          echo "::error::Run 'cargo deny check': update the crate it names (cargo update -p NAME), release a patch
+          if the last release has it, or add a dated exception to deny.toml."
+
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/security-tools.sh "$RUNNER_TEMP/bin" grype
+      - run: PATH="$RUNNER_TEMP/bin:$PATH" scripts/security-images.sh
+      - if: failure()
+        run: >-
+          echo "::error::In the log, take the newer image or digest for the one that failed, or release a patch if it
+          is feedme's own; with no newer build, add a dated exception to .grype.yaml."
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: scripts/security-tools.sh "$RUNNER_TEMP/bin" gitleaks
+      # --redact: this log is public.
+      - run: '"$RUNNER_TEMP/bin/gitleaks" git --redact --no-banner --verbose --log-opts=--all .'
+      - if: failure()
+        run: >-
+          echo "::error::If it is a real secret, revoke it now (deleting the commit is not enough); if it is not,
+          allow that line in .gitleaks.toml."
+
+  workflows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/security-tools.sh "$RUNNER_TEMP/bin" zizmor
+      # actionlint is in ci.yml. The token is for looking actions up.
+      - run: '"$RUNNER_TEMP/bin/zizmor" --no-progress .github'
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: failure()
+        run: >-
+          echo "::error::Run 'zizmor .github' and do what it says in the workflow it names, or add a dated exception
+          to .github/zizmor.yml."
+
+  exceptions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/security-exceptions.sh
+      - if: failure()
+        run: echo "::error::Look again at the exception listed above, then remove it or give it a new date."

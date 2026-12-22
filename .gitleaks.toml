@@ -1,0 +1,12 @@
+# gitleaks' own rules, and what they match that is not a secret: .github/workflows/security.yml.
+[extend]
+useDefault = true
+
+# `curl -fs -o /dev/null "http://127.0.0.1:$port/healthz"`, waiting for a test server, reads as `curl -u user:password`.
+# That line of that file only. Look again: until 2027-12-22.
+[[allowlists]]
+targetRules = ["curl-auth-user"]
+condition = "AND"
+paths = ['''^scripts/test-deploy\.sh$''']
+regexTarget = "line"
+regexes = ['''curl -fs -o /dev/null "http://127\.0\.0\.1:\$port/healthz"''']
