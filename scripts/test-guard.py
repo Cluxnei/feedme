@@ -356,12 +356,52 @@ class Clone(unittest.TestCase):
 
     def test_files_git_does_not_show(self):
         self.write(".gitattributes", "*.dat -diff\n")
+        token = "fdm_" + random(43)
         self.write("a.dat", made("ro¦ot@box7\n"))
-        self.write("b.txt", made("one\nro¦ot@box7\n").encode("utf-16"))
+        self.write("changed.dat", "one\n")
+        self.commit("feat: a")
+        self.write("changed.dat", "one\n" + token + "\n")
+        self.write("a.dat", made("two\nro¦ot@box7\n"))
+        self.write("b.txt", made("one\nro¦ot@box7\n" + token).encode("utf-16"))
         self.write(made("ro¦ot@box7"), "x\n")
         self.git("add", "-A")
         done = self.run_it(sys.executable, "scripts/guard.py", "staged")
-        self.refused(done, "a.dat:1: login", "b.txt:2: login", "file-name", secret="box7")
+        self.refused(done, "a.dat:2: login", "changed.dat:2: feedme-token", "b.txt:2: login", "b.txt:3: feedme-token",
+                     "file-name", secret="box7")
+        self.assertNotIn(token, done.stdout)
+
+    def test_a_value_in_a_name_is_not_printed(self):
+        address, token = made("45.¦67.89.10"), "fdm_" + random(43)
+        self.write("logs/%s.log" % address, "x\n")
+        self.write("%s/id_rsa" % address, "x\n")
+        self.write("docs/%s.txt" % address, token + "\n" + made("ssh¦ box7\n"))
+        self.write("notes/%s.log" % token, "x\n")
+        self.write("big-%s.txt" % address, "x" * (600 * 1024))
+        self.git("add", "-A")
+        staged = self.run_it(sys.executable, "scripts/guard.py", "staged")
+        self.commit("feat: a")
+        tree = self.run_it(sys.executable, "scripts/guard.py", "tree")
+        ci, _ = self.pull_request()
+        for done in (staged, tree, ci):
+            self.refused(done, "logs/(hidden)", "(hidden)/id_rsa", "docs/(hidden):1", "docs/(hidden):2", "data-file", "secret-file",
+                         "feedme-token", "ssh-host", "file-name", secret=address)
+            self.assertNotIn(token, done.stdout)
+        self.assertIn("(hidden): file-size", ci.stdout)
+
+    def test_gitleaksignore(self):
+        self.write(".gitleaksignore", "x\n")
+        self.git("add", "-A")
+        self.refused(self.run_it(sys.executable, "scripts/guard.py", "staged"), ".gitleaksignore: ignore-file")
+
+    def test_message_of_a_tag(self):
+        self.git("tag", "-a", "-m", made("one\n\nfrom zeca@¦empresa.io"), "v9")
+        self.refused(self.run_it("git", "push", "origin", "v9"), "tag message:3: email", secret="zeca")
+        self.git("tag", "-f", "-a", "-m", "one", "v9")
+        self.git("push", "-q", "origin", "v9")
+
+    def test_text_as_powershell_writes_it(self):
+        self.write("a.txt", made("one\nssh¦ box7\n").encode("utf-16"))
+        self.refused(self.run_it(sys.executable, "scripts/guard.py", "text", "a.txt"), "text:2: ssh-host")
 
     def test_exceptions(self):
         self.write("a.txt", made("ssh¦ box7\nssh¦ box8\n"))

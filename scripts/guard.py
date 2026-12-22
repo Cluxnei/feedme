@@ -67,7 +67,8 @@ ADVICE = {
     "data-file": "Do not commit databases, dumps, backups, logs or archives. A test makes its own when it runs.",
     "binary-file": "Only images, fonts and videos may be binary, in types that this check can look into.",
     "metadata": "The file says who made it, where or with what. Strip it: exiftool -all= FILE, or export it without metadata.",
-    "file-name": "The file's name has something personal or internal. Rename it.",
+    "file-name": "It has something secret, personal or internal, so it is not printed. Rename the file.",
+    "ignore-file": "gitleaks would leave out what this file lists, with no reason and no date. .gitleaks.toml has the exceptions.",
     "merged-migration": "A merged migration has already run somewhere. Leave it as it is on main, and add a new one.",
     "release-file": "Only the release pull request changes this file. Put it back; the entry goes in the description (CONTRIBUTING.md).",
     "release-version": "Only the release pull request changes the version. Put it back as it is on main.",
@@ -298,6 +299,8 @@ def utf16(data):
 
 def rules_of_file(path, data):
     """The rules that this file breaks as a whole."""
+    if path.split("/")[-1] == ".gitleaksignore":
+        yield "ignore-file"
     if SAMPLE.search(path):
         pass
     elif SECRET_FILE.search(path):
@@ -352,9 +355,10 @@ def blobs(names):
     return contents
 
 
-def added_lines(patch):
-    """The lines that a patch adds. The hunks' own counts say what is a line, and what is a header."""
-    commit = path = None
+def added_lines(patch, not_shown=None):
+    """The lines that a patch adds. The hunks' own counts say what is a line, and what is a header. The files that git
+    takes for binary, because of their encoding or of .gitattributes, go to the set `not_shown`."""
+    commit = path = both = None
     old = new = number = 0
     for raw in patch.split(b"\n"):
         if old or new:
@@ -372,6 +376,12 @@ def added_lines(patch):
             commit = raw[len(MARK) :].decode()
         elif raw.startswith(b"+++ "):
             path = unquote(raw[4:])
+        elif raw.startswith(b"diff --git "):
+            names = raw[len(b"diff --git ") :]
+            # Twice the same name, after a/ and b/: nothing is a rename here.
+            both = unquote(names[len(names) // 2 + 1 :])
+        elif raw.startswith(b"Binary files ") and not_shown is not None:
+            not_shown.add((commit, both))
 
 
 def unquote(name):
@@ -385,29 +395,36 @@ def unquote(name):
 DIFF = ["--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--no-abbrev", "--src-prefix=a/", "--dst-prefix=b/"]
 
 
+def decoded(content):
+    return content.decode("utf-16" if utf16(content) else "utf-8", "replace")
+
+
 def whole(content, path, commit):
-    text = content.decode("utf-16" if utf16(content) else "utf-8", "replace")
-    return [Line(text_line, path, number, commit) for number, text_line in enumerate(text.splitlines(), 1)]
+    return [Line(text, path, number, commit) for number, text in enumerate(decoded(content).splitlines(), 1)]
 
 
 def look_at(raw, patch):
     """Findings of our own in a diff: its files, and the lines it adds."""
     files = [f for f in changed_files(raw) if f[1] != "D"]
     contents = blobs(blob for _, _, blob, _ in files if not NO_BLOB.match(blob))
-    lines = list(added_lines(patch))
-    in_patch = {(line.commit, line.path) for line in lines}
-    findings = []
+    # gitleaks reads the same patch, but does not look at names.
+    names = [Line(path, None, 0, commit, NAME) for commit, _, _, path in files]
+    in_names = AT_ONCE.submit(gitleaks_on, names)
+    not_shown, hidden, findings = set(), [], []
+    lines = list(added_lines(patch, not_shown))
     for commit, status, blob, path in files:
         content = contents.get(blob, b"")
         if any(rules_of(path, None)):
             findings.append(Finding("file-name", None, 0, commit))
         findings += [Finding(rule, path, 0, commit) for rule in rules_of_file(path, content)]
-        # Text that git takes for binary, because of its encoding or of .gitattributes.
-        if status == "A" and (commit, path) not in in_patch and (utf16(content) or b"\0" not in content[:8000]):
-            lines += whole(content, path, commit)
-        elif utf16(content):
-            lines += whole(content, path, commit)
-    return findings + look_at_lines(lines)
+        if (commit, path) in not_shown and (utf16(content) or b"\0" not in content[:8000]):
+            hidden += whole(content, path, commit)
+    for at, _ in in_names.result():
+        UNPRINTABLE.add(names[at].text)
+        findings.append(Finding("file-name", None, 0, names[at].commit))
+    # Nor did it see what the patch does not show.
+    findings += [Finding(rule, hidden[at].path, hidden[at].number, hidden[at].commit) for at, rule in gitleaks_on(hidden)]
+    return findings + look_at_lines(lines + hidden)
 
 
 def look_at_lines(lines):
@@ -436,7 +453,7 @@ def gitleaks_program():
     return program
 
 
-def gitleaks(*args, stdin=None, sources=None, cwd=None):
+def gitleaks(*args, stdin=None, cwd=None):
     """Its findings as ours. It writes the file, the line and the rule to a report; nothing else of it is printed,
     since its log has the commit's message."""
     with tempfile.TemporaryDirectory() as work:
@@ -453,29 +470,29 @@ def gitleaks(*args, stdin=None, sources=None, cwd=None):
             raise Stop("gitleaks could not run (exit code %d)" % done.returncode)
         with open(report, encoding="utf-8") as found:
             results = json.load(found) or []
-    findings = []
-    for one in results:
-        if sources is None:
-            findings.append(Finding(one["RuleID"], one["File"], one["StartLine"], one["Commit"] or None))
-        else:
-            line = sources[min(max(one["StartLine"], 1), len(sources)) - 1]
-            findings.append(Finding(one["RuleID"], line.source, line.number, line.commit))
-    return findings
+    return [Finding(one["RuleID"], one["File"], one["StartLine"], one["Commit"] or None) for one in results]
+
+
+def gitleaks_on(lines):
+    """(index, rule) of what it finds in lines that are not a file or a patch."""
+    if not lines:
+        return []
+    found = gitleaks("stdin", stdin="\n".join(line.text for line in lines).encode("utf-8", "replace"))
+    return [(min(max(f.line, 1), len(lines)) - 1, f.rule) for f in found]
 
 
 def look_at_texts(texts):
     """`texts` is (source, commit, text): messages and descriptions, which are data and nothing else."""
     lines = [Line(line, None, number, commit, source)
              for source, commit, text in texts for number, line in enumerate(text.splitlines(), 1)]
-    if not lines:
-        return []
-    return look_at_lines(lines) + gitleaks("stdin", stdin="\n".join(l.text for l in lines).encode(), sources=lines)
+    return look_at_lines(lines) + [Finding(rule, lines[at].source, lines[at].number, lines[at].commit)
+                                   for at, rule in gitleaks_on(lines)]
 
 
 # ---------------------------------------------------------------- What each command looks at
 
 # gitleaks is another program, which need not wait for ours.
-AT_ONCE = concurrent.futures.ThreadPoolExecutor(1)
+AT_ONCE = concurrent.futures.ThreadPoolExecutor(2)
 
 
 def look_at_commits(*revisions):
@@ -652,6 +669,21 @@ def without_exceptions(findings, commit=None):
     return left
 
 
+# Names of files that gitleaks found something in.
+UNPRINTABLE = set()
+NAME = "a file's name"
+
+
+def printable(path):
+    """A path, without the folders and the name that break a rule themselves."""
+    if path in UNPRINTABLE:
+        return NAME
+    if not any(rules_of(path, None)):
+        return plain(path)
+    masked = "/".join("(hidden)" if any(rules_of(part, None)) else part for part in path.split("/"))
+    return NAME if any(rules_of(masked, None)) else plain(masked)
+
+
 def plain(text):
     """A name out of a commit, in a log that takes some lines for commands."""
     return re.sub(r"[^\x20-\x7e]|::|##\[", "?", text)
@@ -664,7 +696,7 @@ def report(findings, done, commit=None):
         return 0
     lines = []
     for f in sorted(set(findings), key=lambda f: (f.path or "", f.line, f.rule, f.commit or "")):
-        where = plain(f.path) if f.path else "a file's name"
+        where = printable(f.path) if f.path else NAME
         where += ":%d" % f.line if f.line else ""
         where += " (commit %s)" % f.commit[:12] if f.commit else ""
         lines.append("%s: %s. %s" % (where, plain(f.rule), ADVICE.get(f.rule, SECRET)))
@@ -717,6 +749,8 @@ def pre_push(remote):
         looked = True
         # What the remote has is public already. A push to an address, and not to a remote, is compared with them all.
         findings += look_at_commits(new, "--not", "--remotes=" + remote if remote in remotes else "--remotes")
+        if git_text("cat-file", "-t", new).strip() == "tag":
+            findings += look_at_texts([("tag message", None, git_text("cat-file", "tag", new).partition("\n\n")[2])])
         main = (remote if remote in remotes else "origin") + "/main"
         related = subprocess.run(["git", "merge-base", main, new], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         if related.returncode == 0 and target.startswith("refs/heads/"):
@@ -788,7 +822,7 @@ def main(args):
         return install()
     if command == "text" and len(rest) == 1:
         text = sys.stdin.buffer.read() if rest[0] == "-" else open(rest[0], "rb").read()
-        return report(look_at_texts([("text", None, text.decode("utf-8", "replace"))]), "the text")
+        return report(look_at_texts([("text", None, decoded(text))]), "the text")
     if command == "range" and rest:
         return report(look_at_commits(*rest), "every commit")
     if command == "tree" and len(rest) < 2:
