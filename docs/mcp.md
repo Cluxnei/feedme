@@ -164,8 +164,8 @@ no place for a token, and a session that reads what others wrote should not be t
 **Files** do not go through a tool call, where each few bytes would be a token of the model's. `attach_file` answers
 with a `curl` command for the agent's shell, whose address is secret, is good for that card or page alone and for 10
 minutes, and stops working if the agent's token is revoked. It is made from the address the agent uses, so behind a
-proxy that adds a path before `/mcp`, use the CLI instead: `feedme card attach`. Such addresses end up in the logs of a
-proxy, by when they have most likely expired. `get_card` and `read_page` list the files.
+proxy that adds a path before `/mcp`, use the CLI instead: `feedme card attach`. Keep `/upload/` out of the logs of a proxy, as
+deploy/nginx/feedme.conf does: until it expires, such an address is as good as a token. `get_card` and `read_page` list the files.
 
 **Answers** are short text, not JSON, of at most 16,000 characters or so, some 4,000 tokens. A longer
 text (a page, a diff, a card) is cut, and its first lines say so and give the `offset` of the rest. A list
