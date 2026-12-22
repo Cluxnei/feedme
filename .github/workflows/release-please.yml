@@ -1,0 +1,193 @@
+# Keeps a release pull request open, and releases what it says once it is merged: docs/operations.md, "Releasing".
+#
+#   push to main -> state -> tag (a version was merged)    -> release.yml, which that tag starts
+#                         -> pull-request (what comes next)
+#   release.yml ended -> state -> readmes (they can name the new version now)
+#
+# What GITHUB_TOKEN does starts no workflow, and the ruleset on tags keeps it out. The jobs that write use a GitHub
+# App's token instead. Its key is in the `release` environment, which only main can use, so what runs with it has
+# been through the owner's review. Until the app exists, `state` says so and those jobs are skipped: its id is a
+# variable of the repository, because a job's `if` cannot see the environment's. Every job looks at how things
+# are, not at what started it: running it all again finishes what is missing and changes nothing else.
+name: Release please
+
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  # After editing the changelog block of a merged pull request.
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  state:
+    # Not in forks, nor by hand on another branch.
+    if: github.repository == 'Cluxnei/feedme' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      commit: ${{ steps.tag.outputs.commit }}
+      readmes: ${{ steps.readmes.outputs.version }}
+    steps:
+      - if: vars.RELEASE_APP_CLIENT_ID == ''
+        run: >
+          echo "::notice title=No releases yet::The repository variable RELEASE_APP_CLIENT_ID is empty, so nothing is
+          tagged and no pull request is opened. docs/operations.md, 'Who can release', says how to set the app up."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - id: tag
+        name: Is the version in the manifest tagged?
+        run: |
+          version=$(jq -er '."."' .release-please-manifest.json)
+          if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::The manifest does not have a version."
+            exit 1
+          fi
+          if git rev-parse --quiet --verify "refs/tags/v$version" >/dev/null; then
+            echo "v$version is tagged"
+            exit 0
+          fi
+          # The commit that brought this version, which is not the last one if an earlier run failed.
+          commit=$(git log -1 --format=%H -S"\"$version\"" -- .release-please-manifest.json)
+          # A tag cannot be moved, and release.yml would refuse this one.
+          cargo=$(git show "$commit:Cargo.toml" | sed -n '/^\[package\]/,/^\[/s/^version = "\(.*\)"/\1/p')
+          if [ "$cargo" != "$version" ]; then
+            echo "::error::The manifest says $version and Cargo.toml says $cargo: nothing was tagged."
+            exit 1
+          fi
+          echo "v$version is to be tagged, at $commit"
+          { echo "tag=v$version"; echo "commit=$commit"; } >>"$GITHUB_OUTPUT"
+      - id: readmes
+        name: Do the READMEs name the latest release?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          latest=${latest#v}
+          named=$(sed -nE 's|.*ghcr\.io/cluxnei/feedme:([0-9]+\.[0-9]+\.[0-9]+).*|\1|p' README.md | sort -uV | tail -n 1)
+          echo "The READMEs name $named, and the latest release is $latest"
+          if ! [[ $latest =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then exit 0; fi
+          if [ "$(printf '%s\n' "$named" "$latest" | sort -V | tail -n 1)" = "$named" ]; then exit 0; fi
+          # One that was closed was closed on purpose.
+          if [ "$(gh pr list --repo "$GITHUB_REPOSITORY" --state all --head "readmes-$latest" --json number --jq length)" != 0 ]; then
+            echo "It has its pull request already"
+            exit 0
+          fi
+          echo "version=$latest" >>"$GITHUB_OUTPUT"
+
+  tag:
+    needs: state
+    if: vars.RELEASE_APP_CLIENT_ID != '' && needs.state.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    environment: release
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$COMMIT" --jq .ref
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TAG: ${{ needs.state.outputs.tag }}
+          COMMIT: ${{ needs.state.outputs.commit }}
+
+  pull-request:
+    needs: [state, tag]
+    # After the tag, or when there was none to make; never when making it failed.
+    if: ${{ !cancelled() && vars.RELEASE_APP_CLIENT_ID != '' && needs.state.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.tag.result) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    environment: release
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      # release-please does this when it makes the GitHub Release. Here release.yml makes it, and release-please
+      # opens no other pull request while a merged one is still pending. One merged since `state` looked has no tag
+      # yet, and stays pending for the next run.
+      - name: Move the merged release pull request's label on
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          tagged=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].object.sha')
+          gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=100" \
+            --jq '.[] | select(.merged_at and any(.labels[]; .name == "autorelease: pending")) | "\(.number) \(.merge_commit_sha)"' |
+            while read -r number commit; do
+              if ! grep -qxF "$commit" <<<"$tagged"; then
+                echo "::notice::#$number is merged and not tagged yet"
+                continue
+              fi
+              gh api "repos/$GITHUB_REPOSITORY/issues/$number/labels" -f 'labels[]=autorelease: tagged' --silent
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$number/labels/autorelease:%20pending" --silent
+              echo "#$number is tagged"
+            done
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          token: ${{ steps.app.outputs.token }}
+          target-branch: main
+          # The GitHub Release is release.yml's, with everything in it and after its attestations.
+          skip-github-release: true
+
+  readmes:
+    needs: state
+    if: vars.RELEASE_APP_CLIENT_ID != '' && needs.state.outputs.readmes != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    environment: release
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Open the pull request
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BOT: ${{ steps.app.outputs.app-slug }}[bot]
+          VERSION: ${{ needs.state.outputs.readmes }}
+        run: |
+          scripts/set-readme-version.sh "$VERSION"
+          git switch -c "readmes-$VERSION"
+          # With its number in the address, GitHub knows the commit as the app's.
+          id=$(gh api "users/$BOT" --jq .id)
+          git -c "user.name=$BOT" -c "user.email=$id+$BOT@users.noreply.github.com" \
+            commit -m "docs: the READMEs name $VERSION" -- README.md README.pt-BR.md
+          gh auth setup-git
+          git push --force origin "readmes-$VERSION"
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "readmes-$VERSION" \
+            --title "docs: the READMEs name $VERSION" \
+            --body "$VERSION is released, so the quickstart can name it. What else the READMEs should say about it can go in this branch."

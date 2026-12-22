@@ -2,7 +2,7 @@
 
 use maud::{Html, html};
 
-use super::{Sample, Status, Who, avatar, relative_time, status, tag};
+use super::{Author, Sample, Status, Who, avatar, relative_time, sign_of_life, status, tag};
 use crate::Language;
 use crate::time::Timestamp;
 
@@ -16,15 +16,17 @@ pub struct Card<'a> {
     pub priority: Option<&'a str>,
     /// `Working` only under an active claim.
     pub status: Status,
-    /// The agent working on it stopped giving signs, and nobody took over.
-    pub expired: bool,
-    /// Who holds it, or else who it is assigned to.
-    pub assignee: Option<Who<'a>>,
+    /// `by` was working on it and stopped giving signs, and nobody took over.
+    pub silent: bool,
+    /// Who holds it or went silent, or else who it is assigned to.
+    pub by: Option<Author<'a>>,
     pub comments: usize,
-    pub updated_at: Timestamp,
+    /// The last change, or the last sign of life of who is `Working`.
+    pub at: Timestamp,
 }
 
-/// The accent border says somebody is working on the card right now.
+/// The title's link covers the card, so that all of it opens it, except what the stylesheet puts
+/// above. The accent border says somebody is working on the card right now.
 pub fn card(lang: Language, card: &Card) -> Html {
     let working = matches!(card.status, Status::Working);
     html! {
@@ -37,15 +39,52 @@ pub fn card(lang: Language, card: &Card) -> Html {
                 }
             }
             div.card-foot {
-                @if let Some(who) = card.assignee { (avatar(lang, who)) }
-                (status(lang, card.status))
-                @if card.expired { span { (lang.pick("· claim expired", "· claim expirado")) } }
+                (state(lang, card))
                 span.card-when {
                     @if card.comments > 0 { (comment_count(lang, card.comments)) }
-                    (relative_time(lang, card.updated_at))
+                    @if working { (sign_of_life(lang, card.at)) } @else { (relative_time(lang, card.at)) }
                 }
             }
         }
+    }
+}
+
+/// The state in words, or, when an agent holds the card or went silent on it, which one.
+fn state(lang: Language, card: &Card) -> Html {
+    let Some(Author { who, href }) = &card.by else {
+        return status(lang, card.status);
+    };
+    let name = who.name();
+    let (class, label, words) = match card.status {
+        Status::Working => (
+            "working",
+            lang.pick(
+                format!("{name} (agent), in progress"),
+                format!("{name} (agente), em andamento"),
+            ),
+            name.to_owned(),
+        ),
+        _ if card.silent => {
+            let words = lang.pick(
+                format!("{name} went silent"),
+                format!("{name} ficou sem sinal"),
+            );
+            ("open", words.clone(), words)
+        }
+        _ => {
+            return html! {
+                a.who href=[href.as_ref()] { (avatar(lang, *who)) }
+                (status(lang, card.status))
+            };
+        }
+    };
+    html! {
+        a.who href=[href.as_ref()] aria-label=(label) {
+            (avatar(lang, *who))
+            span class={ "status " (class) } { (words) }
+        }
+        // Silence alone would hide that the card waits for another one.
+        @if card.silent && !matches!(card.status, Status::Open) { (status(lang, card.status)) }
     }
 }
 
@@ -87,6 +126,12 @@ pub fn column(id: &str, name: &str, count: usize, cards: Html) -> Html {
 
 pub fn samples(lang: Language) -> Vec<Sample> {
     let ago = |minutes: i64| Timestamp::now().plus_seconds(-60 * minutes);
+    let by = |who| {
+        Some(Author {
+            who,
+            href: Some("#".into()),
+        })
+    };
     let base = Card {
         id: "1",
         key: "FM-1",
@@ -98,10 +143,10 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         labels: &["api", lang.pick("security", "segurança")],
         priority: Some(lang.pick("high", "alta")),
         status: Status::Working,
-        expired: false,
-        assignee: Some(Who::Agent("codex-api")),
+        silent: false,
+        by: by(Who::Working("codex-api")),
         comments: 2,
-        updated_at: ago(3),
+        at: ago(3),
     };
     let blocked = Card {
         id: "2",
@@ -114,10 +159,10 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         labels: &["infra"],
         priority: None,
         status: Status::Blocked,
-        expired: false,
-        assignee: Some(Who::Human("Ana Lima")),
+        silent: false,
+        by: by(Who::Human("Ana Lima")),
         comments: 0,
-        updated_at: ago(200),
+        at: ago(200),
     };
     let open = Card {
         id: "3",
@@ -130,10 +175,10 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         labels: &[],
         priority: None,
         status: Status::Open,
-        expired: true,
-        assignee: None,
+        silent: true,
+        by: by(Who::Agent("gemini-qa")),
         comments: 0,
-        updated_at: ago(3000),
+        at: ago(3000),
     };
     let done = Card {
         id: "4",
@@ -146,10 +191,10 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         labels: &["infra"],
         priority: None,
         status: Status::Done,
-        expired: false,
-        assignee: Some(Who::Agent("claude-base")),
+        silent: false,
+        by: by(Who::Agent("claude-base")),
         comments: 5,
-        updated_at: ago(9000),
+        at: ago(9000),
     };
     vec![(
         lang.pick("Board column and card", "Coluna do board e card"),

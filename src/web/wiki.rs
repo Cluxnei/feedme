@@ -8,12 +8,12 @@ use axum::{Router, routing::get};
 use maud::{Html, html};
 use serde::Deserialize;
 
-use super::activity::back_to_latest;
+use super::activity::{author, back_to_latest};
 use super::{Cx, WebResult, activity, board};
 use crate::page::{Page, PageRequest};
 use crate::service::Actor;
 use crate::service::board::cards::Link;
-use crate::service::events::{Event, EventActor};
+use crate::service::events::Event;
 use crate::service::wiki::text::slugify;
 use crate::service::wiki::{
     self, Content, Filter, PageInfo, PageRef, PageView, Place, TreeNode, VersionInfo, View,
@@ -22,7 +22,7 @@ use crate::ui::markdown::{PageLink, markdown_with_pages};
 use crate::ui::shell::{Nav, page_header};
 use crate::ui::tree::{Node, tree};
 use crate::ui::wiki::{PageItem, VersionItem, breadcrumb, byline, page_list, version_list};
-use crate::ui::{Who, diff, empty_state, live_region, tag};
+use crate::ui::{diff, empty_state, live_region, tag};
 use crate::{App, Error, Language, Result};
 
 pub fn router() -> Router<App> {
@@ -43,14 +43,6 @@ pub fn router() -> Router<App> {
 /// The address of a page, by its slug, a former slug or its id.
 pub(super) fn page_url(ws: &str, page: &str) -> String {
     format!("/w/{ws}/pages/{page}")
-}
-
-fn who(actor: &EventActor) -> Who<'_> {
-    match actor.kind.as_str() {
-        "user" => Who::Human(&actor.name),
-        "agent" => Who::Agent(&actor.name),
-        _ => Who::System,
-    }
 }
 
 /// Runs a service call as the person looking.
@@ -179,7 +171,7 @@ fn render_list(cx: &Cx, pages: &[PageInfo]) -> Html {
             title: &page.title,
             href,
             labels: &page.labels,
-            who: who(&page.updated_by),
+            by: author(cx.slug(), &page.updated_by),
             at: page.updated_at,
         })
         .collect();
@@ -357,9 +349,9 @@ fn render_page(cx: &Cx, loaded: &Loaded) -> Html {
         (way(cx, info, &loaded.ancestors))
         (page_header(lang, &info.title, true))
         div.page-meta {
-            (byline(lang, who(&info.author), html! { (lang.pick("created", "criou")) }, info.created_at))
+            (byline(lang, &author(cx.slug(), &info.author), html! { (lang.pick("created", "criou")) }, info.created_at))
             @if info.version > 1 {
-                (byline(lang, who(&info.updated_by), html! { (lang.pick("edited", "mudou")) }, info.updated_at))
+                (byline(lang, &author(cx.slug(), &info.updated_by), html! { (lang.pick("edited", "mudou")) }, info.updated_at))
             }
             a href={ (url) "/versions" } {
                 @if info.version == 1 { (lang.pick("1 version", "1 versão")) }
@@ -502,7 +494,7 @@ fn render_versions(cx: &Cx, history: &History) -> Html {
             diff: (version.version > 1).then_some(diff),
             since: (version.version != current).then_some(since),
             what: what(cx.lang, version),
-            who: who(&version.author),
+            by: author(cx.slug(), &version.author),
             at: version.created_at,
         })
         .collect();
@@ -573,7 +565,7 @@ async fn version(
         (way(&cx, &info, &ancestors))
         (page_header(lang, &version.title, false))
         div.page-meta {
-            (byline(lang, who(&version.author), html! { (lang.pick("saved version ", "salvou a versão ")) (number) }, version.created_at))
+            (byline(lang, &author(cx.slug(), &version.author), html! { (lang.pick("saved version ", "salvou a versão ")) (number) }, version.created_at))
             a href={ (url) "/versions" } { (lang.pick("All versions", "Todas as versões")) }
             @if number > 1 { a href={ (url) "/diff?to=" (number) } { (lang.pick("What changed", "O que mudou")) } }
         }
@@ -648,7 +640,7 @@ async fn compare(
         (way(&cx, &info, &ancestors))
         (page_header(lang, &heading, false))
         div.page-meta {
-            (byline(lang, who(&new.author), html! { (lang.pick("saved version ", "salvou a versão ")) a href={ (url) "/versions/" (to) } { (to) } }, new.created_at))
+            (byline(lang, &author(cx.slug(), &new.author), html! { (lang.pick("saved version ", "salvou a versão ")) a href={ (url) "/versions/" (to) } { (to) } }, new.created_at))
             a href={ (url) "/versions" } { (lang.pick("All versions", "Todas as versões")) }
             @if step && to > 1 { a href={ (url) "/diff?to=" (to - 1) } { (lang.pick("Previous change", "Mudança anterior")) } }
             @if step && to < found.current { a href={ (url) "/diff?to=" (to + 1) } { (lang.pick("Next change", "Próxima mudança")) } }

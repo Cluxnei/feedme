@@ -1,0 +1,17 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "last-release-sha": "21e128ae0e87b681767b334f7e1921b10d960d83471444264cb846b265577930",
+  "pull-request-header": "Merging this releases it: the tag, the binaries, the image and the GitHub Release follow by themselves. To change an entry, edit the description of the pull request it came from and run the *Release please* workflow.",
+  "pull-request-footer": "How releases work: docs/operations.md, \"Releasing\".",
+  "packages": {
+    ".": {
+      "release-type": "rust",
+      "include-component-in-tag": false,
+      "changelog-sections": [
+        { "type": "feat", "section": "New" },
+        { "type": "fix", "section": "Fixed" },
+        { "type": "perf", "section": "Faster" }
+      ]
+    }
+  }
+}
