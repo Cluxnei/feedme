@@ -3,7 +3,11 @@
 Agent-first board and wiki. Agents write through API/MCP/CLI; the web UI is for people to follow along,
 and its only writes are login, commenting and the choice of a language. docs/architecture.md says how it fits together,
 docs/api.md is the API, docs/mcp.md the MCP server and docs/cli.md the command line;
-docs/configuration.md and docs/operations.md are for who runs it.
+docs/configuration.md and docs/operations.md are for who runs it, and releases it.
+
+A README that names a new version is merged only once that release exists: people copy its quickstart from `main`.
+The pull request that prepares a release leaves the READMEs alone; `scripts/set-readme-version.sh 1.2.3` changes
+them after it (docs/operations.md, "Releasing").
 
 UI copy is in English and Brazilian Portuguese, below. Code, comments, API, MCP, CLI and docs are English only.
 

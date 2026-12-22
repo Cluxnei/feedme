@@ -74,7 +74,9 @@ main() {
 
     tar -xzf "$work/$archive" -C "$work" feedme || fail "cannot unpack $archive"
     chmod 755 "$work/feedme"
-    version=$("$work/feedme" --version) || fail "the binary does not run here"
+    version=$("$work/feedme" --version) ||
+        fail "feedme for $target does not run on this machine, so nothing was installed or replaced." \
+            "Please report it: https://github.com/Cluxnei/feedme/issues"
     mv -f "$work/feedme" "$directory/feedme"
     echo "Installed $version in $directory/feedme"
     case :$PATH: in
