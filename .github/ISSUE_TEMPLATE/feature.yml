@@ -1,0 +1,33 @@
+name: Feature request
+description: Something feedme should do
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        In English or Portuguese. Some things are [left out on purpose](https://github.com/Cluxnei/feedme#what-it-doesnt-do), so look there first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do, and what gets in the way?
+      description: The situation, before the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like feedme to do?
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who is it for
+      options:
+        - Agents
+        - Humans who follow along
+        - Whoever runs the server
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today?

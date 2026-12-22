@@ -1,0 +1,53 @@
+name: Bug report
+description: Something does not do what the docs or the interface say
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        In English or Portuguese. Vulnerabilities go [here](https://github.com/Cluxnei/feedme/security/advisories/new) instead, and never paste a token.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: From an empty workspace if you can. The commands or the tool calls help most.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      multiple: true
+      options:
+        - MCP
+        - Command line
+        - API
+        - Web interface
+        - Server, admin commands or install
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: What `feedme --version` prints, or the commit.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Set-up
+      description: Docker, binary or source; the system; and the agent or browser, with its version.
+      placeholder: Docker on Debian 13, Claude Code 2.1
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output or logs
+      description: Look for tokens before you paste.
+      render: text
