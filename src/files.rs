@@ -1,0 +1,304 @@
+//! Files over HTTP, for the surfaces that receive and serve them: `api`, `web`, and the upload
+//! addresses of `mcp`.
+
+use std::time::Duration;
+
+use axum::body::{Body, Bytes};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use futures_util::StreamExt;
+use tokio::sync::OwnedSemaphorePermit;
+
+use crate::app::UPLOADS_KB;
+use crate::service::Actor;
+use crate::service::attachments::{self, Attachment, CHUNK, Owner, Upload};
+use crate::{App, Error, Result};
+
+/// A sender that is silent for this long has gone, and must not keep its place.
+const SILENCE: Duration = Duration::from_secs(30);
+
+/// Waits until there is memory for `size` bytes. Hold on to it until they are saved.
+pub async fn reserve(app: &App, size: u64) -> Result<OwnedSemaphorePermit> {
+    // One that is larger than all there is waits to be alone.
+    let permits = size.div_ceil(1024).clamp(1, UPLOADS_KB.into()) as u32;
+    let uploads = app.uploads().clone();
+    uploads
+        .acquire_many_owned(permits)
+        .await
+        .map_err(Error::internal)
+}
+
+/// What a request says its body has.
+pub fn declared_size(headers: &HeaderMap) -> Option<u64> {
+    let length = headers.get(header::CONTENT_LENGTH)?;
+    length.to_str().ok()?.parse().ok()
+}
+
+/// The next piece of a body, for as long as the sender keeps sending.
+pub async fn next<T, E>(piece: impl Future<Output = Result<T, E>>) -> Result<T> {
+    match tokio::time::timeout(SILENCE, piece).await {
+        Ok(Ok(piece)) => Ok(piece),
+        Ok(Err(_)) => Err(Error::BadRequest("the body was cut short".into())),
+        Err(_) => Err(Error::BadRequest("the body stopped coming".into())),
+    }
+}
+
+/// Attaches the file that is the body of a request, as it is. Whatever can be refused is refused
+/// before the body is read.
+pub async fn receive(
+    app: &App,
+    actor: Actor,
+    ws: String,
+    owner: Owner,
+    name: String,
+    headers: &HeaderMap,
+    body: Body,
+) -> Result<Attachment> {
+    let declared = declared_size(headers);
+    {
+        let (actor, ws, owner) = (actor.clone(), ws.clone(), owner.clone());
+        app.call(move |app| attachments::check(app, &actor, &ws, &owner, declared.unwrap_or(0)))
+            .await?;
+    }
+    let limit = app.config().max_file;
+    let _room = reserve(app, declared.unwrap_or(limit)).await?;
+    let mut bytes = Vec::with_capacity(declared.unwrap_or(0) as usize);
+    let mut body = body.into_data_stream();
+    while let Some(piece) = next(async { body.next().await.transpose() }).await? {
+        if bytes.len() as u64 + piece.len() as u64 > limit {
+            return Err(attachments::too_large(app));
+        }
+        bytes.extend_from_slice(&piece);
+    }
+    app.call(move |app| {
+        let upload = Upload::new(&name, bytes)?;
+        attachments::attach(app, &actor, &ws, &owner, &upload)
+    })
+    .await
+}
+
+/// What every answer with a file's bytes says. Agents write these files and people open them, so
+/// nothing in one may run, whatever a browser makes of it; and no other site may show them.
+fn guarded(kind: &str, etag: &str) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    for (name, value) in [
+        (
+            header::CONTENT_SECURITY_POLICY,
+            "default-src 'none'; frame-ancestors 'none'; sandbox",
+        ),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (
+            HeaderName::from_static("cross-origin-resource-policy"),
+            "same-origin",
+        ),
+        // The browser may keep it, but asks each time: access is checked, and may be gone.
+        (header::CACHE_CONTROL, "private, no-cache"),
+        (header::ACCEPT_RANGES, "bytes"),
+    ] {
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+    for (name, value) in [(header::CONTENT_TYPE, kind), (header::ETAG, etag)] {
+        headers.insert(name, HeaderValue::from_str(value).expect("plain ASCII"));
+    }
+    headers
+}
+
+/// Whether the client has this version already.
+fn is_known(headers: &HeaderMap, etag: &str) -> bool {
+    let known = headers.get(header::IF_NONE_MATCH);
+    known
+        .and_then(|known| known.to_str().ok())
+        .is_some_and(|known| {
+            // A proxy that compresses marks it as weak.
+            let mut tags = known
+                .split(',')
+                .map(|tag| tag.trim().trim_start_matches("W/"));
+            tags.any(|tag| tag == etag || tag == "*")
+        })
+}
+
+/// The bytes asked for, from the first to the last, of `size`. None for all of them, which is also
+/// the answer to what is not understood; Err if there are none there.
+fn range(headers: &HeaderMap, etag: &str, size: u64) -> Result<Option<(u64, u64)>, ()> {
+    if headers
+        .get(header::IF_RANGE)
+        .is_some_and(|known| known != etag)
+    {
+        return Ok(None);
+    }
+    let asked = headers
+        .get(header::RANGE)
+        .and_then(|range| range.to_str().ok());
+    let Some((first, last)) = asked
+        .and_then(|asked| asked.strip_prefix("bytes="))
+        .and_then(|asked| asked.trim().split_once('-'))
+    else {
+        return Ok(None);
+    };
+    let (first, last) = match (first.parse::<u64>(), last.parse::<u64>()) {
+        (Ok(first), Ok(last)) if first <= last => (first, last.min(size - 1)),
+        (Ok(first), Err(_)) if last.is_empty() => (first, size - 1),
+        (Err(_), Ok(0)) if first.is_empty() => return Err(()),
+        (Err(_), Ok(count)) if first.is_empty() => (size.saturating_sub(count), size - 1),
+        _ => return Ok(None),
+    };
+    if first < size {
+        Ok(Some((first, last)))
+    } else {
+        Err(())
+    }
+}
+
+/// `inline; filename="a.png"`, with the whole name for whoever reads the newer form.
+fn disposition(how: &str, name: &str) -> HeaderValue {
+    let plain: String = name
+        .chars()
+        .map(|c| match c {
+            '"' | '\\' | '%' => '_',
+            ' '..='~' => c,
+            _ => '_',
+        })
+        .collect();
+    let mut whole = String::new();
+    for byte in name.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            whole.push(byte.into());
+        } else {
+            whole += &format!("%{byte:02X}");
+        }
+    }
+    HeaderValue::from_str(&format!(
+        "{how}; filename=\"{plain}\"; filename*=UTF-8''{whole}"
+    ))
+    .expect("plain ASCII")
+}
+
+/// A file, or the part of it that the request asks for.
+pub async fn serve(
+    app: App,
+    actor: Actor,
+    ws: String,
+    id: String,
+    request: &HeaderMap,
+) -> Result<Response> {
+    let found = {
+        let (actor, ws, id) = (actor.clone(), ws.clone(), id.clone());
+        app.call(move |app| attachments::get(app, &actor, &ws, &id))
+            .await?
+    };
+    let etag = format!("\"{}\"", found.sha256);
+    // An image is what it is. Anything else has no type that a browser could act on.
+    let (kind, how) = if found.file.is_image() {
+        (found.file.kind.as_str(), "inline")
+    } else {
+        ("application/octet-stream", "attachment")
+    };
+    let mut headers = guarded(kind, &etag);
+    if is_known(request, &etag) {
+        return Ok((StatusCode::NOT_MODIFIED, headers).into_response());
+    }
+    headers.insert(
+        header::CONTENT_DISPOSITION,
+        disposition(how, &found.file.name),
+    );
+    let size = found.file.size as u64;
+    let (status, first, last) = match range(request, &etag, size) {
+        Ok(None) => (StatusCode::OK, 0, size - 1),
+        Ok(Some((first, last))) => {
+            let part = format!("bytes {first}-{last}/{size}");
+            headers.insert(
+                header::CONTENT_RANGE,
+                HeaderValue::try_from(part).expect("ASCII"),
+            );
+            (StatusCode::PARTIAL_CONTENT, first, last)
+        }
+        Err(()) => {
+            let whole = format!("bytes */{size}");
+            headers.insert(
+                header::CONTENT_RANGE,
+                HeaderValue::try_from(whole).expect("ASCII"),
+            );
+            headers.remove(header::CONTENT_DISPOSITION);
+            return Ok((StatusCode::RANGE_NOT_SATISFIABLE, headers).into_response());
+        }
+    };
+    headers.insert(header::CONTENT_LENGTH, (last - first + 1).into());
+    let body = async_stream::stream! {
+        let size = CHUNK as u64;
+        for number in first / size..=last / size {
+            let (actor, ws, id) = (actor.clone(), ws.clone(), id.clone());
+            let piece = app.call(move |app| attachments::chunk(app, &actor, &ws, &id, number));
+            // Cut short, if it was removed or the access to it was, which the length gives away.
+            let piece = piece.await.map(Bytes::from);
+            let ended = piece.is_err();
+            yield piece.map(|piece| {
+                let start = first.saturating_sub(number * size).min(piece.len() as u64);
+                let end = (last + 1 - number * size).min(piece.len() as u64);
+                piece.slice(start as usize..end as usize)
+            });
+            if ended {
+                return;
+            }
+        }
+    };
+    Ok((status, headers, Body::from_stream(body)).into_response())
+}
+
+/// The small copy of an image.
+pub async fn serve_thumbnail(
+    app: &App,
+    actor: Actor,
+    ws: String,
+    id: String,
+    request: &HeaderMap,
+) -> Result<Response> {
+    // An attachment never changes, nor does what is made of it.
+    let etag = format!("\"{id}\"");
+    let (kind, bytes) = app
+        .call(move |app| attachments::thumbnail(app, &actor, &ws, &id))
+        .await?;
+    let mut headers = guarded(&kind, &etag);
+    headers.remove(header::ACCEPT_RANGES);
+    if is_known(request, &etag) {
+        return Ok((StatusCode::NOT_MODIFIED, headers).into_response());
+    }
+    Ok((headers, bytes).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ranges() {
+        let of = |asked: &str| {
+            let mut headers = HeaderMap::new();
+            headers.insert(header::RANGE, asked.parse().unwrap());
+            range(&headers, "\"a\"", 10)
+        };
+        for (asked, expected) in [
+            ("bytes=0-3", Ok(Some((0, 3)))),
+            ("bytes=8-99", Ok(Some((8, 9)))),
+            ("bytes=4-", Ok(Some((4, 9)))),
+            ("bytes=-3", Ok(Some((7, 9)))),
+            ("bytes=-99", Ok(Some((0, 9)))),
+            ("bytes=10-", Err(())),
+            ("bytes=-0", Err(())),
+            ("bytes=3-1", Ok(None)),
+            ("bytes=0-1,4-5", Ok(None)),
+            ("lines=0-1", Ok(None)),
+            ("bytes=x-", Ok(None)),
+        ] {
+            assert_eq!(of(asked), expected, "{asked}");
+        }
+    }
+
+    #[test]
+    fn a_name_cannot_break_out_of_its_header() {
+        let header = disposition("attachment", "a\"; x=\r\né%.html");
+        assert_eq!(
+            header,
+            "attachment; filename=\"a_; x=____.html\"; filename*=UTF-8''a%22%3B%20x%3D%0D%0A%C3%A9%25.html"
+        );
+    }
+}

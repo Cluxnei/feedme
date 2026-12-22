@@ -82,6 +82,28 @@ fn page(lang: Language, status: StatusCode) -> Html {
                 "Você não tem permissão para isso. Se enviou um formulário, recarregue a página e tente de novo.",
             ),
         ),
+        StatusCode::PAYLOAD_TOO_LARGE => (
+            lang.pick("Too large", "Grande demais"),
+            lang.pick(
+                "The comment was not posted. Go back, and choose smaller images or fewer of them.",
+                "O comentário não foi publicado. Volte e escolha imagens menores, ou menos imagens.",
+            ),
+        ),
+        // Of what people can do here, only an image can find no room.
+        StatusCode::CONFLICT => (
+            lang.pick("No room for more files", "Não cabem mais arquivos"),
+            lang.pick(
+                "The comment was not posted: the card or the workspace has all the files it can. Go back, and post it without images.",
+                "O comentário não foi publicado: o card ou o workspace já tem todos os arquivos que pode. Volte e publique sem imagens.",
+            ),
+        ),
+        StatusCode::UNPROCESSABLE_ENTITY => (
+            lang.pick("Not accepted", "Não foi aceito"),
+            lang.pick(
+                "A comment takes text, and up to 10 PNG, JPEG, WebP or GIF images. Go back and check them.",
+                "Um comentário aceita texto e até 10 imagens PNG, JPEG, WebP ou GIF. Volte e confira.",
+            ),
+        ),
         StatusCode::INTERNAL_SERVER_ERROR => (
             lang.pick("Internal error", "Algo deu errado"),
             lang.pick(

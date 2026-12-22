@@ -1,12 +1,13 @@
 //! The board and the card pages. Reading, and commenting.
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::response::Redirect;
 use axum::{Router, routing::get};
 use maud::{Html, html};
 use serde::Deserialize;
 
-use super::{CsrfForm, Cx, WebResult, activity, wiki};
+use super::files::{self, CommentForm};
+use super::{Cx, WebResult, activity, wiki};
 use crate::page::{Page, PageRequest};
 use crate::service::Role;
 use crate::service::board::boards::{self, Board};
@@ -31,7 +32,13 @@ pub fn router() -> Router<App> {
     Router::new()
         .route("/w/{ws}/board", get(show))
         .route("/w/{ws}/board/columns", get(columns))
-        .route("/w/{ws}/cards/{card}", get(show_card).post(post_comment))
+        .route(
+            "/w/{ws}/cards/{card}",
+            // The form counts for itself what it takes.
+            get(show_card)
+                .post(post_comment)
+                .layer(DefaultBodyLimit::disable()),
+        )
         .route("/w/{ws}/cards/{card}/content", get(card_content))
         .route("/w/{ws}/cards/{card}/history", get(card_history))
 }
@@ -127,7 +134,7 @@ fn priority_words(lang: Language, value: Priority) -> Option<&'static str> {
     }
 }
 
-fn card_path(ws: &str, reference: &str) -> String {
+pub(super) fn card_path(ws: &str, reference: &str) -> String {
     format!("/w/{ws}/cards/{reference}")
 }
 
@@ -202,7 +209,7 @@ async fn show_card(
             p { a href=(path) { (lang.pick("Back to the latest comments", "Voltar aos comentários mais recentes")) } }
         }
         @if cx.access.role >= Role::Member {
-            (comment_form(lang, &path, &cx.session.csrf))
+            (comment_form(lang, &path, &cx.session.csrf, app.config().max_file))
         } @else {
             p.muted.card-section {
                 (lang.pick(
@@ -352,6 +359,13 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
                 (description)
             }
         }
+        @if !card.attachments.is_empty() {
+            @let title = lang.pick("Files", "Arquivos");
+            section.card-section aria-label=(title) {
+                h2 { (title) span.count { (card.attachments.len()) } }
+                (files::render(lang, cx.slug(), &card.attachments))
+            }
+        }
         (links(lang.pick("Blocked by", "Bloqueado por"), &card.blocked_by))
         (links(lang.pick("Blocks", "Bloqueia"), &card.blocks))
         @if !card.pages.is_empty() {
@@ -422,23 +436,22 @@ async fn history(app: &App, cx: &Cx, card: &Card) -> WebResult<Html> {
     })
 }
 
-#[derive(Deserialize)]
-struct NewComment {
-    body: String,
-}
-
 async fn post_comment(
     State(app): State<App>,
     cx: Cx,
     Path((_, reference)): Path<(String, String)>,
-    CsrfForm(NewComment { body }): CsrfForm<NewComment>,
+    CommentForm {
+        body,
+        images,
+        room: _room,
+    }: CommentForm,
 ) -> WebResult<Redirect> {
     let path = card_path(cx.slug(), &reference);
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
-    // Browsers send a form's line breaks as CRLF.
-    let body = body.replace("\r\n", "\n");
     let created = app
-        .call(move |app| comments::create(app, &actor, &slug, &reference, body))
+        .call(move |app| {
+            comments::create_with_images(app, &actor, &slug, &reference, body, &images)
+        })
         .await?;
     Ok(Redirect::to(&format!("{path}#comment-{}", created.id)))
 }
@@ -623,6 +636,14 @@ fn describe_card(lang: Language, ws: &str, event: &Event, card: &Named) -> Optio
                 )
             }
         }
+        "file_attached" => lang.pick(
+            html! { "attached " (em("file")) " to " (card.the) },
+            html! { "anexou " (em("file")) " " (card.a) },
+        ),
+        "file_removed" => lang.pick(
+            html! { "removed the file " (em("file")) " from " (card.the) },
+            html! { "removeu o arquivo " (em("file")) " " (card.de) },
+        ),
         _ => return None,
     })
 }

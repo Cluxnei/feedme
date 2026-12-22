@@ -9,6 +9,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use common::{PASSWORD, World, text};
 use feedme::page::PageRequest;
+use feedme::service::attachments;
 use feedme::service::auth::log_in;
 use feedme::service::board::boards::{self, ColumnPatch, NewColumn};
 use feedme::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
@@ -1194,7 +1195,7 @@ impl<'w> Browser<'w> {
             .uri(path)
             .header(header::COOKIE, &self.1)
             .header(header::ACCEPT_LANGUAGE, "pt-BR")
-            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(header::CONTENT_TYPE, "multipart/form-data; boundary=limit")
             .body(Body::from(body))
             .unwrap();
         let response = self.0.send(request).await;
@@ -1270,8 +1271,12 @@ async fn members_comment_on_the_page() {
     let (_, csrf) = form.split_once("name=\"csrf\" value=\"").unwrap();
     let csrf = csrf.split_once('"').unwrap().0;
 
-    let form =
-        |csrf: &str| serde_urlencoded::to_string([("csrf", csrf), ("body", "a\r\nb")]).unwrap();
+    let form = |csrf: &str| {
+        let part = |name: &str, value: &str| {
+            format!("--limit\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
+        };
+        part("csrf", csrf) + &part("body", "a\r\nb") + "--limit--\r\n"
+    };
     assert_eq!(
         ana.send("POST", path, form("x")).await.0,
         StatusCode::FORBIDDEN
@@ -1361,6 +1366,10 @@ async fn every_event_of_the_board_is_described() {
     cards::add_blocker(app, &w.ana, "casa", "CAS-2", "CAS-1").unwrap();
     cards::remove_blocker(app, &w.ana, "casa", "CAS-2", "CAS-1").unwrap();
     let comment = comments::create(app, &w.ana, "casa", "CAS-1", "oi".into()).unwrap();
+    let upload = attachments::Upload::new("log.txt", b"x".to_vec()).unwrap();
+    let owner = attachments::Owner::Card("CAS-1".into());
+    let file = attachments::attach(app, &w.ana, "casa", &owner, &upload).unwrap();
+    attachments::remove(app, &w.ana, "casa", &file.file.id).unwrap();
     comments::edit(app, &w.ana, "casa", "CAS-1", &comment.id, "olá".into()).unwrap();
     claim(&w, &bot, this("CAS-1")).unwrap();
     claims::release(app, &w.root, "casa", "CAS-1").unwrap();

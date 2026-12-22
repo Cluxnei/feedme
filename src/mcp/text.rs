@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use crate::Result;
 use crate::page::Page;
+use crate::service::attachments::{FileRef, SCHEME};
 use crate::service::board::Priority;
 use crate::service::board::cards::{Card, Link};
 use crate::service::board::claims::Claim;
@@ -190,6 +191,37 @@ fn links(out: &mut String, title: &str, links: &[Link]) {
     }
 }
 
+/// One line: `0197… image/png 1280x720, 340 KB — login.png`
+pub fn file(file: &FileRef) -> String {
+    let size = match (file.width, file.height) {
+        (Some(width), Some(height)) => format!(" {width}x{height}"),
+        _ => String::new(),
+    };
+    let kb = (file.size + 1023) / 1024;
+    format!("{} {}{size}, {kb} KB — {}", file.id, file.kind, file.name)
+}
+
+/// The files of a card or a page, if any, each on a line.
+pub fn files(out: &mut String, files: &[FileRef]) {
+    if files.is_empty() {
+        return;
+    }
+    out.push_str("files (view_file shows one):\n");
+    for file in files {
+        writeln!(out, "  {}", self::file(file)).unwrap();
+    }
+}
+
+/// A file that was just attached, and how to put it in a text.
+pub fn attached(file: &FileRef) -> String {
+    let mark = if file.is_image() { "!" } else { "" };
+    format!(
+        "attached {}\nin a comment, description or page: {mark}[text]({SCHEME}{})",
+        self::file(file),
+        file.id
+    )
+}
+
 /// Everything about a card, its description last.
 pub fn card(card: &Card, me: &str, comments: &Page<Comment>) -> String {
     let mut out = String::new();
@@ -217,6 +249,7 @@ pub fn card(card: &Card, me: &str, comments: &Page<Comment>) -> String {
             writeln!(out, "  {}{archived} — {}", page.slug, page.title).unwrap();
         }
     }
+    files(&mut out, &card.attachments);
     if card.comments > 0 {
         writeln!(out, "comments ({}, newest first):", card.comments).unwrap();
         out.push_str(&self::comments(comments));

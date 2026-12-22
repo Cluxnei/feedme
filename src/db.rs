@@ -48,6 +48,9 @@ impl Db {
         configure(&writer)?;
         writer.pragma_update(None, "journal_mode", "WAL")?;
         writer.pragma_update(None, "synchronous", "NORMAL")?;
+        // What is deleted is overwritten with zeros: a file that was removed is really gone, and the
+        // room it leaves takes next to nothing in a compressed backup.
+        writer.pragma_update(None, "secure_delete", true)?;
         migrate(&mut writer)?;
         Ok(Self {
             path: path.to_owned(),

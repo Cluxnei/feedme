@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use std::process::Stdio;
 
 use axum::http::StatusCode;
+use base64::{Engine, engine::general_purpose::STANDARD};
 use common::{TestAgent, World, text as body_text};
 use feedme::service::board::{boards, cards, claims};
 use feedme::service::{Role, agents, tokens, wiki};
@@ -124,7 +125,7 @@ async fn serves_both_transports_and_both_generations_of_the_protocol() {
     ] {
         let info = serde_json::to_value(client.0.peer_info()).unwrap();
         has(&info.to_string(), &["Working loop", "feedme"]);
-        assert_eq!(client.0.list_all_tools().await.unwrap().len(), 15);
+        assert_eq!(client.0.list_all_tools().await.unwrap().len(), 18);
         let overview = client.ok("overview", json!({})).await;
         has(
             &overview,
@@ -639,6 +640,168 @@ async fn pages_are_linked_to_cards() {
     other
         .refused("create_page", theirs, &["no such card"])
         .await;
+}
+
+fn picture(width: u32, height: u32) -> Vec<u8> {
+    let image = image::RgbImage::from_fn(width, height, |x, y| {
+        image::Rgb([(x * 7) as u8, (y * 13) as u8, (x * y) as u8])
+    });
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    let image = image::DynamicImage::from(image);
+    image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+    bytes.into_inner()
+}
+
+/// Runs the command that `attach_file` gives, for a file with this name and content.
+async fn run_upload(s: &Server, given: &str, name: &str, content: &[u8]) -> String {
+    let file = s.w.dir.path().join(name);
+    std::fs::write(&file, content).unwrap();
+    let command = given
+        .lines()
+        .find(|line| line.starts_with("curl "))
+        .unwrap();
+    let command = command.replace("FILE", file.to_str().unwrap());
+    let ran = Command::new("sh")
+        .args(["-c", &command])
+        .output()
+        .await
+        .unwrap();
+    assert!(ran.status.success(), "{command}: {ran:?}");
+    String::from_utf8(ran.stdout).unwrap()
+}
+
+#[tokio::test]
+async fn files_are_sent_from_a_shell_and_seen_as_images() {
+    let s = serve().await;
+    let (agent, bot) = s.agent("bot", Role::Member).await;
+    let (_, viewer) = s.agent("eyes", Role::Viewer).await;
+    bot.ok("create_card", json!({ "title": "Login" })).await;
+    bot.ok("create_page", json!({ "title": "Guia", "body": "x" }))
+        .await;
+
+    let given = bot.ok("attach_file", json!({ "card": "CAS-1" })).await;
+    has(&given, &["10 MB", "10 minutes", &s.url]);
+    assert!(!given.contains(&agent.token));
+    let large = picture(2000, 500);
+    let sent = run_upload(&s, &given, "tela de login.png", &large).await;
+    has(
+        &sent,
+        &[
+            "image/png 2000x500",
+            "tela de login.png",
+            "![text](attachment:",
+        ],
+    );
+    let id = sent
+        .split_once("attachment:")
+        .unwrap()
+        .1
+        .split(')')
+        .next()
+        .unwrap()
+        .to_owned();
+    // One address takes several.
+    let log = run_upload(&s, &given, "server.log", b"line one\nline two").await;
+    has(&log, &["text/plain", ": [text](attachment:"]);
+    let log_id = log
+        .split_once("attachment:")
+        .unwrap()
+        .1
+        .split(')')
+        .next()
+        .unwrap()
+        .to_owned();
+    let small = picture(30, 20);
+    let on_page = bot.ok("attach_file", json!({ "page": "guia" })).await;
+    let sent = run_upload(&s, &on_page, "b.png", &small).await;
+    let small_id = sent
+        .split_once("attachment:")
+        .unwrap()
+        .1
+        .split(')')
+        .next()
+        .unwrap();
+
+    let card = viewer.ok("get_card", json!({ "card": "CAS-1" })).await;
+    has(
+        &card,
+        &["files (view_file", &id, "tela de login.png", "server.log"],
+    );
+    let page = viewer.ok("read_page", json!({ "page": "guia" })).await;
+    has(&page, &["files (view_file", "b.png"]);
+    let found = viewer
+        .ok("search", json!({ "query": "tela", "kind": "attachment" }))
+        .await;
+    has(
+        &found,
+        &[&format!("attachment {id} on CAS-1 — tela de login.png")],
+    );
+    has(
+        &bot.ok("activity", json!({ "card": "CAS-1" })).await,
+        &["file_attached", "server.log"],
+    );
+
+    let view = async |id: &str| {
+        let Value::Object(arguments) = json!({ "file": id }) else {
+            unreachable!()
+        };
+        let request = CallToolRequestParams::new("view_file").with_arguments(arguments);
+        let result = viewer.0.call_tool(request).await.unwrap();
+        let result = serde_json::to_value(result).unwrap();
+        let (text, image) = (&result["content"][0], &result["content"][1]);
+        has(text["text"].as_str().unwrap(), &["image/png", ", bot "]);
+        assert_eq!(image["type"], "image");
+        let data = STANDARD.decode(image["data"].as_str().unwrap()).unwrap();
+        (image["mimeType"].as_str().unwrap().to_owned(), data)
+    };
+    // A large one is made smaller, and a small one is as it was sent.
+    let (kind, seen) = view(&format!("attachment:{id}")).await;
+    assert_eq!(kind, "image/jpeg");
+    assert_eq!(image::load_from_memory(&seen).unwrap().width(), 1568);
+    assert_eq!(view(small_id).await, ("image/png".into(), small));
+    let text = viewer.ok("view_file", json!({ "file": log_id })).await;
+    has(&text, &["on CAS-1", "line one\nline two"]);
+
+    viewer
+        .refused("attach_file", json!({ "card": "CAS-1" }), &["member role"])
+        .await;
+    viewer
+        .refused("remove_file", json!({ "file": id }), &["member role"])
+        .await;
+    bot.refused("attach_file", json!({}), &["give card or page"])
+        .await;
+    bot.refused(
+        "attach_file",
+        json!({ "card": "CAS-9" }),
+        &["card not found"],
+    )
+    .await;
+    bot.refused(
+        "view_file",
+        json!({ "file": "x" }),
+        &["attachment not found", "get_card"],
+    )
+    .await;
+    bot.ok("remove_file", json!({ "file": log_id })).await;
+    bot.refused(
+        "view_file",
+        json!({ "file": log_id }),
+        &["attachment not found"],
+    )
+    .await;
+
+    // Too large, a wrong address, and one of an agent that lost its token.
+    let refused = run_upload(&s, &given, "big.bin", &vec![1; 10 * 1024 * 1024 + 1]).await;
+    has(&refused, &["at most 10 MB"]);
+    let wrong = given.replace("/upload/", "/upload/x");
+    has(
+        &run_upload(&s, &wrong, "a.txt", b"x").await,
+        &["not found", "attach_file gives another"],
+    );
+    tokens::revoke(&s.w.app, &s.w.root, "casa", "bot", &agent.token_id).unwrap();
+    let revoked = run_upload(&s, &given, "a.txt", b"x").await;
+    has(&revoked, &["authentication required"]);
+    assert_eq!(s.w.count("SELECT count(*) FROM attachments"), 2);
 }
 
 #[tokio::test]

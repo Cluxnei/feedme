@@ -3,6 +3,7 @@
 
 pub mod access;
 pub mod agents;
+pub mod attachments;
 pub mod auth;
 pub mod board;
 pub mod events;

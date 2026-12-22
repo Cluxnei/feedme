@@ -14,8 +14,11 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use super::upload::{self, Address};
 use super::{schema, text};
 use crate::page::{Page, PageRequest};
+use crate::service::attachments::{self, Owner, content};
+use crate::service::auth::Credential;
 use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
 use crate::service::board::claims::{self, ClaimRequest};
 use crate::service::board::{Kind, Place, Priority, boards, comments, pages};
@@ -31,9 +34,27 @@ pub struct Call<'a> {
     pub actor: &'a Actor,
     pub me: &'a agents::Agent,
     pub ws: &'a str,
+    pub credential: &'a Credential,
+    /// Where the agent reaches this server.
+    pub base: &'a str,
 }
 
-type Run = dyn Fn(&Call, JsonObject) -> Result<String> + Send + Sync;
+pub enum Answer {
+    Text(String),
+    Image {
+        text: String,
+        kind: &'static str,
+        bytes: Vec<u8>,
+    },
+}
+
+impl From<String> for Answer {
+    fn from(text: String) -> Self {
+        Self::Text(text)
+    }
+}
+
+type Run = dyn Fn(&Call, JsonObject) -> Result<Answer> + Send + Sync;
 
 pub struct Tool {
     pub definition: Definition,
@@ -48,11 +69,11 @@ enum Effect {
     Changes(bool),
 }
 
-fn tool<A: DeserializeOwned + JsonSchema + 'static>(
+fn tool<A: DeserializeOwned + JsonSchema + 'static, R: Into<Answer> + 'static>(
     name: &'static str,
     effect: Effect,
     description: &'static str,
-    run: fn(&Call, A) -> Result<String>,
+    run: fn(&Call, A) -> Result<R>,
 ) -> Tool {
     let mut hints = ToolAnnotations::new();
     // Nothing outside feedme is ever touched.
@@ -71,7 +92,7 @@ fn tool<A: DeserializeOwned + JsonSchema + 'static>(
     let run = move |call: &Call, arguments: JsonObject| {
         let arguments = serde_json::from_value(Value::Object(arguments))
             .map_err(|error| Error::BadRequest(format!("wrong arguments: {error}")))?;
-        run(call, arguments)
+        run(call, arguments).map(Into::into)
     };
     Tool {
         definition,
@@ -92,7 +113,8 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "search",
             Reads,
-            "Find cards and pages by words: titles, text and comments. Every word must match.",
+            "Find cards, pages and files by words: titles, text, comments, file names. Every word must \
+             match.",
             search,
         ),
         tool(
@@ -112,7 +134,7 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "get_card",
             Reads,
-            "One card in full: description, claim, blockers, linked pages and latest comments.",
+            "One card in full: description, claim, blockers, linked pages, files and latest comments.",
             get_card,
         ),
         tool(
@@ -184,6 +206,24 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             "Move a page in the tree, archive it, or change its slug or labels: one of these a call.",
             organize_page,
         ),
+        tool(
+            "view_file",
+            Reads,
+            "See an attached image, or read a text file such as a log.",
+            view_file,
+        ),
+        tool(
+            "attach_file",
+            Adds,
+            "Attach files from your disk to a card or page: gives you a shell command that sends them.",
+            attach_file,
+        ),
+        tool(
+            "remove_file",
+            Changes(true),
+            "Delete an attached file, for good.",
+            remove_file,
+        ),
     ]
 });
 
@@ -202,6 +242,7 @@ pub fn advise(tool: &str, error: &Error) -> String {
                  change still holds"
             );
         }
+        Error::NotFound("attachment") => "get_card and read_page list the files with their ids",
         Error::NotFound("card") => "search or list_cards finds its key",
         Error::NotFound("page") => "search or list_pages finds its slug",
         Error::NotFound("version") => "activity with `page` lists its versions",
@@ -261,7 +302,9 @@ fn with_text(head: &str, text: &str, offset: Option<usize>) -> String {
 struct Overview {}
 
 fn overview(call: &Call, _: Overview) -> Result<String> {
-    let &Call { app, actor, me, ws } = call;
+    let &Call {
+        app, actor, me, ws, ..
+    } = call;
     let access = workspaces::get(app, actor, ws)?;
     let mut out = format!(
         "you: {} (agent, {}) in {}\n",
@@ -337,6 +380,7 @@ fn overview(call: &Call, _: Overview) -> Result<String> {
 enum Found {
     Card,
     Page,
+    Attachment,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -356,6 +400,7 @@ fn search(call: &Call, args: Search) -> Result<String> {
     let kind = args.kind.map(|kind| match kind {
         Found::Card => "card",
         Found::Page => "page",
+        Found::Attachment => "attachment",
     });
     let fetch = |limit| {
         let page = request(Some(limit), limit, args.cursor.clone());
@@ -369,11 +414,18 @@ fn search(call: &Call, args: Search) -> Result<String> {
             .collect();
         let mut slugs = wiki::linked_pages(app, actor, ws, &links)?;
         let items = found.items.into_iter().map(|hit| {
-            let slug = slugs.remove(&hit.id).map(|page| page.slug);
-            (hit, slug)
+            let place = match hit.kind.as_str() {
+                "attachment" => {
+                    let found = attachments::get(app, actor, ws, &hit.id)?;
+                    let on = found.card.or(found.page).unwrap_or_default();
+                    Some(format!("{} on {on}", hit.id))
+                }
+                _ => slugs.remove(&hit.id).map(|page| page.slug),
+            };
+            Ok((hit, place))
         });
         Ok(Page {
-            items: items.collect(),
+            items: items.collect::<Result<_>>()?,
             next_cursor: found.next_cursor,
         })
     };
@@ -497,7 +549,9 @@ struct GetCard {
 }
 
 fn get_card(call: &Call, args: GetCard) -> Result<String> {
-    let &Call { app, actor, me, ws } = call;
+    let &Call {
+        app, actor, me, ws, ..
+    } = call;
     let only_comments = args.comments_cursor.is_some();
     let page = request(args.comments, 5, args.comments_cursor);
     let comments = comments::list(app, actor, ws, &args.card, &page)?;
@@ -670,7 +724,9 @@ struct ClaimCard {
 }
 
 fn claim_card(call: &Call, args: ClaimCard) -> Result<String> {
-    let &Call { app, actor, me, ws } = call;
+    let &Call {
+        app, actor, me, ws, ..
+    } = call;
     let claim = ClaimRequest {
         card: args.card,
         label: args.label,
@@ -845,6 +901,11 @@ fn read_page(call: &Call, args: ReadPage) -> Result<String> {
     let read = wiki::get(app, actor, ws, page, view)?;
     let mut head = text::page(&read.info);
     text::page_cards(&mut head, &read.cards);
+    if !read.attachments.is_empty() {
+        head.push('\n');
+        text::files(&mut head, &read.attachments);
+        head.truncate(head.trim_end().len());
+    }
     let body = match read.content {
         Content::Body(body) if body.is_empty() => "empty".into(),
         Content::Body(body) => body,
@@ -1025,4 +1086,93 @@ fn organize_page(call: &Call, args: OrganizePage) -> Result<String> {
         }
     };
     Ok(text::page(&page))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ViewFile {
+    /// Its id, from get_card or read_page
+    file: String,
+    /// Go on from this character of a long text
+    offset: Option<usize>,
+}
+
+fn view_file(call: &Call, args: ViewFile) -> Result<Answer> {
+    let &Call { app, actor, ws, .. } = call;
+    let id = args.file.strip_prefix(attachments::SCHEME);
+    let found = attachments::get(app, actor, ws, id.unwrap_or(&args.file))?;
+    let id = &found.file.id;
+    let on = found.card.as_ref().or(found.page.as_ref());
+    let (by, at) = (&found.author.name, text::time(found.created_at));
+    let mut head = format!(
+        "{}\non {}, {by} {at}",
+        text::file(&found.file),
+        on.map_or("?", String::as_str)
+    );
+    if found.file.is_image() {
+        if let Some((kind, bytes)) = content::for_model(attachments::content(app, actor, ws, id)?)?
+        {
+            return Ok(Answer::Image {
+                text: head,
+                kind,
+                bytes,
+            });
+        }
+        head += "\ntoo large to be shown here";
+    } else if found.file.kind == "text/plain" {
+        let bytes = attachments::content(app, actor, ws, id)?;
+        return Ok(with_text(&head, &String::from_utf8_lossy(&bytes), args.offset).into());
+    }
+    write!(
+        head,
+        "\nto have it on your disk: `feedme attachment get {id}`, or GET \
+         {}/api/v1/workspaces/{ws}/attachments/{id}/content with your token",
+        call.base
+    )
+    .unwrap();
+    Ok(head.into())
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct AttachFile {
+    /// By key
+    card: Option<String>,
+    /// Or by slug
+    page: Option<String>,
+}
+
+fn attach_file(call: &Call, args: AttachFile) -> Result<String> {
+    let &Call { app, actor, ws, .. } = call;
+    let owner = match (args.card, args.page) {
+        (Some(card), None) => Owner::Card(card),
+        (None, Some(page)) => Owner::Page(page),
+        _ => return Err(bad("give card or page")),
+    };
+    attachments::check(app, actor, ws, &owner, 0)?;
+    let path = app.upload_addresses().give(Address {
+        credential: call.credential.clone(),
+        ws: ws.to_owned(),
+        owner,
+    })?;
+    Ok(format!(
+        "run this in your shell for each file, up to {} MB, in the next {} minutes. It answers with \
+         the file's id:\ncurl -sS -T 'FILE' {}{path}\nkeep the / at the end, and the address to \
+         yourself",
+        app.config().max_file / (1024 * 1024),
+        upload::MINUTES,
+        call.base
+    ))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct RemoveFile {
+    /// Its id
+    file: String,
+}
+
+fn remove_file(call: &Call, args: RemoveFile) -> Result<String> {
+    attachments::remove(call.app, call.actor, call.ws, &args.file)?;
+    Ok("removed".into())
 }

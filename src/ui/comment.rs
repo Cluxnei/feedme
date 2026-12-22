@@ -24,13 +24,29 @@ pub fn comment(
     }
 }
 
-/// Posts `body` to `action`. Keep it out of live regions.
-pub fn comment_form(lang: Language, action: &str, csrf: &str) -> Html {
+/// Posts `body` and `images`, of up to `max_file` bytes each, to `action`. Keep it out of live regions.
+/// assets/live.js also takes images that are pasted or dropped, and says before sending when they are
+/// too much.
+pub fn comment_form(lang: Language, action: &str, csrf: &str, max_file: u64) -> Html {
+    let mb = max_file / (1024 * 1024);
+    let all = 4 * mb;
     html! {
-        form.comment-form method="post" action=(action) {
+        form.comment-form method="post" action=(action) enctype="multipart/form-data" {
             (csrf_field(csrf))
             textarea name="body" rows="3" maxlength="20000" required aria-label=(lang.pick("Comment", "Comentário"))
                      placeholder=(lang.pick("Write a comment (markdown)", "Escreva um comentário (markdown)")) {}
+            label {
+                (lang.pick(
+                    "Images: choose, paste or drop them",
+                    "Imagens: escolha, cole ou arraste para cá",
+                ))
+                input type="file" name="images" multiple accept="image/png,image/jpeg,image/webp,image/gif"
+                      data-max=(max_file)
+                      data-too-large=(lang.pick(
+                          format!("Each image can have up to {mb} MB, and all of them {all} MB."),
+                          format!("Cada imagem pode ter até {mb} MB, e todas juntas {all} MB."),
+                      ));
+            }
             button.primary { (lang.pick("Comment", "Comentar")) }
         }
     }
@@ -46,7 +62,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
                 "Yes. This is how `throttle.rs` does it:\n\n- 5 per user and address\n- 30 per address",
                 "Sim. Ficou assim em `throttle.rs`:\n\n- 5 por usuário e endereço\n- 30 por endereço",
             )), ago(4), true))
-            (comment_form(lang, "#", ""))
+            (comment_form(lang, "#", "", 10 * 1024 * 1024))
         },
     )]
 }

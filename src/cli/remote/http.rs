@@ -1,6 +1,6 @@
 //! The one HTTP client: a server's JSON API, and its stream of events.
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::net::IpAddr;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -8,7 +8,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use ureq::http::{Method, Request, Response, Uri, header};
 use ureq::tls::TlsConfig;
-use ureq::{Agent, Body};
+use ureq::{Agent, Body, SendBody};
 
 use super::failure::{Failure, OTHER, Result, USAGE};
 use super::output::Output;
@@ -18,6 +18,8 @@ const CONNECT: Duration = Duration::from_secs(10);
 const CALL: Duration = Duration::from_secs(30);
 /// The stream says something every 15 seconds. This long without a word, it is dead.
 const SILENCE: Duration = Duration::from_secs(40);
+/// For a whole file, which a slow connection takes long to send.
+const FILE: Duration = Duration::from_secs(10 * 60);
 const MAX_ANSWER: u64 = 64 * 1024 * 1024;
 
 /// An address that may be sent a token.
@@ -266,6 +268,53 @@ impl Client {
                 return Ok(json!({ "items": items, "next_cursor": null }));
             }
         }
+    }
+
+    /// Sends `size` bytes as they are.
+    pub fn upload(
+        &self,
+        path: &[&str],
+        query: &Query,
+        content: impl Read,
+        size: u64,
+    ) -> Result<Value> {
+        let path = [&["workspaces", self.workspace()?], path].concat();
+        let mut content = content;
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri(self.url(&path, query))
+            .header(header::AUTHORIZATION, &self.authorization)
+            .header(header::CONTENT_TYPE, "application/octet-stream")
+            .header(header::CONTENT_LENGTH, size)
+            // So that a refusal comes before the file is sent, and is read.
+            .header(header::EXPECT, "100-continue")
+            .body(SendBody::from_reader(&mut content))
+            .map_err(|error| Failure::usage(error.to_string()))?;
+        let request = self.agent.configure_request(request);
+        let request = request.timeout_global(Some(FILE)).build();
+        let answer = self.agent.run(request);
+        self.read(answer.map_err(|error| self.unreachable(&error))?)
+    }
+
+    /// The bytes at a path under the workspace.
+    pub fn download(&self, path: &[&str]) -> Result<impl Read + use<>> {
+        let path = [&["workspaces", self.workspace()?], path].concat();
+        let request = Request::builder()
+            .uri(self.url(&path, &[]))
+            .header(header::AUTHORIZATION, &self.authorization)
+            .body(())
+            .map_err(|error| Failure::usage(error.to_string()))?;
+        let request = self.agent.configure_request(request);
+        let request = request.timeout_global(Some(FILE)).build();
+        let answer = self.agent.run(request);
+        let answer = answer.map_err(|error| self.unreachable(&error))?;
+        if answer.status() != 200 {
+            return Err(match self.read(answer) {
+                Ok(_) => Failure::from_api(200, None),
+                Err(failure) => failure,
+            });
+        }
+        Ok(answer.into_body().into_reader())
     }
 
     /// The id of the latest event, 0 if there is none.

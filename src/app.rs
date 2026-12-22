@@ -2,9 +2,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use rusqlite::Connection;
-use tokio::sync::{broadcast, watch};
+use tokio::sync::{Semaphore, broadcast, watch};
 
 use crate::db::{Db, WriteTx};
+use crate::mcp::upload::Addresses;
 use crate::service::throttle::Throttle;
 use crate::{Error, Result};
 
@@ -15,6 +16,10 @@ pub struct Config {
     pub secure_cookies: bool,
     /// Take the client's address from the last `X-Forwarded-For` entry.
     pub trust_proxy: bool,
+    /// The most bytes of one attached file.
+    pub max_file: u64,
+    /// The most bytes of all the files of a workspace.
+    pub max_files_total: u64,
 }
 
 impl Config {
@@ -23,9 +28,14 @@ impl Config {
             database: database.into(),
             secure_cookies: false,
             trust_proxy: false,
+            max_file: 10 * 1024 * 1024,
+            max_files_total: 1024 * 1024 * 1024,
         }
     }
 }
+
+/// The memory for files on their way in, all together. The container of docs/operations.md has 384 MB.
+pub const UPLOADS_KB: u32 = 96 * 1024;
 
 /// What every service function takes. Cheap to clone.
 #[derive(Clone)]
@@ -39,6 +49,9 @@ struct Inner {
     changes: broadcast::Sender<Arc<str>>,
     shutdown: watch::Sender<bool>,
     login_throttle: Throttle,
+    /// A permit for each KB of the files being received, which are in memory until they are saved.
+    uploads: Arc<Semaphore>,
+    upload_addresses: Addresses,
 }
 
 impl App {
@@ -49,6 +62,8 @@ impl App {
             changes: broadcast::Sender::new(256),
             shutdown: watch::Sender::new(false),
             login_throttle: Throttle::default(),
+            uploads: Arc::new(Semaphore::new(UPLOADS_KB as usize)),
+            upload_addresses: Addresses::default(),
         })))
     }
 
@@ -94,6 +109,14 @@ impl App {
 
     pub fn shutdown_signal(&self) -> watch::Receiver<bool> {
         self.0.shutdown.subscribe()
+    }
+
+    pub(crate) fn uploads(&self) -> &Arc<Semaphore> {
+        &self.0.uploads
+    }
+
+    pub(crate) fn upload_addresses(&self) -> &Addresses {
+        &self.0.upload_addresses
     }
 
     pub(crate) fn login_throttle(&self) -> &Throttle {

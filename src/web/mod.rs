@@ -1,11 +1,13 @@
 //! The web UI, for people: server-rendered pages behind a session cookie. It reads; its only
-//! writes are logging in and out, commenting, and a cookie with the language.
+//! writes are logging in and out, commenting (with images, which are attached to the card), and a cookie
+//! with the language.
 
 mod activity;
 mod assets;
 mod board;
 mod design;
 mod error;
+mod files;
 mod language;
 mod live;
 mod login;
@@ -35,6 +37,7 @@ pub fn router() -> Router<App> {
         .merge(wiki::router())
         .merge(activity::router())
         .merge(search::router())
+        .merge(files::router())
         .merge(live::router())
         .merge(design::router())
         .merge(assets::router())

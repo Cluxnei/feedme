@@ -9,7 +9,7 @@ use super::failure::{Failure, Result};
 use super::http::{Client, Paging};
 use super::input::{Body, either, labels};
 use super::output::{Output, text, when, words};
-use super::show_list;
+use super::{attachment, show_list};
 
 /// How often to redo an edit that others keep getting ahead of.
 pub const ATTEMPTS: usize = 8;
@@ -132,6 +132,12 @@ pub enum Command {
         #[command(flatten)]
         saving: Saving,
     },
+    /// Attach files to a page: images, reports
+    Attach {
+        page: String,
+        #[command(flatten)]
+        files: attachment::Files,
+    },
     /// Change a page's slug. Links with the old one keep working
     Rename { page: String, slug: String },
     /// Set a page's labels, replacing the ones it has. None clears them
@@ -191,6 +197,9 @@ pub enum Command {
 
 pub fn run(command: Command, client: &Client, output: Output) -> Result<()> {
     let saved = match command {
+        Command::Attach { page, files } => {
+            return attachment::attach(client, output, ["pages", &page], files);
+        }
         Command::Tree => {
             let tree = client.fetch(&["tree"])?;
             output.show(&tree, |tree| {
@@ -551,7 +560,7 @@ fn describe(page: &Value) -> String {
             head += &format!("{name}: {value}\n");
         }
     }
-    head
+    head + &attachment::lines(page)
 }
 
 fn line(page: &Value) -> String {

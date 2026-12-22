@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode, header};
 use common::{PASSWORD, World, text};
+use feedme::service::attachments::{self, Owner, Upload};
 use feedme::service::board::boards;
 use feedme::service::board::cards::{self, CardPatch, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
@@ -295,6 +296,8 @@ fn may_be_shared(text: &str) -> bool {
         "admin",
         "feedme",
         "Design system",
+        // On the tiles of files.
+        "TXT",
         // A workspace's columns are its own data.
         "To do",
         "In progress",
@@ -406,6 +409,25 @@ fn furnish(w: &World) -> Vec<String> {
     };
     wiki::restore(app, root, "zz", &top, 1, how).unwrap();
     pages::link(app, root, "zz", &base, &top).unwrap();
+    let photo = image::DynamicImage::new_rgb8(400, 300);
+    let mut png = std::io::Cursor::new(Vec::new());
+    photo.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let png = png.into_inner();
+    for owner in [Owner::Card(base.clone()), Owner::Page(top.clone())] {
+        for (name, bytes) in [
+            ("zz photo.png", &png[..]),
+            ("zz log.txt", &[b'z'; 1_500_000]),
+        ] {
+            let upload = Upload::new(name, bytes.to_vec()).unwrap();
+            let file = attachments::attach(app, root, "zz", &owner, &upload)
+                .unwrap()
+                .file;
+            if let Owner::Card(card) = &owner {
+                let text = format!("![zz](attachment:{}) [zz](attachment:zz)", file.id);
+                comments::create(app, root, "zz", card, text).unwrap();
+            }
+        }
+    }
     wiki::archive(app, root, "zz", &old).unwrap();
     pages::link(app, root, "zz", &main, &child).unwrap();
 
@@ -557,12 +579,15 @@ async fn design_shows_either_language() {
         "api",
         "bug",
         "codex-api",
+        "LOG",
+        "PDF",
         "docker run -v feedme:/data -p 3000:3000 feedme",
         "feedme serve",
         "infra",
         "line",
         "login",
         "muted",
+        "server.log",
         "surface",
         "text",
         "throttle.rs",
@@ -636,6 +661,10 @@ async fn activity_sentences_are_whole_in_each_language() {
         ("card", "completed", card(moved), "completed X-1 Pix and moved it from A to B", "concluiu X-1 Pix, movido de A para B"),
         ("card", "claim_expired", card(json!({})), "went silent and lost X-1 Pix: the claim expired", "ficou sem sinal e perdeu X-1 Pix: o claim expirou"),
         ("card", "claim_expired", card(json!({"expired_at": "2026-12-01T00:00:00Z"})), "went silent and lost X-1 Pix: the claim expired 1 Dec 2026", "ficou sem sinal e perdeu X-1 Pix: o claim expirou 01/12/2026"),
+        ("card", "file_attached", card(json!({"file": "a.png"})), "attached a.png to X-1 Pix", "anexou a.png a X-1 Pix"),
+        ("card", "file_removed", card(json!({"file": "a.png"})), "removed the file a.png from X-1 Pix", "removeu o arquivo a.png de X-1 Pix"),
+        ("page", "file_attached", json!({"title": "P", "file": "a.png"}), "attached a.png to the page P", "anexou a.png à página P"),
+        ("page", "file_removed", json!({"title": "P", "file": "a.png"}), "removed the file a.png from the page P", "removeu o arquivo a.png da página P"),
         ("card", "commented", card(json!({})), "commented on X-1 Pix", "comentou em X-1 Pix"),
         ("card", "comment_edited", card(json!({})), "edited a comment on X-1 Pix", "editou um comentário em X-1 Pix"),
         ("card", "blocked", card(other.clone()), "marked X-1 Pix as blocked by X-2 QR", "marcou X-1 Pix como bloqueado por X-2 QR"),

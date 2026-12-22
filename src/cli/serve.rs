@@ -22,6 +22,16 @@ pub struct Args {
     /// Take client addresses from X-Forwarded-For. Set it only behind a proxy that writes it
     #[arg(long, env = "FEEDME_TRUST_PROXY", value_parser = BoolishValueParser::new())]
     trust_proxy: bool,
+    /// The most that one attached file can have, in MB
+    #[arg(long, env = "FEEDME_MAX_FILE_MB", value_name = "MB", default_value_t = 10,
+          value_parser = clap::value_parser!(u64).range(1..=100))]
+    max_file_mb: u64,
+    /// The most that all the files of a workspace can have together, in MB. 0 takes no files
+    ///
+    /// They are in the database, so each backup that is kept has them all again
+    #[arg(long, env = "FEEDME_MAX_FILES_TOTAL_MB", value_name = "MB", default_value_t = 1024,
+          value_parser = clap::value_parser!(u64).range(0..=1024 * 1024))]
+    max_files_total_mb: u64,
 }
 
 pub fn run(args: Args) -> anyhow::Result<()> {
@@ -30,6 +40,8 @@ pub fn run(args: Args) -> anyhow::Result<()> {
     let app = App::open(Config {
         secure_cookies: args.secure_cookies,
         trust_proxy: args.trust_proxy,
+        max_file: args.max_file_mb * 1024 * 1024,
+        max_files_total: args.max_files_total_mb * 1024 * 1024,
         ..Config::new(args.database.prepared()?)
     })
     .map_err(super::explain)?;

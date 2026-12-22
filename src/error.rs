@@ -24,6 +24,12 @@ pub enum Error {
     /// An edit made on a version that is no longer the current one.
     #[error("based on version {base}, but the current version is {current}")]
     Stale { base: i64, current: i64 },
+    /// More bytes than one request may bring.
+    #[error("{0}")]
+    TooLarge(String),
+    /// No room left for the workspace's files.
+    #[error("{0}")]
+    Full(String),
     #[error("too many attempts, try again in {retry_after} seconds")]
     RateLimited { retry_after: u64 },
     #[error("internal error")]
@@ -53,6 +59,8 @@ impl Error {
             Self::BadRequest(_) => "bad_request",
             Self::Invalid { .. } => "invalid",
             Self::Conflict(_) | Self::Stale { .. } => "conflict",
+            Self::TooLarge(_) => "too_large",
+            Self::Full(_) => "workspace_full",
             Self::RateLimited { .. } => "rate_limited",
             Self::Internal(_) => "internal",
         }
@@ -65,7 +73,8 @@ impl Error {
             Self::Forbidden(_) => 403,
             Self::BadRequest(_) => 400,
             Self::Invalid { .. } => 422,
-            Self::Conflict(_) | Self::Stale { .. } => 409,
+            Self::Conflict(_) | Self::Stale { .. } | Self::Full(_) => 409,
+            Self::TooLarge(_) => 413,
             Self::RateLimited { .. } => 429,
             Self::Internal(_) => 500,
         }
