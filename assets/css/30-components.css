@@ -64,6 +64,9 @@
 .login input { font-weight: 400; }
 .error { padding: 6px 8px; border: 1px solid var(--accent); border-radius: 4px; color: var(--accent); }
 
+/* Its border is enough to show the focus that a refusal takes. */
+.error:focus-visible { outline: none; }
+
 /* Forms: ui/form.rs */
 .panel { max-width: 640px; padding: 16px 0; border-top: 1px solid var(--line); }
 .panel > h2 { margin-bottom: 4px; }

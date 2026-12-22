@@ -147,7 +147,8 @@ Each call gives up after 30 seconds, 10 of them to connect.
 | `page versions`, `page backlinks PAGE` | |
 | `page diff PAGE` | `--from --to` |
 | `page restore PAGE VERSION` | `--base-version --summary` |
-| `board list`, `show`, `create`, `rename` | |
+| `board list`, `show`, `create`, `rename` | `list --archived` |
+| `board archive`, `board unarchive BOARD` | Not while an agent holds one of its cards, nor the only board |
 | `board prefix [PREFIX]` | Of new cards' keys. Setting it takes an admin |
 | `column create`, `rename`, `move`, `delete` | `--board`, if there are several; `create --kind todo\|doing\|done` |
 | `search WORDS…` | `--kind` |
