@@ -79,7 +79,8 @@ healthy() {
 wait_healthy() {
     local deadline=$((SECONDS + FEEDME_HEALTH_TIMEOUT)) good=0 status container
     container=$(compose ps -aq feedme) && [ -n "$container" ] || return 1
-    while [ "$SECONDS" -lt "$deadline" ]; do
+    # On a busy host the timeout can pass between good answers: a run of them is let finish.
+    while [ "$SECONDS" -lt "$deadline" ] || [ "$good" -gt 0 ]; do
         [ "$(docker inspect -f '{{.RestartCount}}' "$container")" = 0 ] || return 1
         status=0
         healthy "$1" || status=$?

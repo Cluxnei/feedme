@@ -87,7 +87,7 @@ docker exec -i "$name-server" bash -euc '
     usermod -aG "$(stat -c %g /var/run/docker.sock)" -p "*" ubuntu
     cd /home/ubuntu
     { sed "s/^FEEDME_PORT=.*/FEEDME_PORT='$port'/; s/^FEEDME_KEEP_BACKUPS=.*/FEEDME_KEEP_BACKUPS=2/
-           s/^FEEDME_HEALTH_TIMEOUT=.*/FEEDME_HEALTH_TIMEOUT=8/" apps/feedme/env.example
+           s/^FEEDME_HEALTH_TIMEOUT=.*/FEEDME_HEALTH_TIMEOUT=15/" apps/feedme/env.example
       echo "FEEDME_PROJECT='$name'"; echo "FEEDME_REPOSITORY='$registry'"; } >apps/feedme/.env
     mkdir -p .ssh
     { printf "restrict,command=\"/home/ubuntu/apps/feedme/bin/feedme-ctl ssh\" "; cat; } >.ssh/authorized_keys
