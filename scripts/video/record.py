@@ -8,8 +8,8 @@
 import argparse
 import importlib
 import pickle
+import re
 import sys
-import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -18,10 +18,11 @@ sys.dont_write_bytecode = True
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 from compose import FADE, Artist, Edit, Mp4, Webp, compose, contact_sheet  # noqa: E402
-from stage import FPS, ROOT, Stage  # noqa: E402
+from stage import FPS, ROOT, Stage, clock  # noqa: E402
 
 OUT = ROOT / "target/video"
 STEADY = 0.02  # More frames than this coming late, on a busy machine, and the film is made again.
+MAIN_AGENT = "ana-agent"  # The name that the page suggests to Ana.
 TEXTS = {"en": "texts.en", "pt-BR": "texts.pt_br"}
 
 
@@ -68,11 +69,10 @@ class Layout:
 
 def main_layout(text):
     return Layout(
-        size=(1920, 1080), view=(0, 0, 1920, 948), caption=(60, 940, 1800, 132), caption_font=48, font=19, zoom=1.2, scale=1.75, closest=1.75,
+        size=(1920, 1080), view=(0, 0, 1920, 948), caption=(60, 940, 1800, 132), caption_font=48, font=24, zoom=1.12, scale=1.75, closest=1.75,
         windows=[
-            Window("api-agent", (40, 36, 640, 430), "api-agent", True, 46, 16),
-            Window("web-agent", (40, 490, 640, 430), "web-agent", True, 46, 16),
-            Window("browser", (704, 36, 1176, 884), text.YOU, False, 46),
+            Window(MAIN_AGENT, (40, 36, 740, 884), MAIN_AGENT, True, 46, 18),
+            Window("browser", (804, 36, 1076, 884), text.YOU, False, 46),
         ])  # fmt: skip
 
 
@@ -116,21 +116,16 @@ class Take:
         """The next caption, after the last one had time to be read."""
         if self.said:
             at, last = self.said
-            time.sleep(max(0, at + 1.0 + len(last) / 17 - time.time()))
-        self.said = (time.time(), words)
+            clock.sleep(max(0, at + 1.0 + len(last) / 17 - clock.time()))
+        self.said = (clock.time(), words)
         self.edit.captions.append(self.said)
 
     def hold(self, seconds):
-        time.sleep(seconds)
+        clock.sleep(seconds)
 
     def look(self):
         """The camera goes back to everything."""
-        self.edit.look(time.time())
-
-    def close_up(self, name):
-        """The camera goes to one window, and the others fade out."""
-        x, y, w, h = self.window(name).frame
-        self.edit.look(time.time(), (x - 24, y - 24, w + 48, h + 48), alone=name)
+        self.edit.look(clock.time())
 
     def look_at_page(self, target=None):
         """The camera goes to the browser, in all its width: to its top, or as far down as a target needs."""
@@ -142,7 +137,7 @@ class Take:
             _, target_y, _, target_h = self.stage.box(target)
             bottom = self.window("browser").place[1] + (target_y + target_h) / self.edit.layout.scale + 40
             top = min(max(top, bottom - tall), y + h + 12 - tall)
-        self.edit.look(time.time(), (x - 12, top, w + 24, tall))
+        self.edit.look(clock.time(), (x - 12, top, w + 24, tall))
 
     def window(self, name):
         return next(window for window in self.edit.layout.windows if window.name == name)
@@ -168,55 +163,52 @@ def card(key):
 
 
 def main_film(take):
-    stage, text, say = take.stage, take.text, take.text.MAIN
-    first, blocked = stage.keys["first"], stage.keys["blocked"]
-    (stage.home / "api-agent" / text.FILE).write_text(text.PAGE_BODY + "\n")
-    page = stage.page
+    stage, text, say, page = take.stage, take.text, take.text.MAIN, take.stage.page
+    agent = MAIN_AGENT
+    (stage.home / agent / text.FILE).write_text(text.PAGE_BODY + "\n")
     yield
     take.say(say["open"])
-    take.hold(3)
+    take.hold(0.5)
+    stage.click("main a.button[href$='/connect']")
+    page.wait_for_selector("input[name=name]")
+    take.hold(0.2)
+    stage.click("main button.primary")
+    page.wait_for_selector(".wait")
+
+    take.say(say["code"])
+    take.look_at_page(".copy pre")
+    # With the first call in sight, so is the line with the code.
+    stage.bring(".wait")
+    take.look_at_page(".wait")
+    stage.click(".copy button", 0.6)
+    take.hold(1)
+    login = re.search(r"feedme login .*", page.locator(".copy pre").first.inner_text())[0].strip()
+
+    take.say(say["arrive"])
+    take.look()
+    stage.type_in({agent: login}, pause=0.4, seconds=1.2)
+    page.wait_for_selector(".wait.done")
+    take.hold(0.8)
+    stage.click("main a.button[href$='/board']")
+    page.wait_for_selector(".column")
+
+    take.say(say["plan"])
+    # The workspace is new, so the keys are known: the first letters of its name.
+    first, blocked = (f"{text.WORKSPACE[0][:3].upper()}-{n}" for n in (1, 2))
+    stage.type_in({agent: f'feedme card create "{text.CARD}" --body "{text.CARD_BODY}"'}, pause=0.2, seconds=1.7)
+    stage.type_in({agent: f'feedme card create "{text.BLOCKED}" --blocked-by {first}'}, pause=0.2, seconds=1.4)
+    stage.type_in({agent: f'feedme card create "{text.OTHER}"'}, pause=0.2, seconds=1)
+    stage.sees(".card", 3)
+    take.hold(0.5)
 
     take.say(say["claim"])
-    take.close_up("api-agent")
-    take.hold(0.6)
-    # Back in time to see the card move.
-    stage.type_in({"api-agent": "feedme card claim --next"}, pause=1.1, typed=take.look)
+    stage.type_in({agent: "feedme card claim --next"}, pause=0.3)
     page.wait_for_selector(f".card.working:has(.key:text-is('{first}'))")
-    take.hold(1.2)
+    take.hold(1.3)
 
-    take.say(say["second"])
-    stage.type_in({"web-agent": "feedme card claim --next"})
-    stage.sees(".card.working", 2)
-    take.hold(1)
-
-    take.say(say["blocked"])
-    take.look_at_page()
-    stage.point(card(blocked) + " .card-title")
-    take.hold(1.6)
-
-    take.say(say["wiki"])
-    take.look()
+    take.say(say["comment"])
     stage.click(card(first) + " .card-title", 0.4)
     page.wait_for_selector(".comment-form")
-    take.close_up("api-agent")
-    take.hold(0.6)
-    stage.clear("api-agent")
-    create = f'feedme page create "{text.PAGE}" --card {first} --body-file {text.FILE}'
-    stage.type_in({"api-agent": create}, pause=1.1, typed=take.look)
-    link = f"main a[href$='/{text.SLUG}']"
-    page.wait_for_selector(link)
-    take.hold(0.8)
-    take.say(say["read"])
-    stage.click(link)
-    page.wait_for_url(f"**/{text.SLUG}")
-    take.hold(0.3)
-    take.look_at_page()
-    take.hold(2.6)
-
-    back = f"main a[href*='/cards/{first}']"
-    stage.click(back)
-    page.wait_for_selector(".comment-form")
-    take.say(say["comment"])
     take.look_at_page(".comment-form")
     stage.click(".comment-form textarea", 0.3)
     stage.type(text.QUESTION)
@@ -225,31 +217,35 @@ def main_film(take):
     page.wait_for_selector(".comment")
     take.hold(0.8)
 
-    take.say(say["answer"])
-    take.close_up("api-agent")
+    take.say(say["wiki"])
+    take.look()
+    stage.clear(agent)
+    stage.type_in({agent: f"feedme card comments {first}"}, pause=0.3)
     take.hold(0.6)
-    stage.clear("api-agent")
-    stage.type_in({"api-agent": f"feedme card comments {first}"})
-    take.hold(1.2)
-    stage.type_in({"api-agent": f'feedme page replace {text.SLUG} --old "{text.UNDECIDED}" --new "{text.DECIDED}"'})
-    take.hold(0.3)
-    answer = f'feedme card comment {first} --body "{text.ANSWER}"'
-    stage.type_in({"api-agent": answer}, pause=1.1, typed=lambda: take.look_at_page(".comment-form"))
+    stage.type_in({agent: f'feedme page create "{text.PAGE}" --card {first} --body-file {text.FILE}'}, pause=0.3, seconds=1.4)
+    page.wait_for_selector(f"main a[href$='/{text.SLUG}']")
+    take.hold(0.4)
+    take.say(say["answer"])
+    stage.type_in({agent: f'feedme card comment {first} --body "{text.ANSWER}"'}, pause=0.3, seconds=1.4)
     stage.sees(".comment", 2)
+    link = f".comment a[href$='/{text.SLUG}']"
+    take.look_at_page(link)
+    stage.click(link)
+    page.wait_for_url(f"**/{text.SLUG}")
+    take.look_at_page()
     take.hold(2.4)
 
     take.look()
     stage.click("nav a[href$='/board']")
     page.wait_for_selector(card(first))
-    stage.clear("api-agent")
     take.say(say["done"])
-    stage.type_in({"api-agent": f"feedme card done {first}"}, pause=0.6)
+    stage.type_in({agent: f"feedme card done {first}"}, pause=0.4)
     page.wait_for_selector(f".column:nth-child(3) {card(first)}")
-    take.hold(1)
+    take.hold(0.6)
     take.say(say["ready"])
     take.look_at_page()
     stage.point(card(blocked) + " .card-title")
-    take.hold(2.8)
+    take.hold(2.4)
 
 
 def race_film(take):
@@ -340,7 +336,7 @@ class Film:
 
 FIRST_TWO, ALL = ([f".column:nth-child({n})" for n in numbers] for numbers in ((1, 2), (1, 2, 3)))
 FILMS = {
-    "main": Film(main_layout, main_film, (3, 2.2), end=4, sheet={"columns": 4, "every": 3, "width": 480}),
+    "main": Film(main_layout, main_film, (4, 2.2), end=4, sheet={"columns": 4, "every": 3, "width": 480}),
     "race": Film(race_layout, race_film, (1, 1.5), full=False, crop=(960, FIRST_TWO), end=3, sheet={"columns": 6, "every": 2, "width": 270}),
     "reply": Film(reply_layout, reply_film, (3, 4.6), end=3, sheet={"columns": 6, "every": 2, "width": 270}),
     "readme": Film(readme_layout, readme_film, (1, 1), full=False, crop=(972, ALL), end=0, themes=("light", "dark")),
@@ -361,7 +357,8 @@ def film(name, language, theme, feedme):
     windows = {window.name: window for window in layout.windows}
     raw = work / "take.mov"
     with Stage(feedme, language, theme, work) as stage, sync_playwright() as playwright:
-        board = set_up(stage, text, recipe.full)
+        # The main film begins before there is anything.
+        board = stage.serve_new(*text.WORKSPACE) if name == "main" else set_up(stage, text, recipe.full)
         width, height = (round(side * k) for side in windows["browser"].inside)
         zoom = layout.zoom * k
         agents = [window for window in layout.windows if window.agent]
@@ -398,7 +395,7 @@ def film(name, language, theme, feedme):
             window.source = (x, y - above, w, h)
         layout.display = (stage.size[0], stage.size[1] - above)
         filmed_at = stage.record(raw, above)
-        time.sleep(0.5)
+        clock.sleep(0.5)
         try:
             for _ in story:
                 pass
@@ -406,8 +403,8 @@ def film(name, language, theme, feedme):
             stage.picture(work / "failed.png")
             raise
         # The first frame is what sites show before the video plays: it has its caption already.
-        start, stop = edit.captions[0][0] + FADE, time.time()
-        time.sleep(0.2)
+        start, stop = edit.captions[0][0] + FADE, clock.time()
+        clock.sleep(0.2)
         late = stage.cut()
     (work / "take.pickle").write_bytes(pickle.dumps((filmed_at, edit, start, stop)))
     return late
@@ -451,9 +448,11 @@ def main():
     parser.add_argument("--language", choices=TEXTS, help="[default: both]")
     parser.add_argument("--theme", choices=("light", "dark"), help="of the README's [default: both]")
     parser.add_argument("--feedme", default=ROOT / "target/release/feedme", type=lambda path: Path(path).resolve())
+    parser.add_argument("--slow", type=int, default=1, metavar="N", help="on a busy machine: play and film the scene N times slower")
     parser.add_argument("--film-only", action="store_true", help="keep the take, without making the video")
     parser.add_argument("--compose-only", action="store_true", help="make the video again from the last take")
     options = parser.parse_args()
+    clock.slow = options.slow
     if unknown := set(options.films) - set(FILMS):
         parser.error(f"no such film: {', '.join(unknown)}")
     if not options.feedme.exists():
@@ -468,11 +467,18 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     # One after the other, to film steadily.
     for job in jobs:
+        steadiest, work = 1, OUT / "takes" / label_of(*job[:3])
         for take in range(1, 1 if options.compose_only else 4):
             late = film(*job)
             print(f"{label_of(*job[:3])}: take {take}, {late:.1%} of the frames came late", flush=True)
+            if late < steadiest:
+                steadiest = late
+                for file in ("take.mov", "take.pickle"):
+                    (work / file).replace(work / f"steadiest-{file}")
             if late <= STEADY:
                 break
+        for file in work.glob("steadiest-*"):
+            file.replace(work / file.name.removeprefix("steadiest-"))
     if not options.film_only:
         for job in jobs:
             finish(*job)
