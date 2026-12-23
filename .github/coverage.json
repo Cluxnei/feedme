@@ -1,0 +1,9 @@
+{
+  "floors": {
+    "src/api": 97.0,
+    "src/mcp": 94.0,
+    "src/service": 96.0,
+    "src/web": 95.0
+  },
+  "lowered": []
+}

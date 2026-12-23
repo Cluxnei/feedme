@@ -61,6 +61,13 @@ While you work, `cargo test --test board` runs one file of `tests/`.
 Workflows, the Dockerfile, `deploy/` and what else makes a release need the maintainer's approval
 ([CODEOWNERS](.github/CODEOWNERS)). [docs/operations.md](docs/operations.md#releasing) says how a release is made.
 
+### What the tests do not run
+
+*Coverage* runs apart from CI, and its summary says which lines of `src/` no test runs; every one is in the `coverage`
+file of that run. `src/service`, `src/api`, `src/mcp` and `src/web` each have a floor, in `.github/coverage.json`. It is
+there so that code without a test is noticed, not as a number to raise: a test that only runs lines proves nothing, and
+is not wanted. When a test would be one of those, lower the floor and say why in its `lowered` list.
+
 ## What goes in the changelog
 
 [CHANGELOG.md](CHANGELOG.md) is for people who use feedme. Do not edit it: write the entry in the pull request's

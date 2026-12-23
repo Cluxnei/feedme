@@ -140,6 +140,10 @@ impl Cli {
         command.args(args).env_clear();
         os::at_home(&mut command, &self.home);
         command.env("PATH", std::env::var_os("PATH").unwrap());
+        // Where what ran is counted, when coverage is measured.
+        if let Some(file) = std::env::var_os("LLVM_PROFILE_FILE") {
+            command.env("LLVM_PROFILE_FILE", file);
+        }
         for (name, value) in [("FEEDME_URL", &self.url), ("FEEDME_TOKEN", &self.token)] {
             if let Some(value) = value {
                 command.env(name, value);
