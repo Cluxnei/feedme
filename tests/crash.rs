@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use common::{World, serve_file};
 use feedme::service::Role;
 use feedme::service::board::mentions;
+use feedme::service::search;
 use feedme::{App, Config};
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
@@ -177,7 +178,7 @@ fn assert_whole(folder: &Path, saved: &[Saved]) {
             .unwrap()
     );
     db.execute(
-        "INSERT INTO search_fts (search_fts, rank) VALUES ('integrity-check', 1)",
+        "INSERT INTO search_words (search_words, rank) VALUES ('integrity-check', 1)",
         [],
     )
     .unwrap();
@@ -372,6 +373,7 @@ fn an_upgrade_that_is_killed_goes_on_where_it_was() {
     let finish = |file: &Path| {
         let app = App::open(Config::new(file)).unwrap();
         mentions::catch_up(&app).unwrap();
+        search::catch_up(&app).unwrap();
     };
 
     let start = Instant::now();
@@ -381,6 +383,7 @@ fn an_upgrade_that_is_killed_goes_on_where_it_was() {
     finish(&whole);
     let expected = contents(&whole);
     assert!(expected.contains("card_mentions_pending: 0 rows"));
+    assert!(expected.contains("search_pending: 0 rows"));
 
     // At a different moment of the start each time, from before the first migration to after the last.
     const MOMENTS: u32 = 12;

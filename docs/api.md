@@ -434,8 +434,8 @@ when one of the open ones is closed.
 
 ## Search
 
-Every word must match, the last one as a prefix; case and accents do not matter. `snippet` is plain
-text. A comment finds its card, and is searched by itself: words match when one comment has them all, or the
+Every word must match, the last one as a prefix, in any order. `snippet` is plain text, without the marks of
+markdown, around the words that were found. A comment finds its card, and is searched by itself: words match when one comment has them all, or the
 card's own title, description and labels do.
 
 ```json
@@ -443,6 +443,23 @@ card's own title, description and labels do.
 ```
 
 `slug` is a page's, and `null` for every other kind.
+
+Another spelling of a word finds it, whichever of the two is in the text. The same goes for the words of `q` in the list
+of cards:
+
+| | |
+|---|---|
+| Any language | Case, accents, full and half width, ligatures and the digits of each script: `configuracao` is `Configuração`, `lodz` is `Łódź`, `cai dat` is `cài đặt`, `ανοιξη` is `Άνοιξη`, `irmak` is `ırmak` |
+| German, Nordic, French | `ß` is `ss`, `ø` is `o`, `æ` is `ae`, `œ` is `oe` |
+| Russian, Ukrainian | `ё` is `е` and `ґ` is `г`. `й` and `ї` are letters of their own |
+| Arabic | Short vowels, the lengthening line and hamza do not matter; `أ إ آ` are `ا`, `ى` is `ي`, `ة` is `ه` |
+| Hindi | With or without nukta; `ँ` is `ं` |
+| Chinese, Japanese, Thai, Lao, Khmer, Burmese | Any part of a sentence is found, and one character is enough: `京都` finds `東京都` |
+| Korean | A noun with its particle, by the beginning of the word: `카드` finds `카드를` |
+
+What is not found: other forms of a word (`ran` for `run`), a part of a word that is not its beginning (`board` in
+`dashboard`, an Arabic word after its article `ال`), `groesse` for `Größe`, hiragana for katakana, simplified for
+traditional Chinese, and signs and emoji.
 
 ## Reports of abuse
 

@@ -490,10 +490,10 @@ def read(s):
 def check_filled(database):
     """The tests refuse a table without rows: it would prove nothing about an upgrade."""
     with contextlib.closing(sqlite3.connect(database)) as db:
-        sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'search_fts%'"
+        sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'search_fts%' AND name NOT LIKE 'search_words%'"
         tables = [name for (name,) in db.execute(sql)]
-        # The server empties this one once it has read the texts of an older database.
-        empty = [t for t in tables if t != "card_mentions_pending" and not db.execute(f"SELECT 1 FROM {t}").fetchone()]
+        # The server empties these once it has read the texts of an older database.
+        empty = [t for t in tables if t not in ("card_mentions_pending", "search_pending") and not db.execute(f"SELECT 1 FROM {t}").fetchone()]
     if empty:
         sys.exit(f"nothing is in {', '.join(empty)}: have `fill` use it")
 

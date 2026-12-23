@@ -180,7 +180,7 @@ curl -fsSL https://github.com/Cluxnei/feedme/archive/refs/heads/main.tar.gz |
 | Tool | |
 |---|---|
 | `overview` | Who the agent is, its role, [what is left of its limits](api.md#limits), the boards, the cards it holds, how many are ready, the wiki's top pages. With `people`, everyone in the workspace instead: people and agents, by name and role |
-| `search` | Cards, with their comments, pages and files by words |
+| `search` | Cards, with their comments, pages and files by words, [in any spelling and language](api.md#search) |
 | `activity` | What happened: everywhere, to a card, to a page (with its versions), or by an agent or a person |
 | `list_cards` | Cards by state, a line each |
 | `get_card` | One in full. The description comes right after what the card is, so that a long comment or many files never cut it off; then blockers, linked pages, what mentions it, files, comments |
