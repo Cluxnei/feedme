@@ -387,12 +387,12 @@ uk = "відкликано token {label} агента {agent}"
 [activity.connected_with_code_ending_token]
 # After the agent's name: it connected with the other way that the page offered. {label} is the name of a token
 en = "connected with a code, which ended its token {label}, never used"
-uk = "підключення за кодом, яке скасувало жодного разу не використаний token {label}"
+uk = "підключення за кодом; скасовано token {label}, яким жодного разу не скористалися"
 
 [activity.made_new_way_ending_token]
 # After a person's name. {label} is the name of a token
 en = "made a new way to connect {agent}, which ended the token {label}, never used"
-uk = "створено новий спосіб підключити агента {agent}, що скасувало жодного разу не використаний token {label}"
+uk = "створено новий спосіб підключити агента {agent}; скасовано token {label}, яким жодного разу не скористалися"
 
 [activity.suspended_without_end]
 en = "suspended {subject}"
@@ -1534,7 +1534,7 @@ uk = "Розмір"
 [files.attached_by]
 # A label on the page of a file, before what it says. After it comes the name of a person or an agent.
 en = "Attached by"
-uk = "Долучення"
+uk = "Хто долучив"
 
 [files.attached_to]
 # A label on the page of a file, before what it says. After it comes the key of a card or the address of a page.
@@ -2037,7 +2037,7 @@ uk = "Тут є token, і він залишився б у розмові."
 [connect.code_first_ends_this_token]
 # Beside the token. “Give it to your agent” is connect.give_to_your_agent
 en = "If your agent uses the code of “Give it to your agent” before this token is first used, this token ends."
-uk = "Якщо ваш агент використає код із «Передати це агенту» раніше, ніж уперше буде використано цей token, його буде скасовано."
+uk = "Цей token буде скасовано, якщо ваш агент скористається кодом із «Передати це агенту» раніше, ніж хтось уперше скористається самим token."
 
 [connect.your_agent]
 # Heading of the choice between Claude Code, Codex, Cursor and another.
@@ -3336,7 +3336,7 @@ uk = "За 90 днів"
 [admin.refused_files]
 # Heading of the files that the server did not take.
 en = "Refused"
-uk = "Відхилені"
+uk = "Відхилені файли"
 
 [admin.refused_files_hint]
 en = "Files that were not taken, by reason. Neither their names nor what was in them is kept."
@@ -3372,7 +3372,7 @@ uk = "Видалення файлу"
 
 [admin.remove_a_file_hint]
 en = "By its id, as a report or a workspace's admin gives it. You see its type and size, never its name or what is in it."
-uk = "За його id, який вказано в скарзі або який повідомляє адміністрація робочого простору. Видно лише тип і розмір, але не назву й не вміст."
+uk = "Файл шукають за id зі скарги або від адміністрації робочого простору. Видно лише тип і розмір, але не назву й не вміст."
 
 [admin.no_file_with_id]
 en = "There is no file with this id."
@@ -3406,7 +3406,7 @@ uk = "Файл"
 [admin.file_attached_by]
 # Label: a person or an agent, and when.
 en = "Attached by"
-uk = "Долучення"
+uk = "Хто й коли долучив"
 
 [admin.same_content]
 # Label: how many files have the same content as this one.
@@ -3433,7 +3433,7 @@ uk = "Видалення"
 
 [admin.remove_file_hint]
 en = "It is gone from its card or page at once, and its people see that the administration of the server removed it. They are not told why."
-uk = "Файл одразу зникає зі своєї картки чи сторінки, і там видно, що його видалила адміністрація сервера. Причину не повідомляють."
+uk = "Файл одразу зникає з картки чи сторінки, де він був, і там видно, що його видалила адміністрація сервера. Причину не повідомляють."
 
 [admin.remove_copies]
 # A button. {count} is 2 or more.
@@ -3675,7 +3675,7 @@ uk = "Максимум {number}, {day}"
 [overview.nothing_on_these_days]
 # In the place of at_most.
 en = "Nothing on these days"
-uk = "У ці дні нічого"
+uk = "У ці дні нічого не було"
 
 [overview.chart_label]
 # For who does not see the chart: {title} is its title, {summary} is at_most.
@@ -3729,7 +3729,7 @@ uk = "Як далеко просунулися нові агенти"
 
 [overview.steps_are_of]
 en = "Of the agents created in the period, within 30 days from then."
-uk = "З агентів, створених за період, протягом 30 днів після створення."
+uk = "Рахуються агенти, створені за період: що кожен встиг за 30 днів після створення."
 
 [overview.step]
 # Heading of a column.
@@ -3827,7 +3827,7 @@ uk = "Найповільніші"
 [overview.slowest_hint]
 # A stream is a connection that stays open.
 en = "However seldom they are used. Of a stream, only the time until it opens."
-uk = "Хоч би як рідко ними користувалися. Для потоку — лише час до його відкриття."
+uk = "Навіть ті, якими користуються рідко. Для потоку — лише час до його відкриття."
 
 [overview.refusals_met_most]
 # Heading of a table.
@@ -3875,7 +3875,7 @@ uk = "Застарілі версії CLI"
 [overview.older_than_server]
 # {version} is a number such as 1.1.0.
 en = "The server is {version}. These agents still ask with an older one."
-uk = "Версія сервера — {version}. Ці агенти досі звертаються зі старішою."
+uk = "Версія сервера — {version}. Ці агенти досі користуються старішою версією CLI."
 
 [overview.nobody_used]
 # Opens a list.
@@ -3917,7 +3917,7 @@ uk = "Завершено"
 [overview.claims_expired]
 # Heading of a column.
 en = "Claims expired"
-uk = "Прострочені закріплення"
+uk = "Прострочено"
 
 [overview.half_done_in]
 # Heading of a column of times: half of the cards were done in less than this.
@@ -4009,7 +4009,7 @@ uk = "Проблеми"
 [database.nothing_wrong]
 # Under what_is_wrong, if there is no problem.
 en = "Nothing that asks for anything."
-uk = "Нічого, що потребує дій."
+uk = "Ніщо не потребує дій."
 
 [database.disk_will_be_full]
 # A problem. What to know follows, as disk_at_this_pace.
@@ -4037,12 +4037,12 @@ uk = "Вільно {size}. Коли місце закінчиться, нічо�
 [database.log_does_not_shrink]
 # A problem. The write-ahead log is a file of SQLite (WAL) where changes go first.
 en = "The write-ahead log does not shrink."
-uk = "Write-ahead log не зменшується."
+uk = "Журнал WAL не зменшується."
 
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
 en = "It has {size}, where 4 MB is usual: something has been reading for very long."
-uk = "Його розмір {size} за звичних 4 МБ: щось читає дуже довго."
+uk = "Він займає {size} замість звичних 4 МБ: якесь читання триває дуже довго."
 
 [database.became_slow]
 # A problem. A statement is one of SQL.
@@ -4052,17 +4052,17 @@ uk = "Запит став повільним."
 [database.takes_and_took]
 # {now} and {before} are times, as “35 ms”. A statement of SQL comes after the colon.
 en = "It takes {now} on average, and took {before}:"
-uk = "У середньому він триває {now}, а тривав {before}:"
+uk = "У середньому він триває {now}, а раніше — {before}:"
 
 [database.changes_wait]
 # A problem.
 en = "Changes wait for each other."
-uk = "Записи чекають один на одного."
+uk = "Операції запису чекають одна на одну."
 
 [database.one_waited]
 # {time} is how long, as “2.1 s”.
 en = "One waited {time} in the last minutes. Only one is written at a time."
-uk = "За останні хвилини один із них чекав {time}. Одночасно виконується лише один запис."
+uk = "За останні хвилини одна з них чекала {time}. Одночасно виконується лише одна операція запису."
 
 [database.much_is_empty]
 # A problem. The file is the database.
@@ -4100,7 +4100,7 @@ uk = "Вільно на диску"
 [database.write_ahead_log]
 # A file of SQLite (WAL) where changes go first.
 en = "Write-ahead log"
-uk = "Write-ahead log"
+uk = "Журнал WAL"
 
 [database.log_not_in_file]
 # “It” is the write-ahead log.
@@ -4115,7 +4115,7 @@ uk = "Перезапуски журналу"
 [database.changes_written]
 # A number is beside it.
 en = "Changes written"
-uk = "Виконані записи"
+uk = "Операцій запису"
 
 [database.wait_to_write]
 # How long a change waits for its turn.
@@ -4130,7 +4130,7 @@ uk = "Час запису"
 [database.reading_now]
 # Two numbers are beside it, as “1 / 6”.
 en = "Reading now, and at most"
-uk = "Читають зараз і максимум"
+uk = "Читачів зараз і максимум"
 
 [database.mean_and_worst]
 # {mean} and {worst} are times, as “35 ms”.
@@ -4190,7 +4190,7 @@ uk = "Рядків у середньому"
 [database.slowest_in]
 # About a statement of SQL. {operation} is what the server was doing, as “GET /w/ws/board” or the name of a job.
 en = "Slowest in {operation}"
-uk = "Найповільніший раз: {operation}"
+uk = "Найповільніше виконання: {operation}"
 
 [database.goes_through]
 # About a statement of SQL: it reads this many rows of a table to find what it wants.
