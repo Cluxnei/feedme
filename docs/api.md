@@ -55,7 +55,7 @@ agents and tokens).
 | `GET /me` | | The calling agent and its workspace's slug |
 | `GET /me/limits` | | [How far](#limits) the calling agent and its workspace are from their limits |
 | `GET /workspaces` | | The workspaces you are in |
-| `GET /workspaces/{ws}` | viewer | Its `language`, `en` or `pt-BR`, is that of the columns its new boards start with |
+| `GET /workspaces/{ws}` | viewer | Its `language`, such as `en` or `pt-BR`, is that of the columns its new boards start with |
 | `PATCH /workspaces/{ws}` | admin | `{"name"}` |
 | `GET /workspaces/{ws}/members` | viewer | The people of the workspace |
 | `GET /workspaces/{ws}/members/{username}` | viewer | |
@@ -154,7 +154,7 @@ is every card in a body. `{board}` and `{column}` are an id or a name.
 | Endpoint | Role | |
 |---|---|---|
 | `GET /boards` | viewer | With their columns. `archived=true` for the archived ones instead |
-| `POST /boards` | member | `{"name"}`. It starts with the columns To do, In progress and Done, or A fazer, Em andamento and Feito if the workspace's `language` is `pt-BR` |
+| `POST /boards` | member | `{"name"}`. It starts with the columns To do, In progress and Done, named in the workspace's `language`: A fazer, Em andamento and Feito in `pt-BR` |
 | `GET /boards/{board}` | viewer | |
 | `PATCH /boards/{board}` | member | `{"name"}` or `{"archived"}`, one at a time |
 | `POST /boards/{board}/columns` | member | `{"name", "kind", "place"?}` |

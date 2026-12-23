@@ -43,9 +43,14 @@ fn change_words(lang: Language, change: Change) -> String {
     match change {
         Change::Percent(0) => say!(lang, overview::the_same).into(),
         Change::Percent(percent) => {
-            let sign = if percent > 0 { "+" } else { "" };
-            let number = format!("{sign}{}", lang.number(percent));
-            say!(lang, overview::percent, number = number)
+            // Before all of it, since Turkish has its percent sign first. Isolated, it stays there from right to left too.
+            let sign = if percent > 0 { "+" } else { "-" };
+            let number = lang.number(percent.abs());
+            let size = say!(lang, overview::percent, number = number);
+            match lang.direction() {
+                "rtl" => format!("\u{2066}{sign}{size}\u{2069}"),
+                _ => format!("{sign}{size}"),
+            }
         }
         Change::Before(before) => {
             say!(lang, overview::before, count = before)
@@ -184,4 +189,26 @@ pub fn samples(lang: Language) -> Vec<Sample> {
             days_chart(lang, say!(lang, overview::active_agents), &days),
         ),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sign_of_a_change_is_before_all_of_it() {
+        for (lang, more, less) in [
+            (Language::English, "+12%", "-1,234%"),
+            (Language::Turkish, "+%12", "-%1.234"),
+            (Language::French, "+12\u{a0}%", "-1\u{202f}234\u{a0}%"),
+            (
+                Language::Arabic,
+                "\u{2066}+\u{2068}12\u{2069}%\u{2069}",
+                "\u{2066}-\u{2068}1,234\u{2069}%\u{2069}",
+            ),
+        ] {
+            assert_eq!(change_words(lang, Change::Percent(12)), more);
+            assert_eq!(change_words(lang, Change::Percent(-1234)), less);
+        }
+    }
 }

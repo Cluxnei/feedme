@@ -1,11 +1,12 @@
 use axum::extract::{Query, State};
 use axum::{Router, routing::get};
 use maud::{Html, html};
+use serde::Deserialize;
 
 use std::collections::HashMap;
 
 use super::{Cx, WebResult, board, wiki};
-use crate::page::{Page, PageRequest};
+use crate::page::{MAX_LIMIT, Page, PageRequest};
 use crate::service::board::comments;
 use crate::service::events::{self, Event, EventActor, Filter};
 use crate::texts::{say, say_html};
@@ -30,12 +31,14 @@ async fn show(
     let list = load(&app, &cx, &filter, page).await?;
     let content = render(&cx, &filter, &list);
     let content = if newest {
-        live_region(&feed_url(&cx, "activity/feed", &filter, None), &[], content)
+        let oldest = list.events.items.last().map(|event| event.id.to_string());
+        let url = feed_url(&cx, "activity/feed", &filter, ("oldest", oldest.as_deref()));
+        live_region(&url, &[], content)
     } else {
         // An older page does not change.
         html! {
             (content)
-            p { a href=(feed_url(&cx, "activity", &filter, None)) { (back_to_latest(cx.lang)) } }
+            p { a href=(feed_url(&cx, "activity", &filter, NEWEST)) { (back_to_latest(cx.lang)) } }
         }
     };
     let whose = whose(&app, &cx, &filter).await?;
@@ -66,9 +69,29 @@ async fn whose(app: &App, cx: &Cx, filter: &Filter) -> WebResult<Option<EventAct
         .await?)
 }
 
-/// The newest page of the list alone, for the live region.
-async fn feed(State(app): State<App>, cx: Cx, Query(filter): Query<Filter>) -> WebResult<Html> {
-    let list = load(&app, &cx, &filter, PageRequest::default()).await?;
+#[derive(Deserialize)]
+struct Shown {
+    /// The last event that the page had when it was opened, by id.
+    oldest: Option<i64>,
+}
+
+/// The newest page of the list alone, for the live region. A longer one once more arrived than fits, or what somebody
+/// is reading down there would leave the page.
+async fn feed(
+    State(app): State<App>,
+    cx: Cx,
+    Query(filter): Query<Filter>,
+    Query(shown): Query<Shown>,
+) -> WebResult<Html> {
+    let mut list = load(&app, &cx, &filter, PageRequest::default()).await?;
+    let last = list.events.items.last().map(|event| event.id);
+    if list.events.next_cursor.is_some() && shown.oldest < last && shown.oldest.is_some() {
+        let longer = PageRequest {
+            limit: Some(MAX_LIMIT),
+            cursor: None,
+        };
+        list = load(&app, &cx, &filter, longer).await?;
+    }
     Ok(render(&cx, &filter, &list))
 }
 
@@ -112,12 +135,16 @@ pub(super) fn files_joined(event: &Event) -> Option<String> {
     Some(said.join(", "))
 }
 
-fn feed_url(cx: &Cx, path: &str, filter: &Filter, cursor: Option<&str>) -> String {
+/// Without a cursor.
+const NEWEST: (&str, Option<&str>) = ("cursor", None);
+
+/// `more` is one more parameter, if it has a value.
+fn feed_url(cx: &Cx, path: &str, filter: &Filter, more: (&str, Option<&str>)) -> String {
     let query: Vec<(&str, &str)> = [
         ("actor", filter.actor.as_deref()),
         ("subject_type", filter.subject_type.as_deref()),
         ("subject_id", filter.subject_id.as_deref()),
-        ("cursor", cursor),
+        more,
     ]
     .into_iter()
     .filter_map(|(name, value)| Some((name, value?)))
@@ -148,7 +175,7 @@ fn render(cx: &Cx, filter: &Filter, loaded: &Loaded) -> Html {
             }
         }))
         @if let Some(cursor) = &list.next_cursor {
-            p { a href=(feed_url(cx, "activity", filter, Some(cursor))) { (older(lang)) } }
+            p { a href=(feed_url(cx, "activity", filter, ("cursor", Some(cursor)))) { (older(lang)) } }
         }
     }
 }

@@ -1,6 +1,7 @@
 //! Which language somebody reads, and how it is written elsewhere. What it says is in texts.rs.
 
 use std::str::FromStr;
+use std::sync::LazyLock;
 
 use clap::ValueEnum;
 use clap::builder::PossibleValue;
@@ -60,10 +61,15 @@ impl Language {
     }
 }
 
-/// In the options of the command line: what a new board starts with is in these two.
+/// In the options of the command line, for the language of a workspace: `default_columns` has them all, but the made-up.
 impl ValueEnum for Language {
     fn value_variants<'a>() -> &'a [Self] {
-        &[Self::English, Self::Portuguese]
+        static REAL: LazyLock<Vec<Language>> = LazyLock::new(|| {
+            Language::known()
+                .filter(|language| !language.is_made_up())
+                .collect()
+        });
+        &REAL
     }
 
     fn to_possible_value(&self) -> Option<PossibleValue> {

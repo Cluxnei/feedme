@@ -22,8 +22,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / "scripts"))
-import demo_language  # noqa: E402
 
 OUT = ROOT / "site/captured/guides"
 FEEDME = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "target/debug/feedme").resolve()
@@ -211,9 +209,7 @@ class Story:
 
     def play(self):
         t = self.text
-        language = demo_language.founded_in(t["language"])
-        self.bash(None, f"feedme admin init --username ana --workspace {t['workspace']} --language {language}", "only for this capture\n")
-        demo_language.rename_in(self.tmp / "feedme.db", t["language"])
+        self.bash(None, f"feedme admin init --username ana --workspace {t['workspace']} --language {t['language']}", "only for this capture\n")
         for agent in ["codex-api", "claude-web", "gemini-docs"] + [f"agent-{n}" for n in range(1, 9)]:
             made = self.quiet(None, f"feedme admin create-agent --workspace {t['workspace']} --name {agent} --as ana")
             self.tokens[agent] = re.search(r"fdm_\S+", made)[0]

@@ -5,6 +5,7 @@
 //! leave, not even for the log.
 
 use std::fmt;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context, anyhow, bail};
@@ -19,8 +20,9 @@ use crate::time::Timestamp;
 /// How long a signed request is good for.
 const SIGNED: Duration = Duration::from_secs(60);
 const CONNECT: Duration = Duration::from_secs(5);
-/// For a whole call: a person is waiting for the answer.
-const CALL: Duration = Duration::from_secs(60);
+/// How many calls may be under way at once. Each keeps one of the 512 threads that tokio has for what blocks, and
+/// everything else needs those too: a service that hangs must not get them all.
+const CALLS: usize = 256;
 const MAX_LISTING: u64 = 16 * 1024 * 1024;
 
 /// How to reach a bucket.
@@ -35,6 +37,14 @@ pub struct S3 {
     pub path_style: bool,
     pub access_key: String,
     pub secret_key: String,
+    /// How long the service may say nothing, or take none of what it is sent: `SILENCE`, but in tests.
+    pub silence: Duration,
+}
+
+impl S3 {
+    /// A person is waiting for the answer. It is no limit for a whole call: a large file on a slow line takes what it
+    /// takes, as long as it moves.
+    pub const SILENCE: Duration = Duration::from_secs(15);
 }
 
 impl fmt::Debug for S3 {
@@ -52,6 +62,16 @@ pub struct Client {
     credentials: Credentials,
     prefix: String,
     agent: ureq::Agent,
+    calls: AtomicUsize,
+}
+
+/// A call under way, until it is dropped.
+struct Call<'a>(&'a AtomicUsize);
+
+impl Drop for Call<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 impl Client {
@@ -82,11 +102,25 @@ impl Client {
             agent: crate::cli::http_agent()
                 .max_redirects(0)
                 .max_redirects_will_error(false)
+                .timeout_resolve(Some(CONNECT))
                 .timeout_connect(Some(CONNECT))
-                .timeout_global(Some(CALL))
+                .timeout_per_read(Some(settings.silence))
+                .timeout_per_write(Some(settings.silence))
                 .build()
                 .new_agent(),
+            calls: AtomicUsize::new(0),
         })
+    }
+
+    /// Before every request, and kept until its answer was read.
+    fn begin(&self) -> Result<Call<'_>> {
+        let call = Call(&self.calls);
+        if self.calls.fetch_add(1, Ordering::Relaxed) >= CALLS {
+            return Err(StoreError::Failed(anyhow!(
+                "too many calls wait for the S3 service"
+            )));
+        }
+        Ok(call)
     }
 
     fn name(&self, key: &str) -> Result<String> {
@@ -117,6 +151,7 @@ fn read(answer: Response<Body>, limit: u64) -> Result<Vec<u8>> {
 
 impl Store for Client {
     fn put(&self, key: &str, bytes: &[u8]) -> Result<()> {
+        let _call = self.begin()?;
         let name = self.name(key)?;
         let url = self
             .bucket
@@ -131,6 +166,7 @@ impl Store for Client {
     }
 
     fn get(&self, key: &str, range: Option<(u64, u64)>) -> Result<Vec<u8>> {
+        let _call = self.begin()?;
         let name = self.name(key)?;
         let url = self
             .bucket
@@ -156,6 +192,7 @@ impl Store for Client {
     }
 
     fn delete(&self, key: &str) -> Result<()> {
+        let _call = self.begin()?;
         let name = self.name(key)?;
         let url = self
             .bucket
@@ -168,6 +205,7 @@ impl Store for Client {
     }
 
     fn exists(&self, key: &str) -> Result<bool> {
+        let _call = self.begin()?;
         let name = self.name(key)?;
         let url = self
             .bucket
@@ -191,6 +229,7 @@ impl Store for Client {
                 list.with_continuation_token(&**token);
             }
             let url = list.sign(SIGNED);
+            let _call = self.begin()?;
             let answer = read(answered(self.agent.get(url.as_str()).call())?, MAX_LISTING)?;
             let text = String::from_utf8(answer).map_err(|_| unreadable())?;
             let page = ListObjectsV2::parse_response(&text).map_err(|_| unreadable())?;
@@ -230,6 +269,7 @@ mod tests {
             path_style: true,
             access_key: "AN-ID".into(),
             secret_key: "A-SECRET".into(),
+            silence: S3::SILENCE,
         };
         let debug = format!("{settings:?}");
         assert!(
@@ -246,5 +286,28 @@ mod tests {
         for key in ["", "a//b", "../a", "a/..", "a/.b", "a b"] {
             assert!(client.name(key).is_err(), "{key}");
         }
+    }
+
+    #[test]
+    fn only_so_many_calls_wait_at_once() {
+        let client = Client::new(&S3 {
+            endpoint: "http://127.0.0.1:9".into(),
+            region: "auto".into(),
+            bucket: "files".into(),
+            prefix: String::new(),
+            path_style: true,
+            access_key: "id".into(),
+            secret_key: "secret".into(),
+            silence: S3::SILENCE,
+        })
+        .unwrap();
+        let mut calls: Vec<_> = (0..CALLS).map(|_| client.begin().unwrap()).collect();
+        for _ in 0..2 {
+            let error = client.get("a/b", None).unwrap_err();
+            assert!(format!("{error:?}").contains("too many"), "{error:?}");
+        }
+        calls.pop();
+        let error = client.get("a/b", None).unwrap_err();
+        assert!(format!("{error:?}").contains("cannot be reached"));
     }
 }
