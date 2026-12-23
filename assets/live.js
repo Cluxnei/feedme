@@ -61,6 +61,12 @@
         if (before.scrollLeft || before.scrollTop) scrolled.push([node, before.scrollLeft, before.scrollTop]);
       }
     }
+    // Wide code and tables have no id.
+    for (const node of template.content.querySelectorAll('pre, table')) {
+      const before = [...region.querySelectorAll('pre, table')].find(
+        (old) => old.scrollLeft && old.isEqualNode(node));
+      if (before) scrolled.push([node, before.scrollLeft]);
+    }
     // A focused link or button keeps the focus if its replacement can be told by its address.
     const focused = region.contains(document.activeElement) && document.activeElement;
     const [id, href] = focused ? [focused.id, focused.getAttribute('href')] : [];
