@@ -4,7 +4,7 @@
     scripts/record-release.py v1.0.0     # once a release is out: add its checksum below first, and commit the result
 
 It downloads the release's own binary, checks it against the checksum below, and uses it as people and agents do:
-`feedme admin`, the API, MCP and a comment from the web. tests/released/<version>/ then has:
+`feedme admin`, the API, MCP and a comment from the web, with an antivirus of its own for 1.2.0 and later. tests/released/<version>/ then has:
 
     feedme.db.gz     the database it left behind
     journal.json.gz  every request, in order, with its answer; the tokens; and the files, if it had any
@@ -25,11 +25,14 @@ import http.client
 import io
 import json
 import re
+import socketserver
 import sqlite3
 import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
+import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -40,6 +43,7 @@ CHECKSUMS = {
     "v0.1.0": "ab2478995d7dedf25fd45c370dbd67d12bab9712fb16cc49c0e94ccd739c5672",
     "v1.0.0": "b0bea9b3e9ca7614b52231954bfe57ad7317c24c953bd1b0452dd8991ef1b820",
     "v1.1.0": "554b5bab0abbe5eeda8a0913c023eb106443eff6f2c175a27891426c6db25bee",
+    "v1.2.0": "68373b3ec0fdde97e0f6b2640d91a4ed9b63dddb9966bd16a38d05e593ea2264",
 }
 OUT = Path(__file__).resolve().parent.parent / "tests" / "released"
 PASSWORD = "correct horse battery"
@@ -65,10 +69,41 @@ def download(version, folder):
     return path
 
 
+# What the antivirus below finds. Nothing that a real one would.
+INFECTED = b"feedme record-release: pretend that this is infected"
+
+
+class Clamd(socketserver.StreamRequestHandler):
+    """As much of ClamAV's protocol as feedme speaks."""
+
+    def handle(self):
+        command = b""
+        while not command.endswith(b"\0"):
+            command += self.rfile.read(1) or b"\0"
+        if command == b"zPING\0":
+            return self.wfile.write(b"PONG\0")
+        content = b""
+        while size := int.from_bytes(self.rfile.read(4), "big"):
+            content += self.rfile.read(size)
+        found = b"Feedme.Test FOUND" if INFECTED in content else b"OK"
+        self.wfile.write(b"stream: " + found + b"\0")
+
+
+@contextlib.contextmanager
+def antivirus():
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), Clamd) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            yield f"127.0.0.1:{server.server_address[1]}"
+        finally:
+            server.shutdown()
+
+
 class Server:
     """The release, running, and the journal of what it was asked."""
 
-    def __init__(self, binary, folder):
+    def __init__(self, binary, folder, version):
+        self.version, self.clamav = version, None
         self.binary, self.database = binary, folder / "feedme.db"
         self.tokens, self.journal, self.banned = {}, [], []
 
@@ -83,6 +118,8 @@ class Server:
     def running(self):
         command = [self.binary, "serve", "--db", self.database, "--listen", "127.0.0.1:0"]
         environment = {"RUST_LOG": "info", "NO_COLOR": "1"}
+        if self.clamav:
+            environment["FEEDME_CLAMAV"] = self.clamav
         process = subprocess.Popen(command, stdout=subprocess.PIPE, text=True, env=environment)
         try:
             self.address = process.stdout.readline().split("http://")[1].strip()
@@ -102,6 +139,37 @@ class Server:
         headers = {"Authorization": f"Bearer {self.tokens['maestro']}"}
         response, _ = self.send("GET", "/api/v1/workspaces/casa/attachments", headers=headers)
         return response.status == 200
+
+    def refused_file(self, who, path, content):
+        """Attaches what is not taken. Not for the journal: no sample of a refused file goes into the repository."""
+        headers = {"Authorization": f"Bearer {self.tokens[who]}"}
+        response, text = self.send("POST", "/api/v1" + path, content, headers)
+        if not 400 <= response.status < 500:
+            sys.exit(f"{who} {path}: {response.status}, not refused: {text.decode()}")
+
+    def introduce(self, who):
+        """A client says its name when it connects to MCP. Its answer has the version, which no replay has."""
+        headers = {
+            "Authorization": f"Bearer {self.tokens[who]}",
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        }
+        client = {"name": "record-release", "version": "1"}
+        params = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": client}
+        message = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": params})
+        response, text = self.send("POST", "/mcp", message, headers)
+        if response.status != 200:
+            sys.exit(f"{who} cannot connect to MCP: {response.status} {text.decode()}")
+
+    def wait_for_counts(self):
+        """The server counts what happened from the events when it starts, and then only every minute."""
+        tables = ["overview_read", "overview_work", "overview_agent_steps", "overview_days"]
+        deadline = time.monotonic() + 30
+        with contextlib.closing(sqlite3.connect(self.database)) as db:
+            while not all(db.execute(f"SELECT 1 FROM {table}").fetchone() for table in tables):
+                if time.monotonic() > deadline:
+                    sys.exit("the overview was not counted")
+                time.sleep(0.1)
 
     def call(self, who, method, path, body=None, status=200, content=None, final=False):
         """Asks the API as an agent. Another status than the expected one means that this script is wrong."""
@@ -173,10 +241,14 @@ def fill(s):
         printed = s.admin("create-agent", "--workspace", workspace, "--name", name, "--role", role, "--as", "ana")
         s.tokens[name] = re.search(r"fdm_\S+", printed)[0]
 
-    with s.running():
-        write(s)
-        # Again at the end, when nothing changes any more: what an upgrade has to find as it was.
-        read(s)
+    with antivirus() if s.version >= (1, 2) else contextlib.nullcontext() as s.clamav:
+        with s.running():
+            write(s)
+            # Again at the end, when nothing changes any more: what an upgrade has to find as it was.
+            read(s)
+        if s.version >= (1, 2):
+            with s.running():
+                s.wait_for_counts()
 
 
 def write(s):
@@ -324,6 +396,36 @@ def write(s):
         s.admin("ban", "mallory", "--reason", "Spam", "--note", "Twice", "--as", "ana")
         s.banned.append("mallory")
 
+    # What came with 1.2.0: cards that cite others, addresses in any script, a release that goes back, and files
+    # that are marked or refused.
+    if s.version >= (1, 2):
+        cites = card("claude", "Follow up", description=f"After {login}, and before {schema}. Not CASA-999 yet.")
+        call("codex", "POST", f"/cards/{cites}/comments", {"body": f"Same cause as {search}."}, 201)
+        page("claude", "Настройка сервера", f"Сначала {login}, потом {cites}. См. [[queue]].", place="loose")
+        page("codex", "Addresses", "See [[настройка-сервера]].")
+        call("codex", "GET", f"/cards/{login}/mentions")
+        s.introduce("codex")
+        s.tool("codex", "get_card", {"card": login})
+
+        call("maestro", "POST", f"/boards/{board['id']}/columns", {"name": "Next", "kind": "todo"}, 201)
+        queued = card("codex", "Back where it was", column="Next")
+        call("claude", "POST", "/cards/claim", {"card": queued})
+        call("claude", "POST", f"/cards/{queued}/release")
+        call("claude", "GET", f"/cards/{queued}")
+
+        files = f"/cards/{cites}/attachments"
+        pdf = b"%PDF-1.4\n1 0 obj<</OpenAction<</S/JavaScript/JS(1)>>>>endobj\n%%EOF\n"
+        marked = call("codex", "POST", f"{files}?name=form.pdf", content=pdf, status=201)
+        web = call("codex", "POST", f"{files}?name=page.html", content=b"<html><body>hi</body></html>\n", status=201)
+        script = call("codex", "POST", f"{files}?name=build.ps1", content=b"Write-Output built\n", status=201)
+        if not (marked.get("marks") and web.get("marks")):
+            sys.exit(f"the files are not marked: {marked} {web} {script}")
+        # The first bytes of a Linux program, and nothing that runs.
+        s.refused_file("codex", casa + f"{files}?name=tool", b"\x7fELF\x02\x01\x01\x00" + bytes(60))
+        s.refused_file("codex", casa + f"{files}?name=notes.txt", INFECTED)
+        report = {"type": "file", "id": marked["id"], "reason": "It asks for a password"}
+        call("olheiro", "POST", "/reports", report, 201)
+
     # The other workspace, whose content is nobody's business here.
     s.call("vendas", "POST", "/workspaces/loja/cards", {"title": "Sell more"}, 201)
     s.call("vendas", "POST", "/workspaces/loja/pages", {"title": "Prices", "body": "secret queue"}, 201)
@@ -353,6 +455,8 @@ def read(s):
                 get(f"{root}/cards/{card['key']}", who)
                 get(f"{root}/cards/{card['id']}/comments", who)
                 get(f"{root}/events?subject_id={card['id']}", who)
+                if s.version >= (1, 2):
+                    get(f"{root}/cards/{card['key']}/mentions", who)
             for page in get(f"{root}/pages?limit=100{archived}", who)["items"]:
                 name = f"{root}/pages/{page['slug']}"
                 for path in ["", "?view=outline", "/backlinks", "/versions", "/diff"]:
@@ -383,13 +487,25 @@ def read(s):
     get(f"{casa}/cards?limit=2&cursor={first['next_cursor']}")
 
 
+def check_filled(database):
+    """The tests refuse a table without rows: it would prove nothing about an upgrade."""
+    with contextlib.closing(sqlite3.connect(database)) as db:
+        sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'search_fts%'"
+        tables = [name for (name,) in db.execute(sql)]
+        # The server empties this one once it has read the texts of an older database.
+        empty = [t for t in tables if t != "card_mentions_pending" and not db.execute(f"SELECT 1 FROM {t}").fetchone()]
+    if empty:
+        sys.exit(f"nothing is in {', '.join(empty)}: have `fill` use it")
+
+
 def save(s, out):
-    out.mkdir(parents=True, exist_ok=True)
     # SQLite's own backup makes one file of the database and its log.
     copy = s.database.with_name("copy.db")
     with contextlib.closing(sqlite3.connect(s.database)) as live, contextlib.closing(sqlite3.connect(copy)) as target:
         live.backup(target)
         target.execute("PRAGMA journal_mode = DELETE")
+    check_filled(copy)
+    out.mkdir(parents=True, exist_ok=True)
     folder = s.database.parent / "files"
     files = {
         file.relative_to(folder).as_posix(): base64.b64encode(file.read_bytes()).decode()
@@ -413,7 +529,8 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
         binary = arguments.binary.resolve() if arguments.binary else download(arguments.version, folder)
-        server = Server(binary, folder)
+        version = tuple(int(number) for number in arguments.version[1:].split("."))
+        server = Server(binary, folder, version)
         fill(server)
         save(server, OUT / arguments.version)
 

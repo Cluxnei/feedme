@@ -151,6 +151,9 @@ const CHANGED_ON_PURPOSE: &[(&str, &str)] = &[
     ("search_entries", "body"),
 ];
 
+/// Only a migration fills these, and the server empties them as soon as it runs: no release leaves a row in them.
+const EMPTIED_BY_THE_SERVER: &[&str] = &["card_mentions_pending"];
+
 #[test]
 fn a_database_of_every_release_is_upgraded_with_everything_in_it() {
     for release in releases() {
@@ -165,7 +168,7 @@ fn a_database_of_every_release_is_upgraded_with_everything_in_it() {
                 columns.retain(|column| !CHANGED_ON_PURPOSE.contains(&(&table, column)));
                 let rows = rows(&old, &table, &columns);
                 assert!(
-                    !rows.is_empty(),
+                    !rows.is_empty() || EMPTIED_BY_THE_SERVER.contains(&table.as_str()),
                     "{name}: {table} is empty, and so proves nothing"
                 );
                 (table, columns, rows)
@@ -193,6 +196,16 @@ fn a_database_of_every_release_is_upgraded_with_everything_in_it() {
 
 // ---- Asking again ----
 
+/// A slug keeps the letters of any script, and an address has them as `%XX`.
+fn encoded(path: &str) -> String {
+    path.bytes()
+        .map(|byte| match byte {
+            0..128 => char::from(byte).to_string(),
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
+}
+
 async fn ask(router: &Router, token: &str, entry: &Value) -> (StatusCode, Value) {
     let path = entry["path"].as_str().unwrap();
     let body = match (&entry["content"], &entry["body"]) {
@@ -202,7 +215,7 @@ async fn ask(router: &Router, token: &str, entry: &Value) -> (StatusCode, Value)
     };
     let request = Request::builder()
         .method(entry["method"].as_str().unwrap())
-        .uri(format!("/api/v1{path}"))
+        .uri(format!("/api/v1{}", encoded(path)))
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
         .header(header::CONTENT_TYPE, "application/json")
         .body(body)

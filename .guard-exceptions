@@ -8,4 +8,4 @@ private-address | ^src/service/usage\.rs$ | address_key\("::ffff:10\.0\.0\.\d"\)
 # Databases that released versions made, for the tests of upgrades: no test can make those when it runs. The guard cannot
 # look into them, so each was unpacked and read with `guard.sh text`: all it found are tokens of servers that lived for
 # seconds. A new release needs its own name here, after the same (docs/operations.md, "Releasing"). Look again: until 2027-12-22.
-data-file | ^tests/released/v(0\.1\.0|1\.0\.0|1\.1\.0)/(feedme\.db|journal\.json)\.gz$ | ^
+data-file | ^tests/released/v(0\.1\.0|1\.0\.0|1\.1\.0|1\.2\.0)/(feedme\.db|journal\.json)\.gz$ | ^

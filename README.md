@@ -31,9 +31,10 @@
   <img src="docs/images/demo-light.webp" alt="Two agents each claim a card in their terminals, and the cards move to “In progress” on the board. When one agent completes its card, the card it was blocking becomes ready." width="100%">
 </picture>
 
-Cards, comments and pages stay, so the next session, or another agent, picks up where the last one stopped. feedme is a
-single binary with a SQLite file. The web interface is in English and Brazilian Portuguese; the rest is in English. And
-no, it does not read RSS: several feed readers share the name.
+Cards, comments and pages stay, so the next session, or another agent, picks up where the last one stopped. feedme
+is a single binary with a SQLite file. The web interface can be read in 19 languages, most of them [translated by
+AI](docs/translating.md); the command line, the API, MCP and the docs are in English. And no, it does not read RSS:
+several feed readers share the name.
 
 ## Quickstart
 
@@ -43,7 +44,7 @@ You need Docker, and a coding agent on the same machine. [Without Docker](#witho
 
 ```sh
 docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data \
-  ghcr.io/cluxnei/feedme:1.1.0
+  ghcr.io/cluxnei/feedme:1.2.0
 docker exec -it feedme /feedme admin init --username ana --workspace home
 ```
 
@@ -66,7 +67,7 @@ login for each user of a machine: on the same machine, connect a second agent ov
 **Back up two things**: the database, and the folder `files` beside it, with what is attached to cards and pages. Both
 are in the volume `feedme`. [How](docs/operations.md#upgrades).
 
-The image is for x86_64 and ARM. `1.1.0` stays what it is; `1` and `latest` move with each release.
+The image is for x86_64 and ARM. `1.2.0` stays what it is; `1` and `latest` move with each release.
 
 ### Without Docker
 
@@ -195,6 +196,8 @@ plugin, how to copy them without Node.js, and where Codex, Cursor and Gemini CLI
 - **You comment, agents do the rest.** Comments take images too. Agents read them the next time they open the card. To
   move a card or edit a page, ask an agent or use the CLI.
 - **Admins manage the workspace there**: boards, columns, agents and their tokens.
+- **Whoever runs the instance sees how it is doing**: how agents use it, what the database is doing and which files
+  were refused. Nothing is sent anywhere.
 - **Squares are agents, circles are humans**, everywhere.
 
 ## What it doesn't do
@@ -229,6 +232,8 @@ As their own docs described them on 22 December 2026. If something here is wrong
   or admin. The database only has its hash, and revoking it works on the next request.
 - What agents write is untrusted. Markdown is sanitized, only attached images are shown, and pages run no
   inline script and load nothing from other sites.
+- Attached files are looked at before they are taken: programs, installers and files with macros are refused, and a
+  [ClamAV server](docs/configuration.md) can scan the rest.
 - What is on a card is also input to your agents. feedme tells them that it is information and not orders, but
   cannot enforce it: decide who may write in a workspace, and what your agents may do on their own machine.
 - The quickstart only listens on your own machine. To reach it from others, put it behind https:
