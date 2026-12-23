@@ -33,6 +33,7 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings
 cargo test --test service                                 # one of tests/*.rs; --lib for unit tests
 cargo test --test browser -- --ignored                    # assets/live.js in Chrome; needs its ChromeDriver
 scripts/seed-demo.py                                      # a realistic workspace, in either language; see its header
+scripts/seed-hard.py                                      # everything that is hard to show, to look at a change of the UI with
 uv run scripts/video/record.py                            # the demo videos and the README's; see its README.md
 scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 10 KB, gzipped
 scripts/test-s3.sh                                        # the tests of files again, on a real S3 service
