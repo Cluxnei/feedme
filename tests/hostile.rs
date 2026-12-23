@@ -367,6 +367,27 @@ fn no_markdown_becomes_markup_that_does_something() {
     assert!(cards > 500, "nor mention cards: {cards}");
 }
 
+/// As many footnotes as a page holds.
+#[test]
+fn a_page_of_nothing_but_footnotes_is_shown() {
+    const MOST: usize = 512 * 1024;
+    let write = |count: usize| {
+        let refers: String = (0..count).map(|n| format!("[^{n}] ")).collect();
+        let notes: String = (0..count).map(|n| format!("[^{n}]: x\n\n")).collect();
+        (format!("{refers}\n\n{notes}"), notes)
+    };
+    let (all, loose) = write(24_000);
+    assert!(
+        all.len() < MOST && all.len() > MOST * 9 / 10,
+        "{}",
+        all.len()
+    );
+    // There, its place, and back. How long the lookups take is a test of `ui::markdown::rich`.
+    for (text, links) in [(all, 72_000), (loose, 0)] {
+        assert_eq!(render(&text).matches("<a ").count(), links);
+    }
+}
+
 #[test]
 fn the_parts_of_a_page_are_found_and_changed_where_they_are() {
     let mut random = Random(0xb00c);

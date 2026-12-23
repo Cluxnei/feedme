@@ -48,6 +48,7 @@ pub fn events<'a>(
         anchors,
         notes: HashMap::new(),
         order: Vec::new(),
+        numbers: HashMap::new(),
         code: code::Budget::new(),
         blocks: HashMap::new(),
         out: Vec::new(),
@@ -159,6 +160,8 @@ struct Rich<'a> {
     notes: HashMap<CowStr<'a>, Events<'a>>,
     /// The footnotes that something refers to, by number.
     order: Vec<CowStr<'a>>,
+    /// The number that each of them has: a text may have thousands.
+    numbers: HashMap<CowStr<'a>, usize>,
     code: code::Budget,
     /// How many blocks of code there were of each text.
     blocks: HashMap<u64, usize>,
@@ -354,12 +357,13 @@ impl<'a> Rich<'a> {
     }
 
     fn refer(&mut self, name: CowStr<'a>) {
-        if !self.notes.contains_key(&name) && !self.order.contains(&name) {
+        let known = self.numbers.get(&name).copied();
+        if known.is_none() && !self.notes.contains_key(&name) {
             return self.out.push(written(&format!("[^{name}]")));
         }
-        let known = self.order.iter().position(|known| *known == name);
-        let number = known.unwrap_or(self.order.len()) + 1;
+        let number = known.unwrap_or(self.order.len() + 1);
         if known.is_none() {
+            self.numbers.insert(name.clone(), number);
             self.order.push(name);
         }
         let ids = self.ids;
@@ -466,4 +470,26 @@ fn decoded(name: &str) -> String {
         }
     }
     String::from_utf8_lossy(&bytes).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::events;
+    use crate::Language::English;
+    use crate::service::wiki::text::OPTIONS;
+
+    /// They are looked up at every view: one by one, these took over eight seconds.
+    #[test]
+    fn many_footnotes_are_numbered_at_once() {
+        let refers: String = (0..24_000).map(|n| format!("[^{n}] ")).collect();
+        let notes: String = (0..24_000).map(|n| format!("[^{n}]: x\n\n")).collect();
+        let text = format!("{refers}\n\n{notes}");
+        let start = Instant::now();
+        let shown = events(English, &text, OPTIONS, "").count();
+        let took = start.elapsed();
+        assert!(shown > 24_000 * 4, "{shown}");
+        assert!(took < Duration::from_secs(5), "{took:?}");
+    }
 }
