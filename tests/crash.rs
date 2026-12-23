@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use common::{World, serve_file};
 use feedme::service::Role;
+use feedme::service::board::mentions;
 use feedme::{App, Config};
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
@@ -366,11 +367,19 @@ fn an_upgrade_that_is_killed_goes_on_where_it_was() {
         contents
     }
 
+    // The migrations, and then what a server goes on with while it listens, which it may be killed in too.
+    let finish = |file: &Path| {
+        let app = App::open(Config::new(file)).unwrap();
+        mentions::catch_up(&app).unwrap();
+    };
+
     let start = Instant::now();
     let (server, _) = serve(&whole);
     let time = start.elapsed();
     drop(server);
+    finish(&whole);
     let expected = contents(&whole);
+    assert!(expected.contains("card_mentions_pending: 0 rows"));
 
     // At a different moment of the start each time, from before the first migration to after the last.
     const MOMENTS: u32 = 12;
@@ -385,7 +394,7 @@ fn an_upgrade_that_is_killed_goes_on_where_it_was() {
             // It listens only once every migration is done.
             drop(serve(&file));
         }
-        drop(App::open(Config::new(&file)).unwrap());
+        finish(&file);
         assert_eq!(contents(&file), expected, "killed at {moment} of {MOMENTS}");
     }
 }

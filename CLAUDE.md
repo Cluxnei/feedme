@@ -162,6 +162,10 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - An API field, status or MCP parameter of the last release stays (`tests/released.rs`). One that has to go is declared
   in `tests/released/breaking.txt`, and the pull request's title has a `!`.
 - Pages linked to cards (`service/board/pages.rs`) are the card's events, never the page's.
+- Whatever writes a text that may cite cards calls `mentions::write` in the same transaction, with the text before and
+  after. `mentions::cited` and `ui::markdown` find the same keys: change both (`tests/hostile.rs` compares them).
+- A mention is neither a link (`card_pages`) nor a blocker, in words and on screen. Its event is left out of
+  `events::list` unless a subject is asked for.
 - A report never has a file's bytes, nor a way to them: name, type, size and hash (`reports::FileFacts`).
 - No call to `app.store()` inside `app.read` or `app.write`: it may be a network away. The object goes in before its
   row and out long after it (`attachments::cleaning`); delete one in no other way.
