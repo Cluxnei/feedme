@@ -1130,6 +1130,31 @@ zh-Hant = "檢查圖片的防毒軟體沒有回應。請不附圖片發表留言
 # ---- files ----
 # Files attached to cards and pages.
 
+[files.zoom_in]
+# The + button of the window that shows an image.
+en = "Zoom in"
+zh-Hant = "放大"
+
+[files.zoom_out]
+# The − button of the window that shows an image.
+en = "Zoom out"
+zh-Hant = "縮小"
+
+[files.fit]
+# A button: shows the whole image, as large as fits.
+en = "Fit"
+zh-Hant = "符合視窗"
+
+[files.full_screen]
+# A button of the window that shows an image.
+en = "Full screen"
+zh-Hant = "全螢幕"
+
+[files.how_to_move]
+# What a screen reader says of the image shown large. The keys work.
+en = "Image. Zoom with + and −, move with the arrows, and press 0 to fit it."
+zh-Hant = "圖片。按 + 和 − 縮放，用方向鍵移動，按 0 符合視窗。"
+
 [files.download]
 # A link or a button.
 en = "Download"
@@ -1737,6 +1762,72 @@ zh-Hant = "頁面"
 # On hover, over a link in a text to a page that was never written.
 en = "This page does not exist"
 zh-Hant = "這個頁面不存在"
+
+[wiki.link_to_heading]
+# What a screen reader says of the # after a heading.
+en = "Link to this heading"
+zh-Hant = "指向此標題的連結"
+
+[wiki.back_to_text]
+# What a screen reader says of the arrow after a footnote, which goes back to where it is referred to.
+en = "Back to the text"
+zh-Hant = "返回內文"
+
+[wiki.alert_note]
+# The title of a highlighted paragraph, as on GitHub: useful information.
+en = "Note"
+zh-Hant = "附註"
+
+[wiki.alert_tip]
+# The title of a highlighted paragraph, as on GitHub: advice.
+en = "Tip"
+zh-Hant = "提示"
+
+[wiki.alert_important]
+# The title of a highlighted paragraph, as on GitHub: what one must know.
+en = "Important"
+zh-Hant = "重要"
+
+[wiki.alert_warning]
+# The title of a highlighted paragraph, as on GitHub: needs attention now.
+en = "Warning"
+zh-Hant = "警告"
+
+[wiki.alert_caution]
+# The title of a highlighted paragraph, as on GitHub: what may go wrong.
+en = "Caution"
+zh-Hant = "注意"
+
+[wiki.show_all_lines]
+# A button under code that shows only its first lines.
+en.one = "Show the only line"
+en.other = "Show all {count} lines"
+zh-Hant = "顯示全部 {count} 行"
+
+[wiki.diagram]
+# What a screen reader calls a diagram, and the title of the window that shows it large.
+en = "Diagram"
+zh-Hant = "圖表"
+
+[wiki.diagram_text]
+# Opens the text that a diagram is drawn from.
+en = "Text of the diagram"
+zh-Hant = "圖表的文字"
+
+[wiki.diagram_larger]
+# A button over a diagram.
+en = "Open larger"
+zh-Hant = "放大開啟"
+
+[wiki.diagram_failed]
+# Over the text of a diagram that has a mistake. What is wrong comes after it, in English.
+en = "This diagram could not be drawn"
+zh-Hant = "無法繪製此圖表"
+
+[wiki.diagram_too_large]
+# Over the text of a diagram.
+en = "This diagram is too large to be drawn."
+zh-Hant = "此圖表過大，無法繪製。"
 
 [wiki.old_version]
 # <current> and <since> are links.
@@ -3475,7 +3566,7 @@ en.other = "Past work is still being counted, in {count} workspaces."
 zh-Hant = "過去的資料仍在統計中，涉及 {count} 個工作區。"
 
 [overview.percent]
-# A change against the period before. {number} has its sign: +12, -7.
+# A change against the period before. {number} has no sign: + or - is put before the whole text, as in +12%.
 en = "{number}%"
 zh-Hant = "{number}%"
 

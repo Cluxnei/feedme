@@ -1193,6 +1193,31 @@ ar = "مضاد الفيروسات الذي يفحص الصور لا يستجيب
 # ---- files ----
 # Files attached to cards and pages.
 
+[files.zoom_in]
+# The + button of the window that shows an image.
+en = "Zoom in"
+ar = "تكبير"
+
+[files.zoom_out]
+# The − button of the window that shows an image.
+en = "Zoom out"
+ar = "تصغير"
+
+[files.fit]
+# A button: shows the whole image, as large as fits.
+en = "Fit"
+ar = "ملاءمة"
+
+[files.full_screen]
+# A button of the window that shows an image.
+en = "Full screen"
+ar = "ملء الشاشة"
+
+[files.how_to_move]
+# What a screen reader says of the image shown large. The keys work.
+en = "Image. Zoom with + and −, move with the arrows, and press 0 to fit it."
+ar = "صورة. كبّر وصغّر بالمفتاحين + و−، وحرّكها بمفاتيح الأسهم، واضغط 0 لملاءمتها."
+
 [files.download]
 # A link or a button.
 en = "Download"
@@ -1805,6 +1830,77 @@ ar = "صفحة"
 # On hover, over a link in a text to a page that was never written.
 en = "This page does not exist"
 ar = "هذه الصفحة غير موجودة"
+
+[wiki.link_to_heading]
+# What a screen reader says of the # after a heading.
+en = "Link to this heading"
+ar = "رابط إلى هذا العنوان"
+
+[wiki.back_to_text]
+# What a screen reader says of the arrow after a footnote, which goes back to where it is referred to.
+en = "Back to the text"
+ar = "العودة إلى النص"
+
+[wiki.alert_note]
+# The title of a highlighted paragraph, as on GitHub: useful information.
+en = "Note"
+ar = "ملاحظة"
+
+[wiki.alert_tip]
+# The title of a highlighted paragraph, as on GitHub: advice.
+en = "Tip"
+ar = "نصيحة"
+
+[wiki.alert_important]
+# The title of a highlighted paragraph, as on GitHub: what one must know.
+en = "Important"
+ar = "مهم"
+
+[wiki.alert_warning]
+# The title of a highlighted paragraph, as on GitHub: needs attention now.
+en = "Warning"
+ar = "تحذير"
+
+[wiki.alert_caution]
+# The title of a highlighted paragraph, as on GitHub: what may go wrong.
+en = "Caution"
+ar = "تنبيه"
+
+[wiki.show_all_lines]
+# A button under code that shows only its first lines.
+en.one = "Show the only line"
+en.other = "Show all {count} lines"
+ar.zero = "عرض كل الأسطر ({count})"
+ar.one = "عرض السطر الوحيد"
+ar.two = "عرض السطرين"
+ar.few = "عرض كل الأسطر ({count})"
+ar.many = "عرض كل الأسطر ({count})"
+ar.other = "عرض كل الأسطر ({count})"
+
+[wiki.diagram]
+# What a screen reader calls a diagram, and the title of the window that shows it large.
+en = "Diagram"
+ar = "مخطط"
+
+[wiki.diagram_text]
+# Opens the text that a diagram is drawn from.
+en = "Text of the diagram"
+ar = "نص المخطط"
+
+[wiki.diagram_larger]
+# A button over a diagram.
+en = "Open larger"
+ar = "فتح بحجم أكبر"
+
+[wiki.diagram_failed]
+# Over the text of a diagram that has a mistake. What is wrong comes after it, in English.
+en = "This diagram could not be drawn"
+ar = "تعذّر رسم هذا المخطط"
+
+[wiki.diagram_too_large]
+# Over the text of a diagram.
+en = "This diagram is too large to be drawn."
+ar = "هذا المخطط أكبر من أن يُرسم."
 
 [wiki.old_version]
 # <current> and <since> are links.
@@ -3593,7 +3689,7 @@ ar.many = "لا يزال العمل السابق قيد الإحصاء في {cou
 ar.other = "لا يزال العمل السابق قيد الإحصاء في {count} مساحة عمل."
 
 [overview.percent]
-# A change against the period before. {number} has its sign: +12, -7.
+# A change against the period before. {number} has no sign: + or - is put before the whole text, as in +12%.
 en = "{number}%"
 ar = "{number}%"
 
