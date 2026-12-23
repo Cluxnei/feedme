@@ -356,7 +356,11 @@ fn pages(app: &App, name: &str, workspace: Option<&str>) -> Result<(u64, u64)> {
     if name == FILE {
         let sql = "SELECT page_size, freelist_count FROM pragma_page_size, pragma_freelist_count";
         return app.platform_read(|connection| {
-            Ok(connection.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?)))?)
+            let number = |at| move |row: &rusqlite::Row| Ok(row.get::<_, i64>(at)?.unsigned_abs());
+            Ok((
+                connection.query_row(sql, [], number(0))?,
+                connection.query_row(sql, [], number(1))?,
+            ))
         });
     }
     let waits = upkeep::look(app, workspace.unwrap_or_default())?;

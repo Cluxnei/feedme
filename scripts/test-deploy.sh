@@ -272,9 +272,10 @@ passed "an unhealthy version is rolled back"
 
 # A database replaced earlier, still waiting to be archived: the rollback needs its place, not its loss.
 in_volume python3 -c "
-import os, sqlite3
-os.mkdir('/data/replaced.db')
-sqlite3.connect('/data/platform.db').backup(sqlite3.connect('/data/replaced.db/platform.db'))"
+import glob, os, sqlite3
+os.makedirs('/data/replaced.db/workspaces')
+for file in ['platform.db'] + glob.glob('workspaces/*.db', root_dir='/data'):
+    sqlite3.connect('/data/' + file).backup(sqlite3.connect('/data/replaced.db/' + file))"
 add_agent before-migration
 refuses 'put back the copy from before' deploy 1.3.0
 runs 1.1.0
@@ -463,11 +464,18 @@ succeeds "restored" ctl restore "$replaced"
 [ "$(agents)" = "$before" ] || fail "going back from it lost data"
 passed "a backup of feedme 1 is restored and converted"
 
-# One workspace whose file is damaged keeps nobody from their backups, nor from deploys.
-in_volume sh -c 'echo damaged >/data/workspaces/00000000-0000-7000-8000-000000000000.db'
+# One workspace whose file is damaged keeps nobody from their backups, nor from the deploys below.
+feedme admin create-workspace --slug broken --as ana >/dev/null
+docker stop "$name-feedme-1" >/dev/null
+in_volume python3 -c "
+import os, sqlite3
+id, = sqlite3.connect('/data/platform.db').execute(\"SELECT id FROM workspaces WHERE slug = 'broken'\").fetchone()
+open(f'/data/workspaces/{id}.db', 'w').write('damaged')
+[os.remove(f'/data/workspaces/{id}.db{end}') for end in ('-wal', '-shm') if os.path.exists(f'/data/workspaces/{id}.db{end}')]"
+docker start "$name-feedme-1" >/dev/null
+for _ in $(seq 100); do curl -fs -o /dev/null "http://127.0.0.1:$port/healthz" && break; sleep 0.2; done
 damaged=$(ctl backup 2>&1) || fail "a damaged workspace stops the backup: $damaged"
 [[ $damaged == *"IS DAMAGED"*"backup: backups/daily-"* ]] || fail "it does not tell of a damaged workspace: $damaged"
-in_volume rm /data/workspaces/00000000-0000-7000-8000-000000000000.db
 passed "a damaged workspace is told of, and the others are backed up"
 
 # --- Attached files ----------------------------------------------------------------------------------

@@ -4,7 +4,7 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::io::Write;
+use std::io::{BufRead, Write};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -458,15 +458,6 @@ fn few_files_are_open_with_many_workspaces() {
 /// takes the id of the workspace from the platform or from what the server found itself, never from a request.
 #[test]
 fn only_the_server_s_own_work_opens_a_file_for_nobody() {
-    fn sources(folder: &std::path::Path, into: &mut Vec<std::path::PathBuf>) {
-        for entry in std::fs::read_dir(folder).unwrap() {
-            let path = entry.unwrap().path();
-            match path.is_dir() {
-                true => sources(&path, into),
-                false => into.push(path),
-            }
-        }
-    }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files = Vec::new();
     sources(&root.join("src"), &mut files);
@@ -531,4 +522,252 @@ async fn a_change_by_feedme_admin_is_seen_without_opening_the_file_for_nothing()
     members::set(&w.app, &w.root, "casa", "rui", Role::Member).unwrap();
     assert_ne!(app.workspaces().stamp(&id), before);
     assert_eq!(app.workspaces().open_now(), 0);
+}
+
+// ---- Nobody but SQLite opens a database ----
+
+/// What a server does that counts what its databases do, far more often than once a minute, and then what the test asks for.
+#[test]
+#[ignore = "the server of the test below, which starts it"]
+fn a_server_that_looks_at_its_databases_all_the_time() {
+    let Some(database) = std::env::var_os("FEEDME_TEST_DATABASE") else {
+        return;
+    };
+    let app = App::open(Config::new(database)).unwrap();
+    let watching = app.clone();
+    std::thread::spawn(move || {
+        loop {
+            feedme::service::database::keep(&watching).unwrap();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    });
+    for line in std::io::stdin().lines() {
+        match line.unwrap().split_once(' ').unwrap() {
+            ("card", title) => {
+                cards::create(&app, &Actor::System, "casa", card(title)).unwrap();
+            }
+            ("stop", agent) => {
+                agents::deactivate(&app, &Actor::System, "casa", agent).unwrap();
+            }
+            _ => std::thread::sleep(Duration::from_millis(100)),
+        }
+        println!("\nit is done");
+    }
+}
+
+/// On Unix, a process that opens a database besides SQLite, and closes it, has no lock on it any more. Whoever comes from
+/// outside then takes itself for the last one, and deletes the log that the server goes on writing to.
+#[test]
+fn what_was_answered_is_there_whoever_looked_at_the_files_meanwhile() {
+    let w = World::new();
+    let bot = w.agent("casa", "bot", Role::Member);
+    let database = w.app.config().database.clone();
+    let World { app, dir, .. } = w;
+    drop(app);
+    let mut server = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "a_server_that_looks_at_its_databases_all_the_time",
+            "--exact",
+        ])
+        .args(["--ignored", "--nocapture"])
+        .env("FEEDME_TEST_DATABASE", &database)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut asks = server.stdin.take().unwrap();
+    let mut answers = std::io::BufReader::new(server.stdout.take().unwrap()).lines();
+    let mut ask = |what: &str| {
+        writeln!(asks, "{what}").unwrap();
+        assert!(answers.any(|line| line.unwrap() == "it is done"), "{what}");
+    };
+    let from_outside = |arguments: &[&str]| {
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_feedme"));
+        let command = command.arg("admin").args(arguments);
+        command.env("FEEDME_DB", &database).output().unwrap()
+    };
+    for round in 0..3 {
+        ask(&format!("card before {round}"));
+        ask("wait a little");
+        // It opens every database, and closes it.
+        let status = from_outside(&["status"]);
+        assert!(status.status.success(), "{status:?}");
+        ask(&format!("card after {round}"));
+    }
+    ask("stop bot");
+    from_outside(&["status"]);
+    // And whoever needs the databases for themselves sees that they are not.
+    let undo = from_outside(&["split", "undo"]);
+    let why = String::from_utf8_lossy(&undo.stderr).into_owned();
+    assert!(why.contains("open in another process"), "{why}");
+    server.kill().unwrap();
+    server.wait().unwrap();
+
+    let app = App::open(Config::new(&database)).unwrap();
+    let all = cards::list(
+        &app,
+        &Actor::System,
+        "casa",
+        &Default::default(),
+        &Default::default(),
+    );
+    let mut titles: Vec<String> = all
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|card| card.title)
+        .collect();
+    titles.sort();
+    let expected = [
+        "after 0", "after 1", "after 2", "before 0", "before 1", "before 2",
+    ];
+    assert_eq!(titles, expected);
+    assert!(
+        feedme::service::auth::authenticate(
+            &app,
+            &feedme::service::auth::Credential::Token(bot.token)
+        )
+        .is_err()
+    );
+    drop(dir);
+}
+
+/// A database that is open here is opened by SQLite alone, or the process loses its locks (`src/db/plain.rs`, which refuses
+/// what it can see). So nothing else opens files at all, but for what is no database.
+#[test]
+fn files_are_opened_where_it_is_known_which() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    sources(&root.join("src"), &mut files);
+    let opens = [
+        "File::open(",
+        "File::create(",
+        "File::options(",
+        "OpenOptions",
+        "fs::read(",
+        "fs::write(",
+        "fs::copy(",
+        "fs::hard_link(",
+        "fs::read_to_string(",
+        "private_file(",
+    ];
+    let mut found: Vec<String> = files
+        .iter()
+        .filter(|file| {
+            let text = std::fs::read_to_string(file).unwrap();
+            let text = text.split("#[cfg(test)]\nmod tests").next().unwrap();
+            opens.iter().any(|open| text.contains(open))
+        })
+        .map(|file| {
+            let file = file.strip_prefix(root).unwrap().to_string_lossy();
+            file.replace('\\', "/")
+        })
+        .collect();
+    // The commands for agents, which are on other machines and have no database.
+    found.retain(|file| !file.starts_with("src/cli/remote/"));
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            // A secret that a file has.
+            "src/cli/storage.rs",
+            "src/db/plain.rs",
+            // How it is done on each system.
+            "src/os/unix.rs",
+            "src/os/windows.rs",
+            // Not a file: the bytes of one.
+            "src/service/attachments/compound.rs",
+            // The attached files.
+            "src/store/directory.rs",
+        ]
+    );
+}
+
+/// A few damaged files are no reason to go back to another version, and one that this version cannot bring up to date is.
+#[test]
+fn the_version_is_at_fault_for_what_it_does_and_not_for_damaged_files() {
+    let w = World::new();
+    for n in 0..11 {
+        let slug = format!("ws-{n}");
+        workspaces::create(&w.app, &w.root, &slug, "W", Language::English).unwrap();
+    }
+    let start = |damage: &[&str]| {
+        w.app.workspaces().close_all();
+        for slug in damage {
+            std::fs::write(path_of(&w, slug), vec![b'x'; 8192]).unwrap();
+        }
+        let app = App::open(w.app.config().clone()).unwrap();
+        upkeep::start(&app).unwrap();
+        upkeep::health(&app)
+    };
+    assert_eq!(start(&[]), upkeep::Health::Good);
+    assert_eq!(start(&["ws-1", "ws-2"]), upkeep::Health::Good);
+    assert_eq!(
+        start(&["ws-3", "ws-4", "ws-5", "ws-6", "ws-7"]),
+        upkeep::Health::Bad,
+        "seven of thirteen"
+    );
+
+    let w = World::new();
+    w.raw_of("casa")
+        .pragma_update(None, "user_version", 1000)
+        .unwrap();
+    let app = App::open(w.app.config().clone()).unwrap();
+    upkeep::start(&app).unwrap();
+    assert_eq!(upkeep::health(&app), upkeep::Health::Bad);
+}
+
+/// A platform.db may come from anywhere, in a backup. What it says is not a way out of the folder.
+#[test]
+fn names_in_a_database_lead_nowhere_else() {
+    let w = World::new();
+    let outside = w.dir.path().join("outside.db");
+    std::fs::write(&outside, "somebody else's").unwrap();
+    let casa: String = w
+        .raw()
+        .query_row("SELECT id FROM workspaces WHERE slug = 'casa'", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    for id in [
+        "../outside",
+        "",
+        "..",
+        "/outside",
+        "outside",
+        &casa.to_uppercase(),
+    ] {
+        assert!(w.app.workspaces().path(id).is_err(), "{id}");
+    }
+    assert!(w.app.workspaces().path(&casa).is_ok());
+
+    let home = feedme::db::Home::new(&w.app.config().database);
+    let own = home.platform();
+    for name in [
+        "../outside.db",
+        "outside.db",
+        "a/b.v1.db",
+        ".v1.db",
+        "x.v1-.db",
+        "x.v1-2a.db",
+    ] {
+        let origin = serde_json::json!({
+            "kept_as": name, "at": 0, "settled": true, "last_account_event": 0, "migrations": []
+        });
+        let sql = "INSERT INTO settings VALUES ('origin', ?1) ON CONFLICT DO UPDATE SET value = excluded.value";
+        w.raw().execute(sql, [origin.to_string()]).unwrap();
+        let refused = format!("{:?}", feedme::split::forget(&home).unwrap_err());
+        assert!(refused.contains("none of feedme's"), "{refused}");
+        assert!(own.exists() && outside.exists());
+    }
+}
+
+fn sources(folder: &std::path::Path, into: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        match path.is_dir() {
+            true => sources(&path, into),
+            false => into.push(path),
+        }
+    }
 }

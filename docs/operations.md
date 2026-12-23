@@ -247,6 +247,8 @@ agents or tokens holds already, and only its event, or cards to be released, are
 
 - **It is damaged, or gone**: put its file from a backup in its place, `workspaces/<id>.db`, with the server stopped, and delete
   the `-wal` and `-shm` beside it. Who is in the workspace, and which tokens work, is as it is today: that is in `platform.db`.
+  While a file is gone, `feedme-ctl` makes no backup and deploys nothing: a copy without it would pass for a whole one. One that is
+  damaged is copied as it is.
 - **It is from a later version**: the server is older than one that ran before.
 - **Another process keeps writing to it**: end it. What waits is done by itself.
 
@@ -738,7 +740,8 @@ when going on could start the previous version on a database it does not know:
   `docker run --rm busybox:1.37 true`.
 - *could not go back to …*: `.env` could not be written. Check `df -h ~` and who owns `~/apps/feedme/.env`.
 
-Both databases are kept, and the next deploy stops too. When the cause is gone, `~/apps/feedme/bin/feedme-ctl
+Whatever moves databases in the volume writes down first what it does, in `moving.json`, and the next command ends it: nothing is
+left between two places. Both databases are kept, and the next deploy stops too. When the cause is gone, `~/apps/feedme/bin/feedme-ctl
 resolve back` finishes the rollback. After a failed *first* deploy there is nothing to go back to: use
 `resolve keep`, which says that the version is not healthy, and deploy a fixed one.
 

@@ -162,6 +162,14 @@ SQLite cannot commit to two files at once, so **every operation is decided by on
 - `platform.db` is on the disk before a commit is answered, and so is a workspace's file after a task. The other changes to
   a workspace may lose the last moments to a power cut, never part of one, as before.
 
+### Files that are open
+
+On Unix, the locks of a process on a file are gone as soon as it closes that file, whichever part of it opened it. Something
+that read the first bytes of a live database would so take SQLite's locks away, and the next one to come from outside, a backup say, would
+delete the write-ahead log that the server goes on writing to. So a database that may be open here is opened by SQLite alone, and what
+`/admin/database` tells of a file is asked with a query. `db/plain.rs` is the only place that opens a database's file otherwise, for copies
+and for what nobody uses yet, and refuses one that is open.
+
 ### Migrations
 
 `migrations/platform/` and `migrations/workspace/` are applied each to its own kind of file. `migrations/*.sql` are those of 1.x:
@@ -170,8 +178,9 @@ one, 0408, was in no release: `build.rs` leaves it out, so that going back makes
 
 `platform.db` migrates as the server starts. A workspace's file migrates when it is first opened, and the server opens all
 of them once after it started, the ones used last first. All that a version adds to a file is one transaction. Before
-that, the file is copied to `undo/<version>/`. `/healthz` answers 200 once the 20 workspaces used last were opened, and not
-at all if two of them failed, or the only one: then the version is at fault. A file from a later version is refused.
+that, the file is copied to `undo/<version>/`. `/healthz` answers 200 once the 20 workspaces used last were opened. It does
+not if this version fails to migrate one of them, or most do not open: then the version is at fault, and a deploy goes back. A few
+damaged files are not its fault, and no other version would open them. A file from a later version is refused.
 
 ### From 1.x, and back
 

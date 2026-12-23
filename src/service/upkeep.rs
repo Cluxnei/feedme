@@ -149,8 +149,8 @@ pub(super) fn look(app: &App, id: &str) -> Result<Waits> {
                     to_check: row.get(2)?,
                     to_scan: row.get(3)?,
                     last_event: row.get(4)?,
-                    page_size: row.get(5)?,
-                    free_pages: row.get(6)?,
+                    page_size: row.get::<_, i64>(5)?.unsigned_abs(),
+                    free_pages: row.get::<_, i64>(6)?.unsigned_abs(),
                 })
             },
         )?)

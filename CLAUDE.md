@@ -179,6 +179,14 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 ## Rules that are easy to break
 
 - A file with secrets or people's content is made with `os::private_file`, never with a mode of its own: Windows has none.
+- Only SQLite opens a database that this process may have open: no `File::open`, `fs::read`, `fs::copy` or `sync` of it, nor of
+  its `-shm`. On Unix, closing it lets go of all of SQLite's locks, and whoever comes from outside deletes the `-wal` under a running
+  server. What has to be done to a file without SQLite is in `src/db/plain.rs`, which refuses one that is open, and
+  `tests/files.rs` fails if anything else opens files. What there is to know of a live one, ask it with a query.
+- What names a file and comes from a database (a workspace's id, `kept_as`) is checked where the path is made
+  (`db::name_of_workspace`, `split::check_kept_as`): a backup may come from anywhere.
+- deploy/bin/sqlite-tool.py writes down a move of databases before it does it (`moving.json`), and each command first ends one that was
+  cut short. A new one goes through `move`, and gets its line in scripts/test-sqlite-tool.py, which kills it at each moment.
 - No query of one workspace needs another's file, and no workspace's file says who may do what. Inside `app.read` and
   `app.write` the platform may be read (`service/directory.rs`), and nothing else: not written to, and no other workspace.
 - `app.upkeep_read` and `upkeep_write` open a file for nobody. They are for the server's own rounds, listed in

@@ -277,7 +277,9 @@ fn check_kept_as(name: &str) -> Result<()> {
     let given = name
         .strip_suffix(".db")
         .and_then(|name| name.rsplit_once(".v1"));
-    let plain = |stem: &str| !stem.starts_with('.') && !stem.contains(['/', '\\', '\0']);
+    let plain = |stem: &str| {
+        !stem.is_empty() && !stem.starts_with('.') && !stem.contains(['/', '\\', '\0'])
+    };
     if given.is_some_and(|(stem, rest)| plain(stem) && number(rest)) && os::is_file_name(name) {
         return Ok(());
     }
