@@ -674,6 +674,25 @@ async fn every_page_is_whole_in_both_languages() {
     ] {
         visits.push((0, format!("/w/zz/{path}")));
     }
+    let of = |name: &str| {
+        let agent = feedme::service::agents::get(&w.app, &w.root, "zz", name)
+            .unwrap()
+            .id;
+        let all = feedme::service::tokens::list_working(&w.app, &w.root, "zz").unwrap();
+        let token = all.into_iter().find(|token| token.agent_id == agent);
+        (agent, token.unwrap().id)
+    };
+    for name in ["zz-bot", "zz-late"] {
+        let (agent, token) = of(name);
+        for ask in ["revoke", "replace"] {
+            visits.push((
+                0,
+                format!("/w/zz/agents/token?ask={ask}&agent={agent}&token={token}"),
+            ));
+        }
+        visits.push((0, format!("/w/zz/agents?revoked={agent}")));
+    }
+    visits.push((0, "/admin/reports?done=0123456789ab".into()));
     visits.push((3, "/login".into()));
     let mut problems = BTreeSet::new();
     let mut seen = 0;

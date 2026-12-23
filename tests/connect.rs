@@ -365,6 +365,146 @@ async fn the_agents_page_replaces_and_revokes() {
     assert!(root.get("/w/casa/agents").await.1.contains("No token"));
 }
 
+/// What has the focus as the page opens: the text of the one element that takes it.
+fn focused(page: &str) -> &str {
+    assert_eq!(page.matches(" autofocus").count(), 1, "{page}");
+    let (_, rest) = page.split_once(" autofocus").unwrap();
+    rest.split_once('>')
+        .unwrap()
+        .1
+        .split("</p>")
+        .next()
+        .unwrap()
+}
+
+/// Without a script: a page that says what stops, from a plain form, and nothing done until it is answered.
+#[tokio::test]
+async fn taking_a_token_away_asks_first_and_says_what_stops() {
+    let w = World::new();
+    let bot = w.agent("casa", "bot", Role::Member);
+    let spare = tokens::create(&w.app, &w.root, "casa", "bot", "spare").unwrap();
+    w.api(&bot.token, "GET", "/me", None).await;
+    let card = json!({ "title": "Card" });
+    let cards = "/workspaces/casa/cards";
+    w.api(&bot.token, "POST", cards, Some(card)).await;
+    let claim = json!({ "card": "CAS-1" });
+    let (status, _) = w
+        .api(&bot.token, "POST", &format!("{cards}/claim"), Some(claim))
+        .await;
+    assert_eq!(status, 200);
+
+    let mut root = Person::new(&w, "root");
+    let (_, list) = root.get("/w/casa/agents").await;
+    let form = between(&list, "<form class=\"form\" method=\"get\"", "</form>");
+    assert!(form.contains("action=\"/w/casa/agents/token\"") && !form.contains("csrf"));
+    assert!(!list.contains("value=\"again\"") && !list.contains(" autofocus"));
+
+    let ask = |what: &str, token: &str| {
+        format!(
+            "/w/casa/agents/token?ask={what}&agent={}&token={token}",
+            bot.id
+        )
+    };
+    for (what, action, posts_to) in [
+        ("revoke", "revoke", "/w/casa/agents".to_owned()),
+        (
+            "replace",
+            "again",
+            format!("/w/casa/connect?agent={}", bot.id),
+        ),
+    ] {
+        for (code, stops, works_on, other) in [
+            (
+                "en",
+                "stops at its next call",
+                "is working on",
+                "1 other token",
+            ),
+            (
+                "pt-BR",
+                "para na próxima chamada",
+                "está trabalhando em",
+                "mais 1 token",
+            ),
+        ] {
+            root.language = code;
+            let (status, page) = root.get(&ask(what, &bot.token_id)).await;
+            assert_eq!(status, StatusCode::OK);
+            assert!(focused(&page).contains(stops), "{page}");
+            assert!(
+                page.contains(works_on) && page.contains("/w/casa/cards/CAS-1"),
+                "{page}"
+            );
+            assert!(page.contains(other), "{page}");
+            assert!(page.contains(&format!("action=\"{posts_to}\"")), "{page}");
+            assert!(page.contains(&format!("value=\"{action}\"")), "{page}");
+            assert!(page.contains(&format!("href=\"/w/casa/agents#agent-{}\"", bot.id)));
+        }
+    }
+    root.language = "en";
+    // Asking did nothing.
+    assert_eq!(
+        w.api(&bot.token, "GET", "/me", None).await.0,
+        StatusCode::OK
+    );
+
+    // Only for who manages them, and of an agent's own token.
+    let ana = Person::new(&w, "ana");
+    assert_eq!(
+        ana.get(&ask("revoke", &bot.token_id)).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let away = Person::new(&w, "outsider");
+    assert_eq!(
+        away.get(&ask("revoke", &bot.token_id)).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let other = w.agent("casa", "other", Role::Member);
+    assert_eq!(
+        root.get(&ask("revoke", &other.token_id)).await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    // Afterwards the focus is on the agent that it was about, wherever it is in the list.
+    let csrf = root.csrf().await;
+    let form = [
+        ("agent", &*bot.id),
+        ("token", &*spare.token.id),
+        ("csrf", &csrf),
+    ];
+    let revoked = root.send("POST", "/w/casa/agents", &form).await;
+    let to = revoked.headers()[header::LOCATION]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let (_, list) = root.get(&to).await;
+    assert!(focused(&list).contains("revoked"), "{list}");
+    let (_, row) = list
+        .split_once(&format!("id=\"agent-{}\"", bot.id))
+        .unwrap();
+    assert!(row.split("</li>").next().unwrap().contains(" autofocus"));
+    // That one is over, and there is nothing to ask about.
+    let gone = root.send("GET", &ask("revoke", &spare.token.id), &[]).await;
+    assert_eq!(gone.status(), StatusCode::SEE_OTHER);
+}
+
+#[tokio::test]
+async fn the_page_with_a_new_token_opens_on_it() {
+    let w = World::new();
+    let root = Person::new(&w, "root");
+    let page = root.create("bot").await;
+    assert!(focused(&page).contains("shown only now"), "{page}");
+    let agent = agents::get(&w.app, &w.root, "casa", "bot").unwrap().id;
+    let again = [("action", "again"), ("agent", &*agent)];
+    let (_, page) = root.post("/w/casa/connect", &again).await;
+    assert!(focused(&page).contains("shown only now"), "{page}");
+    // The next Tab is on how to take the token along.
+    let (_, after) = page.split_once(" autofocus").unwrap();
+    let (skipped, ways) = after.split_once("<input type=\"radio\"").unwrap();
+    assert!(!skipped.contains("<a ") && !skipped.contains("<button"));
+    assert!(ways.contains("Bearer fdm_"));
+}
+
 #[tokio::test]
 async fn a_suspended_agent_is_offered_nothing_that_does_not_work() {
     let w = World::new();
