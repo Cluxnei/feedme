@@ -1336,6 +1336,101 @@ fn a_diagram_is_drawn_apart_from_the_page_and_opens_larger() {
     assert!(browser.holds("!document.querySelector('.viewer iframe')"));
 }
 
+/// The addresses in a text are its own: they move when it changes, and what is read, open or drawn does not.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn what_is_read_in_a_text_stays_when_the_text_changes() {
+    let site = Site::new();
+    let words = "Words to read.\n\n".repeat(12);
+    let code = |name: &str| format!("```\n{}```\n\n", format!("{name}\n").repeat(60));
+    let drawn = |name: &str| format!("```mermaid\nflowchart TD\n  A --> {name}\n```\n\n");
+    let body = format!(
+        "{}{}## Notes\n\n{words}## 2026: what is next?\n\n{words}## Notes\n\n{words}See[^1].\n\n[^1]: Small.",
+        code("kept"),
+        drawn("Kept")
+    );
+    let page = site.agent("POST", "/pages", json!({ "title": "Plan", "body": body }));
+    let version = page["version"].as_i64().unwrap();
+    let browser = Browser::of(&site);
+    browser.follow(&site.url("/w/casa/pages/plan"));
+    browser.wait(
+        "the drawing",
+        "document.querySelector('.drawing iframe')?.offsetHeight > 20",
+    );
+    browser.click(".markdown .long summary");
+    // Of the drawing, the frame itself is what must stay: one that leaves the page starts again.
+    browser.run(
+        "window.kept = document.querySelector('.drawing iframe');
+         window.loads = 0;
+         kept.addEventListener('load', () => loads++);
+         window.fresh = [];
+         new MutationObserver((all) => {
+            for (const { addedNodes } of all) for (const node of addedNodes) {
+                if (node.querySelectorAll) fresh.push(...node.querySelectorAll('.markdown .is-new'));
+            }
+         }).observe(document.querySelector('main'), { childList: true, subtree: true });",
+    );
+    let read = "[id=\"2026-what-is-next\"]";
+    scroll_to(&browser, read, 200);
+
+    // Before all of it: another block of code, another diagram and another heading that says the same.
+    let more = format!("## Notes\n\n{words}{}{}{body}", code("new"), drawn("New"));
+    let edit = json!({ "body": more, "base_version": version });
+    site.agent("PATCH", "/pages/plan", edit);
+    browser.wait(
+        "the other drawing",
+        "document.querySelectorAll('.drawing iframe').length === 2",
+    );
+    let now = top_of(&browser, read);
+    assert!((now - 200.0).abs() < 2.0, "at {now}");
+    assert_eq!(browser.see("fresh.length"), 0);
+    assert!(browser.holds("kept.isConnected && loads === 0"));
+    assert!(browser.holds("document.querySelectorAll('.drawing iframe')[1] === kept"));
+    assert_eq!(
+        browser.see("[...document.querySelectorAll('.long details')].map((one) => one.open)"),
+        json!([false, true])
+    );
+    // The addresses lead where they say, the numbered ones too.
+    for (address, text) in [("notes-3", "Notes"), ("2026-what-is-next", "2026")] {
+        browser.run(&format!("location.hash = '#{address}'"));
+        assert!(browser.holds(&format!(
+            "document.querySelector(':target').closest('h2').textContent.startsWith('{text}')"
+        )));
+    }
+    assert!(
+        browser
+            .holds("(location.hash = '#fn:1') && document.querySelector('li > :target') !== null")
+    );
+
+    // In a comment, with an answer that comes while it is read.
+    let (key, _) = site.card("Talked about");
+    site.comment(&key, &format!("First.\n\n{words}"));
+    site.comment(
+        &key,
+        &format!("## 1st: why?\n\n{words}## Notes\n\n{words}## Notes\n\n{words}"),
+    );
+    browser.follow(&site.url(&format!("/w/casa/cards/{key}")));
+    browser.wait(
+        "the stream",
+        "document.documentElement.dataset.stream === 'on'",
+    );
+    let read = ".comment h2[id$=\"-1st-why\"]";
+    scroll_to(&browser, read, 250);
+    let description = json!({ "description": format!("## Notes\n\n{words}{words}") });
+    site.agent("PATCH", &format!("/cards/{key}"), description);
+    site.comment(&key, "## An answer\n\nYes.");
+    browser.wait(
+        "the answer",
+        "document.querySelectorAll('.comment').length === 3",
+    );
+    browser.wait("the description", "document.querySelector('#notes')");
+    let now = top_of(&browser, read);
+    assert!((now - 250.0).abs() < 2.0, "in a comment: at {now}");
+    // The comment is new, and nothing in it.
+    assert!(browser.holds("!document.querySelector('.markdown .is-new')"));
+    assert!(browser.holds("document.querySelector('.comment:last-of-type, .comment:last-child').closest('.is-new') !== null"));
+}
+
 /// Whatever a diagram asks for, nobody hears of it, and the page goes on.
 #[test]
 #[ignore = "needs ChromeDriver"]

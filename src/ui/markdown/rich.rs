@@ -1,8 +1,9 @@
 //! What a text has besides its words: code in colours, formulas, alerts, footnotes, and headings with an
 //! address. Everything here becomes HTML of ours, and whatever HTML the text has of its own becomes text.
 
-use std::collections::hash_map::Entry;
+use std::collections::hash_map::{DefaultHasher, Entry};
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::hash::{Hash, Hasher};
 use std::ops::Range;
 
 use maud::{Html, html};
@@ -42,12 +43,13 @@ pub fn events<'a>(
         lang,
         source,
         ids,
+        numbered: numbered(&anchors),
         taken: anchors.values().cloned().collect(),
         anchors,
         notes: HashMap::new(),
         order: Vec::new(),
         code: code::Budget::new(),
-        blocks: 0,
+        blocks: HashMap::new(),
         out: Vec::new(),
     };
     // Footnotes go last, wherever they were written.
@@ -133,18 +135,33 @@ fn anchors(source: &str, parsed: &VecDeque<(Event, Range<usize>)>) -> HashMap<us
     found
 }
 
+/// The addresses of the headings that say the same: `notes`, `notes-2`. Which one has which changes when
+/// another is added, so they are no `id`: what live.js knows a line by is its own.
+fn numbered(anchors: &HashMap<usize, String>) -> HashSet<String> {
+    let all: HashSet<&str> = anchors.values().map(String::as_str).collect();
+    let first = |anchor: &str| {
+        let (first, number) = anchor.rsplit_once('-')?;
+        (number.parse::<usize>().is_ok() && all.contains(first)).then(|| first.to_owned())
+    };
+    let pairs = all
+        .iter()
+        .filter_map(|&anchor| Some([first(anchor)?, anchor.to_owned()]));
+    pairs.flatten().collect()
+}
+
 struct Rich<'a> {
     lang: Language,
     source: &'a str,
     ids: &'a str,
     anchors: HashMap<usize, String>,
+    numbered: HashSet<String>,
     taken: HashSet<String>,
     notes: HashMap<CowStr<'a>, Events<'a>>,
     /// The footnotes that something refers to, by number.
     order: Vec<CowStr<'a>>,
     code: code::Budget,
-    /// How many blocks of code there were.
-    blocks: usize,
+    /// How many blocks of code there were of each text.
+    blocks: HashMap<u64, usize>,
     out: Vec<Event<'a>>,
 }
 
@@ -160,7 +177,7 @@ impl<'a> Rich<'a> {
     }
 
     fn walk(&mut self, events: Events<'a>) {
-        let mut heading = String::new();
+        let (mut heading, mut named) = (String::new(), false);
         let mut events = events.into_iter();
         while let Some((event, range)) = events.next() {
             match event {
@@ -202,21 +219,19 @@ impl<'a> Rich<'a> {
                     self.out.push(Event::Html("</div>\n".into()));
                 }
                 Event::Start(Tag::Heading { level, .. }) => {
-                    heading = format!(
-                        "{}{}",
-                        self.ids,
-                        self.anchors.remove(&range.start).unwrap_or_default()
-                    );
+                    let anchor = self.anchors.remove(&range.start).unwrap_or_default();
+                    heading = format!("{}{anchor}", self.ids);
+                    named = self.numbered.contains(&anchor);
                     self.out.push(Event::Start(Tag::Heading {
                         level,
-                        id: Some(heading.clone().into()),
+                        id: (!named).then(|| heading.clone().into()),
                         classes: Vec::new(),
                         attrs: Vec::new(),
                     }));
                 }
                 Event::End(end @ TagEnd::Heading(_)) => {
                     let label = say!(self.lang, wiki::link_to_heading);
-                    self.html(html! { a.anchor href={ "#" (heading) } aria-label=(label) { "#" } });
+                    self.html(html! { a.anchor name=[named.then_some(&heading)] href={ "#" (heading) } aria-label=(label) { "#" } });
                     self.out.push(Event::End(end));
                 }
                 Event::Start(Tag::Link {
@@ -265,6 +280,19 @@ impl<'a> Rich<'a> {
         }
     }
 
+    /// Of what is in it: it stays open through a live update that adds another before it.
+    fn block_id(&mut self, text: &str) -> String {
+        let mut hasher = DefaultHasher::new();
+        text.hash(&mut hasher);
+        let hash = hasher.finish() >> 16;
+        let same = self.blocks.entry(hash).or_insert(0);
+        *same += 1;
+        match same {
+            1 => format!("{}code:{hash:x}", self.ids),
+            same => format!("{}code:{hash:x}:{same}", self.ids),
+        }
+    }
+
     fn code(&mut self, info: &str, code: &str) {
         if info.trim() == "math" {
             return self.html(html! { p { (math::formula(code, true)) } });
@@ -275,8 +303,7 @@ impl<'a> Rich<'a> {
         let lang = self.lang;
         let lines = code.lines().count();
         let long = lines > FOLDED + 5;
-        self.blocks += 1;
-        let id = format!("{}code:{}", self.ids, self.blocks);
+        let id = self.block_id(code);
         let colours = code::highlight(info, code, &self.code);
         self.html(html! {
             div.copy.code.long[long] dir="ltr" {
@@ -297,8 +324,7 @@ impl<'a> Rich<'a> {
     /// The text of one, which assets/diagram/draw.js puts the drawing over. Without it, that is what there is.
     fn diagram(&mut self, text: &str) {
         let lang = self.lang;
-        self.blocks += 1;
-        let id = format!("{}code:{}", self.ids, self.blocks);
+        let id = self.block_id(text);
         let draws = text.len() <= MAX_DIAGRAM;
         self.html(html! {
             figure.diagram[draws] data-failed=(say!(lang, wiki::diagram_failed)) data-larger=(say!(lang, wiki::diagram_larger))
@@ -339,7 +365,7 @@ impl<'a> Rich<'a> {
         let ids = self.ids;
         let id = known.is_none().then(|| format!("{ids}fnref:{number}"));
         self.out.push(Event::InlineHtml(
-            html! { sup id=[id] { a href={ "#" (ids) "fn:" (number) } { (number) } } }
+            html! { sup { a name=[id] href={ "#" (ids) "fn:" (number) } { (number) } } }
                 .into_string()
                 .into(),
         ));
@@ -378,7 +404,7 @@ impl<'a> Rich<'a> {
         while let Some(name) = self.order.get(at).cloned() {
             at += 1;
             let ids = self.ids;
-            self.open(html! { li id={ (ids) "fn:" (at) } {} }, "</li>");
+            self.open(html! { li { a name={ (ids) "fn:" (at) } {} } }, "</li>");
             let note = self.notes.remove(&name).unwrap_or_default();
             self.notes.insert(name, Vec::new());
             self.walk(note);

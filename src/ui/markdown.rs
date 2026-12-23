@@ -341,7 +341,7 @@ fn render(
         cleaner.add_tag_attributes(tag, MATH_ATTRIBUTES);
         cleaner.add_allowed_classes(tag, math::CLASSES);
     }
-    for tag in ["h1", "h2", "h3", "h4", "h5", "h6", "li", "sup"] {
+    for tag in ["h1", "h2", "h3", "h4", "h5", "h6"] {
         cleaner.add_tag_attributes(tag, ["id"]);
     }
     let clean = cleaner
@@ -359,7 +359,7 @@ fn render(
         .add_tag_attribute_values("pre", "tabindex", ["0"])
         .add_tag_attribute_values("span", "tabindex", ["0"])
         .add_tag_attribute_values("div", "dir", ["ltr"])
-        .add_tag_attributes("a", ["aria-label"])
+        .add_tag_attributes("a", ["aria-label", "name"])
         .add_allowed_classes(
             "span",
             [
@@ -1124,8 +1124,8 @@ mod tests {
             "[^b]: Second **note**\n\nOne[^a], two[^b], one again[^a], none[^c].\n\n[^a]: First, see[^d]\n\n[^d]: Third",
         );
         for part in [
-            r##"<sup id="fnref:1"><a href="#fn:1""##,
-            r##"<li id="fn:2">"##,
+            r##"<sup><a name="fnref:1" href="#fn:1""##,
+            r##"<li><a name="fn:2""##,
             "<strong>note</strong>",
             "[^c]",
             r##"href="#fnref:3" aria-label="Back to the text""##,
@@ -1148,7 +1148,7 @@ mod tests {
         ] {
             assert!(shown.contains(part), "{part} in {shown}");
         }
-        assert_eq!(shown.matches("<li id=").count(), 3, "{shown}");
+        assert_eq!(shown.matches("name=\"fn:").count(), 3, "{shown}");
         assert_eq!(shown.matches("Fourth").count(), 1, "{shown}");
         let many: String = (0..5_000).map(|i| format!("[^{i}]: x\n\n")).collect();
         assert_eq!(html(&many).matches("]: x</p>").count(), 5_000);
@@ -1162,11 +1162,17 @@ mod tests {
             markdown_of_workspace(English, source, "x-", |_| None, |_| None, "/f/", |_| None)
                 .into_string();
         for heading in crate::service::wiki::text::outline(source) {
-            let id = format!("id=\"x-{}\"", heading.anchor);
+            // Those that say the same have it as a name, since it is not theirs for long.
+            let kind = if heading.anchor.starts_with("notes") {
+                "name"
+            } else {
+                "id"
+            };
+            let id = format!("{kind}=\"x-{}\"", heading.anchor);
             assert_eq!(shown.matches(&id).count(), 1, "{id} in {shown}");
         }
         // The one in the quote takes what is left.
-        assert!(shown.contains("id=\"x-notes-3\""), "{shown}");
+        assert!(shown.contains("name=\"x-notes-3\""), "{shown}");
         for part in [
             "<a href=\"#x-notes-2\"",
             "<a href=\"#x-notas-e\"",

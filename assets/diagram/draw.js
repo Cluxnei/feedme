@@ -91,6 +91,7 @@ function show(figure, drawing) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'larger';
+  button.id = `${details.id}:larger`;
   button.textContent = larger;
   const open = async () => (await import(at('view.js'))).default(button, {
     name, width, height, frame: () => picture(drawing),
@@ -118,6 +119,28 @@ export default function draw() {
     }
   }
 }
+// Puts new content in a region, with the drawings that it had: a frame that leaves the page loads again.
+export function replace(region, content) {
+  const old = [...region.childNodes];
+  const drawn = [...region.querySelectorAll('.diagram[data-drawn]')].filter((figure) => figure.querySelector('.drawing'));
+  region.append(content);
+  for (const figure of region.moveBefore ? region.querySelectorAll('.diagram:not([data-drawn])') : []) {
+    const text = figure.querySelector('pre').textContent;
+    const at = drawn.findIndex((before) => before.querySelector('pre').textContent === text);
+    if (at < 0) continue;
+    const [before] = drawn.splice(at, 1);
+    const box = before.querySelector('.drawing');
+    const { scrollLeft: left, scrollTop: top } = box;
+    const first = figure.firstChild;
+    for (const part of [box, before.querySelector('.larger')]) figure.moveBefore(part, first);
+    box.scrollTo({ left, top, behavior: 'instant' });
+    figure.dataset.drawn = '';
+  }
+  for (const node of old) node.remove();
+  draw();
+  return true;
+}
+
 night.addEventListener('change', () => {
   document.querySelectorAll('.diagram').forEach((figure) => delete figure.dataset.drawn);
   draw();

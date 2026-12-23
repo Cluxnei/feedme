@@ -233,6 +233,9 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - A heartbeat is no event: `live.js` asks again for the regions with something `.working`.
 - Live updates keep the scroll of an element only if it has an `id`, and what is being read in its place on the screen only
   if it, or something around it in the list, has one (`swap` in `live.js`).
+- So an `id` in a text people wrote is what stays the same when the text changes: a heading that no other repeats, or the
+  hash of a block of code. What is numbered (`notes-2`, footnotes) is the `name` of a link. Nothing inside of `.markdown`
+  is `is-new`. Drawn diagrams are moved, not drawn again (`replace` in `assets/diagram/draw.js`).
 - An accent border means a card is being worked on; do not use it for anything else on a card.
 - `relative_time` counts in `ui/basics.rs` and in `assets/live.js`: change both. The words and the plurals are only in the first.
 - A change of `assets/live.js`, or of what it swaps, needs `tests/browser.rs`: what broke once is a scenario there.

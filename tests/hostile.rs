@@ -276,7 +276,7 @@ fn unsafe_html(html: &str) -> Option<String> {
                 ("link", "rel") => value == "stylesheet",
                 ("link", "href") => value.starts_with("/assets/rich.css?"),
                 // Of a heading, a footnote or code: the name that a link to it has.
-                (_, "id") => value
+                ("a", "name") | (_, "id") => value
                     .chars()
                     .all(|c| c.is_ascii_alphanumeric() || "-:".contains(c)),
                 (_, name) => {

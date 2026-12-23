@@ -44,11 +44,13 @@
     if (state.stale && !inUse(region)) refresh(region);
   }
 
+  const by = (id) => `#${CSS.escape(id)}`;
+
   function swap(region, html) {
     const { content } = Object.assign(document.createElement('template'), { innerHTML: html });
     for (const node of content.querySelectorAll('[id]')) {
       const before = document.getElementById(node.id);
-      if (!before) node.classList.add('is-new');
+      if (!before) node.closest('.markdown') || node.classList.add('is-new');
       else if (node.localName === 'details') node.open = before.open;
     }
     const scrolled = [];
@@ -67,16 +69,17 @@
     for (const css of ['input:focus, textarea:focus', '.column:hover .card', '[id]:not(:has([id]))'].slice(0, box.scrollTop ? 3 : 1)) {
       for (const node of place.querySelectorAll(css)) {
         const { top, bottom, left } = node.getBoundingClientRect();
-        const key = `#${node.parentNode.closest('[id]').id} #${node.id}`;
+        const key = `${by(node.parentNode.closest('[id]').id)} ${by(node.id)}`;
         if (bottom > 0 && top < innerHeight && left >= 0 && left < innerWidth) lines.push([node, key, top]);
       }
     }
     // A link or button keeps the focus if its address tells it, in the same line first. An avatar links to the
     // same place as the name after it, and the keyboard skips it.
-    const link = active.id ? `#${active.id}`
+    const link = active.id ? by(active.id)
       : `[href="${CSS.escape(active.getAttribute('href'))}"]${active.tabIndex < 0 ? '' : ':not([tabindex="-1"])'}`;
-    const line = region.contains(active) && `#${active.closest('[data-live] [id]')?.id} ${link}`;
-    region.replaceChildren(content);
+    const line = region.contains(active) && `${by(active.closest('[data-live] [id]')?.id)} ${link}`;
+    // Drawings stay.
+    drawing?.replace(region, content) ?? region.replaceChildren(content);
     draw();
     for (const [node, to] of scrolled) node?.scrollTo(to);
     lines.some(([node, key, top]) => {
@@ -87,9 +90,12 @@
     if (line) (region.querySelector(line) ?? region.querySelector(link))?.focus({ preventScroll: true });
   }
 
-  // What draws diagrams only comes to a page that has one. Without it, their text is there.
+  // Only for a page with a diagram.
   const { src } = document.currentScript;
-  const draw = () => document.querySelector('.diagram') && import(src.replace('live', 'draw')).then((it) => it.default());
+  let drawing;
+  const draw = async () => {
+    if (!drawing && document.querySelector('.diagram')) (drawing = await import(src.replace('live', 'draw'))).default();
+  };
   draw();
 
   const regions = () => document.querySelectorAll('[data-live]');
@@ -143,8 +149,7 @@
 
   // ---- Images ----
 
-  // One opens larger. What does it comes with the first one opened: without it, or with a key for
-  // another tab, it is a link.
+  // One opens larger. Without view.js, or with a key for another tab, it is a link.
   document.addEventListener('click', async (event) => {
     const link = event.target.closest('a[data-image]');
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
