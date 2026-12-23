@@ -38,12 +38,15 @@ jobs:
           persist-credentials: false
           # The merge and what it merges into, whose floor this one is compared with.
           fetch-depth: 2
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Its own, since what is counted is built apart. Saved on main alone, and without feedme itself, as CI's is.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
         with:
           path: |
             ~/.cargo/registry
             target
-          key: coverage-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          key: coverage-deps-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: ${{ github.event_name == 'pull_request' && format('coverage-deps-{0}-', runner.os) || '' }}
       - run: rustup toolchain install && rustup component add llvm-tools
       - name: cargo-llvm-cov 0.9.4
         run: |
@@ -68,3 +71,15 @@ jobs:
             target/coverage/html
             target/coverage.json
           retention-days: 7
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        run: |
+          rm -rf target/coverage target/coverage.json target/base.json
+          find target/llvm-cov-target -name '*.profraw' -delete
+          cargo clean --package feedme --target-dir target/llvm-cov-target
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
