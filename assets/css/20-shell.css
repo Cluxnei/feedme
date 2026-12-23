@@ -57,7 +57,7 @@
 /* Nineteen names, each as wide as it is. */
 .languages { max-height: min(70dvh, 420px); overflow-y: auto; }
 .languages:popover-open { display: grid; grid-template-columns: repeat(2, auto); }
-.menu.languages button { text-align: start; color: inherit; }
+.menu.languages button { text-align: var(--start); color: inherit; }
 .languages [aria-current] { font-weight: 600; }
 .language > button { anchor-name: --language; display: flex; align-items: center; gap: 6px; }
 .language svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; }
@@ -67,11 +67,10 @@
 .shell nav a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .shell nav svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
 /* The name has a row to itself: the words of the two buttons are as long as the language makes them. */
-.me { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-inline-start: 8px; }
+.me { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-inline-start: 8px; }
 .me .who { display: flex; flex: 1 1 100%; align-items: center; gap: 8px; min-width: 0; }
 .me .language { margin-inline-start: -6px; }
 .single .language { display: grid; justify-content: center; margin-top: 12px; }
-.me .logout { margin-inline-start: auto; }
 
 .page-header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .page-header h1 { min-width: 0; overflow-wrap: anywhere; }

@@ -43,6 +43,7 @@
 .links a { min-width: 0; overflow-wrap: anywhere; }
 
 .empty { max-width: 380px; margin: 0 auto; padding: 40px 16px; color: var(--muted); text-align: center; text-wrap: balance; }
+.empty h1 { text-align: inherit; }
 .empty-title, .empty h1 { margin-bottom: 4px; color: var(--text); font-weight: 600; }
 
 .activity-list { max-width: 760px; }
@@ -61,6 +62,7 @@
 .search { display: flex; gap: 6px; max-width: 760px; margin-bottom: 8px; }
 .results { max-width: 760px; }
 .result { padding: 9px 4px; border-bottom: 1px solid var(--line); }
+.result a { min-width: 0; overflow-wrap: anywhere; }
 .result p { margin-top: 2px; color: var(--muted); overflow-wrap: anywhere; }
 .result mark { color: var(--text); }
 .results + p { margin-top: 12px; }

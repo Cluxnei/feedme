@@ -596,6 +596,43 @@ async fn a_role_applies_from_the_next_call_on() {
 }
 
 #[tokio::test]
+async fn cards_say_what_mentions_them() {
+    let s = serve().await;
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    bot.ok("create_card", json!({ "title": "Load test" })).await;
+    let get = json!({ "card": "CAS-1" });
+    let card = bot.ok("get_card", get.clone()).await;
+    assert!(!card.contains("mentioned"), "{card}");
+    let after = json!({ "title": "Report it", "description": "After CAS-1" });
+    bot.ok("create_card", after).await;
+    let page = json!({ "title": "Load", "body": "## Why\n\nAs CAS-1 asks" });
+    bot.ok("create_page", page).await;
+    let line = ["\nmentioned in: page load, CAS-2\n"];
+    has(&bot.ok("get_card", get.clone()).await, &line);
+    has(&bot.ok("claim_card", get.clone()).await, &line);
+    let outline = json!({ "page": "load", "outline": true });
+    has(
+        &bot.ok("read_page", outline).await,
+        &["\nmentions: CAS-1\n"],
+    );
+    has(
+        &bot.ok("activity", get.clone()).await,
+        &[
+            "bot mentioned card CAS-1 Load test (in: CAS-2)",
+            "(in: load)",
+        ],
+    );
+    for n in 0..20 {
+        let new = json!({ "title": format!("Part {n}"), "description": "Of CAS-1" });
+        bot.ok("create_card", new).await;
+    }
+    has(
+        &bot.ok("get_card", get).await,
+        &["mentioned in: CAS-22, ", " and more: search CAS-1\n"],
+    );
+}
+
+#[tokio::test]
 async fn pages_are_linked_to_cards() {
     let s = serve().await;
     let (_, bot) = s.agent("bot", Role::Member).await;

@@ -620,6 +620,102 @@ fn images_are_pasted_dropped_and_looked_at() {
     );
 }
 
+// ---- What people write ----
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_text_is_laid_out_as_it_was_meant() {
+    let site = Site::new();
+    let text = "\
+- [ ] loose
+
+  its second paragraph
+
+- [x] done
+
+| left | right |
+|---|--:|
+| a | 1 |
+
+#### Four
+
+##### Five
+
+مرحبا بالعالم، مع كلمة English في الوسط.
+
+English with عربي in it.
+
+1. أولاً
+
+   > اقتباس";
+    let card = site.agent(
+        "POST",
+        "/cards",
+        json!({"title": "عنوان", "description": text}),
+    );
+    let browser = Browser::of(&site);
+    let key = card["key"].as_str().unwrap();
+    browser.open(&site.url(&format!("/w/casa/cards/{key}")));
+    browser.run(
+        "window.all = (css) => [...document.querySelectorAll('.markdown ' + css)];
+         window.style = (element) => getComputedStyle(element);
+         // How far the first line of a text is from each side of its block.
+         window.sides = (block) => {
+            const range = document.createRange();
+            range.selectNodeContents(block);
+            const line = range.getBoundingClientRect(), box = block.getBoundingClientRect();
+            return [line.left - box.left, box.right - line.right];
+         };",
+    );
+    // A box, and not a bullet beside it.
+    assert!(browser.holds(
+        "all('ul li').length === 2 && all('ul li').every((li) => style(li).listStyleType === 'none')"
+    ));
+    assert!(browser.holds("parseFloat(style(all('li p')[1]).marginTop) > 0"));
+    assert_eq!(browser.see("style(all('td')[0]).textAlign"), "start");
+    assert_eq!(browser.see("style(all('td')[1]).textAlign"), "right");
+    // The smaller headings are no smaller than the text, and as close to what follows as the others.
+    assert!(browser.holds(
+        "all('h4, h5').every((h) => style(h).fontSize === '13px' && style(h).marginBottom === '0px')"
+    ));
+    // Each paragraph starts on the side of its language.
+    assert!(browser.holds("(([left, right]) => right < 1 && left > 1)(sides(all('> p')[0]))"));
+    assert!(browser.holds("(([left, right]) => left < 1 && right > 1)(sides(all('> p')[1]))"));
+    assert!(browser.holds(
+        "(([left, right]) => right < 1 && left > 1)(sides(document.querySelector('.card-heading')))"
+    ));
+    // So do the number of a list and the line beside a quote.
+    assert_eq!(browser.see("style(all('ul')[0]).direction"), "ltr");
+    assert_eq!(browser.see("style(all('ol')[0]).direction"), "rtl");
+    assert_eq!(
+        browser.see("style(all('blockquote')[0]).borderRightWidth"),
+        "2px"
+    );
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_long_line_stays_where_it_was_read_while_an_agent_comments() {
+    let site = Site::new();
+    let wide = "x".repeat(900);
+    let text = format!("```\nshort\n```\n\n```\n{wide}\n```\n\n| a |\n|---|\n| {wide} |");
+    let card = json!({"title": "A log", "description": text});
+    let card = site.agent("POST", "/cards", card);
+    let key = card["key"].as_str().unwrap();
+    let browser = Browser::of(&site);
+    browser.follow(&site.url(&format!("/w/casa/cards/{key}")));
+    browser.run("document.querySelectorAll('pre')[1].scrollLeft = 300");
+    browser.run("document.querySelector('.markdown table').scrollLeft = 200");
+    site.comment(key, "meanwhile");
+    browser.wait("the comment", "document.querySelector('.comment')");
+    assert_eq!(
+        browser.see(
+            "[...document.querySelectorAll('.markdown :is(pre, table)')].map((e) => e.scrollLeft)"
+        ),
+        json!([0, 300, 200])
+    );
+}
+
 // ---- What is shown once, copied and counted ----
 
 #[test]

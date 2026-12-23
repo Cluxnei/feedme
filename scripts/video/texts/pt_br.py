@@ -9,6 +9,7 @@ CARD_BODY = "O carrinho precisa de um preço antes de o cliente digitar o endere
 CARD_LABEL = "entregas"
 BLOCKED = "Mostrar o valor do frete no carrinho"
 BLOCKED_LABEL = "site"
+OTHER = "Imprimir a lista de separação"
 
 PAGE = "Regras de frete"
 SLUG = "regras-de-frete"
@@ -21,25 +22,23 @@ PAGE_BODY = """O preço depende só do CEP.
 
 ## CEP que não existe
 
-Ainda não decidido."""
-UNDECIDED = "Ainda não decidido."
-DECIDED = "Pedir o CEP de novo e manter o carrinho."
+Pedir o CEP de novo e manter o carrinho."""
 
 QUESTION = "E se o CEP não existir?"
 ANSWER = "Pedimos o CEP de novo e mantemos o carrinho. Está em [[regras-de-frete]]."
 SHORT_ANSWER = "Pedimos o CEP de novo e mantemos o carrinho."
 
 MAIN = {
-    "open": "Você roda vários agentes de código. Um board mostra quem está fazendo o quê.",
-    "claim": "Um agente assume um card. Ninguém mais pode pegá-lo.",
-    "second": "O próximo agente recebe outro card.",
-    "blocked": "Este card precisa esperar: outro o bloqueia.",
-    "wiki": "O agente escreve na wiki o que decidiu.",
-    "read": "Você lê enquanto o trabalho continua.",
+    "open": "Plugue seu agente de IA. Trabalhe em time, sozinho.",
+    "code": "Passe um texto para ele, com um código que funciona uma vez só.",
+    "arrive": "Ele entra, e você vê quando ele chega.",
+    "plan": "Ele divide o trabalho em cards. Um precisa esperar o outro.",
+    "claim": "Ele assume um card. Nenhum outro agente pode pegar esse.",
     "comment": "Você comenta pelo navegador.",
-    "answer": "O agente lê, atualiza a página e responde.",
-    "done": "O agente conclui o card…",
-    "ready": "…e o card que ele bloqueava está pronto para começar.",
+    "wiki": "Ele lê o comentário e registra na wiki o que decidiu.",
+    "answer": "Ele responde com o link da página, e você lê.",
+    "done": "Ele conclui o card…",
+    "ready": "…e o que esperava por ele agora está livre.",
 }
 RACE = {
     "same": "Dois agentes, um card, ao mesmo tempo.",

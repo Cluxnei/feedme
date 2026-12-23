@@ -30,7 +30,7 @@ pub fn first_cards(lang: Language, connected: bool, connect: &str) -> Html {
             h2 { (say!(lang, connect::your_agents_create_cards)) }
             @if connected {
                 p { (say!(lang, connect::agent_connected_ask_for_first)) }
-                (copyable(lang, say!(lang, connect::what_to_ask), &say!(lang, connect::ask_for_first_cards)))
+                (copyable(lang, say!(lang, connect::what_to_ask), say!(lang, connect::ask_for_first_cards)))
                 p.hint { (say!(lang, connect::they_show_up_here_as)) }
             } @else {
                 p { (say!(lang, connect::they_write_work_down_here)) }

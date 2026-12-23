@@ -207,7 +207,10 @@ wait "$long" || true
 [ "$(grep -c ping "$work/stream")" -ge 2 ] || fail "no heartbeat in 17 seconds"
 passed "a stream arrives as it is sent, with a heartbeat every 15 seconds"
 
-docker exec "$name-nginx" nginx -T 2>/dev/null | grep -q 'events/stream|mcp)' || fail "/mcp is not a stream location"
+# Read whole: with `grep -q`, which stops at the first match, nginx dies of its closed pipe now and then, and `pipefail`
+# makes that a failure.
+installed=$(docker exec "$name-nginx" nginx -T 2>/dev/null)
+[[ $installed == *'events/stream|mcp)'* ]] || fail "/mcp is not a stream location"
 answer=$(from 127.0.0.2 -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
     -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{
         "protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}' "https://$domain/mcp")
@@ -223,7 +226,7 @@ upload=$(from 127.0.0.2 -H "Authorization: Bearer $token" -H 'Content-Type: appl
 [ -n "$upload" ] || fail "MCP gives no address to send files to"
 answer=$(from 127.0.0.2 -X PUT --data-binary 'line one' "${upload}note.txt")
 [[ $answer == *'text/plain'*'note.txt'* ]] || fail "a file does not arrive: $answer"
-docker exec "$name-nginx" nginx -T 2>/dev/null | sed -n '/location ^~ \/upload\/ {/,/}/p' | grep -q 'proxy_request_buffering off' ||
+grep -q 'proxy_request_buffering off' <<<"$(sed -n '/location ^~ \/upload\/ {/,/}/p' <<<"$installed")" ||
     fail "/upload/ waits for the whole file"
 secret=$(basename "$upload")
 # logged <text>: whether nginx has written it anywhere. Reads to the end: with pipefail, a grep -q that stops at what

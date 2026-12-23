@@ -37,8 +37,8 @@ use maud::Html;
 
 use crate::Language;
 
-/// The product's name, wherever people see it. The only place to change it.
-pub const PRODUCT: &str = "feedme";
+/// The product's name, wherever people see it. build/texts.rs has it, for the texts to say it too.
+pub use crate::texts::PRODUCT;
 
 /// One entry of /design: a title and the component with sample data.
 pub type Sample = (&'static str, Html);

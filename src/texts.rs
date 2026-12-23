@@ -9,13 +9,11 @@
 //! ```
 //!
 //! A text that is not there, or a placeholder that it does not have, does not compile. One that nothing says is dead
-//! code. `{count}` chooses between plurals, by the rules of the language, and `{product}` is filled in by itself.
+//! code. `{count}` chooses between plurals, by the rules of the language, and the build puts the product's name in the place of `{product}`.
 
 use std::fmt::Display;
 
 use maud::{Html, html};
-
-use crate::ui::PRODUCT;
 
 include!(concat!(env!("OUT_DIR"), "/texts.rs"));
 
@@ -135,7 +133,7 @@ impl Language {
 /// One text, by its place among all. `texts::section::name` are all there are.
 pub struct Text {
     at: usize,
-    /// Its placeholders, sorted, without `product`.
+    /// Its placeholders, sorted.
     names: &'static [&'static str],
     /// The tags whose element comes from where it is said.
     tags: &'static [&'static str],
@@ -224,7 +222,6 @@ impl Text {
             self.chosen(lang, count.map(|(_, count)| count.as_str())),
             |piece| match piece {
                 Piece::Words(words) => out += words,
-                Piece::Name("product") => out += PRODUCT,
                 Piece::Name(name) => {
                     let value = values.iter().find(|(known, _)| *known == name);
                     let value = value.map_or("", |(_, value)| value);
@@ -250,8 +247,7 @@ impl Text {
             let value = values.iter().find(|(known, _)| *known == name);
             let value = value.map(|(_, value)| value);
             html! {
-                @if name == "product" { (PRODUCT) }
-                @else if let Some(value) = value {
+                @if let Some(value) = value {
                     @if lang.info().right_to_left && name != "count" { bdi { (value) } } @else { (value) }
                 }
             }
@@ -358,7 +354,7 @@ mod tests {
     use maud::html;
 
     use super::Language::{self, *};
-    use super::{Piece, pieces};
+    use super::{Piece, Text, pieces};
 
     #[test]
     fn every_language_counts_by_its_own_rules() {
@@ -436,6 +432,45 @@ mod tests {
         assert!(said.contains("\u{2068}codex\u{2069}"), "{said:?}");
         let said = say_html!(PseudoRightToLeft, activity::archived_board, name = "x");
         assert!(said.into_string().contains("<bdi>x</bdi>"));
+    }
+
+    /// `say!` asks while compiling, so that these do not compile.
+    #[test]
+    fn a_text_is_only_said_with_what_it_takes() {
+        let refused = |text: &'static Text, names: &'static [&str], tags: &'static [&str], html| {
+            std::panic::catch_unwind(|| text.takes(names, tags, html)).is_err()
+        };
+        let silent = &super::board::went_silent;
+        assert!(!refused(silent, &["name"], &[], false));
+        assert!(refused(silent, &[], &[], false));
+        assert!(refused(silent, &["agent"], &[], false));
+        assert!(refused(silent, &["name", "agent"], &[], false));
+        assert!(refused(&super::shell::board, &["name"], &[], false));
+        assert!(!refused(
+            &super::wiki::old_version,
+            &[],
+            &["current", "since"],
+            true
+        ));
+        assert!(refused(&super::wiki::old_version, &[], &["current"], true));
+        // A tag has no place in what is only text.
+        assert!(refused(
+            &super::wiki::old_version,
+            &[],
+            &["current", "since"],
+            false
+        ));
+    }
+
+    #[test]
+    fn nothing_that_takes_no_arguments_has_a_placeholder() {
+        for said in super::SAID
+            .iter()
+            .flat_map(|texts| texts.iter().copied().flatten())
+        {
+            assert!(!said.contains("{product}"), "{said}");
+        }
+        assert!(say!(English, connect::ask_for_first_cards).contains("Create cards on feedme for"));
     }
 
     #[test]

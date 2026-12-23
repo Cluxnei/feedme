@@ -22,7 +22,7 @@ use crate::service::auth::Credential;
 use crate::service::board::boards::{ColumnPatch, NewColumn, Refusal};
 use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
 use crate::service::board::claims::{self, ClaimRequest};
-use crate::service::board::{Kind, Place, Priority, boards, comments, pages};
+use crate::service::board::{Kind, Place, Priority, boards, comments, mentions, pages};
 use crate::service::reports::{self, NewReport, What};
 use crate::service::wiki::{
     self, Content, Edit, Move, NewPage, NewSection, Replace, Restore, View,
@@ -400,41 +400,25 @@ fn overview(call: &Call, args: Overview) -> Result<String> {
     let available = cards::count_available(app, actor, ws)?;
     writeln!(out, "ready to claim: {available}").unwrap();
     out.push_str("you hold:");
-    let (mut held, mut cursor) = (0, None);
-    loop {
-        let filter = CardFilter {
-            claimed: Some(true),
-            ..CardFilter::default()
-        };
-        let claimed = cards::list(app, actor, ws, &filter, &request(None, 100, cursor))?;
-        for card in &claimed.items {
-            if let Some(claim) = card.claim.as_ref().filter(|claim| claim.agent.id == me.id) {
-                held += 1;
-                if held <= 20 {
-                    let (key, left) = (&card.key, text::left(claim));
-                    write!(out, "\n  {key}, {left} — {}", card.title).unwrap();
-                }
-            }
-        }
-        cursor = claimed.next_cursor;
-        if cursor.is_none() {
-            break;
+    let held = cards::held(app, actor, ws)?;
+    for card in held.iter().take(20) {
+        if let Some(claim) = &card.claim {
+            let (key, left) = (&card.key, text::left(claim));
+            write!(out, "\n  {key}, {left} — {}", card.title).unwrap();
         }
     }
-    match held {
+    match held.len() {
         0 => out.push_str(" no card\n"),
         1..=20 => out.push('\n'),
-        _ => writeln!(out, "\n  and {} more: list_cards claimed=true", held - 20).unwrap(),
+        more => writeln!(out, "\n  and {} more: list_cards claimed=true", more - 20).unwrap(),
     }
 
-    let tree = wiki::tree(app, actor, ws)?;
-    let mut lines = Vec::new();
-    text::tree(&tree, 0, &mut lines);
-    write!(out, "wiki: {} pages", lines.len()).unwrap();
-    for page in tree.iter().take(20) {
+    let (pages, top) = wiki::top(app, actor, ws, 21)?;
+    write!(out, "wiki: {pages} pages").unwrap();
+    for page in top.iter().take(20) {
         write!(out, "\n  {} — {}", page.slug, page.title).unwrap();
     }
-    if tree.len() > 20 {
+    if top.len() > 20 {
         out.push_str("\n  and more: list_pages");
     }
     Ok(out)
@@ -618,7 +602,9 @@ fn get_card(call: &Call, args: GetCard) -> Result<String> {
     let whole = if only_comments {
         text::comments(&comments)
     } else {
-        text::card(&cards::get(app, actor, ws, &args.card)?, &me.id, &comments)
+        let card = cards::get(app, actor, ws, &args.card)?;
+        let mentions = mentions::of_card(app, actor, ws, &card.id, &request(None, 20, None))?;
+        text::card(&card, &me.id, &comments, &mentions)
     };
     let (notice, part) = text::cut(&whole, args.offset.unwrap_or(0));
     Ok(notice + part)
@@ -872,7 +858,8 @@ fn claim_card(call: &Call, args: ClaimCard) -> Result<String> {
         );
     };
     let comments = comments::list(app, actor, ws, &card.id, &request(None, 5, None))?;
-    let whole = text::card(&card, &me.id, &comments);
+    let mentions = mentions::of_card(app, actor, ws, &card.id, &request(None, 20, None))?;
+    let whole = text::card(&card, &me.id, &comments, &mentions);
     let (notice, part) = text::cut(&whole, 0);
     let notice = notice.replace("for the rest, ", "for the rest, get_card ");
     Ok(notice + part)
@@ -1062,7 +1049,11 @@ fn read_page(call: &Call, args: ReadPage) -> Result<String> {
     };
     let read = wiki::get(app, actor, ws, page, view)?;
     let mut head = renamed + &text::page(&read.info);
-    text::page_cards(&mut head, &read.cards);
+    text::page_cards(&mut head, "cards", &read.cards);
+    if !matches!(read.content, Content::Body(_)) {
+        // The whole text says so itself.
+        text::page_cards(&mut head, "mentions", &read.mentions);
+    }
     if !read.attachments.is_empty() {
         head.push('\n');
         text::files(&mut head, &read.attachments);
