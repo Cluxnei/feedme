@@ -505,24 +505,36 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let all = few(folder.path(), 3);
         let refused = AtomicUsize::new(0);
+        let ((began, wait), (end, ended)) = (mpsc::channel(), mpsc::channel::<()>());
         std::thread::scope(|scope| {
-            for _ in 0..8 {
-                scope.spawn(|| {
-                    let slow = |_: &WriteTx| {
-                        std::thread::sleep(Duration::from_millis(100));
-                        Ok(())
-                    };
-                    if all.write("a", slow, || Ok(())).is_err() {
-                        refused.fetch_add(1, Ordering::Relaxed);
-                    }
-                });
+            let all = &all;
+            let slow = scope.spawn(move || {
+                let hold = |_: &WriteTx| {
+                    began.send(()).unwrap();
+                    ended.recv().unwrap();
+                    Ok(())
+                };
+                all.write("a", hold, || Ok(()))
+            });
+            wait.recv().unwrap();
+            let others: Vec<_> = (0..7)
+                .map(|_| {
+                    scope.spawn(|| {
+                        if all.write("a", |_| Ok(()), || Ok(())).is_err() {
+                            refused.fetch_add(1, Ordering::Relaxed);
+                        }
+                    })
+                })
+                .collect();
+            // It ends only when all of this was done, so none of it waits for it.
+            while !others.iter().all(|other| other.is_finished()) {
+                touch(all, "b").unwrap();
+                assert!(lock(&all.open)["a"].inside <= all.limits.inside);
             }
-            std::thread::sleep(Duration::from_millis(50));
-            let start = Instant::now();
-            touch(&all, "b").unwrap();
-            assert!(start.elapsed() < Duration::from_millis(100));
+            assert_eq!(refused.load(Ordering::Relaxed), 7);
+            end.send(()).unwrap();
+            slow.join().unwrap().unwrap();
         });
-        assert!(refused.load(Ordering::Relaxed) >= 5);
     }
 
     #[test]
