@@ -31,8 +31,7 @@
     state.stale = false;
     try {
       const response = await fetch(region.dataset.live, { headers: { 'X-Page-Language': root.lang } });
-      // The session ended, or the page is gone: let a full load say so.
-      // Not when asked to wait (429): that passes.
+      // Signed out, or gone: a full load says so. A 429 passes.
       const gone = response.status >= 400 && response.status < 500 && response.status !== 429;
       if (response.redirected || gone) return location.reload();
       if (!response.ok) throw new Error(response.status);
@@ -60,6 +59,12 @@
         if (node.localName === 'details') node.open = before.open;
         if (before.scrollLeft || before.scrollTop) scrolled.push([node, before.scrollLeft, before.scrollTop]);
       }
+    }
+    // Wide code and tables have no id.
+    for (const node of template.content.querySelectorAll('pre, table')) {
+      const before = [...region.querySelectorAll('pre, table')].find(
+        (old) => old.scrollLeft && old.isEqualNode(node));
+      if (before) scrolled.push([node, before.scrollLeft]);
     }
     // A focused link or button keeps the focus if its replacement can be told by its address.
     const focused = region.contains(document.activeElement) && document.activeElement;
@@ -278,7 +283,7 @@
     if (key === 'Tab') document.activeElement.closest('.card')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
 
-  // ---- Relative times, counted as ui::relative_time does, with the words and the plurals the page brings ----
+  // ---- Relative times, as ui::relative_time counts, in the page's words ----
 
   const [now, plurals, ...ago] = body.dataset.ago.split('|');
   setInterval(() => {

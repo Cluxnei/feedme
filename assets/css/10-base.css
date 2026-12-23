@@ -12,6 +12,8 @@ h1 { font-size: 16px; }
 h2 { font-size: 13px; }
 ul, ol { padding: 0; list-style: none; }
 a { color: var(--accent); text-underline-offset: 2px; }
+/* Its address was one that is not opened: `javascript:`. */
+a:not([href]) { color: inherit; }
 a:not(:hover) { text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); }
 em { font-style: normal; font-weight: 600; }
 mark { background: var(--accent-soft); color: inherit; border-radius: 2px; }

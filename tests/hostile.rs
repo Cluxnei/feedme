@@ -590,3 +590,45 @@ async fn a_search_takes_whatever_is_typed_and_finds_the_words_in_it() {
         );
     }
 }
+
+/// The output of a command, colours and all, is what agents and people paste most.
+#[tokio::test]
+async fn a_terminal_s_output_is_kept_without_its_codes_everywhere() {
+    const PASTED: &str = "\u{1b}[1;31merror\u{1b}[0m: \u{1b}]8;;https://a.example\u{7}see\u{1b}]8;;\u{7}\r\nrow\u{8}";
+    let w = World::new();
+    let agent = w.agent("casa", "codex", Role::Member).token;
+    let send = async |method: &str, path: &str, body: Value| {
+        let path = format!("/workspaces/casa{path}");
+        w.api(&agent, method, &path, Some(body)).await
+    };
+    let (status, card) = send(
+        "POST",
+        "/cards",
+        json!({"title": "It fails", "description": PASTED}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{card}");
+    assert_eq!(card["description"], "error: see\r\nrow");
+    let comments = format!("/cards/{}/comments", card["key"].as_str().unwrap());
+    let (_, comment) = send("POST", &comments, json!({ "body": PASTED })).await;
+    assert_eq!(comment["body"], "error: see\r\nrow");
+    // What is left of nothing but codes is nothing.
+    let (status, _) = send("POST", &comments, json!({"body": "\u{1b}[0m\u{7}"})).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let (_, page) = send("POST", "/pages", json!({"title": "Runs", "body": PASTED})).await;
+    let path = format!("/pages/{}", page["slug"].as_str().unwrap());
+    // Words copied from the terminal, too, are found in what was kept.
+    let replace = json!({"old": "\u{1b}[1merror\u{1b}[0m", "new": "\u{1b}[32mok\u{1b}[0m"});
+    let (status, changed) = send(
+        "PATCH",
+        &path,
+        json!({"base_version": 1, "replace": replace}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    let (_, page) = w
+        .api(&agent, "GET", &format!("/workspaces/casa{path}"), None)
+        .await;
+    assert_eq!(page["body"], "ok: see\nrow");
+}

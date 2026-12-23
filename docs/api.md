@@ -204,7 +204,8 @@ not done. `view=full` answers with whole cards, descriptions included.
 ```
 
 **Fields.** `description_by` and `description_at` say who wrote the description last, and when.
-`description` and comments are markdown, where `[[slug]]` links to a page as in the wiki.
+`description` and comments are markdown, where `[[slug]]` links to a page as in the wiki. A terminal's colour codes and
+other control characters are left out of them, and of pages: what comes back may be shorter than what was sent.
 `priority` is `none`, `low`, `medium`, `high` or `urgent`. `labels` are lowercased, and a
 `PATCH` replaces them all. `assignee` is a member (id, username or display name) or an active
 agent (id or name); `null` clears it. Sending the current one again is no change, even if they have left.
