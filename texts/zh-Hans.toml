@@ -1104,13 +1104,13 @@ zh-Hans = "未放入页面树的报告和笔记会显示在这里。"
 [wiki.created]
 # After a name, before a relative time: “Ana created 5 min ago”.
 en = "created"
-zh-Hans = "创建于"
+zh-Hans = "创建了本页 ·"
 
 [wiki.edited]
 # As created: “codex edited 5 min ago”.
 en = "edited"
-why = "Not “已编辑” as comment.edited: here a time follows."
-zh-Hans = "编辑于"
+why = "Not “已编辑” as comment.edited: here the name before did it, and a time follows. “创建于” would read as the person being created."
+zh-Hans = "编辑了本页 ·"
 
 [wiki.version_count]
 en.one = "{count} version"
@@ -1165,7 +1165,7 @@ zh-Hans = "{title} 的版本历史"
 [wiki.saved_version]
 # After a name, before a relative time: “Ana saved version 3 5 min ago”.
 en = "saved version {number}"
-zh-Hans = "保存了版本 {number}"
+zh-Hans = "保存了版本 {number} ·"
 
 [wiki.all_versions]
 en = "All versions"
@@ -1898,7 +1898,7 @@ zh-Hans = "请用一行说明问题，最多 {reason_max} 个字符。"
 
 [report.there_were_many_reports_today]
 en = "There were many reports today, and they were received. Try again tomorrow."
-zh-Hans = "今天收到的举报过多，暂时无法提交新的举报。请明天再试。"
+zh-Hans = "今天的举报很多，此前提交的均已收到。请明天再试。"
 
 [report.report_abuse]
 # Title of the page.
