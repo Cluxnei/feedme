@@ -327,14 +327,16 @@ fn the_database_is_its_owners_alone() {
         "platform.db-shm",
         "workspaces",
     ] {
+        // It listens before it writes anything, and SQLite makes these two when it does.
+        eventually(name, || data.join(name).exists());
         os::assert_private(&data.join(name));
     }
     let of_workspaces = std::fs::read_dir(data.join("workspaces")).unwrap();
     let of_workspaces: Vec<_> = of_workspaces.map(|file| file.unwrap().path()).collect();
-    assert!(!of_workspaces.is_empty());
-    for file in of_workspaces {
-        os::assert_private(&file);
-    }
+    // Those beside it come and go as the server opens and closes it.
+    let databases = of_workspaces.iter();
+    let databases = databases.filter(|file| file.extension().is_some_and(|kind| kind == "db"));
+    assert_eq!(databases.map(|file| os::assert_private(file)).count(), 1);
     server.kill().unwrap();
     server.wait().unwrap();
 }

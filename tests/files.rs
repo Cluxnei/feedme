@@ -183,6 +183,8 @@ fn a_workspace_is_suspended_without_its_file() {
     let w = World::new();
     let path = path_of(&w, "casa");
     let app = App::open(w.app.config().clone()).unwrap();
+    // Windows moves nothing that is open.
+    w.app.workspaces().close_all();
     std::fs::rename(&path, path.with_extension("away")).unwrap();
     let new = NewSuspension {
         reason: "spam".into(),
@@ -235,6 +237,7 @@ fn a_workspace_that_was_being_created_is_finished_at_the_next_start() {
         )
         .unwrap();
     let app = App::open(w.app.config().clone()).unwrap();
+    w.app.workspaces().close_all();
     std::fs::remove_file(&path).unwrap();
     assert!(matches!(
         workspaces::get(&app, &w.ana, "casa"),
@@ -254,6 +257,7 @@ fn a_workspace_whose_file_cannot_be_made_is_not_there() {
     let w = World::new();
     let folder = w.dir.path().join("workspaces");
     let away = w.dir.path().join("away");
+    w.app.workspaces().close_all();
     std::fs::rename(&folder, &away).unwrap();
     std::fs::write(&folder, "no folder").unwrap();
     let failed = workspaces::create(&w.app, &w.root, "nova", "Nova", Language::English);

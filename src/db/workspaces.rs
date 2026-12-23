@@ -328,11 +328,20 @@ impl Workspaces {
 
     /// Closes the files that nobody used for a while.
     pub fn close_idle(&self) {
+        self.close_unused(self.limits.idle);
+    }
+
+    /// Closes the files that nobody uses now.
+    pub fn close_all(&self) {
+        self.close_unused(Duration::ZERO);
+    }
+
+    fn close_unused(&self, since: Duration) {
         let closing: Vec<Slot> = {
             let mut open = lock(&self.open);
             let idle: Vec<String> = open
                 .iter()
-                .filter(|(_, slot)| slot.inside == 0 && slot.used.elapsed() >= self.limits.idle)
+                .filter(|(_, slot)| slot.inside == 0 && slot.used.elapsed() >= since)
                 .map(|(id, _)| id.clone())
                 .collect();
             idle.iter().filter_map(|id| open.remove(id)).collect()

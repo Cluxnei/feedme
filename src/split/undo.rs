@@ -339,13 +339,17 @@ fn make_first(
                     highest = highest.max(tx.query_row(last, [], |row| row.get(0))?);
                 }
                 To::Workspace(_) if *table == "search_entries" => {
-                    // Numbers of their own again: two files have the same ones, and nobody ever sees them.
+                    // Another number for one that is taken, higher than any in this file and the ones before.
+                    let last = "SELECT max((SELECT coalesce(max(id), 0) FROM old.search_entries),
+                                           (SELECT coalesce(max(id), 0) FROM main.search_entries))";
+                    let last: i64 = tx.query_row(last, [], |row| row.get(0))?;
+                    let free = "iif(id IN (SELECT id FROM main.search_entries), ?1 + row_number() OVER (), id)";
                     for column in &mut from {
                         if *column == "id" {
-                            *column = "NULL";
+                            *column = free;
                         }
                     }
-                    tx.execute(&super::insert(table, &into, table, &from, "true"), [])?;
+                    tx.execute(&super::insert(table, &into, table, &from, "true"), [last])?;
                 }
                 To::Workspace(_) => {
                     tx.execute(&super::insert(table, &into, table, &from, "true"), [])?;
