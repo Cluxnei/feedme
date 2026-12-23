@@ -1308,7 +1308,14 @@ fn the_workspace_its_people_and_the_limits() {
     boss.run(&["member", "show", "rui"]).exits(3);
 
     let limits = viewer.ok(&["limits"]);
-    assert!(limits.contains("your changes: 600 left now"), "{limits}");
+    // The first call of an agent is a change too, `connected`, and may not have been given back yet.
+    let changes = limits.lines().find_map(|line| {
+        let left = line.strip_prefix("your changes: ")?;
+        left.strip_suffix(" left now, and 300 a minute")?
+            .parse()
+            .ok()
+    });
+    assert!(matches!(changes, Some(598..=600)), "{limits}");
     assert!(limits.contains("files: 0 of 1024 MB, up to 10 MB each\n"));
     assert!(viewer.json(&["limits"])["files"]["used"] == 0);
 }
