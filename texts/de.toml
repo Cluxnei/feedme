@@ -3612,7 +3612,7 @@ de = "Heute"
 [overview.in_seven_days]
 # Heading of a column.
 en = "In 7 days"
-de = "In 7 Tagen"
+de = "Letzte 7 Tage"
 
 [overview.new_in_period]
 # Heading of a column.

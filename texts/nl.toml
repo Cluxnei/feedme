@@ -3611,7 +3611,7 @@ nl = "Vandaag"
 [overview.in_seven_days]
 # Heading of a column.
 en = "In 7 days"
-nl = "In 7 dagen"
+nl = "Laatste 7 dagen"
 
 [overview.new_in_period]
 # Heading of a column.
