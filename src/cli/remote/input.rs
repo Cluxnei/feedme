@@ -74,6 +74,14 @@ pub fn duration(text: &str) -> Result<Duration, String> {
         .ok_or_else(|| "use seconds, or a number with s, m or h, as in 15m".into())
 }
 
+/// How long a claim lasts: a `duration` within the server's bounds, said in the words of the option.
+pub fn lease(text: &str) -> Result<Duration, String> {
+    match duration(text)? {
+        lease if (60..=4 * 3600).contains(&lease.as_secs()) => Ok(lease),
+        _ => Err("a claim lasts from 1m to 4h, and `feedme card heartbeat` renews it".into()),
+    }
+}
+
 /// Without the blanks, so that `--labels ''` is none.
 pub fn labels(labels: Vec<String>) -> Vec<String> {
     let labels = labels.into_iter().map(|label| label.trim().to_owned());
@@ -91,6 +99,10 @@ mod tests {
         }
         for text in ["", "0", "m", "-5", "1.5h", "1d", "5é"] {
             assert!(duration(text).is_err(), "{text}");
+        }
+        assert_eq!(lease("4h"), Ok(Duration::from_secs(4 * 3600)));
+        for text in ["8h", "8", "1d"] {
+            assert!(lease(text).is_err(), "{text}");
         }
     }
 }

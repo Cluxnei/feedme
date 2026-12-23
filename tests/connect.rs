@@ -172,7 +172,7 @@ async fn coming_back_offers_a_new_token_and_revokes_the_unused_one() {
     let root = Person::new(&w, "root");
     let first = root.create("bot").await;
     let (_, back) = root.get("/w/casa/connect").await;
-    assert!(back.contains("cannot be shown again") && back.contains(&watched(&first)));
+    assert!(back.contains("If you have already set it up") && back.contains(&watched(&first)));
 
     // The form sent again, by who reloads without the script: the same agent.
     let second = root.create("bot").await;
@@ -343,7 +343,12 @@ async fn the_agents_page_replaces_and_revokes() {
     );
     // It waits for the new token, though the agent was seen before.
     assert!(root.get(&watched(&page)).await.1.contains("Waiting"));
-    assert!(root.get(&to).await.1.contains("cannot be shown again"));
+    assert!(
+        root.get(&to)
+            .await
+            .1
+            .contains("If you have already set it up")
+    );
     w.api(&new, "GET", "/me", None).await;
     assert!(root.get(&watched(&page)).await.1.contains("is connected"));
 
