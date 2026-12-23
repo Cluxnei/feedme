@@ -84,6 +84,43 @@ pub fn check_text(field: &'static str, value: &str, max: usize) -> Result<String
     Ok(value.to_owned())
 }
 
+/// A text of several lines as it is kept: without the codes that a terminal's output brings along, which
+/// colour it there and are only noise anywhere else, nor any other control character but tabs and breaks.
+pub fn clean_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text.chars().peekable();
+    while let Some(c) = rest.next() {
+        match c {
+            '\u{1b}' => match rest.peek() {
+                // Colours and moves: up to a letter.
+                Some('[') => {
+                    rest.next();
+                    while rest.next_if(|c| matches!(c, ' '..='?')).is_some() {}
+                    rest.next_if(|c| matches!(c, '@'..='~'));
+                }
+                // Titles and links: up to a bell, or an escape and a backslash. Never past the line, so that
+                // one without an end takes nothing else with it.
+                Some(']') => {
+                    while rest
+                        .next_if(|c| !matches!(c, '\u{7}' | '\u{1b}' | '\n' | '\r'))
+                        .is_some()
+                    {}
+                }
+                Some('(' | ')') => {
+                    rest.next();
+                    rest.next_if(char::is_ascii_alphanumeric);
+                }
+                Some('\\') => _ = rest.next(),
+                _ => {}
+            },
+            '\n' | '\r' | '\t' => out.push(c),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 const MAX_LABELS: usize = 20;
 
 /// Trimmed, lowercase, sorted and without repetition.
@@ -97,4 +134,34 @@ pub fn check_labels(labels: &[String]) -> Result<Vec<String>> {
         return Err(Error::invalid("labels", message));
     }
     Ok(labels.into_iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clean_text;
+
+    #[test]
+    fn what_a_terminal_adds_is_left_out() {
+        for (pasted, kept) in [
+            (
+                "\x1b[1m\x1b[32m✓\x1b[0m ok \x1b[38;2;255;0;0mred\x1b[m",
+                "✓ ok red",
+            ),
+            (
+                "\x1b]8;;https://a.example\x1b\\link\x1b]8;;\x1b\\ on",
+                "link on",
+            ),
+            ("\x1b]0;title\x07$ ls\x1b[K\x1b(B", "$ ls"),
+            ("10%\r20%\n\ta\x07b\x08c\0", "10%\r20%\n\tabc"),
+            // Without an end, nothing after it is lost.
+            ("a\x1b]0;title\nb\x1b[31", "a\nb"),
+            ("a\x1b", "a"),
+            (
+                "[32m is text, and so is 日本 👩‍💻",
+                "[32m is text, and so is 日本 👩‍💻",
+            ),
+        ] {
+            assert_eq!(clean_text(pasted), kept, "{pasted:?}");
+        }
+    }
 }
