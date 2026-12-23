@@ -15,6 +15,8 @@ pub fn text(report: &Report) -> String {
 fn number(number: Number) -> String {
     let now = number.now;
     match (number.percent(), number.before) {
+        // None now and none then: a zero says it all.
+        (None, Some(0)) if now == 0 => now.to_string(),
         (Some(percent), _) => format!("{now} ({percent:+}%)"),
         (None, Some(before)) => format!("{now} ({before} before)"),
         (None, None) => now.to_string(),
