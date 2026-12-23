@@ -1341,7 +1341,7 @@ zh-Hant = "內容與名稱不符"
 # A tag under a file, a warning in a word or two. invoice.pdf.js looks like a PDF and is not one.
 # At most 30 characters, and each of these counts as two.
 en = "hidden extension"
-zh-Hant = "隱藏副檔名"
+zh-Hant = "副檔名被隱藏"
 
 [files.mark_starts_programs]
 # A tag under a file, a warning in a word or two.
@@ -3277,12 +3277,12 @@ zh-Hant = "移除這個檔案"
 [admin.antivirus_down_refuses]
 # {since} is a date and a time.
 en = "The antivirus has not answered since {since}. Until it does, no file can be attached."
-zh-Hant = "防毒軟體自 {since}起沒有回應。恢復之前，無法附加任何檔案。"
+zh-Hant = "防毒軟體自 {since} 起沒有回應。恢復之前，無法附加任何檔案。"
 
 [admin.antivirus_down_holds]
 # {since} is a date and a time.
 en = "The antivirus has not answered since {since}. Until it does, new files are kept, and nobody can download them."
-zh-Hant = "防毒軟體自 {since}起沒有回應。恢復之前，新檔案會保留，但任何人都無法下載。"
+zh-Hant = "防毒軟體自 {since} 起沒有回應。恢復之前，新檔案會保留，但任何人都無法下載。"
 
 [admin.refused_today]
 # Column of a table with how many files were refused.
@@ -3743,7 +3743,7 @@ zh-Hant = "耗時中位數"
 [overview.most_took]
 # Heading of a column of times: 95 of 100 calls took less than this.
 en = "95 in 100 took"
-zh-Hant = "95% 耗時"
+zh-Hant = "95% 低於"
 
 [overview.answer_on_average]
 # Heading of a column of sizes.
@@ -3932,12 +3932,12 @@ zh-Hant = "{number}\u00a0s"
 [database.numbers_of]
 # {time} is when the numbers are from, as “now” or “3 min ago”. {since} is when the server started, as “2 h ago”.
 en = "Numbers from {time}. The server counts in memory since it started, {since}: a restart begins again. Statements are those of the code, with ? for each value, never what people wrote."
-zh-Hant = "數據取自{time}。伺服器從啟動（{since}）起在記憶體中計數：重新啟動後從頭開始。陳述式是程式碼中的陳述式，每個值以 ? 表示，不含任何人寫的內容。"
+zh-Hant = "資料時間：{time}。伺服器從啟動（{since}）起在記憶體中計數：重新啟動後從頭開始。陳述式是程式碼中的陳述式，每個值以 ? 表示，不含任何人寫的內容。"
 
 [database.counting_is_off]
 # {time} is when the numbers are from, as “now”. FEEDME_WATCH_DATABASE is the name of a setting.
 en = "Sizes from {time}. Nothing else is known: counting is off (FEEDME_WATCH_DATABASE)."
-zh-Hant = "大小取自{time}。計數已關閉（FEEDME_WATCH_DATABASE），因此沒有其他資料。"
+zh-Hant = "資料時間：{time}。計數已關閉（FEEDME_WATCH_DATABASE），因此除大小外沒有其他資料。"
 
 [database.what_is_wrong]
 # Heading of a list of problems, which may be empty.
@@ -4161,7 +4161,7 @@ zh-Hant = "伺服器啟動十分鐘後計算大小，之後每天一次，上限
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.
 en = "Sized {time}."
-zh-Hant = "計算於{time}。"
+zh-Hant = "計算時間：{time}。"
 
 [database.tables_and_indexes]
 # What a table has, for who cannot see it.
