@@ -306,15 +306,24 @@ pub async fn serve_thumbnail(
 ) -> Result<Response> {
     // An attachment never changes, nor does what is made of it.
     let etag = format!("\"{id}\"");
+    // A page that is live asks for its images again and again: the store, only for what is not known.
+    let known = is_known(request, &etag);
     let (kind, bytes) = app
-        .call(move |app| attachments::thumbnail(app, &actor, &ws, &id))
+        .call(move |app| {
+            if known {
+                let kind = attachments::thumbnail_type(app, &actor, &ws, &id)?;
+                return Ok((kind, None));
+            }
+            let (kind, bytes) = attachments::thumbnail(app, &actor, &ws, &id)?;
+            Ok((kind, Some(bytes)))
+        })
         .await?;
     let mut headers = guarded(&kind, &etag);
     headers.remove(header::ACCEPT_RANGES);
-    if is_known(request, &etag) {
-        return Ok((StatusCode::NOT_MODIFIED, headers).into_response());
-    }
-    Ok((headers, bytes).into_response())
+    Ok(match bytes {
+        Some(bytes) => (headers, bytes).into_response(),
+        None => (StatusCode::NOT_MODIFIED, headers).into_response(),
+    })
 }
 
 #[cfg(test)]

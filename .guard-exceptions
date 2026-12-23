@@ -1,0 +1,6 @@
+# What scripts/guard.py finds that is meant to be: `rule | path | line`, the last two regular expressions, as narrow as
+# they can be. Above each, why it is fine, and until when: after that day it no longer counts, and security.yml fails.
+
+# The tests at the end of these files need an address that is private; none is anyone's. Look again: until 2027-12-22.
+private-address | ^src/cli/remote/http\.rs$ | "http://10\.0\.0\.\d:3000"
+private-address | ^src/service/usage\.rs$ | address_key\("::ffff:10\.0\.0\.\d"\)
