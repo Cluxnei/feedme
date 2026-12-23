@@ -1535,7 +1535,7 @@ vi = "Báo cáo lạm dụng"
 [files.not_available]
 # Title of the page that says why a file cannot be downloaded.
 en = "Not available"
-vi = "Không tải được"
+vi = "Không tải xuống được"
 
 [files.type_and_size]
 # Under a file. {kind} is a type, such as Web page, and {size} a size, such as 53 KB.
@@ -3328,7 +3328,7 @@ vi = "Những gì phần mềm diệt virus phát hiện, và ai đã đính kè
 
 [admin.no_antivirus]
 en = "This server has no antivirus. The documentation says how to connect one."
-vi = "Máy chủ này không có phần mềm diệt virus. Tài liệu hướng dẫn cách kết nối."
+vi = "Máy chủ này không có phần mềm diệt virus. Tài liệu có hướng dẫn cách kết nối một phần mềm như vậy."
 
 [admin.remove_a_file]
 # Heading, and the title of a page.
@@ -3433,7 +3433,7 @@ vi = "{count} ngày"
 [overview.how_to_read]
 # Explains the small text under each number: “+12%”, or “3 before”.
 en = "Below each number is its change against the same time before: in percent, or as it was then if there were few."
-vi = "Dưới mỗi số là mức thay đổi so với khoảng thời gian bằng như vậy ngay trước đó: theo phần trăm, hoặc số lúc đó nếu quá ít."
+vi = "Dưới mỗi số là mức thay đổi so với khoảng thời gian dài tương đương ngay trước đó: theo phần trăm, hoặc số của kỳ đó nếu số quá ít."
 
 [overview.calls_since]
 # {date} is a day.
@@ -3516,7 +3516,7 @@ vi = "<code>{operation}</code> bị từ chối {count} lần với <code>{reaso
 [overview.refusals_may_not_help]
 # About the message that an agent gets when a tool refuses.
 en = "More of its calls end like this than before: what it says to agents may not help them."
-vi = "Tỷ lệ lượt gọi kết thúc như vậy cao hơn trước: có thể thông báo gửi cho agent không giúp được họ."
+vi = "Tỷ lệ lượt gọi kết thúc như vậy cao hơn trước: có thể thông báo gửi cho agent không giúp được chúng."
 
 [overview.agent_repeats]
 # {agent} is a link to an agent, {operation} and {reason} as in refused_times.
@@ -3527,7 +3527,7 @@ vi = "{agent} bị từ chối <code>{operation}</code> với <code>{reason}</co
 [overview.it_repeats_what_fails]
 # {time} is a date with its time.
 en = "It repeats what does not work. The hour began at {time}."
-vi = "Cứ lặp lại việc không thành. Giờ đó bắt đầu lúc {time}."
+vi = "Agent cứ lặp lại thao tác không thành công. Khung một giờ đó bắt đầu lúc {time}."
 
 [overview.nearly_full]
 # {workspace} is a link.
@@ -3737,12 +3737,12 @@ vi = "Thất bại"
 [overview.half_took]
 # Heading of a column of times: half of the calls took less than this.
 en = "Half took"
-vi = "Một nửa dưới"
+vi = "50% dưới"
 
 [overview.most_took]
 # Heading of a column of times: 95 of 100 calls took less than this.
 en = "95 in 100 took"
-vi = "95/100 dưới"
+vi = "95% dưới"
 
 [overview.answer_on_average]
 # Heading of a column of sizes.
@@ -3941,7 +3941,7 @@ vi = "Kích thước tính đến {time}. Không biết gì thêm: việc đếm
 [database.what_is_wrong]
 # Heading of a list of problems, which may be empty.
 en = "What is wrong"
-vi = "Điều đang có vấn đề"
+vi = "Các vấn đề hiện tại"
 
 [database.nothing_wrong]
 # Under what_is_wrong, if there is no problem.
@@ -3977,7 +3977,7 @@ vi = "Write-ahead log không nhỏ lại."
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
 en = "It has {size}, where 4 MB is usual: something has been reading for very long."
-vi = "Nó đang là {size}, trong khi bình thường là 4 MB: có thứ gì đó đã đọc rất lâu."
+vi = "Kích thước hiện là {size}, trong khi bình thường là 4 MB: có thứ gì đó đã đọc rất lâu."
 
 [database.became_slow]
 # A problem. A statement is one of SQL.
@@ -4007,7 +4007,7 @@ vi = "Phần lớn tệp đang trống."
 [database.vacuum_gives_back]
 # {size} is how much of the file is empty. VACUUM is a command of SQLite.
 en = "{size} are kept for what comes next. A VACUUM gives them back to the disk."
-vi = "{size} được giữ lại cho dữ liệu sau này. VACUUM sẽ trả lại cho đĩa."
+vi = "{size} được giữ lại cho dữ liệu sau này. VACUUM sẽ trả phần này lại cho đĩa."
 
 [database.the_file]
 # Heading: the file of the database.
@@ -4110,7 +4110,7 @@ vi = "Trung bình"
 [database.nine_in_ten]
 # Heading of a column of times: nine in ten took less than this.
 en = "9 in 10 under"
-vi = "9/10 dưới"
+vi = "90% dưới"
 
 [database.worst]
 # Heading of a column: the longest time.
