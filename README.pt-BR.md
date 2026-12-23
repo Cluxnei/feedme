@@ -184,6 +184,19 @@ card se o comando der certo:
 while feedme card work --next --wait --done -- ./agent.sh; do :; done
 ```
 
+### Skills
+
+Quatro [skills](skills), em inglês, ensinam o seu agente quando usar o board e a wiki, a partir de pedidos comuns:
+`feedme-connect`, `feedme-plan` (um pedido vira cards), `feedme-work` (assumir um card antes de uma mudança, e concluir)
+e `feedme-wiki`. Leia antes, porque o seu agente vai seguir o que está escrito. Depois, na pasta do seu projeto:
+
+```sh
+npx skills add Cluxnei/feedme
+```
+
+[docs/mcp.md](docs/mcp.md#skills), em inglês, tem o plugin do Claude Code, como copiar sem Node.js, onde cada cliente
+procura e onde testamos.
+
 ## Para você
 
 <picture>

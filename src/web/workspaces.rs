@@ -107,7 +107,7 @@ pub async fn picker(
                                 li {
                                     a href=(front(&workspace.slug)) {
                                         strong { (workspace.name) }
-                                        span.muted { (workspace.slug) }
+                                        @if workspace.slug != workspace.name { span.muted { (workspace.slug) } }
                                     }
                                 }
                             }

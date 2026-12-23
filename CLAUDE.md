@@ -61,7 +61,9 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 | `src/os/` | What Unix and Windows do differently, behind the same functions. No `cfg` for a system elsewhere in `src/` |
 | `src/db.rs`, `src/app.rs` | Transactions; `App`, which every service function takes |
 | `migrations/`, `assets/css/` | Embedded by `build.rs` in name order: add a file, edit no list |
+| `skills/`, `.claude-plugin/` | What people install in their own agents, and the Claude Code plugin made of it. `tests/skills.rs` fails when a tool or command they name is gone. The site shows their text |
 | `tests/common/` | `World`: two workspaces and someone in each role |
+| `tests/isolation/` | No workspace reaches another's, on every surface. docs/architecture.md, "Isolation" |
 
 ## Adding a text
 
@@ -121,7 +123,12 @@ should not need to change.
 7. **MCP**: an agent needs it? Extend a tool in `src/mcp/tools.rs` before adding one: every definition
    is in the context of every session, and a test caps their size. Answers go through `text.rs`, with what
    people wrote last or indented. Say what to do next about new refusals in `advise`.
-8. **Tests**: at least permissions per role, isolation from the other workspace, and the event recorded.
+8. **Tests**: at least permissions per role, and the event recorded. Isolation from other workspaces is tested
+   for you: `cargo test --test isolation` finds new routes, tools, commands and parameters by itself. It fails
+   until `tests/isolation/meaning.rs` says what a new parameter's name means, and what the operation needs to
+   succeed (`NEEDS`). A new kind of thing gets one on each side, in `seed` of `sides.rs`. A handler that takes
+   headers or a body of its own kind is described in `inventory.rs`. If it finds a leak, fix the service, not
+   the test, and do not describe it in public before the fix is out.
 
 A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`, `web/mod.rs`, and in
 `describe` and `result` (`web/activity.rs`, `web/search.rs`).
