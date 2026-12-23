@@ -1,11 +1,15 @@
-use maud::{Html, html};
-use pulldown_cmark::{CowStr, Event, LinkType, Options, Parser, Tag, TagEnd, TextMergeStream};
+mod code;
+mod math;
+mod rich;
 
-use super::Sample;
+use maud::{Html, html};
+use pulldown_cmark::{CowStr, Event, LinkType, Options, Tag, TagEnd, TextMergeStream};
+
+use super::{Sample, layout::RICH};
 use crate::Language;
 use crate::service::attachments::SCHEME;
 use crate::service::board::mentions::keys_in;
-use crate::service::wiki::text::OPTIONS;
+use crate::service::wiki::text::{OPTIONS, page_and_heading, slugify};
 use crate::texts::say;
 
 /// Renders markdown written by anyone, agents included, as safe HTML.
@@ -13,15 +17,14 @@ use crate::texts::say;
 /// Raw HTML shows as text. An image becomes a link to it: loading it would let whoever wrote the
 /// text learn who reads it. Only an attached file is shown in place, by `markdown_of_workspace`. The
 /// result is sanitized all the same.
-pub fn markdown(source: &str) -> Html {
-    render(
+pub fn markdown(lang: Language, source: &str) -> Html {
+    let text = Source {
+        lang,
         source,
-        OPTIONS - Options::ENABLE_WIKILINKS,
-        "",
-        |_| None,
-        |_| None,
-        None,
-    )
+        options: OPTIONS - Options::ENABLE_WIKILINKS,
+        ids: "",
+    };
+    render(text, "", |_| None, |_| None, None)
 }
 
 /// Where a `[[name]]` leads.
@@ -44,7 +47,7 @@ pub fn markdown_with_pages(
     page: impl Fn(&str) -> Option<PageLink>,
 ) -> Html {
     let missing = &missing_link(lang);
-    render(source, OPTIONS, missing, page, |_| None, None)
+    render(Source::new(lang, source, ""), missing, page, |_| None, None)
 }
 
 /// Where an `attachment:ID` leads.
@@ -66,10 +69,12 @@ pub struct CitedCard {
 
 /// `markdown_with_pages`, with the keys of the cards that `card` finds as links to them, and the attached files that `file` finds by id. `![text](attachment:ID)`
 /// shows an image, which opens larger; any other link to a file says its name and size. All of them
-/// are under `base`, and an image from anywhere else is never shown.
+/// are under `base`, and an image from anywhere else is never shown. `ids` goes before the addresses
+/// of its headings and footnotes, where a page has more than one text.
 pub fn markdown_of_workspace(
     lang: Language,
     source: &str,
+    ids: &str,
     page: impl Fn(&str) -> Option<PageLink>,
     card: impl Fn(&str) -> Option<CitedCard>,
     base: &str,
@@ -82,7 +87,13 @@ pub fn markdown_of_workspace(
         missing,
         find: &file,
     };
-    render(source, OPTIONS, missing_page, page, card, Some(files))
+    render(
+        Source::new(lang, source, ids),
+        missing_page,
+        page,
+        card,
+        Some(files),
+    )
 }
 
 struct Files<'a> {
@@ -118,10 +129,87 @@ impl Files<'_> {
     }
 }
 
+/// What `render` starts from.
+struct Source<'a> {
+    lang: Language,
+    source: &'a str,
+    options: Options,
+    /// Goes before the addresses in it.
+    ids: &'a str,
+}
+
+impl<'a> Source<'a> {
+    fn new(lang: Language, source: &'a str, ids: &'a str) -> Self {
+        Self {
+            lang,
+            source,
+            options: OPTIONS,
+            ids,
+        }
+    }
+}
+
+/// What formulas are made of.
+const MATH: [&str; 26] = [
+    "math",
+    "mrow",
+    "mi",
+    "mo",
+    "mn",
+    "ms",
+    "mtext",
+    "mspace",
+    "mfrac",
+    "msqrt",
+    "mroot",
+    "mstyle",
+    "merror",
+    "mpadded",
+    "mphantom",
+    "msub",
+    "msup",
+    "msubsup",
+    "munder",
+    "mover",
+    "munderover",
+    "mmultiscripts",
+    "mprescripts",
+    "mtable",
+    "mtr",
+    "mtd",
+];
+
+const MATH_ATTRIBUTES: [&str; 25] = [
+    "accent",
+    "accentunder",
+    "columnspan",
+    "depth",
+    "display",
+    "displaystyle",
+    "fence",
+    "form",
+    "height",
+    "largeop",
+    "linethickness",
+    "lspace",
+    "mathvariant",
+    "maxsize",
+    "minsize",
+    "movablelimits",
+    "rowspan",
+    "rspace",
+    "scriptlevel",
+    "separator",
+    "stretchy",
+    "symmetric",
+    "voffset",
+    "width",
+    "xmlns",
+];
+
 /// `missing` opens what marks a link to a page that does not exist.
 fn render(
-    source: &str,
-    options: Options,
+    text: Source,
     missing: &str,
     page: impl Fn(&str) -> Option<PageLink>,
     card: impl Fn(&str) -> Option<CitedCard>,
@@ -130,9 +218,9 @@ fn render(
     let mut events = Vec::new();
     // The open links and images.
     let mut open: Vec<Open> = Vec::new();
-    let mut in_code = false;
     // Whole pieces of text, or a key could be in two.
-    let mut parser = TextMergeStream::new(Parser::new_ext(source, options));
+    let mut parser =
+        TextMergeStream::new(rich::events(text.lang, text.source, text.options, text.ids));
     while let Some(event) = parser.next() {
         if let Some(files) = &files
             && let Event::Start(tag @ (Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. })) =
@@ -146,7 +234,8 @@ fn render(
             continue;
         }
         match event {
-            Event::Html(text) | Event::InlineHtml(text) => events.push(Event::Text(text)),
+            Event::InlineMath(latex) => events.push(inline(math::formula(&latex, false))),
+            Event::DisplayMath(latex) => events.push(inline(math::formula(&latex, true))),
             Event::Start(
                 Tag::Link {
                     link_type: LinkType::WikiLink { has_pothole },
@@ -159,8 +248,16 @@ fn render(
                     ..
                 },
             ) => {
-                let (start, end, title) = match page(&name) {
-                    Some(PageLink { href, title }) => {
+                let (slug, heading) = page_and_heading(&name);
+                let (start, end, title) = match page(slug) {
+                    Some(PageLink {
+                        mut href,
+                        mut title,
+                    }) => {
+                        if let Some(heading) = heading {
+                            href += &format!("#{}", slugify(heading));
+                            title += &format!(" #{heading}");
+                        }
                         let start = Event::Start(link(href.into(), "".into()));
                         (start, Event::End(TagEnd::Link), title.into())
                     }
@@ -218,10 +315,9 @@ fn render(
                 events.push(end);
             }
             // The same texts as in `mentions::cited`.
-            Event::Text(text) if open.is_empty() && !in_code => cite(text, &card, &mut events),
-            Event::Start(Tag::CodeBlock(_)) | Event::End(TagEnd::CodeBlock) => {
-                in_code = !in_code;
-                events.push(event);
+            Event::Text(text) if open.is_empty() => cite(text, &card, &mut events),
+            Event::InlineHtml(html) if html.starts_with(rich::WRITTEN) => {
+                events.push(Event::Text(html[1..].to_owned().into()));
             }
             other => events.push(other),
         }
@@ -240,11 +336,54 @@ fn render(
         html = html.replace(&format!("<{tag}"), &format!(r#"<{tag} dir="auto""#));
     }
     let base = files.map(|files| files.base.to_owned());
-    let clean = ammonia::Builder::default()
-        .add_tags(["input"])
+    let mut cleaner = ammonia::Builder::default();
+    for tag in MATH {
+        cleaner.add_tag_attributes(tag, MATH_ATTRIBUTES);
+        cleaner.add_allowed_classes(tag, math::CLASSES);
+    }
+    for tag in ["h1", "h2", "h3", "h4", "h5", "h6"] {
+        cleaner.add_tag_attributes(tag, ["id"]);
+    }
+    let clean = cleaner
+        .add_tags(["input", "button"])
+        .add_tag_attributes("details", ["id", "open"])
+        .add_tags(["figure"])
+        .add_tag_attributes("figure", ["data-failed", "data-larger", "data-name"])
+        .add_allowed_classes("figure", ["diagram"])
+        .add_tags(MATH)
         .add_tag_attributes("input", ["checked", "disabled"])
         .add_tag_attribute_values("input", "type", ["checkbox"])
-        .add_allowed_classes("span", ["missing"])
+        .add_tag_attribute_values("button", "type", ["button"])
+        .add_tag_attribute_values("button", "aria-live", ["polite"])
+        .add_tag_attributes("button", ["data-done"])
+        .add_tag_attribute_values("pre", "tabindex", ["0"])
+        .add_tag_attribute_values("span", "tabindex", ["0"])
+        .add_tag_attribute_values("div", "dir", ["ltr"])
+        .add_tag_attributes("a", ["aria-label", "name"])
+        .add_allowed_classes(
+            "span",
+            [
+                "missing", "math", "block", "c", "d", "f", "i", "k", "n", "s", "t",
+            ],
+        )
+        .add_allowed_classes("code", ["broken"])
+        .add_allowed_classes("a", ["anchor"])
+        .add_allowed_classes("ol", ["footnotes"])
+        .add_allowed_classes("p", ["alert-title"])
+        .add_allowed_classes(
+            "div",
+            [
+                "copy",
+                "code",
+                "long",
+                "alert",
+                "note",
+                "tip",
+                "important",
+                "warning",
+                "caution",
+            ],
+        )
         .add_tag_attributes("img", ["loading"])
         .add_tag_attributes("a", ["data-image", "aria-label"])
         .add_allowed_classes("a", ["cited", "done"])
@@ -260,7 +399,25 @@ fn render(
         .link_rel(Some("noopener noreferrer nofollow"))
         .clean(&html)
         .to_string();
-    html! { div.markdown dir="auto" { (Html::from_already_escaped(clean)) } }
+    // Its stylesheet only comes along when there is something for it: most comments have nothing.
+    let marks = [
+        "class=\"copy",
+        "class=\"math",
+        "class=\"alert",
+        "class=\"footnotes",
+        "class=\"anchor",
+    ];
+    let rich = marks.iter().any(|mark| clean.contains(mark));
+    html! {
+        div.markdown dir="auto" {
+            @if rich { link rel="stylesheet" href=(RICH); }
+            (Html::from_already_escaped(clean))
+        }
+    }
+}
+
+fn inline(html: Html) -> Event<'static> {
+    Event::InlineHtml(html.into_string().into())
 }
 
 /// A piece of text with the keys that `card` finds as links.
@@ -383,7 +540,8 @@ fn text_until_closed<'a>(parser: &mut impl Iterator<Item = Event<'a>>) -> String
         match event {
             Event::Start(_) => depth += 1,
             Event::End(_) => depth -= 1,
-            Event::Text(part) | Event::Code(part) | Event::InlineHtml(part) => text += &part,
+            Event::Text(part) | Event::Code(part) | Event::InlineMath(part) => text += &part,
+            Event::InlineHtml(part) => text += part.strip_prefix(rich::WRITTEN).unwrap_or(""),
             Event::SoftBreak | Event::HardBreak => text.push(' '),
             _ => {}
         }
@@ -411,11 +569,17 @@ Run the server with `feedme serve` and a **volume** for the data. See the [docum
 - [x] Small image
 - [ ] Unprivileged user
 
-> The token is shown once.
+> [!NOTE]
+> The token is shown once.[^1]
+
+[^1]: Then only its hash is kept.
 
 ```sh
-docker run -v feedme:/data -p 3000:3000 feedme
+# Keeps its data in a volume
+docker run -v \"feedme:/data\" -p 3000:3000 feedme
 ```
+
+It waits $2^n$ seconds after $n$ failures, and $\\sum_{i=0}^{n} 2^i = 2^{n+1} - 1$ in all.
 
 | Role | Can |
 |---|---|
@@ -431,11 +595,17 @@ Rode o servidor com `feedme serve` e um **volume** para os dados. Veja a [docume
 - [x] Imagem pequena
 - [ ] Usuário sem privilégios
 
-> O token aparece uma única vez.
+> [!NOTE]
+> O token aparece uma única vez.[^1]
+
+[^1]: Depois, só o hash dele é guardado.
 
 ```sh
-docker run -v feedme:/data -p 3000:3000 feedme
+# Guarda os dados em um volume
+docker run -v \"feedme:/data\" -p 3000:3000 feedme
 ```
+
+Espera $2^n$ segundos depois de $n$ falhas, e $\\sum_{i=0}^{n} 2^i = 2^{n+1} - 1$ ao todo.
 
 | Papel | Pode |
 |---|---|
@@ -468,10 +638,13 @@ pub fn samples(lang: Language) -> Vec<Sample> {
     vec![
         (
             "Markdown",
-            markdown(match lang {
-                Language::Portuguese => SAMPLE_PORTUGUESE,
-                _ => SAMPLE,
-            }),
+            markdown(
+                lang,
+                match lang {
+                    Language::Portuguese => SAMPLE_PORTUGUESE,
+                    _ => SAMPLE,
+                },
+            ),
         ),
         (
             say!(lang, design::links_between_pages),
@@ -479,7 +652,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         ),
         (
             say!(lang, design::cards_in_a_text),
-            markdown_of_workspace(lang, cards, page, card, "", |_| None),
+            markdown_of_workspace(lang, cards, "", page, card, "", |_| None),
         ),
     ]
 }
@@ -495,6 +668,7 @@ mod tests {
     #[test]
     fn is_sanitized() {
         let html = markdown(
+            English,
             "x <script>alert(1)</script> <b onclick=x>b</b> [l](javascript:alert(1)) \
              ![pixel](https://evil.example/x.png)\n\n<input type=password>\n\n- [x] ok",
         )
@@ -538,7 +712,7 @@ mod tests {
                 "。然后</p>",
             ),
         ] {
-            let html = markdown(source).into_string();
+            let html = markdown(English, source).into_string();
             let link = format!(
                 r#"<a href="{address}" rel="noopener noreferrer nofollow">{address}</a>{after}"#
             );
@@ -552,11 +726,11 @@ mod tests {
             "https://.",
             "http and https",
         ] {
-            let html = markdown(source).into_string();
+            let html = markdown(English, source).into_string();
             assert!(!html.contains("<a"), "{source}: {html}");
         }
         // Not twice.
-        let html = markdown("[https://a.example](https://b.example)").into_string();
+        let html = markdown(English, "[https://a.example](https://b.example)").into_string();
         assert_eq!(html.matches("<a").count(), 1, "{html}");
     }
 
@@ -584,7 +758,7 @@ mod tests {
                 "https://b.example",
             ),
         ] {
-            let html = markdown(source).into_string();
+            let html = markdown(English, source).into_string();
             let link = format!(
                 r#"<p><a href="{address}" rel="noopener noreferrer nofollow">{text}</a></p>"#
             );
@@ -594,7 +768,7 @@ mod tests {
 
     #[test]
     fn a_table_keeps_its_alignment() {
-        let html = markdown("| a | b | c |\n|:--|:-:|--:|\n| 1 | 2 | 3 |").into_string();
+        let html = markdown(English, "| a | b | c |\n|:--|:-:|--:|\n| 1 | 2 | 3 |").into_string();
         for cell in [
             r#"<th align="center">b"#,
             r#"<td align="left">1"#,
@@ -603,7 +777,7 @@ mod tests {
             assert!(html.contains(cell), "{cell} in {html}");
         }
         assert!(!html.contains("style"), "{html}");
-        let html = markdown("` style=\"text-align: left\">`").into_string();
+        let html = markdown(English, "` style=\"text-align: left\">`").into_string();
         assert!(html.contains("text-align"), "{html}");
     }
 
@@ -630,8 +804,17 @@ mod tests {
         assert_eq!(html.matches("class=\"missing\"").count(), 2, "{html}");
         assert_eq!(html.matches("[[a]]").count(), 2, "{html}");
         assert!(!html.contains("<a"), "{html}");
+        let html = with_pages("[[a#The Costs]] [[a#costs|text]] [[b#x]]");
+        for part in [
+            r#""/w/casa/pages/a#the-costs""#,
+            "&lt;/b&gt; #The Costs</a>",
+            r#""/w/casa/pages/a#costs""#,
+        ] {
+            assert!(html.contains(part), "{part} in {html}");
+        }
+        assert_eq!(html.matches("class=\"missing\"").count(), 1, "{html}");
         // Elsewhere, there are no pages to link to.
-        assert!(markdown("[[a]]").into_string().contains("[[a]]"));
+        assert!(markdown(English, "[[a]]").into_string().contains("[[a]]"));
     }
 
     fn with_files(source: &str) -> String {
@@ -655,7 +838,8 @@ mod tests {
                 done: key == "CAS-5",
             })
         };
-        markdown_of_workspace(English, source, |_| None, card, "/w/casa/files/", file).into_string()
+        markdown_of_workspace(English, source, "", |_| None, card, "/w/casa/files/", file)
+            .into_string()
     }
 
     #[test]
@@ -681,7 +865,7 @@ mod tests {
             let html = with_files(source);
             assert!(!html.contains("/cards/"), "{html}");
         }
-        assert!(!markdown("CAS-4").into_string().contains("<a"));
+        assert!(!markdown(English, "CAS-4").into_string().contains("<a"));
         // Nobody else gives a link its look.
         assert!(!with_files("<a class=\"cited\" href=\"/x\">x</a>").contains("<a"));
     }
@@ -714,7 +898,7 @@ mod tests {
         assert!(!html.contains("<img"), "{html}");
         // Where there are no files, it is a link like any other, which leads nowhere.
         assert!(
-            !markdown("![a](attachment:shot)")
+            !markdown(English, "![a](attachment:shot)")
                 .into_string()
                 .contains("<img")
         );
@@ -758,5 +942,259 @@ mod tests {
             assert!(!html.contains(bad), "{bad} in {html}");
         }
         assert!(html.contains("&lt;script&gt;y"), "{html}");
+    }
+
+    fn html(source: &str) -> String {
+        markdown(English, source).into_string()
+    }
+
+    #[test]
+    fn code_has_colours_and_a_button() {
+        let shown = html("```rust\nlet a = \"<b>\"; // no\n```");
+        for part in [
+            r#"<span class="k">let</span>"#,
+            r#"<span class="s">"&lt;b&gt;"</span>"#,
+            r#"<span class="c">// no"#,
+            r#"data-done="Copied""#,
+        ] {
+            assert!(shown.contains(part), "{part} in {shown}");
+        }
+        for name in [
+            "sh",
+            "bash",
+            "js",
+            "ts",
+            "tsx",
+            "jsx",
+            "json",
+            "yaml",
+            "yml",
+            "toml",
+            "py",
+            "python",
+            "go",
+            "java",
+            "kotlin",
+            "swift",
+            "c",
+            "cpp",
+            "cs",
+            "rb",
+            "php",
+            "sql",
+            "html",
+            "css",
+            "scss",
+            "xml",
+            "diff",
+            "dockerfile",
+            "makefile",
+            "nginx",
+            "ini",
+            "lua",
+            "graphql",
+            "vue",
+            "svelte",
+            "elixir",
+        ] {
+            assert!(super::code::knows(name), "{name}");
+        }
+        // One nobody knows, and one too long to colour, are shown as they are.
+        assert!(html("```klingon\nlet <x>\n```").contains("<code>let &lt;x&gt;\n</code>"));
+        let long = html(&format!("```rust\n{}\n```", "let a = 1; ".repeat(500)));
+        assert!(!long.contains("class=\"k\""));
+    }
+
+    #[test]
+    fn long_code_folds() {
+        let code = |lines: usize| html(&format!("```\n{}```", "x\n".repeat(lines)));
+        assert!(!code(45).contains("<details"));
+        let long = code(46);
+        assert!(long.contains("Show all 46 lines"), "{long}");
+        assert_eq!(long.matches("x\n").count(), 46);
+    }
+
+    #[test]
+    fn a_few_tags_are_html_and_only_bare() {
+        let shown = html(
+            "a<br>b<BR/> <kbd>Ctrl</kbd> H<sub>2</sub>O\n\n<details>\n<summary>More</summary>\n\n- **in**\n\n</details>\n\nafter",
+        );
+        for part in [
+            "a<br>b<br> <kbd>Ctrl</kbd> H<sub>2</sub>O",
+            "<summary>More</summary>",
+            "<strong>in</strong>",
+        ] {
+            assert!(shown.contains(part), "{part} in {shown}");
+        }
+        assert!(shown.find("</details>") < shown.find("after"), "{shown}");
+        let shown = html(
+            "<kbd onclick=x>a</kbd> <details open>\n<u>b</u> `<br>`\n\n</div><details><summary>x",
+        );
+        for part in [
+            "&lt;kbd onclick=x&gt;",
+            "&lt;details open&gt;",
+            "&lt;u&gt;",
+            "<code>&lt;br&gt;",
+            "&lt;/div&gt;",
+        ] {
+            assert!(shown.contains(part), "{part} in {shown}");
+        }
+        assert!(shown.ends_with("</details></div>"), "{shown}");
+    }
+
+    #[test]
+    fn formulas_are_drawn_and_money_is_not() {
+        for source in ["$x^2$", "$$\\frac{a}{b}$$", "```math\n\\sqrt{x}\n```"] {
+            assert!(html(source).contains("<math"), "{source}: {}", html(source));
+        }
+        for source in ["$5 and $10", "from $5-$10", "$HOME/bin:$PATH", "`$x$`"] {
+            let shown = html(source);
+            assert!(!shown.contains("<math"), "{source}: {shown}");
+            assert!(
+                shown.contains(source.trim_matches('`')),
+                "{source}: {shown}"
+            );
+        }
+        assert!(html(r"$\frac{a}$").contains("class=\"broken\""));
+        assert!(
+            html(r"$$\begin{aligned} a &= b \\ c &= d \end{aligned}$$").contains("class=\"end")
+        );
+    }
+
+    #[test]
+    fn a_formula_brings_nothing_of_its_own() {
+        for source in [
+            r"$\href{javascript:alert(1)}{x}$",
+            r"$\url{javascript:alert(1)}$",
+            r"$\text{<script>alert(1)</script><img src=x>}$",
+            r#"$\class{viewer}{x} \style{color:red}{x} \includegraphics{https://evil.example/x.png}$"#,
+            r"$\color{red}{x}$ $\colorbox{red}{x}$",
+        ] {
+            let shown = html(source);
+            for bad in ["<script", "<img", "href=\"javascript", "style=", "viewer\""] {
+                assert!(!shown.contains(bad), "{bad} in {shown}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_hostile_formula_ends() {
+        let much = |piece: &str| format!("$$ {} $$", piece.repeat(3_900 / piece.len()));
+        // On a thread with as little room as one that serves a request.
+        let sources = [
+            much("{"),
+            much("\\sqrt"),
+            much("\\frac"),
+            much("x^{"),
+            much("\\left("),
+            much("\\sqrt "),
+            much("\\hat x"),
+            much("\\begin{matrix}"),
+            much("\\text{"),
+            much("\\mathbf "),
+            much("\\frac1"),
+            much("\\frac 1 "),
+            much("\\sqrt[2]"),
+            much("x_"),
+            much("\\frac 1 "),
+            much("\\sqrt[2]"),
+            much("x_"),
+            "$$\\def\\a{\\a\\a}\\a$$".into(),
+            "$$\\newcommand\\a{xx}\\newcommand\\b{\\a\\a}\\newcommand\\c{\\b\\b}\\c$$".into(),
+        ];
+        let draw = move || sources.iter().map(|source| html(source).len()).max();
+        let thread = std::thread::Builder::new().stack_size(2 << 20);
+        assert!(thread.spawn(draw).unwrap().join().unwrap() < Some(2_000_000));
+    }
+
+    #[test]
+    fn alerts_have_a_title() {
+        let shown = html("> [!WARNING]\n> Mind *this*.\n\n> [!OTHER]\n> x");
+        assert!(
+            shown.contains(r#"<div class="alert warning"><p class="alert-title">Warning</p>"#),
+            "{shown}"
+        );
+        assert!(shown.contains("[!OTHER]"), "{shown}");
+        assert_eq!(shown.matches("<blockquote").count(), 1, "{shown}");
+    }
+
+    #[test]
+    fn footnotes_go_last_and_lead_back() {
+        let shown = html(
+            "[^b]: Second **note**\n\nOne[^a], two[^b], one again[^a], none[^c].\n\n[^a]: First, see[^d]\n\n[^d]: Third",
+        );
+        for part in [
+            r##"<sup><a name="fnref:1" href="#fn:1""##,
+            r##"<li><a name="fn:2""##,
+            "<strong>note</strong>",
+            "[^c]",
+            r##"href="#fnref:3" aria-label="Back to the text""##,
+        ] {
+            assert!(shown.contains(part), "{part} in {shown}");
+        }
+        assert_eq!(shown.matches("fnref:1\"").count(), 2, "{shown}");
+        assert!(shown.find("again") < shown.find("First, see"), "{shown}");
+    }
+
+    #[test]
+    fn a_footnote_that_nothing_leads_to_is_not_lost() {
+        let shown = html(
+            "One[^a]\n\n[^a]: First, see[^b]\n\n[^b]: Second\n\n[^c]: Third, with[^d]\n\n[^d]: Fourth\n\n[^a]: Again\n\n[^e]: [^e]",
+        );
+        for part in [
+            "<p>[^c]: Third, with<sup",
+            "<p>[^a]: Again</p>",
+            "<p>[^e]: [^e]</p>",
+        ] {
+            assert!(shown.contains(part), "{part} in {shown}");
+        }
+        assert_eq!(shown.matches("name=\"fn:").count(), 3, "{shown}");
+        assert_eq!(shown.matches("Fourth").count(), 1, "{shown}");
+        let many: String = (0..5_000).map(|i| format!("[^{i}]: x\n\n")).collect();
+        assert_eq!(html(&many).matches("]: x</p>").count(), 5_000);
+    }
+
+    #[test]
+    fn headings_have_the_address_of_the_outline() {
+        let source = "# Notas É\n\n> ## Notes\n\n## Notes\n\n## Notes\n\n## Costs $5\n\n\
+                      [a](#notes-2) [b](#Notas-%C3%89) [c](#gone)";
+        let shown =
+            markdown_of_workspace(English, source, "x-", |_| None, |_| None, "/f/", |_| None)
+                .into_string();
+        for heading in crate::service::wiki::text::outline(source) {
+            // Those that say the same have it as a name, since it is not theirs for long.
+            let kind = if heading.anchor.starts_with("notes") {
+                "name"
+            } else {
+                "id"
+            };
+            let id = format!("{kind}=\"x-{}\"", heading.anchor);
+            assert_eq!(shown.matches(&id).count(), 1, "{id} in {shown}");
+        }
+        // The one in the quote takes what is left.
+        assert!(shown.contains("name=\"x-notes-3\""), "{shown}");
+        for part in [
+            "<a href=\"#x-notes-2\"",
+            "<a href=\"#x-notas-e\"",
+            "<a href=\"#gone\"",
+        ] {
+            assert!(shown.contains(part), "{part} in {shown}");
+        }
+    }
+
+    #[test]
+    fn a_diagram_is_its_text_until_it_is_drawn() {
+        let shown = html("```mermaid\nflowchart TD\n A[\"<b>\"] --> B\n```");
+        assert!(shown.contains(r#"class="diagram""#), "{shown}");
+        assert!(
+            shown.contains("A[\"&lt;b&gt;\"] --&gt; B\n</code>"),
+            "{shown}"
+        );
+        assert!(shown.contains("rich.css"), "{shown}");
+        let large = html(&format!(
+            "```mermaid\nflowchart TD\n{}```",
+            "A --> B\n".repeat(3_000)
+        ));
+        assert!(!large.contains(r#"class="diagram""#) && large.contains("too large"));
     }
 }

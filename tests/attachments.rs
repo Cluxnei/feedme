@@ -1554,7 +1554,11 @@ async fn a_file_is_only_for_who_is_in_the_workspace() {
     }
     let html = text(browse(&w, &session(&w, "rui"), "/w/casa/pages/guia").await).await;
     assert!(html.contains(&format!("id=\"file-{}\"", file.id)));
-    assert!(html.contains("<dialog class=\"viewer\""));
+    // The window that it opens in comes when it is asked for.
+    assert!(!html.contains("<dialog class=\"viewer\""));
+    let window = "/assets/viewer.html?lang=pt-BR";
+    let window = text(browse(&w, "", window).await).await;
+    assert!(window.contains("<dialog class=\"viewer\"") && window.contains("Fechar"));
 }
 
 // ---- Backups ----

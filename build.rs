@@ -5,6 +5,7 @@
 mod texts;
 
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
@@ -47,8 +48,24 @@ fn main() {
     let js = fs::read_to_string("assets/live.js").unwrap();
     let mut hasher = DefaultHasher::new();
     let favicon = fs::read_to_string("assets/brand/favicon.svg").unwrap();
-    (&css, &js, &favicon).hash(&mut hasher);
+    let rich = fs::read_to_string("assets/rich.css").unwrap();
+    let viewer = ["css", "js"].map(|end| fs::read_to_string(format!("assets/view.{end}")).unwrap());
+    let diagram = [
+        "diagram/draw.js",
+        "diagram/frame.js",
+        "diagram/picture.js",
+        "vendor/mermaid.txt",
+    ]
+    .map(|name| fs::read_to_string(format!("assets/{name}")).unwrap());
+    (&css, &rich, &js, &viewer, &diagram, &favicon).hash(&mut hasher);
     println!("cargo:rustc-env=ASSET_VERSION={:016x}", hasher.finish());
+    // Every browser takes it packed, and it is a third of the size.
+    let mermaid = fs::File::create(out.join("mermaid.js.gz")).unwrap();
+    let mut packer = flate2::write::GzEncoder::new(mermaid, flate2::Compression::best());
+    packer
+        .write_all(&fs::read("assets/vendor/mermaid.min.js").unwrap())
+        .unwrap();
+    packer.finish().unwrap();
     fs::write(out.join("app.css"), css).unwrap();
 
     fs::write(out.join("texts.rs"), texts::generate()).unwrap();

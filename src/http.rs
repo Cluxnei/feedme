@@ -126,7 +126,7 @@ async fn security_headers(State(app): State<App>, request: Request, next: Next) 
         (
             header::CONTENT_SECURITY_POLICY,
             "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; \
-             connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+             connect-src 'self'; frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
         ),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         (header::REFERRER_POLICY, "same-origin"),
@@ -140,11 +140,12 @@ async fn security_headers(State(app): State<App>, request: Request, next: Next) 
             HeaderName::from_static("cross-origin-resource-policy"),
             "same-origin",
         ),
-        // The app asks for no device feature; say so, so an embedded page cannot either.
+        // The app asks for no device feature but the full screen, for its images; say so, so an
+        // embedded page cannot either.
         (
             HeaderName::from_static("permissions-policy"),
             "accelerometer=(), autoplay=(), camera=(), display-capture=(), encrypted-media=(), \
-             fullscreen=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), \
+             fullscreen=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), \
              midi=(), payment=(), usb=()",
         ),
         // An instance is its owner's, not a public site. Not in a robots.txt: one that kept crawlers

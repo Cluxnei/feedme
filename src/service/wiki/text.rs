@@ -14,7 +14,10 @@ use crate::{Error, Result};
 pub const OPTIONS: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_STRIKETHROUGH)
     .union(Options::ENABLE_TASKLISTS)
-    .union(Options::ENABLE_WIKILINKS);
+    .union(Options::ENABLE_WIKILINKS)
+    .union(Options::ENABLE_FOOTNOTES)
+    .union(Options::ENABLE_GFM)
+    .union(Options::ENABLE_MATH);
 
 const MAX_SLUG: usize = 64;
 
@@ -111,6 +114,16 @@ fn only_latin(text: &str) -> String {
     slug
 }
 
+/// `page#heading` as its two parts. `C# guide` is a page's name.
+pub fn page_and_heading(name: &str) -> (&str, Option<&str>) {
+    match name.split_once('#') {
+        Some((page, heading)) if heading.starts_with(|c: char| !c.is_whitespace()) => {
+            (page, Some(heading))
+        }
+        _ => (name, None),
+    }
+}
+
 /// The names that `[[name]]` and `[[name|text]]` refer to, outside code.
 pub fn links(body: &str) -> BTreeSet<String> {
     links_as_written(body).into_keys().collect()
@@ -131,7 +144,10 @@ pub fn links_as_written(body: &str) -> BTreeMap<String, String> {
                     dest_url,
                     ..
                 },
-            ) => Some((slugify(&dest_url), dest_url.into_string())),
+            ) => {
+                let (page, _) = page_and_heading(&dest_url);
+                Some((slugify(page), page.to_owned()))
+            }
             _ => None,
         })
         .filter(|(name, _)| !name.is_empty())
@@ -191,6 +207,11 @@ pub fn outline(body: &str) -> Vec<Heading> {
                     text.push_str(&piece);
                 }
             }
+            Event::InlineMath(piece) => {
+                if let Some(text) = &mut text {
+                    text.push_str(&format!("${piece}$"));
+                }
+            }
             Event::SoftBreak | Event::HardBreak => {
                 if let Some(text) = &mut text {
                     text.push(' ');
@@ -218,14 +239,19 @@ impl Heading {
 
 /// Gives each heading an anchor of its own: `notes`, `notes-2`.
 #[derive(Default)]
-struct Anchors {
+pub struct Anchors {
     taken: HashSet<String>,
     /// The last number given to each text, so that many equal headings stay cheap.
     last: HashMap<String, usize>,
 }
 
 impl Anchors {
-    fn next(&mut self, heading: &str) -> String {
+    /// Keeps one that was given already from being given again.
+    pub fn take(&mut self, anchor: &str) {
+        self.taken.insert(anchor.to_owned());
+    }
+
+    pub fn next(&mut self, heading: &str) -> String {
         let mut base = slugify(heading);
         if base.is_empty() {
             base.push_str("section");

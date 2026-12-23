@@ -857,6 +857,26 @@ en = "The antivirus that checks images does not answer. Post the comment without
 [files]
 note = "Files attached to cards and pages."
 
+[files.zoom_in]
+note = "The + button of the window that shows an image."
+en = "Zoom in"
+
+[files.zoom_out]
+note = "The − button of the window that shows an image."
+en = "Zoom out"
+
+[files.fit]
+note = "A button: shows the whole image, as large as fits."
+en = "Fit"
+
+[files.full_screen]
+note = "A button of the window that shows an image."
+en = "Full screen"
+
+[files.how_to_move]
+note = "What a screen reader says of the image shown large. The keys work."
+en = "Image. Zoom with + and −, move with the arrows, and press 0 to fit it."
+
 [files.download]
 note = "A link or a button."
 en = "Download"
@@ -1349,6 +1369,59 @@ en = "page"
 [wiki.no_such_page]
 note = "On hover, over a link in a text to a page that was never written."
 en = "This page does not exist"
+
+[wiki.link_to_heading]
+note = "What a screen reader says of the # after a heading."
+en = "Link to this heading"
+
+[wiki.back_to_text]
+note = "What a screen reader says of the arrow after a footnote, which goes back to where it is referred to."
+en = "Back to the text"
+
+[wiki.alert_note]
+note = "The title of a highlighted paragraph, as on GitHub: useful information."
+en = "Note"
+
+[wiki.alert_tip]
+note = "The title of a highlighted paragraph, as on GitHub: advice."
+en = "Tip"
+
+[wiki.alert_important]
+note = "The title of a highlighted paragraph, as on GitHub: what one must know."
+en = "Important"
+
+[wiki.alert_warning]
+note = "The title of a highlighted paragraph, as on GitHub: needs attention now."
+en = "Warning"
+
+[wiki.alert_caution]
+note = "The title of a highlighted paragraph, as on GitHub: what may go wrong."
+en = "Caution"
+
+[wiki.show_all_lines]
+note = "A button under code that shows only its first lines."
+en.one = "Show the only line"
+en.other = "Show all {count} lines"
+
+[wiki.diagram]
+note = "What a screen reader calls a diagram, and the title of the window that shows it large."
+en = "Diagram"
+
+[wiki.diagram_text]
+note = "Opens the text that a diagram is drawn from."
+en = "Text of the diagram"
+
+[wiki.diagram_larger]
+note = "A button over a diagram."
+en = "Open larger"
+
+[wiki.diagram_failed]
+note = "Over the text of a diagram that has a mistake. What is wrong comes after it, in English."
+en = "This diagram could not be drawn"
+
+[wiki.diagram_too_large]
+note = "Over the text of a diagram."
+en = "This diagram is too large to be drawn."
 
 [wiki.old_version]
 note = "<current> and <since> are links."

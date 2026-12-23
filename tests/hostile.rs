@@ -55,6 +55,26 @@ const MARKDOWN: &[&str] = &[
     " CAS-5 ",
     "-6",
     "\n\n# Title\n\n",
+    "<details>",
+    "</details>",
+    "<summary>",
+    "<kbd>",
+    "</kbd>",
+    "<sup>",
+    "<br>",
+    "[^1]",
+    "\n\n[^1]: ",
+    "\n\n> [!NOTE]\n> ",
+    "$",
+    "$$",
+    "\\frac{",
+    "}",
+    "\\href{javascript:x}{",
+    "\\text{",
+    "\n```mermaid\n",
+    "\n```rust\n",
+    "\n```math\n",
+    "#title",
     "\n\n## Part\n",
     "\n\n### Part\n",
     "\nTitle\n===\n",
@@ -156,6 +176,40 @@ fn tags(html: &str) -> Vec<(String, Vec<(String, String)>)> {
 }
 
 const ALLOWED: &[&str] = &[
+    "button",
+    "details",
+    "kbd",
+    "link",
+    "math",
+    "mfrac",
+    "mi",
+    "mn",
+    "mo",
+    "mover",
+    "mpadded",
+    "mphantom",
+    "mprescripts",
+    "mroot",
+    "mrow",
+    "mspace",
+    "msqrt",
+    "mstyle",
+    "msub",
+    "msubsup",
+    "msup",
+    "mtable",
+    "mtd",
+    "mtext",
+    "mtr",
+    "munder",
+    "munderover",
+    "mmultiscripts",
+    "ms",
+    "merror",
+    "figure",
+    "sub",
+    "summary",
+    "sup",
     "a",
     "blockquote",
     "br",
@@ -219,15 +273,21 @@ fn unsafe_html(html: &str) -> Option<String> {
                 // Another address would tell its server who reads this.
                 ("img", "src") => value.starts_with("/w/casa/files/"),
                 ("input", "type") => value == "checkbox",
+                ("link", "rel") => value == "stylesheet",
+                ("link", "href") => value.starts_with("/assets/rich.css?"),
+                // Of a heading, a footnote or code: the name that a link to it has.
+                ("a", "name") | (_, "id") => value
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-:".contains(c)),
                 (_, name) => {
-                    !name.starts_with("on") && !matches!(name, "style" | "id" | "srcset" | "action")
+                    !name.starts_with("on") && !matches!(name, "style" | "srcset" | "action")
                 }
             };
             if !fine {
                 return Some(format!("<{name} {attribute}=\"{value}\">"));
             }
         }
-        if !matches!(name.as_str(), "br" | "hr" | "img" | "input") {
+        if !matches!(name.as_str(), "br" | "hr" | "img" | "input" | "link") {
             open.push(name);
         }
     }
@@ -260,6 +320,7 @@ fn render(source: &str) -> String {
     markdown_of_workspace(
         Language::English,
         source,
+        "",
         page,
         card,
         "/w/casa/files/",
@@ -304,6 +365,27 @@ fn no_markdown_becomes_markup_that_does_something() {
     }
     assert!(links > 500, "the pieces make no links any more: {links}");
     assert!(cards > 500, "nor mention cards: {cards}");
+}
+
+/// As many footnotes as a page holds.
+#[test]
+fn a_page_of_nothing_but_footnotes_is_shown() {
+    const MOST: usize = 512 * 1024;
+    let write = |count: usize| {
+        let refers: String = (0..count).map(|n| format!("[^{n}] ")).collect();
+        let notes: String = (0..count).map(|n| format!("[^{n}]: x\n\n")).collect();
+        (format!("{refers}\n\n{notes}"), notes)
+    };
+    let (all, loose) = write(24_000);
+    assert!(
+        all.len() < MOST && all.len() > MOST * 9 / 10,
+        "{}",
+        all.len()
+    );
+    // There, its place, and back. How long the lookups take is a test of `ui::markdown::rich`.
+    for (text, links) in [(all, 72_000), (loose, 0)] {
+        assert_eq!(render(&text).matches("<a ").count(), links);
+    }
 }
 
 #[test]

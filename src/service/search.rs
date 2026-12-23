@@ -382,6 +382,9 @@ impl Plain {
                 | Event::InlineHtml(text) => {
                     plain.shown += &text;
                 }
+                // As it was written: `$5-$10` is one to the parser, and money to the reader.
+                Event::InlineMath(latex) => plain.shown += &format!("${latex}$"),
+                Event::DisplayMath(latex) => plain.shown += &format!("$${latex}$$"),
                 Event::SoftBreak | Event::HardBreak | Event::Rule => plain.line(),
                 Event::Start(tag) => plain.start(&tag),
                 Event::End(
@@ -432,6 +435,10 @@ impl Plain {
                 if let CodeBlockKind::Fenced(language) = kind {
                     self.keep_unseen(language);
                 }
+            }
+            Tag::FootnoteDefinition(name) => {
+                self.line();
+                self.keep_unseen(name);
             }
             _ => self.line(),
         }
@@ -869,6 +876,29 @@ mod tests {
         );
         let unseen: Vec<&str> = plain.unseen.split_whitespace().collect();
         assert_eq!(unseen, ["https://e.example/f", "g", "rust", "q"]);
+    }
+
+    #[test]
+    fn formulas_and_diagrams_are_found_as_they_were_written() {
+        let text = "Waits $2^n$ seconds, from $5-$10 a month[^why].\n\n$$\\frac{total}{n}$$\n\n\
+                    ```mermaid\nflowchart TD\n  A[Claim a card] --> B\n```\n\n[^why]: Measured.\n";
+        let plain = Plain::of(text);
+        assert_eq!(
+            plain.shown,
+            "Waits $2^n$ seconds, from $5-$10 a month.\n$$\\frac{total}{n}$$\n\
+             flowchart TD\n  A[Claim a card] --> B\nMeasured.\n"
+        );
+        let unseen: Vec<&str> = plain.unseen.split_whitespace().collect();
+        assert_eq!(unseen, ["mermaid", "why"]);
+        for (query, around) in [
+            ("total", "frac{total}{n}"),
+            ("claim", "A[Claim a card]"),
+            ("month", "$5-$10 a month"),
+        ] {
+            let snippet = Snippet::of(&plain.shown, &Query::new(query).unwrap());
+            let excerpt: String = snippet.parts().map(|(_, text)| text).collect();
+            assert!(excerpt.contains(around), "{query}: {excerpt}");
+        }
     }
 
     #[test]

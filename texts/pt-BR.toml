@@ -901,6 +901,26 @@ pt-BR = "O antivírus deste servidor encontrou malware em uma imagem. Verifique 
 en = "The antivirus that checks images does not answer. Post the comment without images, or try again later."
 pt-BR = "O antivírus que verifica as imagens não responde. Publique o comentário sem imagens, ou tente mais tarde."
 
+[files.zoom_in]
+en = "Zoom in"
+pt-BR = "Aumentar"
+
+[files.zoom_out]
+en = "Zoom out"
+pt-BR = "Diminuir"
+
+[files.fit]
+en = "Fit"
+pt-BR = "Ajustar"
+
+[files.full_screen]
+en = "Full screen"
+pt-BR = "Tela cheia"
+
+[files.how_to_move]
+en = "Image. Zoom with + and −, move with the arrows, and press 0 to fit it."
+pt-BR = "Imagem. Use + e − para o zoom, as setas para mover e 0 para ajustar."
+
 [files.download]
 en = "Download"
 pt-BR = "Baixar"
@@ -1362,6 +1382,60 @@ pt-BR = "página"
 [wiki.no_such_page]
 en = "This page does not exist"
 pt-BR = "Esta página não existe"
+
+[wiki.link_to_heading]
+en = "Link to this heading"
+pt-BR = "Link para este título"
+
+[wiki.back_to_text]
+en = "Back to the text"
+pt-BR = "Voltar ao texto"
+
+[wiki.alert_note]
+en = "Note"
+pt-BR = "Observação"
+
+[wiki.alert_tip]
+en = "Tip"
+pt-BR = "Dica"
+
+[wiki.alert_important]
+en = "Important"
+pt-BR = "Importante"
+
+[wiki.alert_warning]
+en = "Warning"
+pt-BR = "Aviso"
+
+[wiki.alert_caution]
+en = "Caution"
+pt-BR = "Cuidado"
+
+[wiki.show_all_lines]
+en.one = "Show the only line"
+en.other = "Show all {count} lines"
+pt-BR.one = "Mostrar a única linha"
+pt-BR.other = "Mostrar as {count} linhas"
+
+[wiki.diagram]
+en = "Diagram"
+pt-BR = "Diagrama"
+
+[wiki.diagram_text]
+en = "Text of the diagram"
+pt-BR = "Texto do diagrama"
+
+[wiki.diagram_larger]
+en = "Open larger"
+pt-BR = "Ampliar"
+
+[wiki.diagram_failed]
+en = "This diagram could not be drawn"
+pt-BR = "Não foi possível desenhar este diagrama"
+
+[wiki.diagram_too_large]
+en = "This diagram is too large to be drawn."
+pt-BR = "Este diagrama é grande demais para ser desenhado."
 
 [wiki.old_version]
 en = "This is an old version. <current>See the current one</current> or <since>compare with it</since>."
