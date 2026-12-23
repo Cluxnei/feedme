@@ -20,7 +20,7 @@ use super::board::cards::Link;
 use super::board::pages;
 use super::events::{EventActor, NewEvent};
 use super::search::Entry;
-use super::{check_labels, check_text, new_id, query_all};
+use super::{check_labels, check_text, clean_text, new_id, query_all};
 use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
@@ -363,9 +363,9 @@ fn check_summary(summary: Option<&str>) -> Result<Option<String>> {
         .transpose()
 }
 
-/// Lines end in `\n` in everything that is stored or compared.
+/// Lines end in `\n`, and nothing is left of a terminal's codes, in everything that is stored or compared.
 fn unix_lines(text: &str) -> String {
-    text.replace("\r\n", "\n")
+    clean_text(text).replace("\r\n", "\n")
 }
 
 /// Saves a version, and what follows from a page's text: its links and its search entry. The
