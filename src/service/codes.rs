@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use super::access::{Access, Actor, Role};
 use super::agents::{self, Agent};
-use super::tokens::{self, CreatedToken};
+use super::tokens::{self, CreatedToken, Ended};
 use super::workspaces::Workspace;
 use super::{auth, connect, suspensions, throttle};
 use crate::db::WriteTx;
@@ -124,7 +124,7 @@ pub fn exchange(app: &App, code: &str, client: &str) -> Result<CreatedToken> {
         // Whoever made it may, and the agent may not: it, or who answers for it, is suspended.
         suspensions::refuse_actor(tx, &Actor::agent(&agent.id)).map_err(gone)?;
         // It came with a token, for the other way to connect. That was not the way taken.
-        connect::end_unused(tx, &access, &agent)?;
+        connect::end_unused(tx, &access, &agent, Ended::ByCode)?;
         tokens::insert(tx, &access, &agent, LABEL)
     });
     let token = token.inspect_err(|error| {

@@ -274,6 +274,14 @@ en = "created the token {label} for {agent}"
 [activity.revoked_token]
 en = "revoked the token {label} of {agent}"
 
+[activity.connected_with_code_ending_token]
+note = "After the agent's name: it connected with the other way that the page offered. {label} is the name of a token"
+en = "connected with a code, which ended its token {label}, never used"
+
+[activity.made_new_way_ending_token]
+note = "After a person's name. {label} is the name of a token"
+en = "made a new way to connect {agent}, which ended the token {label}, never used"
+
 [activity.suspended_without_end]
 en = "suspended {subject}"
 
@@ -1174,6 +1182,10 @@ en = "Do this yourself. Do not paste it to the agent."
 note = "“It” is the text to run or to save."
 en = "It has the token, which would stay in the conversation."
 
+[connect.code_first_ends_this_token]
+note = "Beside the token. “Give it to your agent” is connect.give_to_your_agent"
+en = "If your agent uses the code of “Give it to your agent” before this token is first used, this token ends."
+
 [connect.your_agent]
 note = "Heading of the choice between Claude Code, Codex, Cursor and another."
 en = "Your agent"
@@ -1188,6 +1200,10 @@ en = "Instructions"
 [connect.has_code_instead_token_code]
 note = "“It” is the text to paste."
 en = "It has a code instead of the token. The code works once, for 10 minutes."
+
+[connect.using_it_ends_unused_token]
+note = "Beside the text with the code. “Set up MCP yourself” is connect.set_up_mcp_yourself"
+en = "Using it ends the token of “Set up MCP yourself”, if nothing used that yet."
 
 [connect.this_address_plain_http_anyone]
 en = "This address is plain http: anyone on the way can read the token. Use it only on a network you trust."

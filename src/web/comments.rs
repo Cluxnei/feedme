@@ -13,9 +13,10 @@ use axum::extract::{
 };
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode, header};
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::response::{AppendHeaders, IntoResponse, Redirect, Response};
 use axum::{RequestExt, Router, routing::get};
 use axum_extra::extract::CookieJar;
+use axum_extra::extract::cookie::SameSite;
 use futures_util::StreamExt;
 use maud::{Html, html};
 use serde::Deserialize;
@@ -51,6 +52,21 @@ pub fn router() -> Router<App> {
 
 pub(super) fn edit_path(ws: &str, card: &str, comment: &str) -> String {
     format!("{}/comments/{comment}/edit", card_path(ws, card))
+}
+
+/// Tells `drafts` in assets/live.js that this comment was taken, so that its draft goes: only an answer
+/// says so, whichever page is loaded first after it.
+const POSTED_COOKIE: &str = "feedme_posted";
+
+/// The answer to a comment that was posted from the form with this `action`: on to `to`. The cookie has who
+/// wrote it and where, as the draft's name does, and nothing of the text.
+pub(super) fn posted(app: &App, cx: &Cx, action: &str, to: &str) -> Response {
+    let draft = format!("draft:{}:{action}", cx.session.user.id);
+    let mut cookie = login::cookie(app, POSTED_COOKIE, draft, "/", SameSite::Lax);
+    cookie.set_http_only(false);
+    cookie.set_max_age(time::Duration::minutes(5));
+    let set = AppendHeaders([(header::SET_COOKIE, cookie.to_string())]);
+    (set, Redirect::to(to)).into_response()
 }
 
 /// A comment that could not be taken when it was posted.
@@ -569,7 +585,8 @@ async fn save(
     };
     let Err(error) = edited.await else {
         let to = comment_path(&app, &cx, &card, &comment).await?;
-        return Ok(Redirect::to(&to).into_response());
+        let action = edit_path(cx.slug(), &card, &comment);
+        return Ok(posted(&app, &cx, &action, &to));
     };
     let Some(why) = why_refused(cx.lang, &error, &body, false) else {
         return Err(error.into());

@@ -817,6 +817,55 @@ async fn a_code_is_worth_one_token() {
     );
 }
 
+/// The last event about a token that ended, with the kind of its author, and the page of the activity.
+async fn last_ending(w: &World, root: &Person<'_>) -> [String; 2] {
+    let last = "SELECT actor_kind || ' ' || payload FROM events WHERE verb = 'revoked' ORDER BY id DESC LIMIT 1";
+    let event = w.raw().query_row(last, [], |row| row.get(0)).unwrap();
+    [event, root.get("/w/casa/activity").await.1]
+}
+
+#[tokio::test]
+async fn the_activity_says_what_ended_an_unused_token() {
+    let w = World::new();
+    let root = Person::new(&w, "root");
+    let page = root.create("bot").await;
+    // The page says so beside both ways.
+    for hint in [
+        "Using it ends the token of “Set up MCP yourself”, if nothing used that yet.",
+        "If your agent uses the code of “Give it to your agent” before this token is first used, this token ends.",
+    ] {
+        assert!(page.contains(hint), "{hint}");
+    }
+
+    let second = root.create("bot").await;
+    let said = last_ending(&w, &root).await;
+    assert!(
+        said[0].starts_with("user ") && said[0].contains("\"ended_by\":\"new\""),
+        "{}",
+        said[0]
+    );
+    assert!(said[1].contains("which ended the token <em>mcp</em>, never used"));
+
+    assert_eq!(exchange(&w, &code_in(&second)).await.0, StatusCode::CREATED);
+    let said = last_ending(&w, &root).await;
+    assert!(
+        said[0].starts_with("agent ") && said[0].contains("\"ended_by\":\"code\""),
+        "{}",
+        said[0]
+    );
+    assert!(
+        said[1].contains("connected with a code, which ended its token <em>mcp</em>, never used")
+    );
+    assert!(!said[1].contains("revoked the token"), "nobody did");
+
+    // Whoever revokes one still did.
+    let token = &tokens::list_working(&w.app, &w.root, "casa").unwrap()[0];
+    tokens::revoke(&w.app, &w.root, "casa", "bot", &token.id).unwrap();
+    let said = last_ending(&w, &root).await;
+    assert!(said[0].starts_with("user ") && !said[0].contains("ended_by"));
+    assert!(said[1].contains("revoked the token"));
+}
+
 #[tokio::test]
 async fn a_token_in_use_survives_a_code() {
     let w = World::new();

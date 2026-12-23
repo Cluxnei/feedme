@@ -255,6 +255,14 @@ pt-BR = "criou o token {label} para {agent}"
 en = "revoked the token {label} of {agent}"
 pt-BR = "revogou o token {label} de {agent}"
 
+[activity.connected_with_code_ending_token]
+en = "connected with a code, which ended its token {label}, never used"
+pt-BR = "se conectou com um código, o que encerrou o token {label}, que nunca foi usado"
+
+[activity.made_new_way_ending_token]
+en = "made a new way to connect {agent}, which ended the token {label}, never used"
+pt-BR = "gerou um novo jeito de conectar {agent}, o que encerrou o token {label}, que nunca foi usado"
+
 [activity.suspended_without_end]
 en = "suspended {subject}"
 pt-BR = "suspendeu {subject}"
@@ -1235,6 +1243,10 @@ pt-BR = "Faça isto você. Não cole no agente."
 en = "It has the token, which would stay in the conversation."
 pt-BR = "O texto tem o token, que ficaria na conversa."
 
+[connect.code_first_ends_this_token]
+en = "If your agent uses the code of “Give it to your agent” before this token is first used, this token ends."
+pt-BR = "Se o seu agente usar o código de “Passar para o seu agente” antes do primeiro uso deste token, este token é encerrado."
+
 [connect.your_agent]
 en = "Your agent"
 pt-BR = "Seu agente"
@@ -1250,6 +1262,10 @@ pt-BR = "Instruções"
 [connect.has_code_instead_token_code]
 en = "It has a code instead of the token. The code works once, for 10 minutes."
 pt-BR = "Em vez do token, vai um código, que funciona uma vez só e por 10 minutos."
+
+[connect.using_it_ends_unused_token]
+en = "Using it ends the token of “Set up MCP yourself”, if nothing used that yet."
+pt-BR = "Usar o código encerra o token de “Configurar o MCP”, se ele ainda não foi usado."
 
 [connect.this_address_plain_http_anyone]
 en = "This address is plain http: anyone on the way can read the token. Use it only on a network you trust."

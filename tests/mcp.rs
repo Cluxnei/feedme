@@ -514,6 +514,86 @@ async fn refusals_say_what_to_do_next() {
         json!({ "card": "CAS-1", "action": "complete" }),
     )
     .await;
+    for action in ["heartbeat", "complete", "release"] {
+        let over = json!({ "card": "CAS-1", "action": action });
+        let error = bot.call("update_claim", over).await.unwrap_err();
+        has(&error, &["CAS-1 is done. Next: ", "`column`"]);
+        assert!(!error.contains("claim_card"), "{error}");
+    }
+
+    let nobody = json!({ "title": "x", "assignee": "nobody" });
+    bot.refused("create_card", nobody, &["Next: overview people=true"])
+        .await;
+    let nobody = json!({ "card": "CAS-2", "assignee": "nobody" });
+    bot.refused("update_card", nobody, &["Next: overview people=true"])
+        .await;
+    let lost = json!({ "title": "x", "body": "a", "parent": "lost" });
+    bot.refused(
+        "create_page",
+        lost,
+        &["no such page", "Next: search or list_pages"],
+    )
+    .await;
+    let under = |parent: &str| json!({ "page": "page", "parent": parent });
+    bot.refused(
+        "organize_page",
+        under("lost"),
+        &["Next: search or list_pages"],
+    )
+    .await;
+    bot.refused(
+        "organize_page",
+        under("page"),
+        &["under itself", "Next: choose another"],
+    )
+    .await;
+    for (title, how) in [
+        ("Old", json!({ "page": "old", "archived": true })),
+        ("Loose", json!({ "page": "loose", "loose": true })),
+    ] {
+        bot.ok("create_page", json!({ "title": title, "body": "a" }))
+            .await;
+        bot.ok("organize_page", how).await;
+    }
+    bot.refused(
+        "organize_page",
+        under("old"),
+        &["Next: organize_page archived=false"],
+    )
+    .await;
+    bot.refused(
+        "organize_page",
+        under("loose"),
+        &["Next: organize_page loose=false"],
+    )
+    .await;
+    let taken = json!({ "page": "loose", "slug": "page" });
+    bot.refused(
+        "organize_page",
+        taken,
+        &["another page's", "Next: choose another"],
+    )
+    .await;
+    let taken = json!({ "title": "x", "body": "a", "slug": "page" });
+    bot.refused("create_page", taken, &["Next: choose another"])
+        .await;
+    let archived = json!({ "page": "old", "base_version": 1, "append": "b" });
+    bot.refused(
+        "edit_page",
+        archived,
+        &["Next: organize_page archived=false"],
+    )
+    .await;
+    let cycle = json!({ "card": "CAS-1", "add_blocker": "CAS-2" });
+    bot.refused("update_card", cycle, &["a cycle", "Next: get_card CAS-2"])
+        .await;
+    let cursor = json!({ "cursor": "nonsense" });
+    bot.refused(
+        "list_cards",
+        cursor,
+        &["invalid cursor", "Next: leave `cursor` out"],
+    )
+    .await;
 
     bot.refused(
         "get_card",

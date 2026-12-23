@@ -223,48 +223,48 @@
     const key = `choice-${input.name}`;
     // Storage may be off: then the choice lasts as long as the page.
     try {
-      if (localStorage.getItem(key) === input.value) input.checked = true;
-      input.addEventListener('change', () => localStorage.setItem(key, input.value));
+      if (localStorage[key] === input.value) input.checked = true;
+      input.addEventListener('change', () => { localStorage[key] = input.value; });
     } catch {}
   }
 
   // ---- Drafts ----
 
   // A comment being written stays in this browser, by person and address, until it is posted or
-  // someone logs out. Only the browser reads it: a comment that was sent without a session comes
-  // back from the server instead (web/comments.rs).
+  // someone logs out. One sent without a session comes back from the server (web/comments.rs).
   function drafts() {
-    // Posting leads to the comment. Anywhere else, it was refused.
-    const [from, posted] = (sessionStorage.sent ?? '').split(' ');
-    delete sessionStorage.sent;
-    if (posted && from !== location.href && location.hash.startsWith('#comment-')) delete localStorage[posted];
+    // The server says which one it took. NUL ends what was sent: written in since, it stays.
+    const posted = document.cookie.match(/feedme_posted=([^;]+)/)?.[1];
+    document.cookie = 'feedme_posted=;path=/;max-age=0';
+    if (localStorage[posted]?.endsWith('\0')) delete localStorage[posted];
 
     document.addEventListener('submit', ({ target }) => {
       if (target.getAttribute('action') !== '/logout') return;
-      for (const key of Object.keys(localStorage)) if (key.startsWith('draft:')) delete localStorage[key];
+      for (const key in localStorage) if (key.startsWith('draft:')) delete localStorage[key];
     });
 
     const form = document.querySelector('.comment-form');
     const author = form?.elements.author.value;
     if (!author) return;
-    // The answer to logging in is this page itself, when it brings a comment back.
+    // The answer to logging in may be this page itself.
     if (location.pathname === '/login') history.replaceState(null, '', form.action);
     const field = form.elements.body;
     const key = `draft:${author}:${form.getAttribute('action')}`;
     const notice = form.querySelector('.notice');
-    // It starts with the version of the comment that it corrects, and does not come back over a newer one.
+    // It starts with the version of the comment that it corrects: not to come back over a newer one.
     const version = `${form.dataset.edited ?? ''}\n`;
     if (!localStorage[key]?.startsWith(version)) delete localStorage[key];
-    const draft = localStorage[key]?.slice(version.length);
-    if (notice.hidden && draft && draft !== field.value) {
+    const draft = localStorage[key]?.slice(version.length).replace('\0', '');
+    if (notice.hidden && draft?.trim() && draft !== field.value) {
       field.value = draft;
       notice.hidden = false;
-      // Straight back from the login page, or in another language: go on where they were.
+      // Back from the login page, or in another language: go on there.
       const came = document.referrer.replace(location.origin, '').split('?')[0];
       if (came === '/login' || came === location.pathname) field.focus();
     }
+    const keep = (end) => { localStorage[key] = version + field.value + end; };
     field.addEventListener('input', () => {
-      if (field.value) localStorage[key] = version + field.value;
+      if (field.value.trim()) keep('');
       else {
         delete localStorage[key];
         notice.hidden = true;
@@ -272,7 +272,7 @@
     });
     // Cancel, when correcting a comment.
     form.querySelector('a')?.addEventListener('click', () => { delete localStorage[key]; });
-    form.addEventListener('submit', () => { sessionStorage.sent = `${location.href} ${key}`; });
+    form.addEventListener('submit', () => keep('\0'));
   }
   try { drafts(); } catch { /* A browser that stores nothing. */ }
 

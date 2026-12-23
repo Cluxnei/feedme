@@ -23,9 +23,11 @@ pub fn search(args: Search, client: &Client, output: Output) -> Result<()> {
     query.extend(args.kind.map(|kind| ("kind", kind)));
     let hits = client.list(&["search"], &query, &args.paging)?;
     show_list(output, &hits, "nothing found", |hit| {
-        // A card's title starts with its key. Any page command takes the id.
-        let id = match text(hit, "/kind") {
-            "card" => String::new(),
+        // A card's title starts with its key. A server from before 1.2.0 sends no slug: any page command
+        // takes the id too.
+        let id = match (text(hit, "/kind"), hit["slug"].as_str()) {
+            ("card", _) => String::new(),
+            (_, Some(slug)) => format!(" ({slug})"),
             _ => format!(" ({})", text(hit, "/id")),
         };
         let snippet = text(hit, "/snippet").split_whitespace();

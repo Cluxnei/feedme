@@ -135,14 +135,23 @@ pub fn claim(app: &App, actor: &Actor, slug: &str, request: ClaimRequest) -> Res
     })
 }
 
+/// Why nobody works on this card any more, if so.
+fn over(card: &Card) -> Option<String> {
+    if card.archived_at.is_some() {
+        Some(format!("{} is archived", card.key))
+    } else if card.column.kind == Kind::Done {
+        Some(format!("{} is done", card.key))
+    } else {
+        None
+    }
+}
+
 fn check_claimable(card: &Card) -> Result<()> {
     let key = &card.key;
     let refusal = if let Some(claim) = &card.claim {
         held_by(card, claim)
-    } else if card.archived_at.is_some() {
-        format!("{key} is archived")
-    } else if card.column.kind == Kind::Done {
-        format!("{key} is done")
+    } else if let Some(over) = over(card) {
+        over
     } else if card.board_archived {
         return Err(boards::Refusal::BoardArchived.into());
     } else if !card.ready {
@@ -179,6 +188,8 @@ fn held<'c>(card: &'c Card, agent: &str) -> Result<&'c Claim> {
     let refusal = match (&card.claim, &card.expired_claim) {
         (Some(claim), _) if claim.agent.id == agent => return Ok(claim),
         (Some(claim), _) => held_by(card, claim),
+        // Claiming it again, as the others say to, would be refused with the same words.
+        _ if let Some(over) = over(card) => over,
         (None, Some(claim)) if claim.agent.id == agent => format!(
             "your claim on {} expired at {}: claim it again",
             card.key,

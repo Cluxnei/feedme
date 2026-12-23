@@ -425,8 +425,10 @@ text. A comment finds its card, and is searched by itself: words match when one 
 card's own title, description and labels do.
 
 ```json
-{ "kind": "agent", "id": "0197…", "title": "codex-api", "snippet": "", "updated_at": "…" }
+{ "kind": "page", "id": "0197…", "slug": "deploys", "title": "How we deploy", "snippet": "…", "updated_at": "…" }
 ```
+
+`slug` is a page's, and `null` for every other kind.
 
 ## Reports of abuse
 

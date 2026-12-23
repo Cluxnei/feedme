@@ -1129,6 +1129,8 @@ async fn activity_sentences_are_whole_in_each_language() {
         ("agent", "deactivated", json!({"name": "bot"}), "deactivated the agent bot", "desativou o agente bot"),
         ("token", "created", json!({"label": "cli", "agent": "bot"}), "created the token cli for bot", "criou o token cli para bot"),
         ("token", "revoked", json!({"label": "cli", "agent": "bot"}), "revoked the token cli of bot", "revogou o token cli de bot"),
+        ("token", "revoked", json!({"label": "mcp", "agent": "bot", "ended_by": "code"}), "connected with a code, which ended its token mcp, never used", "se conectou com um código, o que encerrou o token mcp, que nunca foi usado"),
+        ("token", "revoked", json!({"label": "mcp", "agent": "bot", "ended_by": "new"}), "made a new way to connect bot, which ended the token mcp, never used", "gerou um novo jeito de conectar bot, o que encerrou o token mcp, que nunca foi usado"),
         ("board", "created", json!({"name": "B"}), "created the board B", "criou o board B"),
         ("board", "renamed", json!({"from": "A", "name": "B"}), "renamed the board from A to B", "renomeou o board de A para B"),
         ("board", "archived", json!({"name": "B"}), "archived the board B", "arquivou o board B"),

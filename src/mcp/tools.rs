@@ -274,10 +274,46 @@ pub fn advise(tool: &str, error: &Error) -> String {
         Error::NotFound("blocker") => "get_card lists the blockers it has",
         Error::NotFound("link") => "get_card lists the pages it has",
         Error::Invalid { field: "card", .. } => "search or list_cards finds its key",
-        Error::Conflict(message)
-            if tool == "update_card" && message.starts_with("this page is archived") =>
-        {
+        Error::Invalid {
+            field: "assignee", ..
+        } => "overview people=true lists who is here",
+        Error::Invalid {
+            field: "parent",
+            message,
+        } => match message.as_str() {
+            "no such page" => "search or list_pages finds its slug",
+            "that page is archived" => "organize_page archived=false brings it back",
+            "that page is loose, outside the tree" => {
+                "organize_page loose=false puts it in the tree"
+            }
+            _ => "choose another parent; list_pages shows the tree",
+        },
+        Error::Invalid { field: "place", .. } if tool.ends_with("_card") => {
+            "list_cards with `column` shows the cards there"
+        }
+        Error::BadRequest(message) if message == "invalid cursor" => {
+            "leave `cursor` out to start again"
+        }
+        Error::Conflict(message) if message.starts_with("this page is archived") => {
             "organize_page archived=false brings it back"
+        }
+        Error::Conflict(message) if message.starts_with("this slug is") => {
+            "choose another, or read_page it: that page may be the one you want"
+        }
+        Error::Conflict(message) if message.starts_with("a cycle: ") => {
+            // The blocker is the one that waits.
+            let waits = message["a cycle: ".len()..].split(' ').next();
+            return format!(
+                "{error}. Next: get_card {} lists what it waits for; remove_blocker there first, if \
+                 this is the right order",
+                waits.unwrap_or_default()
+            );
+        }
+        Error::Conflict(message) if tool == "update_claim" && message.ends_with(" is done") => {
+            "nothing, unless there is more to do: update_card with `column` opens it again"
+        }
+        Error::Conflict(message) if tool == "update_claim" && message.ends_with(" is archived") => {
+            "nothing, unless there is more to do: update_card archived=false brings it back"
         }
         Error::Invalid {
             field: "lease_seconds",
@@ -452,14 +488,6 @@ fn search(call: &Call, args: Search) -> Result<String> {
     let fetch = |limit| {
         let page = request(Some(limit), limit, args.cursor.clone());
         let found = search::search(app, actor, ws, &args.query, kind, &page)?;
-        // A page answers to its id as well as to its slug, in links too, so this looks the slugs up.
-        let links: String = found
-            .items
-            .iter()
-            .filter(|hit| hit.kind == "page")
-            .map(|hit| format!("[[{}]] ", hit.id))
-            .collect();
-        let mut slugs = wiki::linked_pages(app, actor, ws, &links)?;
         let items = found.items.into_iter().map(|hit| {
             let place = match hit.kind.as_str() {
                 "attachment" => {
@@ -467,7 +495,7 @@ fn search(call: &Call, args: Search) -> Result<String> {
                     let on = found.card.or(found.page).unwrap_or_default();
                     Some(format!("{} on {on}", hit.id))
                 }
-                _ => slugs.remove(&hit.id).map(|page| page.slug),
+                _ => hit.slug.clone(),
             };
             Ok((hit, place))
         });

@@ -64,7 +64,9 @@ pub fn server(options: &Connection) -> Result<(Server, String)> {
     let url = url
         .or_else(|| saved.as_ref().map(|saved| saved.url.clone()))
         .ok_or_else(|| {
-            Failure::usage(
+            Failure::new(
+                AUTH,
+                "no_token",
                 "nobody is signed in here: run `feedme login`, or set FEEDME_URL and FEEDME_TOKEN",
             )
         })?;
