@@ -15,6 +15,7 @@ pub mod upload;
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, LazyLock};
+use std::time::Instant;
 
 use axum::Router;
 use axum::extract::{FromRequestParts, Request, State};
@@ -26,7 +27,8 @@ use rmcp::ErrorData;
 use rmcp::handler::server::ServerHandler;
 use rmcp::model::{
     CacheScope, CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock,
-    Implementation, ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig,
+    Implementation, InitializeRequestParams, InitializeResult, JsonObject, ListToolsResult,
+    PaginatedRequestParams, ServerCapabilities, ServerConfig,
 };
 use rmcp::service::{RequestContext, RoleServer};
 use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
@@ -36,6 +38,7 @@ use serde_json::Value;
 use crate::api::{ApiError, Caller};
 use crate::operation::{self, Called, Operation};
 use crate::service::agents;
+use crate::service::overview::{Call, Client, Outcome, mcp_client};
 use crate::service::suspensions::Notice;
 use crate::{App, Error, files};
 use tools::Answer;
@@ -157,6 +160,26 @@ type Asking = Result<Arc<Caller>, Box<Notice>>;
 
 struct Server;
 
+fn context_of(context: &RequestContext<RoleServer>) -> Option<Context> {
+    let parts = context.extensions.get::<Parts>()?;
+    parts.extensions.get::<Context>().cloned()
+}
+
+/// What a client says that it is.
+fn client_of(info: &Implementation) -> Option<Client> {
+    Client::new(&info.name, &info.version)
+}
+
+/// What the agent pays for: the answer as it goes into its context.
+fn size(result: &CallToolResult) -> usize {
+    let size = |block: &ContentBlock| match block {
+        ContentBlock::Text(text) => text.text.len(),
+        ContentBlock::Image(image) => image.data.len(),
+        _ => 0,
+    };
+    result.content.iter().map(size).sum()
+}
+
 impl ServerHandler for Server {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
@@ -165,6 +188,23 @@ impl ServerHandler for Server {
                 env!("CARGO_PKG_VERSION"),
             ))
             .with_instructions(INSTRUCTIONS)
+    }
+
+    /// The one time that most clients say what they are: it is kept for the calls to come.
+    async fn initialize(
+        &self,
+        request: InitializeRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<InitializeResult, ErrorData> {
+        if let Some(Context { app, caller, .. }) = context_of(&context)
+            && let Some(asker) = caller.ok().and_then(|caller| caller.asker.clone())
+            && let Some(client) = client_of(&request.client_info)
+        {
+            app.counting().opened_mcp(&asker, client);
+        }
+        let answer = self.negotiate_initialize(&request);
+        context.peer.set_peer_info(request);
+        answer
     }
 
     async fn list_tools(
@@ -190,13 +230,14 @@ impl ServerHandler for Server {
             .ok_or_else(|| {
                 ErrorData::invalid_params(format!("unknown tool: {}", request.name), None)
             })?;
-        let Context { app, caller, base } = context
-            .extensions
-            .get::<Parts>()
-            .and_then(|parts| parts.extensions.get::<Context>())
-            .cloned()
-            .ok_or_else(|| ErrorData::internal_error("no caller", None))?;
+        let begun = Instant::now();
+        let Context { app, caller, base } =
+            context_of(&context).ok_or_else(|| ErrorData::internal_error("no caller", None))?;
         let arguments = request.arguments.unwrap_or_default();
+        let asker = caller.as_ref().ok().and_then(|caller| caller.asker.clone());
+        // Newer clients say it with each call. `context.client_info()` would answer the SDK for the others.
+        let said = context.meta.client_info().as_ref().and_then(client_of);
+        let counted = app.clone();
         // It has a whole file in memory, as an upload does, and waits for room in the same limit. Here, and
         // not in the tool, where waiting would hold a thread that the uploads need to end.
         // Who is suspended is only told so, and takes none.
@@ -212,21 +253,18 @@ impl ServerHandler for Server {
         if let Some(called) = called.and_then(|parts| parts.extensions.get::<Called>()) {
             called.is(operation);
         }
+        let asking = asker.clone();
         let answer = app.call(move |app| {
-            let caller = caller.map_err(Error::Suspended)?;
-            let actor = &caller.actor;
-            let (me, workspace) = agents::current(app, actor)?.ok_or(Error::Unauthenticated)?;
-            let call = tools::Call {
-                app,
-                actor,
-                credential: &caller.credential,
-                base: &base,
-                me: &me,
-                ws: &workspace,
-            };
-            (tool.run)(&call, arguments)
+            // Not a reason to refuse the call.
+            let client = said.or_else(|| mcp_client(app, asking.as_ref()?).ok()?);
+            Ok((run(app, tool, caller, &base, arguments), client))
         });
-        let result = match operation::scope(operation, answer).await {
+        let (answer, client) = match operation::scope(operation, answer).await {
+            Ok(answered) => answered,
+            Err(error) => (Err(error), None),
+        };
+        let outcome = answer.as_ref().map_or_else(Outcome::of, |_| Outcome::Done);
+        let result = match answer {
             Ok(Answer::Text(text)) => CallToolResult::success(vec![ContentBlock::text(text)]),
             Ok(Answer::Image { text, kind, bytes }) => CallToolResult::success(vec![
                 ContentBlock::text(text),
@@ -240,6 +278,37 @@ impl ServerHandler for Server {
                 CallToolResult::error(vec![ContentBlock::text(message)])
             }
         };
+        if let Some(operation) = operation {
+            counted.counting().call(Call {
+                operation,
+                asker: asker.as_ref(),
+                client: client.as_ref(),
+                outcome,
+                took: begun.elapsed(),
+                bytes: size(&result),
+            });
+        }
         Ok(result.into())
     }
+}
+
+fn run(
+    app: &App,
+    tool: &tools::Tool,
+    caller: Asking,
+    base: &str,
+    arguments: JsonObject,
+) -> crate::Result<Answer> {
+    let caller = caller.map_err(Error::Suspended)?;
+    let actor = &caller.actor;
+    let (me, workspace) = agents::current(app, actor)?.ok_or(Error::Unauthenticated)?;
+    let call = tools::Call {
+        app,
+        actor,
+        credential: &caller.credential,
+        base,
+        me: &me,
+        ws: &workspace,
+    };
+    (tool.run)(&call, arguments)
 }

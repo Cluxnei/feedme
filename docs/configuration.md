@@ -16,6 +16,7 @@
 | `--files-allow`, `--files-refuse` | `FEEDME_FILES_ALLOW`, `FEEDME_FILES_REFUSE` | | [Which files are taken](#which-files-are-taken) |
 | `--clamav`, `--clamav-down` | `FEEDME_CLAMAV`, `FEEDME_CLAMAV_DOWN` | off, `refuse` | [An antivirus](#an-antivirus) that sees every file first |
 | `--storage` … | `FEEDME_STORAGE` … | `dir` | [Where files are](#where-files-are) |
+| `--overview` | `FEEDME_OVERVIEW` | `true` | Count [how agents use the instance](operations.md#how-the-instance-is-used), for its admins, in its own database. feedme never sends any of it anywhere. `false` counts nothing, and what was counted is deleted as it gets old. The counts of [who uses it how much](moderation.md#seeing-it) go on: the limits need them |
 | | `RUST_LOG` | `info` | Log filter |
 
 The page that connects an agent writes this instance's address into its commands. It is the `Host` that the browser

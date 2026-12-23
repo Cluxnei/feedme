@@ -168,6 +168,7 @@ fn means(name: &str) -> Option<Means> {
         "card edit.base_version" => Number("1", Some("version")),
         "last-event-id" | "since" => Number("1", Some("event")),
         "limit" => Number("100", None),
+        "days" => Number("7", None),
         "comments" => Number("10", None),
         "position" | "offset" => Number("0", None),
         "lease_seconds" | "lease" | "renew_every" => Number("600", None),

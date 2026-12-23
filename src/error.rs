@@ -74,6 +74,22 @@ pub enum Error {
     Internal(#[source] anyhow::Error),
 }
 
+/// `not_found:card`, or a code alone. See `Error::reason`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Reason {
+    pub code: &'static str,
+    pub about: &'static str,
+}
+
+impl std::fmt::Display for Reason {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self.about {
+            "" => f.write_str(self.code),
+            about => write!(f, "{}:{about}", self.code),
+        }
+    }
+}
+
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 impl Error {
@@ -108,6 +124,25 @@ impl Error {
             Self::StorageDown(_) => "storage_unavailable",
             Self::RateLimited { .. } | Self::TooManyStreams { .. } => "rate_limited",
             Self::Internal(_) => "internal",
+        }
+    }
+
+    /// Why, for the counts of `service::overview`: its code, and what it is about where the code alone does not
+    /// say. Only words of this source, never of who asked, as its type has it.
+    pub fn reason(&self) -> Reason {
+        let about = match self {
+            Self::NotFound(what) => what,
+            Self::Invalid { field, .. } => field,
+            Self::Stale { .. } => "version",
+            Self::Board(refusal) => refusal.name(),
+            Self::File(refusal) => refusal.code(),
+            Self::Withheld(why) => why.as_str(),
+            Self::TooManyStreams { .. } => "streams",
+            _ => "",
+        };
+        Reason {
+            code: self.code(),
+            about,
         }
     }
 
