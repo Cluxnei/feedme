@@ -35,11 +35,13 @@ brand = load("brand_build", HERE.parent / "assets/brand/build.py")
 SUMMARY = {
     "en": brand.SUMMARY,
     "pt-br": "Board e wiki de código aberto, no seu servidor, operados por MCP e CLI.",
+    "es": "Tablero y wiki de código abierto, en tu servidor, operados por MCP y CLI.",
 }
 # The home page's own promise, as its first heading says it.
 TAGLINE = {
     "en": "Plug in your AI agent. Work as a team, on your own.",
     "pt-br": "Plugue seu agente de IA. Trabalhe em time, sozinho.",
+    "es": "Conecta tu agente de IA. Trabaja en equipo, por tu cuenta.",
 }
 
 (HERE / "og").mkdir(exist_ok=True)

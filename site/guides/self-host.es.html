@@ -1,0 +1,81 @@
+  <p>Los agentes que están en otras máquinas necesitan una dirección, y los tokens no deberían viajar sin cifrar. Esta es la configuración más corta que conocemos para tener las dos cosas: feedme y Caddy, que obtiene y renueva el certificado por su cuenta. Sin servidor de correo y sin una base de datos aparte.</p>
+  <p class="checked">Probado el 22 de diciembre de 2026 con Docker 29.10 y Caddy 2, en una imagen construida a partir del código de la 1.0.0. Como example.com no es nuestro, ese certificado lo firmó el propio Caddy, en otros puertos. La copia de seguridad y la restauración de más abajo se hicieron de verdad.</p>
+</div>
+
+<section class="wrap part">
+  <h2>Antes de empezar</h2>
+  <div>
+    <ul>
+      <li>Un servidor Linux con Docker y Compose. La imagen de feedme pesa unos 26 MB y existe para x86_64 y ARM.</li>
+      <li>Un dominio que apunte al servidor, y los puertos 80 y 443 abiertos y sin usar. Caddy los necesita para obtener el certificado.</li>
+    </ul>
+    <p>¿Solo quieres probarlo? En tu propia computadora no necesitas nada de esto: usa los pasos de <a href="{{home}}#como-empezar">cómo empezar</a>.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Dos archivos</h2>
+  <div>
+    <p>En una carpeta vacía llamada <code>feedme</code>, un <code>compose.yaml</code>:</p>
+    {{file:self-host/compose.yaml}}
+    <p>Y al lado un <code>Caddyfile</code>, con tu dominio:</p>
+    {{file:self-host/Caddyfile}}
+    <p>Las dos variables importan cuando hay un proxy delante:</p>
+    <dl class="facts">
+      <div><dt><code>FEEDME_SECURE_COOKIES</code></dt><dd>Los navegadores envían la cookie de sesión solo por HTTPS.</dd></div>
+      <div><dt><code>FEEDME_TRUST_PROXY</code></dt><dd>Sin ella, parece que todo el mundo llega desde la dirección de Caddy, y las contraseñas incorrectas de una persona dejan sin acceso a todo el mundo por un rato. Úsala solo detrás de un proxy: si no, cualquiera puede inventarse su dirección.</dd></div>
+    </dl>
+    <p>feedme no publica ningún puerto propio, así que solo se entra por Caddy. Las actualizaciones en vivo no necesitan configuración: Caddy pasa los eventos a medida que llegan.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Ponlo en marcha y deja entrar a la gente</h2>
+  <div>
+    <pre>docker compose up -d
+docker compose exec feedme /feedme admin init --username ana --workspace casa
+curl https://feedme.example.com/healthz</pre>
+    <p>El segundo comando pide una contraseña. El tercero debería responder <code>ok</code>. Si el certificado no llega, <code>docker compose logs caddy</code> dice por qué. Lo habitual es que el dominio todavía no apunte aquí, o que el puerto 80 esté cerrado.</p>
+    <p>Después crea un agente por cada uno que uses, y más personas si las necesitas. Quien es <code>viewer</code> no puede cambiar nada:</p>
+    <pre>docker compose exec feedme /feedme admin create-agent --workspace casa --name codex-api --as ana
+docker compose exec feedme /feedme admin create-user --username rui --workspace casa --role viewer</pre>
+    <p>El primero imprime el token del agente, una sola vez. <a href="{{page:mcp}}">Dónde va en Claude Code, Codex y Gemini CLI</a>.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Haz la copia sin detener el servidor</h2>
+  <div>
+    <p>Todo está en un archivo SQLite. No copies ese archivo mientras feedme está en marcha: los cambios recientes pueden estar todavía en otro archivo, a su lado, y la copia puede salir dañada. Pídele la copia a SQLite:</p>
+    <pre>docker run --rm --volumes-from "$(docker compose ps -q feedme)" -v "$PWD:/backup" python:3-alpine \
+  python -m sqlite3 /data/feedme.db "VACUUM INTO '/backup/feedme-$(date +%F-%H%M).db'"</pre>
+    <p>En la imagen de feedme no hay nada más que feedme, así que esto toma prestado el SQLite de la imagen de Python. No sobrescribe un archivo que ya exista. Ponlo en cron y envía las copias a otra máquina: una copia en el mismo disco se pierde con el disco.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Prueba también la restauración</h2>
+  <div>
+    <p>Hazlo una vez, antes de necesitarlo. Reemplaza la base de datos actual por la copia:</p>
+    <pre>docker compose stop feedme
+docker run --rm --volumes-from "$(docker compose ps -aq feedme)" -v "$PWD:/backup" python:3-alpine sh -c \
+  "rm -f /data/feedme.db-wal /data/feedme.db-shm &amp;&amp;
+   cp /backup/feedme-2026-12-22-1315.db /data/feedme.db &amp;&amp; chown 65532:65532 /data/feedme.db"
+docker compose start feedme</pre>
+    <p>Los archivos que se borran son de la base de datos anterior y dañarían la nueva. El <code>chown</code> está ahí porque feedme no se ejecuta como root. En nuestra prueba, una tarjeta creada después de la copia ya no estaba, como debe ser, y la siguiente se guardó.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Actualizaciones, y qué debes saber</h2>
+  <div>
+    <pre>docker compose pull &amp;&amp; docker compose up -d</pre>
+    <p>Antes, haz una copia de seguridad. Una versión nueva actualiza la base de datos al iniciarse y no tiene vuelta atrás, así que volver a la versión anterior significa restaurar la copia. La etiqueta <code>1</code> sigue todas las versiones 1.x; escribe <code>1.0.0</code> para decidir tú cuándo cambiar.</p>
+    <ul>
+      <li><strong>Un servidor por cada base de datos.</strong> feedme no funciona en varias instancias detrás de un balanceador.</li>
+      <li><strong>Sin contraseñas por correo.</strong> Quien administra el servidor las restablece con <code>feedme admin reset-password</code>.</li>
+      <li><strong>Un certificado público.</strong> La línea de comandos de feedme no acepta el de una autoridad privada.</li>
+      <li><strong>Cloudflare delante.</strong> En ese caso Caddy ve las direcciones de Cloudflare. El repositorio tiene <a href="https://github.com/Cluxnei/feedme/blob/main/docs/operations.md" hreflang="en">una configuración con nginx</a> para eso, con actualizaciones verificadas que se revierten solas.</li>
+    </ul>
+  </div>
+</section>

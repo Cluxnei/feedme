@@ -15,7 +15,8 @@
   <a href="docs/mcp.md">MCP</a> ·
   <a href="docs/cli.md">CLI</a> ·
   <a href="docs/api.md">API</a> ·
-  <a href="README.pt-BR.md">Português</a>
+  <a href="README.pt-BR.md">Português</a> ·
+  <a href="README.es.md">Español</a>
 </p>
 
 <p align="center">
@@ -60,7 +61,7 @@ Look at this project and create feedme cards for what is left to do
 ```
 
 Give each agent its own name, under "Agents", so that the board can say who is doing what. The command line keeps one
-login for each user of a machine: connect a second agent there over MCP.
+login for each user of a machine: on the same machine, connect a second agent over MCP.
 
 **Back up two things**: the database, and the folder `files` beside it, with what is attached to cards and pages. Both
 are in the volume `feedme`. [How](docs/operations.md#upgrades).
