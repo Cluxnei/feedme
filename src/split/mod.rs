@@ -690,6 +690,22 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_conversion_killed_while_it_marked_its_folder_goes_on() {
+        let (name, bytes) = released().pop().unwrap();
+        for folder in [SCRATCH, "workspaces"] {
+            for mark in ["", "feedme made th"] {
+                let (_folder, home) = put(&bytes);
+                let folder = home.join(folder);
+                fs::create_dir(&folder).unwrap();
+                fs::write(folder.join(".feedme-made-this"), mark).unwrap();
+                convert_if_needed(&home)
+                    .unwrap_or_else(|e| panic!("{name}, {}: {e:?}", folder.display()));
+                assert!(home.platform().exists() && home.join("feedme.v1.db").exists());
+            }
+        }
+    }
+
     fn open(home: &Home) -> App {
         App::open(Config::new(&home.first)).unwrap()
     }
