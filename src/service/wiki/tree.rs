@@ -55,15 +55,14 @@ pub fn tree(app: &App, actor: &Actor, slug: &str) -> Result<Vec<TreeNode>> {
         }
         nodes
     }
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
         let rows = query_all(
             connection,
             "SELECT p.id, p.slug, v.title, p.parent_id FROM pages p
              JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
-             WHERE p.workspace_id = ?1 AND p.place = 'wiki' AND p.archived_at IS NULL
+             WHERE p.project_id = ?1 AND p.place = 'wiki' AND p.archived_at IS NULL
              ORDER BY p.position, p.id",
-            [&access.workspace.id],
+            [access.project_id()],
             |row| {
                 let node = TreeNode {
                     id: row.get(0)?,
@@ -84,9 +83,8 @@ pub fn tree(app: &App, actor: &Actor, slug: &str) -> Result<Vec<TreeNode>> {
 
 /// The pages above this one, from the top of the tree.
 pub fn ancestors(app: &App, actor: &Actor, slug: &str, page: &str) -> Result<Vec<PageRef>> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        let page = find(connection, &access, page)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        let page = find(connection, access, page)?;
         query_all(
             connection,
             "WITH RECURSIVE up (id, distance) AS (
@@ -146,9 +144,9 @@ fn arrange(
     let mut ids: Vec<String> = query_all(
         tx,
         "SELECT id FROM pages
-         WHERE workspace_id = ?1 AND parent_id IS ?2 AND place = 'wiki' AND archived_at IS NULL
+         WHERE project_id = ?1 AND parent_id IS ?2 AND place = 'wiki' AND archived_at IS NULL
          ORDER BY position, id",
-        (&access.workspace.id, parent),
+        (access.project_id(), parent),
         |row| row.get(0),
     )?;
     if let Some((id, position)) = put {
@@ -271,23 +269,22 @@ fn whereabouts(tx: &WriteTx, id: &str) -> Result<Value> {
 
 /// Moves a page, with everything under it, within the tree, into it or out of it.
 pub fn move_to(app: &App, actor: &Actor, slug: &str, page: &str, to: Move) -> Result<PageInfo> {
-    app.write(|tx| {
-        let access = Access::require(tx, actor, slug, Role::Member)?;
-        let page = find(tx, &access, page)?;
+    app.write(actor, slug, Role::Member, |tx, access| {
+        let page = find(tx, access, page)?;
         page.must_be_active()?;
-        let target = Target::check(tx, &access, &page.id, &to)?;
+        let target = Target::check(tx, access, &page.id, &to)?;
         let parent_id = target.parent.as_ref().map(|parent| &parent.id);
         let stays = target.place == page.place && parent_id == page.parent_id.as_ref();
         if !stays || to.position.is_some() {
             let from = whereabouts(tx, &page.id)?;
-            target.put(tx, &access, &page.id, to.position)?;
+            target.put(tx, access, &page.id, to.position)?;
             if !stays && page.place == Place::Wiki {
-                arrange(tx, &access, page.parent_id.as_deref(), None)?;
+                arrange(tx, access, page.parent_id.as_deref(), None)?;
             }
             let to = whereabouts(tx, &page.id)?;
             if from != to {
                 let payload = json!({ "title": page.title, "from": from, "to": to });
-                record(tx, &access, &page.id, "moved", payload)?;
+                record(tx, access, &page.id, "moved", payload)?;
             }
         }
         info(tx, &page.id)
@@ -323,9 +320,8 @@ fn check_archivable(connection: &Connection, subtree: &[(String, i64)]) -> Resul
 /// Archives a page and everything under it: out of the tree, the lists and the search, and
 /// read-only. It can still be read, and links to it still work.
 pub fn archive(app: &App, actor: &Actor, slug: &str, page: &str) -> Result<PageInfo> {
-    app.write(|tx| {
-        let access = Access::require(tx, actor, slug, Role::Member)?;
-        let page = find(tx, &access, page)?;
+    app.write(actor, slug, Role::Member, |tx, access| {
+        let page = find(tx, access, page)?;
         if page.archive_root.is_none() {
             let subtree = subtree(tx, &page.id)?;
             check_archivable(tx, &subtree)?;
@@ -335,14 +331,14 @@ pub fn archive(app: &App, actor: &Actor, slug: &str, page: &str) -> Result<PageI
                     "UPDATE pages SET archived_at = ?2, archive_root = ?3 WHERE id = ?1",
                     (id, now, &page.id),
                 )?;
-                tx.unindex(&access, "page", id)?;
-                attachments::index_page(tx, &access, id, false)?;
+                tx.unindex(access, "page", id)?;
+                attachments::index_page(tx, access, id, false)?;
             }
             if page.place == Place::Wiki {
-                arrange(tx, &access, page.parent_id.as_deref(), None)?;
+                arrange(tx, access, page.parent_id.as_deref(), None)?;
             }
             let payload = json!({ "title": page.title, "descendants": subtree.len() - 1 });
-            record(tx, &access, &page.id, "archived", payload)?;
+            record(tx, access, &page.id, "archived", payload)?;
         }
         info(tx, &page.id)
     })
@@ -351,9 +347,8 @@ pub fn archive(app: &App, actor: &Actor, slug: &str, page: &str) -> Result<PageI
 /// Brings a page back with everything that was archived along with it. It returns to its place, or
 /// to the end of the top level if its parent is no longer in the tree.
 pub fn unarchive(app: &App, actor: &Actor, slug: &str, page: &str) -> Result<PageInfo> {
-    app.write(|tx| {
-        let access = Access::require(tx, actor, slug, Role::Member)?;
-        let page = find(tx, &access, page)?;
+    app.write(actor, slug, Role::Member, |tx, access| {
+        let page = find(tx, access, page)?;
         match &page.archive_root {
             None => return info(tx, &page.id),
             Some(root) if *root != page.id => {
@@ -369,15 +364,15 @@ pub fn unarchive(app: &App, actor: &Actor, slug: &str, page: &str) -> Result<Pag
                 "UPDATE pages SET archived_at = NULL, archive_root = NULL WHERE id = ?1",
                 [id],
             )?;
-            let Current { title, body, .. } = find(tx, &access, id)?;
-            index(tx, &access, id, &title, &body)?;
-            attachments::index_page(tx, &access, id, true)?;
+            let Current { title, body, .. } = find(tx, access, id)?;
+            index(tx, access, id, &title, &body)?;
+            attachments::index_page(tx, access, id, true)?;
         }
         if page.place == Place::Wiki {
             let parent = match &page.parent_id {
                 None => None,
                 Some(parent) => {
-                    let parent = find(tx, &access, parent)?;
+                    let parent = find(tx, access, parent)?;
                     let there = parent.archive_root.is_none() && parent.place == Place::Wiki;
                     (there && fits(tx, &parent.id, &subtree)?).then_some(parent.id)
                 }
@@ -390,10 +385,10 @@ pub fn unarchive(app: &App, actor: &Actor, slug: &str, page: &str) -> Result<Pag
                 "UPDATE pages SET parent_id = ?2 WHERE id = ?1",
                 (&page.id, &parent),
             )?;
-            arrange(tx, &access, parent.as_deref(), Some((&page.id, position)))?;
+            arrange(tx, access, parent.as_deref(), Some((&page.id, position)))?;
         }
         let payload = json!({ "title": page.title, "descendants": subtree.len() - 1 });
-        record(tx, &access, &page.id, "unarchived", payload)?;
+        record(tx, access, &page.id, "unarchived", payload)?;
         info(tx, &page.id)
     })
 }

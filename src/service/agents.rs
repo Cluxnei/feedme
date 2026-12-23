@@ -5,11 +5,9 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::access::{Access, Actor, Role, role_in, role_of_user};
-use super::board::claims;
 use super::events::NewEvent;
-use super::search::Entry;
 use super::{check_handle, new_id, query_all, tokens};
-use crate::db::WriteTx;
+use crate::db::PlatformTx;
 use crate::page::{self, Page, PageRequest};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -73,7 +71,7 @@ pub fn current(app: &App, actor: &Actor) -> Result<Option<(Agent, String)>> {
     let Actor::Agent { id } = actor else {
         return Ok(None);
     };
-    app.read(|connection| {
+    app.platform_read(|connection| {
         let found: Option<(Agent, String, String)> = connection
             .query_row(
                 &format!(
@@ -93,7 +91,7 @@ pub fn current(app: &App, actor: &Actor) -> Result<Option<(Agent, String)>> {
 }
 
 pub fn list(app: &App, actor: &Actor, slug: &str, page: &PageRequest) -> Result<Page<Agent>> {
-    app.read(|connection| {
+    app.platform_read(|connection| {
         let access = Access::require(connection, actor, slug, Role::Viewer)?;
         let rows = query_all(
             connection,
@@ -111,7 +109,7 @@ pub fn list(app: &App, actor: &Actor, slug: &str, page: &PageRequest) -> Result<
 /// The cursor of the page of `list` that has this agent, for who follows the pages of the usual size from
 /// the first one. None: it is on that one.
 pub fn cursor_to(app: &App, actor: &Actor, slug: &str, agent: &Agent) -> Result<Option<String>> {
-    app.read(|connection| {
+    app.platform_read(|connection| {
         let access = Access::require(connection, actor, slug, Role::Viewer)?;
         let workspace = &access.workspace.id;
         let earlier: i64 = connection.query_row(
@@ -134,7 +132,7 @@ pub fn cursor_to(app: &App, actor: &Actor, slug: &str, agent: &Agent) -> Result<
 }
 
 pub fn get(app: &App, actor: &Actor, slug: &str, id_or_name: &str) -> Result<Agent> {
-    app.read(|connection| {
+    app.platform_read(|connection| {
         let access = Access::require(connection, actor, slug, Role::Viewer)?;
         find(connection, &access, id_or_name)
     })
@@ -151,7 +149,7 @@ pub(super) fn accountable(connection: &Connection, access: &Access) -> Result<St
 
 /// Has the actor of `access` answer for an agent whose person left the workspace. One whose person is still
 /// there, suspended or not, stays theirs.
-pub(super) fn adopt_if_left(tx: &WriteTx, access: &Access, agent: &Agent) -> Result<()> {
+pub(super) fn adopt_if_left(tx: &PlatformTx, access: &Access, agent: &Agent) -> Result<()> {
     if role_of_user(tx, &agent.created_by, &access.workspace.id)?.is_some() {
         return Ok(());
     }
@@ -184,14 +182,14 @@ pub(super) fn of_user(
 /// Creates an agent. A user answers for the agents they create; an admin agent can create others,
 /// and its own user answers for those too.
 pub fn create(app: &App, actor: &Actor, slug: &str, name: &str, role: Role) -> Result<Agent> {
-    app.write(|tx| {
+    app.platform_write(|tx| {
         let access = Access::require(tx, actor, slug, Role::Admin)?;
         insert(tx, &access, name, role)
     })
 }
 
 /// `create`, for who has checked that the actor is an admin.
-pub(super) fn insert(tx: &WriteTx, access: &Access, name: &str, role: Role) -> Result<Agent> {
+pub(super) fn insert(tx: &PlatformTx, access: &Access, name: &str, role: Role) -> Result<Agent> {
     check_handle("name", name)?;
     let created_by = accountable(tx, access)?;
     let agent = Agent {
@@ -216,15 +214,7 @@ pub(super) fn insert(tx: &WriteTx, access: &Access, name: &str, role: Role) -> R
         ),
     )
     .map_err(|error| Error::on_duplicate(error, "this workspace has an agent with this name"))?;
-    tx.index(
-        access,
-        Entry {
-            kind: "agent",
-            subject_id: &agent.id,
-            title: &agent.name,
-            body: "",
-        },
-    )?;
+    tx.index(access, "agent", &agent.id, &agent.name);
     tx.record(
         access,
         NewEvent {
@@ -233,7 +223,7 @@ pub(super) fn insert(tx: &WriteTx, access: &Access, name: &str, role: Role) -> R
             subject_id: &agent.id,
             payload: json!({ "name": agent.name, "role": agent.role }),
         },
-    )?;
+    );
     Ok(agent)
 }
 
@@ -246,7 +236,7 @@ pub fn set_role(
     id_or_name: &str,
     role: Role,
 ) -> Result<Agent> {
-    app.write(|tx| {
+    app.platform_write(|tx| {
         let access = Access::require(tx, actor, slug, Role::Admin)?;
         let agent = find_active(tx, &access, id_or_name)?;
         if agent.role != role {
@@ -255,7 +245,7 @@ pub fn set_role(
                 (role, &agent.id),
             )?;
             if role < Role::Member {
-                claims::release_all(tx, &access, &agent.id)?;
+                tx.release_all(&access, &agent.id);
             }
             tx.record(
                 &access,
@@ -265,7 +255,7 @@ pub fn set_role(
                     subject_id: &agent.id,
                     payload: json!({ "name": agent.name, "role": role, "from": agent.role }),
                 },
-            )?;
+            );
         }
         Ok(Agent { role, ..agent })
     })
@@ -273,7 +263,7 @@ pub fn set_role(
 
 /// Ends an agent: it can never act again, all its tokens are revoked, and its cards are released.
 pub fn deactivate(app: &App, actor: &Actor, slug: &str, id_or_name: &str) -> Result<()> {
-    app.write(|tx| {
+    app.platform_write(|tx| {
         let access = Access::require(tx, actor, slug, Role::Admin)?;
         let agent = find_active(tx, &access, id_or_name)?;
         let now = Timestamp::now();
@@ -282,8 +272,8 @@ pub fn deactivate(app: &App, actor: &Actor, slug: &str, id_or_name: &str) -> Res
             (now, &agent.id),
         )?;
         tokens::revoke_all(tx, &agent.id)?;
-        claims::release_all(tx, &access, &agent.id)?;
-        tx.unindex(&access, "agent", &agent.id)?;
+        tx.release_all(&access, &agent.id);
+        tx.unindex(&access, "agent", &agent.id);
         tx.record(
             &access,
             NewEvent {
@@ -292,7 +282,7 @@ pub fn deactivate(app: &App, actor: &Actor, slug: &str, id_or_name: &str) -> Res
                 subject_id: &agent.id,
                 payload: json!({ "name": agent.name }),
             },
-        )?;
+        );
         Ok(())
     })
 }

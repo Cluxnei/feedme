@@ -8,11 +8,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::cards::{self, Card, Named};
-use super::{Kind, boards, open};
+use super::{Kind, boards, change};
 use crate::db::WriteTx;
 use crate::service::access::{Access, Actor, Role};
 use crate::service::events::{NewEvent, append};
 use crate::service::query_all;
+use crate::service::upkeep::{self, What};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 
@@ -72,8 +73,7 @@ pub struct ClaimRequest {
 /// `todo` one. None if no card is ready. Claiming a card that it holds already renews the claim, so
 /// a call whose answer was lost can be repeated.
 pub fn claim(app: &App, actor: &Actor, slug: &str, request: ClaimRequest) -> Result<Option<Card>> {
-    app.write(|tx| {
-        let access = open(tx, actor, slug)?;
+    change(app, actor, slug, |tx, access| {
         let agent = agent_id(actor)?;
         let lease = check_lease(request.lease_seconds.unwrap_or(DEFAULT_LEASE))?;
         let card = match &request.card {
@@ -83,14 +83,14 @@ pub fn claim(app: &App, actor: &Actor, slug: &str, request: ClaimRequest) -> Res
                         "label and board choose the next card: leave them out with card".into(),
                     ));
                 }
-                let card = cards::find(tx, &access, card)?;
+                let card = cards::find(tx, access, card)?;
                 if card
                     .claim
                     .as_ref()
                     .is_some_and(|claim| claim.agent.id == agent)
                 {
                     renew(tx, &card, lease)?;
-                    return cards::find(tx, &access, &card.id).map(Some);
+                    return cards::find(tx, access, &card.id).map(Some);
                 }
                 check_claimable(&card)?;
                 card
@@ -98,17 +98,17 @@ pub fn claim(app: &App, actor: &Actor, slug: &str, request: ClaimRequest) -> Res
             None => {
                 let board = match &request.board {
                     None => None,
-                    Some(board) => Some(boards::find(tx, &access, Some(board))?.id),
+                    Some(board) => Some(boards::find(tx, access, Some(board))?.id),
                 };
                 let label = request.label.as_deref();
-                match cards::next_ready(tx, &access, agent, board.as_deref(), label)? {
+                match cards::next_ready(app, tx, access, agent, board.as_deref(), label)? {
                     None => return Ok(None),
-                    Some(id) => cards::find(tx, &access, &id)?,
+                    Some(id) => cards::find(tx, access, &id)?,
                 }
             }
         };
 
-        log_lapsed(tx, &access, &card)?;
+        log_lapsed(tx, access, &card)?;
         // Whatever is there expired. Had it not, the primary key would refuse the insert.
         tx.execute(
             "DELETE FROM card_claims WHERE card_id = ?1 AND expires_at <= ?2",
@@ -125,13 +125,13 @@ pub fn claim(app: &App, actor: &Actor, slug: &str, request: ClaimRequest) -> Res
         let moves = card.column.kind == Kind::Todo;
         if moves {
             let column = boards::first_column(tx, &card.board.id, Kind::Doing)?;
-            cards::move_to(tx, &access, &card, &column, None)?;
+            cards::move_to(tx, access, &card, &column, None)?;
             more["from"] = card.column.name.clone().into();
             more["to"] = column.name.into();
         }
-        card.record(tx, &access, "claimed", more)?;
+        card.record(tx, access, "claimed", more)?;
         cards::touch(tx, &card.id, moves)?;
-        cards::find(tx, &access, &card.id).map(Some)
+        cards::find(tx, access, &card.id).map(Some)
     })
 }
 
@@ -198,17 +198,16 @@ pub fn heartbeat(
     card: &str,
     lease_seconds: Option<i64>,
 ) -> Result<Claim> {
-    app.write(|tx| {
-        let access = open(tx, actor, slug)?;
+    change(app, actor, slug, |tx, access| {
         let agent = agent_id(actor)?;
-        let card = cards::find(tx, &access, card)?;
+        let card = cards::find(tx, access, card)?;
         let claim = held(&card, agent)?;
         renew(
             tx,
             &card,
             check_lease(lease_seconds.unwrap_or(claim.lease_seconds))?,
         )?;
-        let card = cards::find(tx, &access, &card.id)?;
+        let card = cards::find(tx, access, &card.id)?;
         card.claim.ok_or(Error::NotFound("claim"))
     })
 }
@@ -216,32 +215,30 @@ pub fn heartbeat(
 /// Ends a claim and leaves the card where it is, for anyone to take: the caller's own, or, for an
 /// admin, anybody's.
 pub fn release(app: &App, actor: &Actor, slug: &str, card: &str) -> Result<Card> {
-    app.write(|tx| {
-        let access = open(tx, actor, slug)?;
-        let card = cards::find(tx, &access, card)?;
+    change(app, actor, slug, |tx, access| {
+        let card = cards::find(tx, access, card)?;
         if access.role < Role::Admin {
             held(&card, agent_id(actor)?)?;
         } else if card.claim.is_none() {
             return Err(Error::Conflict(format!("{} is not claimed", card.key)));
         }
-        end(tx, &access, &card, true)?;
+        end(tx, access, &card, true)?;
         cards::touch(tx, &card.id, false)?;
-        cards::find(tx, &access, &card.id)
+        cards::find(tx, access, &card.id)
     })
 }
 
 /// Ends the caller's claim and moves the card to the board's first `done` column.
 pub fn complete(app: &App, actor: &Actor, slug: &str, card: &str) -> Result<Card> {
-    app.write(|tx| {
-        let access = open(tx, actor, slug)?;
-        let card = cards::find(tx, &access, card)?;
+    change(app, actor, slug, |tx, access| {
+        let card = cards::find(tx, access, card)?;
         held(&card, agent_id(actor)?)?;
         let column = boards::first_column(tx, &card.board.id, Kind::Done)?;
-        end(tx, &access, &card, false)?;
-        cards::move_to(tx, &access, &card, &column, None)?;
-        card.record(tx, &access, "completed", cards::from_to(&card, &column))?;
+        end(tx, access, &card, false)?;
+        cards::move_to(tx, access, &card, &column, None)?;
+        card.record(tx, access, "completed", cards::from_to(&card, &column))?;
         cards::touch(tx, &card.id, true)?;
-        cards::find(tx, &access, &card.id)
+        cards::find(tx, access, &card.id)
     })
 }
 
@@ -275,17 +272,16 @@ fn keys_held(connection: &Connection, access: &Access, agent_id: &str) -> Result
     query_all(
         connection,
         "SELECT c.key FROM card_claims cl JOIN cards c ON c.id = cl.card_id
-         WHERE c.workspace_id = ?1 AND cl.agent_id = ?2 AND cl.expires_at > ?3 ORDER BY c.id",
-        (&access.workspace.id, agent_id, Timestamp::now()),
+         WHERE c.project_id = ?1 AND cl.agent_id = ?2 AND cl.expires_at > ?3 ORDER BY c.id",
+        (access.project_id(), agent_id, Timestamp::now()),
         |row| row.get(0),
     )
 }
 
 /// The keys of the cards that an agent of the workspace, by its id, is working on.
 pub fn cards_held(app: &App, actor: &Actor, slug: &str, agent_id: &str) -> Result<Vec<String>> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        keys_held(connection, &access, agent_id)
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        keys_held(connection, access, agent_id)
     })
 }
 
@@ -308,41 +304,33 @@ pub(in crate::service) fn release_all(
 /// For before the card's claim is deleted: it may have run out after `open` logged the others.
 fn log_lapsed(tx: &WriteTx, access: &Access, card: &Card) -> Result<()> {
     if card.expired_claim.is_some() {
-        log_expired_in(tx, Some(&access.workspace.id))?;
+        log_expired_in(tx, access.project_id())?;
     }
     Ok(())
 }
 
-const TO_LOG: &str = "FROM card_claims cl JOIN cards c ON c.id = cl.card_id
-    WHERE cl.expiry_logged = 0 AND cl.expires_at <= ?1 AND (?2 IS NULL OR c.workspace_id = ?2)";
-
 /// Records the expiries that no event tells of yet, each once. The event is the agent's: it is the
 /// one that let go. `expired_at` in the payload is when; the event itself may come later.
-pub(super) fn log_expired_in(tx: &WriteTx, workspace_id: Option<&str>) -> Result<usize> {
+pub(in crate::service) fn log_expired_in(tx: &WriteTx, project_id: &str) -> Result<usize> {
     let expired = query_all(
         tx,
-        &format!(
-            "SELECT c.id, c.key, c.title, c.workspace_id, cl.agent_id, cl.expires_at
-             {TO_LOG} ORDER BY cl.expires_at"
-        ),
-        (Timestamp::now(), workspace_id),
+        "SELECT c.id, c.key, c.title, cl.agent_id, cl.expires_at
+         FROM card_claims cl JOIN cards c ON c.id = cl.card_id
+         WHERE cl.expiry_logged = 0 AND cl.expires_at <= ?1 AND c.project_id = ?2
+         ORDER BY cl.expires_at",
+        (Timestamp::now(), project_id),
         |row| {
             let payload = json!({
                 "key": row.get::<_, String>(1)?,
                 "title": row.get::<_, String>(2)?,
-                "expired_at": row.get::<_, Timestamp>(5)?,
+                "expired_at": row.get::<_, Timestamp>(4)?,
             });
-            let (card, workspace): (String, String) = (row.get(0)?, row.get(3)?);
-            Ok((
-                card,
-                workspace,
-                Actor::agent(row.get::<_, String>(4)?),
-                payload,
-            ))
+            let agent = Actor::agent(row.get::<_, String>(3)?);
+            Ok((row.get::<_, String>(0)?, agent, payload))
         },
     )?;
     let count = expired.len();
-    for (card_id, workspace_id, agent, payload) in expired {
+    for (card_id, agent, payload) in expired {
         tx.execute(
             "UPDATE card_claims SET expiry_logged = 1 WHERE card_id = ?1",
             [&card_id],
@@ -353,7 +341,7 @@ pub(super) fn log_expired_in(tx: &WriteTx, workspace_id: Option<&str>) -> Result
             subject_id: &card_id,
             payload,
         };
-        append(tx, &agent, Some(&workspace_id), event)?;
+        append(tx, project_id, &agent, event, Timestamp::now())?;
     }
     Ok(count)
 }
@@ -362,19 +350,13 @@ pub(super) fn log_expired_in(tx: &WriteTx, workspace_id: Option<&str>) -> Result
 /// at once. The server calls it every few seconds. Nothing but that promptness depends on it, and it
 /// acts for nobody, which is why it takes no actor.
 pub fn log_expired(app: &App) -> Result<usize> {
-    // Almost always there are none: do not take the writer to find out.
-    let pending = app.read(|connection: &Connection| {
-        let sql = format!("SELECT EXISTS (SELECT 1 {TO_LOG})");
-        let mut statement = connection.prepare_cached(&sql)?;
-        Ok(
-            statement.query_row((Timestamp::now(), None::<&str>), |row| {
-                row.get::<_, bool>(0)
-            })?,
-        )
-    })?;
-    if pending {
-        app.write(|tx| log_expired_in(tx, None))
-    } else {
-        Ok(0)
+    let mut logged = 0;
+    for workspace in upkeep::due(app, What::Claims)? {
+        match app.upkeep_write(&workspace, |tx| log_expired_in(tx, &workspace)) {
+            Ok(count) => logged += count,
+            // The others' are logged all the same.
+            Err(error) => tracing::warn!("cannot log expired claims of {workspace}: {error}"),
+        }
     }
+    Ok(logged)
 }

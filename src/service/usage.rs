@@ -359,10 +359,9 @@ impl Usage {
 
 /// The caller's own, and their workspace's. It says nothing of who else uses how much.
 pub fn standing(app: &App, actor: &Actor, slug: &str) -> Result<Standing> {
-    let (workspace_id, files) = app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        let files = attachments::room(connection, app, &access)?;
-        Ok((access.workspace.id, files))
+    let (workspace_id, files) = app.read(actor, slug, Role::Viewer, |connection, access| {
+        let files = attachments::room(connection, app, access)?;
+        Ok((access.workspace.id.clone(), files))
     })?;
     let own =
         key(actor).ok_or_else(|| Error::Forbidden("only who is counted has limits".into()))?;
@@ -389,7 +388,7 @@ pub fn flush(app: &App) -> Result<()> {
         return Ok(());
     }
     let hour = hour_now();
-    let written = app.write(|tx| {
+    let written = app.platform_write(|tx| {
         let mut add = tx.prepare_cached(
             "INSERT INTO usage (hour, kind, id, requests, writes, refused, limited)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -422,41 +421,43 @@ pub fn flush(app: &App) -> Result<()> {
 /// reading is done beside the writer; `octet_length` takes the size of a text without loading it.
 pub fn measure(app: &App) -> Result<()> {
     let hour = hour_now();
-    let changed: Vec<String> = app.read(|connection| {
+    let changed: Vec<String> = app.platform_read(|connection| {
         query_all(
             connection,
             "SELECT w.id FROM workspaces w
              LEFT JOIN (SELECT workspace_id, max(hour) AS hour FROM usage_storage GROUP BY 1) s
                  ON s.workspace_id = w.id
-             WHERE s.hour IS NULL OR w.id IN
-                 (SELECT id FROM usage WHERE kind = 'workspace' AND writes > 0 AND hour >= s.hour)",
+             WHERE w.state = 'active' AND (s.hour IS NULL OR w.id IN
+                 (SELECT id FROM usage WHERE kind = 'workspace' AND writes > 0 AND hour >= s.hour))",
             [],
             |row| row.get(0),
         )
     })?;
     let mut sizes = Vec::new();
     for id in changed {
-        let bytes: i64 = app.read(|connection| {
+        let bytes = app.upkeep_read(&id, |connection| {
             Ok(connection.query_row(
                 "SELECT
                    (SELECT coalesce(sum(octet_length(title) + octet_length(description)), 0)
-                    FROM cards WHERE workspace_id = ?1)
-                 + (SELECT coalesce(sum(octet_length(m.body)), 0) FROM card_comments m
-                    JOIN cards c ON c.id = m.card_id WHERE c.workspace_id = ?1)
-                 + (SELECT coalesce(sum(octet_length(v.title) + octet_length(v.body)), 0)
-                    FROM page_versions v JOIN pages p ON p.id = v.page_id
-                    WHERE p.workspace_id = ?1)
-                 + (SELECT coalesce(sum(size), 0) FROM attachments WHERE workspace_id = ?1)",
-                [&id],
-                |row| row.get(0),
+                    FROM cards)
+                 + (SELECT coalesce(sum(octet_length(body)), 0) FROM card_comments)
+                 + (SELECT coalesce(sum(octet_length(title) + octet_length(body)), 0)
+                    FROM page_versions)
+                 + (SELECT coalesce(sum(size), 0) FROM attachments)",
+                [],
+                |row| row.get::<_, i64>(0),
             )?)
-        })?;
-        sizes.push((id, bytes));
+        });
+        match bytes {
+            Ok(bytes) => sizes.push((id, bytes)),
+            // The others are measured all the same.
+            Err(error) => tracing::warn!("cannot measure the workspace {id}: {error}"),
+        }
     }
     if sizes.is_empty() {
         return Ok(());
     }
-    app.write(|tx| {
+    app.platform_write(|tx| {
         for (id, bytes) in &sizes {
             tx.execute(
                 "INSERT INTO usage_storage (workspace_id, hour, bytes) VALUES (?1, ?2, ?3)
@@ -558,7 +559,7 @@ pub const LISTED: usize = 100;
 /// Who used the instance most in the window, the worst first: what is out of the ordinary, then who
 /// reached a limit most, was refused most, wrote most and asked most.
 pub fn report(app: &App, actor: &Actor, window: Window, kind: Option<Kind>) -> Result<Vec<Row>> {
-    let mut rows = app.read(|connection| {
+    let mut rows = app.platform_read(|connection| {
         require_instance_admin(connection, actor)?;
         rows(connection, window, kind, hour_now())
     })?;
@@ -728,7 +729,7 @@ mod tests {
 
     #[test]
     fn addresses_are_forgotten_without_reading_the_rest() {
-        let plan = crate::service::plan(FORGET_ADDRESSES, [1]);
+        let plan = crate::service::plan_with(&crate::db::PLATFORM, FORGET_ADDRESSES, [1]);
         assert!(plan.contains("INDEX usage_addresses (hour<?)"), "{plan}");
     }
 

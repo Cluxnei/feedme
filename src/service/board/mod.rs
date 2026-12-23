@@ -17,13 +17,13 @@ pub mod claims;
 pub mod comments;
 pub mod pages;
 
+use rusqlite::OptionalExtension;
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
-use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use super::access::{Access, Actor, Role};
 use crate::db::WriteTx;
-use crate::{Error, Result};
+use crate::{App, Error, Result};
 
 /// What a column means, whatever it is called.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -122,50 +122,28 @@ pub struct Person {
     pub name: String,
 }
 
-/// Starts every change to the board: checks access, then logs the claims that ran out, so that the
+/// Every change to the board starts here: it checks access, then logs the claims that ran out, so that the
 /// log tells of an expiry before it tells of what came after.
-pub(in crate::service) fn open(tx: &WriteTx, actor: &Actor, slug: &str) -> Result<Access> {
-    let access = Access::require(tx, actor, slug, Role::Member)?;
-    claims::log_expired_in(tx, Some(&access.workspace.id))?;
-    Ok(access)
+pub(in crate::service) fn change<T>(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    f: impl FnOnce(&WriteTx, &Access) -> Result<T>,
+) -> Result<T> {
+    change_as(app, actor, slug, Role::Member, f)
 }
 
-/// Finds a current member or active agent of the workspace, by id or name: an agent's, or a
-/// user's username or display name, which is the one that answers show.
-fn find_person(
-    connection: &Connection,
-    access: &Access,
-    field: &'static str,
-    reference: &str,
-) -> Result<Person> {
-    let mut found = super::query_all(
-        connection,
-        "SELECT 'user', u.id, u.display_name FROM users u
-         JOIN memberships m ON m.user_id = u.id AND m.workspace_id = ?1
-         WHERE u.id = ?2 OR u.username = ?2 OR u.display_name = ?2
-         UNION ALL
-         SELECT 'agent', id, name FROM agents
-         WHERE workspace_id = ?1 AND deactivated_at IS NULL AND (id = ?2 OR name = ?2)",
-        (&access.workspace.id, reference),
-        |row| {
-            Ok(Person {
-                kind: row.get(0)?,
-                id: row.get(1)?,
-                name: row.get(2)?,
-            })
-        },
-    )?;
-    if found.len() > 1 {
-        return Err(Error::invalid(
-            field,
-            "more than one have this name: use the id",
-        ));
-    }
-    found.pop().ok_or_else(|| {
-        Error::invalid(
-            field,
-            "no member or active agent of the workspace has this name or id",
-        )
+/// `change`, for what needs another role.
+fn change_as<T>(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    needed: Role,
+    f: impl FnOnce(&WriteTx, &Access) -> Result<T>,
+) -> Result<T> {
+    app.write(actor, slug, needed, |tx, access| {
+        claims::log_expired_in(tx, access.project_id())?;
+        f(tx, access)
     })
 }
 

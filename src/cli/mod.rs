@@ -1,4 +1,4 @@
-//! The command line. `admin` works directly on the database file, as the operator who holds it.
+//! The command line. `admin` works directly on the database files, as the operator who holds them.
 //! The commands for agents, in `remote`, talk to a server's API instead.
 
 mod admin;
@@ -37,7 +37,7 @@ enum Command {
     Serve(serve::Args),
     /// Bridge an MCP client on stdio to a server's /mcp
     Mcp(mcp::Args),
-    /// Set up and administer an instance, directly on its database
+    /// Set up and administer an instance, directly on its databases
     Admin(admin::Args),
     #[command(flatten)]
     Remote(remote::Command),
@@ -47,21 +47,20 @@ enum Command {
 
 #[derive(clap::Args)]
 struct Database {
-    /// The SQLite database file, created if missing
+    /// Where the data is: `platform.db` and the folder `workspaces`, beside this path, made if missing. It is what the
+    /// one database of feedme 1 was called, and one that is still there is converted
     #[arg(long = "db", env = "FEEDME_DB", default_value = "data/feedme.db")]
     path: PathBuf,
 }
 
 impl Database {
-    /// Creates the file and its directory if missing. The file holds password hashes, so only its
-    /// owner can read it, and neither can others read its companions (`os::private_sqlite_files`).
+    /// Creates the folder if missing. The files in it hold password hashes and what people wrote, so only their owner
+    /// can read them (`os::private_file`).
     fn prepared(&self) -> anyhow::Result<PathBuf> {
         if let Some(parent) = self.path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
             std::fs::create_dir_all(parent)
                 .map_err(|error| anyhow::anyhow!("cannot create {}: {error}", parent.display()))?;
         }
-        os::private_file(&self.path, false)
-            .map_err(|error| anyhow::anyhow!("cannot open {}: {error}", self.path.display()))?;
         Ok(self.path.clone())
     }
 }
@@ -96,7 +95,9 @@ pub fn run() -> ExitCode {
 /// An internal error's own message says nothing: show its cause.
 fn explain(error: crate::Error) -> anyhow::Error {
     match error {
-        crate::Error::Internal(cause) | crate::Error::StorageDown(cause) => cause,
+        crate::Error::Internal(cause)
+        | crate::Error::StorageDown(cause)
+        | crate::Error::WorkspaceUnavailable(cause) => cause,
         other => other.into(),
     }
 }

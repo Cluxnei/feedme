@@ -5,7 +5,6 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::access::{Access, Actor, Role};
-use super::board::claims;
 use super::events::NewEvent;
 use super::suspensions::Kind;
 use super::{agents, codes, query_all, suspensions, tokens, users};
@@ -23,7 +22,7 @@ pub struct Member {
 }
 
 pub fn list(app: &App, actor: &Actor, slug: &str, page: &PageRequest) -> Result<Page<Member>> {
-    app.read(|connection| {
+    app.platform_read(|connection| {
         let access = Access::require(connection, actor, slug, Role::Viewer)?;
         let rows = query_all(
             connection,
@@ -47,7 +46,7 @@ pub fn list(app: &App, actor: &Actor, slug: &str, page: &PageRequest) -> Result<
 }
 
 pub fn get(app: &App, actor: &Actor, slug: &str, username: &str) -> Result<Member> {
-    app.read(|connection| {
+    app.platform_read(|connection| {
         let access = Access::require(connection, actor, slug, Role::Viewer)?;
         // The same answer for someone who is elsewhere as for no one.
         let missing = || Error::NotFound("member");
@@ -93,7 +92,7 @@ fn put(
     role: Role,
     may_add: bool,
 ) -> Result<Member> {
-    app.write(|tx| {
+    app.platform_write(|tx| {
         let access = Access::require(tx, actor, slug, Role::Admin)?;
         let missing = || Error::NotFound(if may_add { "user" } else { "member" });
         let user = users::find_by_username(tx, username)?.ok_or_else(missing)?;
@@ -123,7 +122,7 @@ fn put(
         // Their agents are viewers with them, and could neither complete nor release what they hold.
         if role < Role::Member {
             for (agent, _) in agents::of_user(tx, &access, &user.id)? {
-                claims::release_all(tx, &access, &agent)?;
+                tx.release_all(&access, &agent);
             }
         }
         tx.record(
@@ -143,7 +142,7 @@ fn put(
                     "from": current.map(|(previous, _)| previous),
                 }),
             },
-        )?;
+        );
         let created_at = current.map_or(now, |(_, created_at)| created_at);
         Ok(member(user, role, created_at))
     })
@@ -159,14 +158,15 @@ pub struct Removed {
 #[derive(Debug, Serialize)]
 pub struct StoppedAgent {
     pub name: String,
-    /// The keys of the cards that it was working on.
+    /// The keys of the cards that it was working on. None are here if the workspace's file could not be written to:
+    /// they are released once it can.
     pub released: Vec<String>,
 }
 
 /// Removes somebody, and stops the agents they created here: their tokens are revoked and their cards
 /// released. The agents themselves stay, for an admin who wants one to give it a new token.
 pub fn remove(app: &App, actor: &Actor, slug: &str, username: &str) -> Result<Removed> {
-    app.write(|tx| {
+    let (stopped, mut released) = app.platform_write_told(|tx| {
         let access = Access::require(tx, actor, slug, Role::Admin)?;
         let missing = || Error::NotFound("member");
         let user = users::find_by_username(tx, username)?.ok_or_else(missing)?;
@@ -175,13 +175,12 @@ pub fn remove(app: &App, actor: &Actor, slug: &str, username: &str) -> Result<Re
             refuse_agents(actor)?;
             keep_an_admin(tx, &access, &user.id)?;
         }
-        let mut stopped = Vec::new();
-        for (id, name) in agents::of_user(tx, &access, &user.id)? {
-            tokens::revoke_all(tx, &id)?;
-            let released = claims::release_all(tx, &access, &id)?;
-            stopped.push(StoppedAgent { name, released });
+        let stopped = agents::of_user(tx, &access, &user.id)?;
+        for (id, _) in &stopped {
+            tokens::revoke_all(tx, id)?;
+            tx.release_all(&access, id);
         }
-        let names: Vec<&str> = stopped.iter().map(|agent| agent.name.as_str()).collect();
+        let names: Vec<&str> = stopped.iter().map(|(_, name)| name.as_str()).collect();
         tx.execute(
             "DELETE FROM memberships WHERE workspace_id = ?1 AND user_id = ?2",
             (&access.workspace.id, &user.id),
@@ -197,8 +196,15 @@ pub fn remove(app: &App, actor: &Actor, slug: &str, username: &str) -> Result<Re
                     "username": user.username, "name": user.display_name, "agents": names,
                 }),
             },
-        )?;
-        Ok(Removed { agents: stopped })
+        );
+        Ok(stopped)
+    })?;
+    let agents = stopped.into_iter().map(|(id, name)| StoppedAgent {
+        name,
+        released: released.remove(&id).unwrap_or_default(),
+    });
+    Ok(Removed {
+        agents: agents.collect(),
     })
 }
 

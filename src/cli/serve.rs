@@ -8,8 +8,8 @@ use tracing_subscriber::EnvFilter;
 use crate::os::Stops;
 use crate::service::attachments::cleaning;
 use crate::service::board::claims;
-use crate::service::reports;
 use crate::service::usage::{self, Limits};
+use crate::service::{reports, tasks, upkeep};
 use crate::{App, Config, http};
 
 #[derive(clap::Args)]
@@ -99,8 +99,9 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(address)
         .await
         .with_context(|| format!("cannot listen on {address}"))?;
+    upkeep::begin(&app);
     tracing::info!("listening on http://{}", listener.local_addr()?);
-    tokio::spawn(log_expired_claims(app.clone()));
+    tokio::spawn(keep_workspaces(app.clone()));
     tokio::spawn(clean_files(app.clone()));
     tokio::spawn(keep_usage(app.clone()));
     let counted = app.clone();
@@ -142,15 +143,28 @@ async fn keep_usage(app: App) {
     }
 }
 
-/// Tells open pages and streams when a claim runs out. See `claims::log_expired`.
-async fn log_expired_claims(app: App) {
+/// Opens every workspace once, which brings its file to this version. Then, every few seconds, tells open pages and
+/// streams when a claim runs out (`claims::log_expired`), does what still waits for a file (`tasks::run_due`), and
+/// closes the files that nobody uses.
+async fn keep_workspaces(app: App) {
+    if let Err(error) = app.call(upkeep::start).await {
+        tracing::error!("cannot open the workspaces: {error}");
+    }
     let mut interval = tokio::time::interval(Duration::from_secs(5));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         interval.tick().await;
+        if let Err(error) = app.call(tasks::run_due).await {
+            tracing::warn!("cannot do what waits for a workspace: {error}");
+        }
         if let Err(error) = app.call(claims::log_expired).await {
             tracing::warn!("cannot log expired claims: {error}");
         }
+        let closed = app.call(|app| {
+            app.workspaces().close_idle();
+            Ok(())
+        });
+        let _ = closed.await;
     }
 }
 

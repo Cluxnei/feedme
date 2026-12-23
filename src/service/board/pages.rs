@@ -11,7 +11,7 @@ use rusqlite::{Connection, Row};
 use serde_json::json;
 
 use super::cards::{Card, LINKED_FROM_MAX, LINKS_MAX, Link, find, touch};
-use super::open;
+use super::change;
 use crate::db::WriteTx;
 use crate::service::access::{Access, Actor};
 use crate::service::query_all;
@@ -20,10 +20,9 @@ use crate::{App, Error, Result};
 
 /// Links the page to the card. Nothing happens if it is already.
 pub fn link(app: &App, actor: &Actor, slug: &str, card: &str, page: &str) -> Result<Card> {
-    app.write(|tx| {
-        let access = open(tx, actor, slug)?;
-        let card = find(tx, &access, card)?;
-        let page = wiki::find_ref(tx, &access, page)?;
+    change(app, actor, slug, |tx, access| {
+        let card = find(tx, access, card)?;
+        let page = wiki::find_ref(tx, access, page)?;
         if card.pages.iter().any(|linked| linked.id == page.id) {
             return Ok(card);
         }
@@ -32,15 +31,14 @@ pub fn link(app: &App, actor: &Actor, slug: &str, card: &str, page: &str) -> Res
                 "this page is archived: unarchive it first".into(),
             ));
         }
-        add(tx, &access, &card, &page)
+        add(tx, access, &card, &page)
     })
 }
 
 pub fn unlink(app: &App, actor: &Actor, slug: &str, card: &str, page: &str) -> Result<Card> {
-    app.write(|tx| {
-        let access = open(tx, actor, slug)?;
-        let card = find(tx, &access, card)?;
-        let page = wiki::find_ref(tx, &access, page)?;
+    change(app, actor, slug, |tx, access| {
+        let card = find(tx, access, card)?;
+        let page = wiki::find_ref(tx, access, page)?;
         if !card.pages.iter().any(|linked| linked.id == page.id) {
             return Err(Error::NotFound("link"));
         }
@@ -48,7 +46,7 @@ pub fn unlink(app: &App, actor: &Actor, slug: &str, card: &str, page: &str) -> R
             "DELETE FROM card_pages WHERE card_id = ?1 AND page_id = ?2",
             (&card.id, &page.id),
         )?;
-        changed(tx, &access, &card, &page, "page_unlinked")
+        changed(tx, access, &card, &page, "page_unlinked")
     })
 }
 
@@ -59,7 +57,7 @@ pub(in crate::service) fn link_new(
     card: &str,
     page: &PageRef,
 ) -> Result<()> {
-    super::claims::log_expired_in(tx, Some(&access.workspace.id))?;
+    super::claims::log_expired_in(tx, access.project_id())?;
     let card = find(tx, access, card).map_err(|error| match error {
         Error::NotFound(_) => Error::invalid("card", "no such card"),
         other => other,

@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::access::{Actor, require_instance_admin};
 use super::query_all;
 use super::suspensions::{Kind, Subject};
-use crate::db::WriteTx;
+use crate::db::PlatformTx;
 use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
 use crate::{App, Result};
@@ -52,7 +52,7 @@ pub(super) struct NewEntry<'a> {
 }
 
 /// Call it in the transaction of what it tells of, which commits or rolls back with it.
-pub(super) fn append(tx: &WriteTx, actor: &Actor, via: Via, entry: NewEntry) -> Result<()> {
+pub(super) fn append(tx: &PlatformTx, actor: &Actor, via: Via, entry: NewEntry) -> Result<()> {
     let name: Option<String> = match actor.id() {
         None => None,
         Some(id) => tx
@@ -89,7 +89,7 @@ pub fn list(
     subject: Option<(Kind, &str)>,
     page: &PageRequest,
 ) -> Result<Page<Entry>> {
-    app.read(|connection| {
+    app.platform_read(|connection| {
         require_instance_admin(connection, actor)?;
         let rows = query_all(
             connection,

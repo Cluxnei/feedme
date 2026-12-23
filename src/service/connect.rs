@@ -8,7 +8,7 @@ use super::members::{self, Member};
 use super::suspensions::{self, Refusal};
 use super::tokens::{self, CreatedToken, Token};
 use super::workspaces::{self, Workspace};
-use crate::db::WriteTx;
+use crate::db::PlatformTx;
 use crate::page::PageRequest;
 use crate::{App, Error, Result};
 
@@ -38,7 +38,7 @@ pub struct Setup {
 }
 
 pub fn begin(app: &App, actor: &Actor, slug: &str, start: &Start) -> Result<Setup> {
-    app.write(|tx| {
+    app.platform_write(|tx| {
         let access = Access::require(tx, actor, slug, Role::Admin)?;
         app.token_throttle()
             .count(actor.id().unwrap_or_default(), ATTEMPTS)?;
@@ -71,7 +71,7 @@ pub fn begin(app: &App, actor: &Actor, slug: &str, start: &Start) -> Result<Setu
 }
 
 /// Revokes the tokens that were shown and never used, and the codes given out with them.
-pub(super) fn end_unused(tx: &WriteTx, access: &Access, agent: &Agent) -> Result<()> {
+pub(super) fn end_unused(tx: &PlatformTx, access: &Access, agent: &Agent) -> Result<()> {
     for token in tokens::working(tx, access, Some(agent))? {
         if token.label == LABEL && token.last_used_at.is_none() {
             tokens::end(tx, access, agent, &token)?;
@@ -112,7 +112,7 @@ pub fn progress(app: &App, actor: &Actor, slug: &str, agent: Option<&str>) -> Re
         suggested: suggest(app, actor, taken),
     };
     let is_suspended = |agent: &Agent| {
-        app.read(|connection| {
+        app.platform_read(|connection| {
             let access = Access::require(connection, actor, slug, Role::Admin)?;
             match suspensions::refuse_connecting(connection, &access, agent) {
                 Err(Error::Suspending(Refusal::AgentSuspended)) => Ok(true),
@@ -142,7 +142,7 @@ pub fn progress(app: &App, actor: &Actor, slug: &str, agent: Option<&str>) -> Re
             }
         }
     };
-    let newest = app.read(|connection| {
+    let newest = app.platform_read(|connection| {
         let access = Access::require(connection, actor, slug, Role::Admin)?;
         Ok(tokens::working(connection, &access, Some(&agent))?
             .into_iter()
@@ -163,7 +163,7 @@ pub fn has_connected(
     agent: &str,
     token: &str,
 ) -> Result<(Agent, bool)> {
-    app.read(|connection| {
+    app.platform_read(|connection| {
         let access = Access::require(connection, actor, slug, Role::Admin)?;
         let agent = agents::find(connection, &access, agent)?;
         // Ids sort by creation.

@@ -1,12 +1,13 @@
 //! The append-only event log: what the activity feed, live updates and history are made of.
 
-use rusqlite::{OptionalExtension, Row};
+use rusqlite::{Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::access::{Access, Actor, Role};
-use super::query_all;
-use crate::db::WriteTx;
+use super::{directory, query_all, workspaces};
+use crate::db::workspaces::Stamp;
+use crate::db::{PlatformTx, WriteTx};
 use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -49,27 +50,53 @@ impl WriteTx<'_> {
     /// Records what this transaction does to the workspace. Call it in every service function that
     /// changes something: the event commits, or rolls back, with the change.
     pub fn record(&self, access: &Access, event: NewEvent) -> Result<i64> {
-        let id = append(self, &access.actor, Some(&access.workspace.id), event)?;
-        let change = (access.actor.clone(), access.workspace.id.clone());
-        self.changes.borrow_mut().push(change);
+        let id = append(
+            self,
+            access.project_id(),
+            &access.actor,
+            event,
+            Timestamp::now(),
+        )?;
+        self.changes.borrow_mut().push(access.actor.clone());
         Ok(id)
     }
 }
 
-/// `record` for the rare change made without an `Access`: a workspace's own creation, and
-/// instance-level events, whose `workspace_id` is None and which no workspace can read.
+/// `record` for what nobody asked for now: a claim that ran out, and what a task tells of, which happened `at` the time
+/// of its decision and was counted then.
 pub(super) fn append(
     tx: &WriteTx,
+    project_id: &str,
     actor: &Actor,
-    workspace_id: Option<&str>,
     event: NewEvent,
+    at: Timestamp,
 ) -> Result<i64> {
     tx.execute(
         "INSERT INTO events
-             (workspace_id, actor_kind, actor_id, verb, subject_type, subject_id, payload, created_at)
+             (project_id, actor_kind, actor_id, verb, subject_type, subject_id, payload, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         (
-            workspace_id,
+            project_id,
+            actor.kind(),
+            actor.id(),
+            event.verb,
+            event.subject_type,
+            event.subject_id,
+            event.payload.to_string(),
+            at,
+        ),
+    )?;
+    tx.recorded.set(true);
+    Ok(tx.last_insert_rowid())
+}
+
+/// What happened to an account, which no workspace can read.
+pub(super) fn append_of_account(tx: &PlatformTx, actor: &Actor, event: NewEvent) -> Result<()> {
+    tx.execute(
+        "INSERT INTO account_events
+             (actor_kind, actor_id, verb, subject_type, subject_id, payload, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        (
             actor.kind(),
             actor.id(),
             event.verb,
@@ -79,19 +106,14 @@ pub(super) fn append(
             Timestamp::now(),
         ),
     )?;
-    if let Some(workspace_id) = workspace_id {
-        tx.touched.borrow_mut().push(workspace_id.to_owned());
-    }
-    Ok(tx.last_insert_rowid())
+    Ok(())
 }
 
 const SELECT: &str = "
     SELECT e.id, e.actor_kind, e.actor_id,
-           coalesce(u.display_name, a.name, 'system') AS actor_name,
+           coalesce(a.name, 'system') AS actor_name,
            e.verb, e.subject_type, e.subject_id, e.payload, e.created_at
-    FROM events e
-    LEFT JOIN users u ON e.actor_kind = 'user' AND u.id = e.actor_id
-    LEFT JOIN agents a ON e.actor_kind = 'agent' AND a.id = e.actor_id";
+    FROM events e LEFT JOIN actors a ON a.id = e.actor_id";
 
 fn from_row(row: &Row) -> rusqlite::Result<Event> {
     let payload: String = row.get(7)?;
@@ -121,7 +143,7 @@ pub struct Filter {
 }
 
 /// The query of `list`. Only with the conditions that are asked for: SQLite takes no index for one that
-/// may turn out not to be, and would read the whole log of the workspace.
+/// may turn out not to be, and would read the whole log.
 fn narrowed(filter: &Filter, after: bool) -> String {
     let conditions = [
         (after, " AND e.id < ?2"),
@@ -133,7 +155,7 @@ fn narrowed(filter: &Filter, after: bool) -> String {
         .into_iter()
         .filter_map(|(asked, condition)| asked.then_some(condition))
         .collect();
-    format!("{SELECT} WHERE e.workspace_id = ?1{asked} ORDER BY e.id DESC LIMIT ?6")
+    format!("{SELECT} WHERE e.project_id = ?1{asked} ORDER BY e.id DESC LIMIT ?6")
 }
 
 /// Newest first.
@@ -144,14 +166,13 @@ pub fn list(
     filter: &Filter,
     page: &PageRequest,
 ) -> Result<Page<Event>> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
         let after = page.after::<i64>()?;
         let rows = query_all(
             connection,
             &narrowed(filter, after.is_some()),
             (
-                &access.workspace.id,
+                access.project_id(),
                 after,
                 &filter.actor,
                 &filter.subject_type,
@@ -167,52 +188,76 @@ pub fn list(
 /// Who a listing by `actor` is about. None for an id that says nothing in this workspace: neither its
 /// agent, nor one of its people, nor someone who did something in it.
 pub fn find_actor(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<Option<EventActor>> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        let sought = (&access.workspace.id, id);
-        let name = |sql: &str| {
-            let row = connection.query_row(sql, sought, |row| row.get::<_, String>(0));
-            row.optional()
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        let found = match directory::name_of(app, access, id)? {
+            Some(found) => Some(found),
+            None => connection
+                .query_row(
+                    "SELECT kind, name FROM actors WHERE id = ?2
+                         AND EXISTS (SELECT 1 FROM events WHERE project_id = ?1 AND actor_id = ?2)",
+                    (access.project_id(), id),
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()?,
         };
-        let found = |kind: &str, name| EventActor {
-            kind: kind.into(),
+        Ok(found.map(|(kind, name)| EventActor {
+            kind,
             id: Some(id.to_owned()),
             name,
-        };
-        if let Some(name) = name("SELECT name FROM agents WHERE workspace_id = ?1 AND id = ?2")? {
-            return Ok(Some(found("agent", name)));
-        }
-        let user = name(
-            "SELECT display_name FROM users WHERE id = ?2 AND (
-                 EXISTS (SELECT 1 FROM memberships WHERE workspace_id = ?1 AND user_id = ?2)
-                 OR EXISTS (SELECT 1 FROM events WHERE workspace_id = ?1 AND actor_id = ?2))",
-        )?;
-        Ok(user.map(|name| found("user", name)))
+        }))
     })
 }
 
 /// Oldest first, from just after `after`: how a stream catches up.
 pub fn since(app: &App, actor: &Actor, slug: &str, after: i64, limit: usize) -> Result<Vec<Event>> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        query_all(
-            connection,
-            &format!("{SELECT} WHERE e.workspace_id = ?1 AND e.id > ?2 ORDER BY e.id LIMIT ?3"),
-            (&access.workspace.id, after, limit as i64),
-            from_row,
-        )
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        since_in(connection, access, after, limit)
     })
+}
+
+fn since_in(
+    connection: &Connection,
+    access: &Access,
+    after: i64,
+    limit: usize,
+) -> Result<Vec<Event>> {
+    query_all(
+        connection,
+        &format!("{SELECT} WHERE e.project_id = ?1 AND e.id > ?2 ORDER BY e.id LIMIT ?3"),
+        (access.project_id(), after, limit as i64),
+        from_row,
+    )
+}
+
+/// `since`, for a stream that only looks whether there is something: the file is not opened if nobody, in this
+/// process or in another, wrote to it since `seen`. The access is asked for all the same.
+pub(crate) fn news(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    after: i64,
+    limit: usize,
+    seen: &mut Option<Stamp>,
+) -> Result<Vec<Event>> {
+    let id = workspaces::get(app, actor, slug)?.workspace.id;
+    let stamp = app.stamp(&id);
+    if seen.as_ref() == Some(&stamp) {
+        return Ok(Vec::new());
+    }
+    let events = since(app, actor, slug, after, limit)?;
+    // A full batch has more behind it, and what is written right now may not show.
+    *seen = (events.len() < limit && stamp.is_settled()).then_some(stamp);
+    Ok(events)
 }
 
 /// The id of the workspace's newest event, 0 if none. A page rendered after reading it can open
 /// its stream from there without a gap.
 pub fn latest_id(app: &App, actor: &Actor, slug: &str) -> Result<i64> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
         connection
             .query_row(
-                "SELECT coalesce(max(id), 0) FROM events WHERE workspace_id = ?1",
-                [&access.workspace.id],
+                "SELECT coalesce(max(id), 0) FROM events WHERE project_id = ?1",
+                [access.project_id()],
                 |row| row.get(0),
             )
             .map_err(Error::from)
@@ -231,7 +276,7 @@ mod tests {
             |filter: &Filter, after| plan(&narrowed(filter, after), ("w", 9, "x", "x", "x", 51));
         let everything = plan(&Filter::default(), true);
         assert!(
-            everything.contains("(workspace_id=? AND id<?)"),
+            everything.contains("(project_id=? AND id<?)"),
             "{everything}"
         );
         let actor = Filter {
@@ -239,7 +284,7 @@ mod tests {
             ..Filter::default()
         };
         let actor = plan(&actor, false);
-        assert!(actor.contains("(workspace_id=? AND actor_id=?)"), "{actor}");
+        assert!(actor.contains("(project_id=? AND actor_id=?)"), "{actor}");
         for subject_type in [None, some()] {
             let subject = Filter {
                 subject_id: some(),
@@ -248,7 +293,7 @@ mod tests {
             };
             let subject = plan(&subject, false);
             assert!(
-                subject.contains("(workspace_id=? AND subject_id=?)"),
+                subject.contains("(project_id=? AND subject_id=?)"),
                 "{subject}"
             );
             assert!(!subject.contains("TEMP B-TREE"), "{subject}");

@@ -51,6 +51,15 @@ pub enum Error {
     /// The store of files does not do its part. Everything but the files goes on.
     #[error("the file storage is not available: try again later. Everything else works")]
     StorageDown(#[source] anyhow::Error),
+    /// Too many are at work in this workspace at once, or in all of them.
+    #[error("this workspace is busy: try again in a few seconds")]
+    WorkspaceBusy,
+    /// Its file cannot be read. The other workspaces go on.
+    #[error(
+        "this workspace cannot be opened now, and whoever runs this server has to look at it. Nothing you \
+         sent was saved"
+    )]
+    WorkspaceUnavailable(#[source] anyhow::Error),
     #[error("too many requests: wait {retry_after} seconds, then go on")]
     RateLimited { retry_after: u64 },
     /// One agent or person has all the event streams open that it may.
@@ -89,6 +98,7 @@ impl Error {
             Self::TooLarge(_) => "too_large",
             Self::Full(_) => "workspace_full",
             Self::StorageDown(_) => "storage_unavailable",
+            Self::WorkspaceBusy | Self::WorkspaceUnavailable(_) => "workspace_unavailable",
             Self::RateLimited { .. } | Self::TooManyStreams { .. } => "rate_limited",
             Self::Internal(_) => "internal",
         }
@@ -107,9 +117,19 @@ impl Error {
             | Self::Stale { .. }
             | Self::Full(_) => 409,
             Self::TooLarge(_) => 413,
-            Self::StorageDown(_) => 503,
+            Self::StorageDown(_) | Self::WorkspaceBusy | Self::WorkspaceUnavailable(_) => 503,
             Self::RateLimited { .. } | Self::TooManyStreams { .. } => 429,
             Self::Internal(_) => 500,
+        }
+    }
+
+    /// The seconds after which it is worth trying again, if it says so.
+    pub fn retry_after(&self) -> Option<u64> {
+        match self {
+            Self::RateLimited { retry_after } => Some(*retry_after),
+            Self::WorkspaceBusy => Some(2),
+            Self::WorkspaceUnavailable(_) => Some(30),
+            _ => None,
         }
     }
 

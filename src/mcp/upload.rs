@@ -109,9 +109,9 @@ async fn receive(
                 _ => "",
             };
             let mut response = (status, format!("error: {error}{next}\n")).into_response();
-            if let Error::RateLimited { retry_after } = error {
+            if let Some(seconds) = error.retry_after() {
                 let headers = response.headers_mut();
-                headers.insert(header::RETRY_AFTER, retry_after.into());
+                headers.insert(header::RETRY_AFTER, seconds.into());
             }
             response
         }

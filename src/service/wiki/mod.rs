@@ -287,9 +287,9 @@ fn find(connection: &Connection, access: &Access, reference: &str) -> Result<Cur
              FROM page_names n
              JOIN pages p ON p.id = n.page_id
              JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
-             WHERE n.workspace_id = ?1 AND n.name = ?2",
+             WHERE n.project_id = ?1 AND n.name = ?2",
         )?
-        .query_row((&access.workspace.id, reference), |row| {
+        .query_row((access.project_id(), reference), |row| {
             Ok(Current {
                 id: row.get(0)?,
                 slug: row.get(1)?,
@@ -459,15 +459,15 @@ fn check_slug(slug: &str) -> Result<()> {
 /// Whose name this is, if any page of the workspace has or had it.
 fn name_owner(tx: &WriteTx, access: &Access, name: &str) -> Result<Option<String>> {
     Ok(tx
-        .prepare_cached("SELECT page_id FROM page_names WHERE workspace_id = ?1 AND name = ?2")?
-        .query_row((&access.workspace.id, name), |row| row.get(0))
+        .prepare_cached("SELECT page_id FROM page_names WHERE project_id = ?1 AND name = ?2")?
+        .query_row((access.project_id(), name), |row| row.get(0))
         .optional()?)
 }
 
 fn add_name(tx: &WriteTx, access: &Access, id: &str, name: &str) -> Result<()> {
     tx.execute(
-        "INSERT INTO page_names (workspace_id, name, page_id) VALUES (?1, ?2, ?3)",
-        (&access.workspace.id, name, id),
+        "INSERT INTO page_names (project_id, name, page_id) VALUES (?1, ?2, ?3)",
+        (access.project_id(), name, id),
     )?;
     Ok(())
 }
@@ -494,8 +494,7 @@ fn slug_from(tx: &WriteTx, access: &Access, title: &str) -> Result<String> {
 }
 
 pub fn create(app: &App, actor: &Actor, slug: &str, new: NewPage) -> Result<PageInfo> {
-    app.write(|tx| {
-        let access = Access::require(tx, actor, slug, Role::Member)?;
+    app.write(actor, slug, Role::Member, |tx, access| {
         let draft = Draft {
             title: check_title(&new.title)?,
             body: unix_lines(&new.body),
@@ -504,10 +503,10 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewPage) -> Result<Page
         };
         let labels = check_labels(&new.labels)?;
         let page_slug = match new.slug {
-            None => slug_from(tx, &access, &draft.title)?,
+            None => slug_from(tx, access, &draft.title)?,
             Some(slug) => {
                 check_slug(&slug)?;
-                if name_owner(tx, &access, &slug)?.is_some() {
+                if name_owner(tx, access, &slug)?.is_some() {
                     return Err(slug_taken());
                 }
                 slug
@@ -516,37 +515,36 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewPage) -> Result<Page
         let id = new_id();
         // Loose until it is put where it goes.
         tx.execute(
-            "INSERT INTO pages (id, workspace_id, slug, version, place) VALUES (?1, ?2, ?3, 1, 'loose')",
-            (&id, &access.workspace.id, &page_slug),
+            "INSERT INTO pages (id, project_id, slug, version, place) VALUES (?1, ?2, ?3, 1, 'loose')",
+            (&id, access.project_id(), &page_slug),
         )?;
-        add_name(tx, &access, &id, &id)?;
-        add_name(tx, &access, &id, &page_slug)?;
-        save(tx, &access, &id, 1, &draft)?;
+        add_name(tx, access, &id, &id)?;
+        add_name(tx, access, &id, &page_slug)?;
+        save(tx, access, &id, 1, &draft)?;
         write_labels(tx, &id, &labels)?;
         let to = Move {
             place: new.place,
             parent: new.parent,
             position: new.position,
         };
-        let target = tree::Target::check(tx, &access, &id, &to)?;
-        target.put(tx, &access, &id, to.position)?;
+        let target = tree::Target::check(tx, access, &id, &to)?;
+        target.put(tx, access, &id, to.position)?;
         let payload = json!({
             "title": draft.title, "slug": page_slug,
             "place": new.place, "parent": target.parent,
         });
-        record(tx, &access, &id, "created", payload)?;
+        record(tx, access, &id, "created", payload)?;
         let info = info(tx, &id)?;
         if let Some(card) = &new.card {
-            pages::link_new(tx, &access, card, &(&info).into())?;
+            pages::link_new(tx, access, card, &(&info).into())?;
         }
         Ok(info)
     })
 }
 
 pub fn get(app: &App, actor: &Actor, slug: &str, page: &str, view: View) -> Result<PageView> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        let page = find(connection, &access, page)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        let page = find(connection, access, page)?;
         let content = match view {
             View::Full => Content::Body(page.body),
             View::Outline => Content::Outline(text::outline(&page.body)),
@@ -572,14 +570,13 @@ pub fn list(
     filter: &Filter,
     page: &PageRequest,
 ) -> Result<Page<PageInfo>> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
         let (after, after_id) = page.after::<(i64, String)>()?.unzip();
         let rows = query_all(
             connection,
             &format!(
                 "{INFO}
-                 WHERE p.workspace_id = ?1
+                 WHERE p.project_id = ?1
                    AND (?2 IS NULL OR (now.created_at, p.id) < (?2, ?3))
                    AND (?4 IS NULL OR p.place = ?4)
                    AND (?5 IS NULL OR EXISTS
@@ -588,7 +585,7 @@ pub fn list(
                  ORDER BY now.created_at DESC, p.id DESC LIMIT ?7"
             ),
             (
-                &access.workspace.id,
+                access.project_id(),
                 after,
                 after_id,
                 filter.place,
@@ -606,9 +603,8 @@ pub fn list(
 
 /// Saves a new version. An edit that changes nothing saves and records nothing.
 pub fn edit(app: &App, actor: &Actor, slug: &str, page: &str, edit: Edit) -> Result<PageInfo> {
-    app.write(|tx| {
-        let access = Access::require(tx, actor, slug, Role::Member)?;
-        let page = find(tx, &access, page)?;
+    app.write(actor, slug, Role::Member, |tx, access| {
+        let page = find(tx, access, page)?;
         page.must_be_at(edit.base_version)?;
         let title = match &edit.title {
             Some(title) => check_title(title)?,
@@ -638,7 +634,7 @@ pub fn edit(app: &App, actor: &Actor, slug: &str, page: &str, edit: Edit) -> Res
         };
         if (&draft.title, &draft.body) != (&page.title, &page.body) {
             let version = page.version + 1;
-            save(tx, &access, &page.id, version, &draft)?;
+            save(tx, access, &page.id, version, &draft)?;
             let mut payload = json!({
                 "title": draft.title, "slug": page.slug,
                 "version": version, "summary": draft.summary,
@@ -646,7 +642,7 @@ pub fn edit(app: &App, actor: &Actor, slug: &str, page: &str, edit: Edit) -> Res
             if draft.title != page.title {
                 payload["previous_title"] = page.title.into();
             }
-            record(tx, &access, &page.id, "edited", payload)?;
+            record(tx, access, &page.id, "edited", payload)?;
         }
         info(tx, &page.id)
     })
@@ -654,21 +650,20 @@ pub fn edit(app: &App, actor: &Actor, slug: &str, page: &str, edit: Edit) -> Res
 
 /// Changes the slug. The old one keeps opening the page, and the page may take it back.
 pub fn rename(app: &App, actor: &Actor, slug: &str, page: &str, to: &str) -> Result<PageInfo> {
-    app.write(|tx| {
-        let access = Access::require(tx, actor, slug, Role::Member)?;
-        let page = find(tx, &access, page)?;
+    app.write(actor, slug, Role::Member, |tx, access| {
+        let page = find(tx, access, page)?;
         page.must_be_active()?;
         check_slug(to)?;
         if to != page.slug {
-            match name_owner(tx, &access, to)? {
-                None => add_name(tx, &access, &page.id, to)?,
+            match name_owner(tx, access, to)? {
+                None => add_name(tx, access, &page.id, to)?,
                 // Its own id is a name of the page too, but not one to show.
                 Some(owner) if owner == page.id && to != page.id => {}
                 Some(_) => return Err(slug_taken()),
             }
             tx.execute("UPDATE pages SET slug = ?2 WHERE id = ?1", (&page.id, to))?;
             let payload = json!({ "title": page.title, "from": page.slug, "to": to });
-            record(tx, &access, &page.id, "renamed", payload)?;
+            record(tx, access, &page.id, "renamed", payload)?;
         }
         info(tx, &page.id)
     })
@@ -682,9 +677,8 @@ pub fn set_labels(
     page: &str,
     labels: &[String],
 ) -> Result<PageInfo> {
-    app.write(|tx| {
-        let access = Access::require(tx, actor, slug, Role::Member)?;
-        let page = find(tx, &access, page)?;
+    app.write(actor, slug, Role::Member, |tx, access| {
+        let page = find(tx, access, page)?;
         page.must_be_active()?;
         let labels = check_labels(labels)?;
         let before = info(tx, &page.id)?;
@@ -693,7 +687,7 @@ pub fn set_labels(
         }
         write_labels(tx, &page.id, &labels)?;
         let payload = json!({ "title": page.title, "from": before.labels, "to": labels });
-        record(tx, &access, &page.id, "labeled", payload)?;
+        record(tx, access, &page.id, "labeled", payload)?;
         Ok(PageInfo { labels, ..before })
     })
 }
@@ -706,21 +700,20 @@ pub fn backlinks(
     page: &str,
     request: &PageRequest,
 ) -> Result<Page<PageRef>> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        let page = find(connection, &access, page)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        let page = find(connection, access, page)?;
         let (after, after_id) = request.after::<(String, String)>()?.unzip();
         let rows = query_all(
             connection,
             "SELECT p.id, p.slug, v.title, p.archived_at IS NOT NULL FROM pages p
              JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
-             WHERE p.workspace_id = ?1 AND p.archived_at IS NULL AND p.id <> ?2
+             WHERE p.project_id = ?1 AND p.archived_at IS NULL AND p.id <> ?2
                AND p.id IN (SELECT l.source_id FROM page_names n JOIN page_links l ON l.target = n.name
                             WHERE n.page_id = ?2)
                AND (?3 IS NULL OR (v.title, p.id) > (?3, ?4))
              ORDER BY v.title, p.id LIMIT ?5",
             (
-                &access.workspace.id,
+                access.project_id(),
                 &page.id,
                 after,
                 after_id,
@@ -743,15 +736,14 @@ pub fn linked_pages(
     body: &str,
 ) -> Result<HashMap<String, PageRef>> {
     let names = json!(text::links(body)).to_string();
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
         let rows = query_all(
             connection,
             "SELECT p.id, p.slug, v.title, p.archived_at IS NOT NULL, n.name FROM json_each(?2) wanted
-             JOIN page_names n ON n.workspace_id = ?1 AND n.name = wanted.value
+             JOIN page_names n ON n.project_id = ?1 AND n.name = wanted.value
              JOIN pages p ON p.id = n.page_id
              JOIN page_versions v ON v.page_id = p.id AND v.number = p.version",
-            (&access.workspace.id, names),
+            (access.project_id(), names),
             |row| Ok((row.get(4)?, ref_from_row(row)?)),
         )?;
         Ok(rows.into_iter().collect())

@@ -1,4 +1,4 @@
-//! Who is acting, and what they may do where.
+//! Who is acting, and what they may do where. `platform.db` alone says it.
 
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
 use rusqlite::{Connection, OptionalExtension};
@@ -18,7 +18,7 @@ pub enum Actor {
     Agent {
         id: String,
     },
-    /// The operator at the command line, who holds the database file itself. Never built from a
+    /// The operator at the command line, who holds the database files themselves. Never built from a
     /// request.
     System,
 }
@@ -89,18 +89,64 @@ impl FromSql for Role {
     }
 }
 
-/// Proof that `actor` may act in `workspace` with at least the role that was asked for. Functions
-/// that touch a workspace's rows take their workspace id from here, never from the caller.
+/// Somebody with their name, as a workspace's file remembers them (`WriteTx::remember`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Named {
+    pub kind: String,
+    /// None for the operator.
+    pub id: Option<String>,
+    /// A person's display name, or an agent's name.
+    pub name: String,
+    /// A person's.
+    pub username: Option<String>,
+}
+
+impl Named {
+    fn operator() -> Self {
+        Self {
+            kind: Actor::System.kind().into(),
+            id: None,
+            name: "system".into(),
+            username: None,
+        }
+    }
+
+    /// Whoever acts, by what the platform calls them now.
+    fn of(connection: &Connection, actor: &Actor) -> Result<Option<Self>> {
+        let (sql, id) = match actor {
+            Actor::System => return Ok(Some(Self::operator())),
+            Actor::User { id } => ("SELECT display_name, username FROM users WHERE id = ?1", id),
+            Actor::Agent { id } => ("SELECT name, NULL FROM agents WHERE id = ?1", id),
+        };
+        Ok(connection
+            .prepare_cached(sql)?
+            .query_row([id], |row| {
+                Ok(Self {
+                    kind: actor.kind().into(),
+                    id: Some(id.clone()),
+                    name: row.get(0)?,
+                    username: row.get(1)?,
+                })
+            })
+            .optional()?)
+    }
+}
+
+/// Proof that `actor` may act in `workspace` with at least the role that was asked for. Only the platform makes one,
+/// and only with one is a workspace's file opened for somebody (`App::read`, `App::write`). Functions that touch a
+/// workspace's rows take their ids from here, never from the caller.
 #[derive(Debug, Clone)]
 pub struct Access {
     pub actor: Actor,
     pub workspace: Workspace,
     pub role: Role,
+    pub(crate) who: Named,
 }
 
 impl Access {
-    /// Start every workspace-scoped service function with this, inside its transaction.
-    pub fn require(
+    /// For who decides something in the platform about a workspace, inside its transaction. What is in the
+    /// workspace's own file comes through `App::read` and `App::write`, which ask here.
+    pub(crate) fn require(
         connection: &Connection,
         actor: &Actor,
         slug: &str,
@@ -126,7 +172,42 @@ impl Access {
             actor: actor.clone(),
             workspace,
             role,
+            who: Named::of(connection, actor)?.ok_or_else(hidden)?,
         })
+    }
+
+    /// For the event of a workspace's own creation, before anybody is in it.
+    pub(super) fn of_creator(
+        connection: &Connection,
+        workspace: Workspace,
+        actor: &Actor,
+    ) -> Result<Self> {
+        Ok(Self {
+            actor: actor.clone(),
+            workspace,
+            role: Role::Admin,
+            who: Named::of(connection, actor)?.ok_or(Error::NotFound("user"))?,
+        })
+    }
+
+    /// For a task, whose decision was checked when it was taken: whoever took it may have left since.
+    pub(super) fn of_task(workspace: Workspace, who: Named) -> Self {
+        let actor = match (who.kind.as_str(), &who.id) {
+            ("user", Some(id)) => Actor::user(id),
+            ("agent", Some(id)) => Actor::agent(id),
+            _ => Actor::System,
+        };
+        Self {
+            actor,
+            workspace,
+            role: Role::Admin,
+            who,
+        }
+    }
+
+    /// The only project of the workspace, which has its id. What the rows of its file are of.
+    pub fn project_id(&self) -> &str {
+        &self.workspace.id
     }
 }
 

@@ -41,15 +41,13 @@ impl IntoResponse for WebError {
             tracing::error!("{cause:#}");
         }
         let status = StatusCode::from_u16(error.status()).expect("a valid status");
-        let retry_after = match error {
-            Error::RateLimited { retry_after } => Some(retry_after),
-            _ => None,
+        let retry_after = error.retry_after();
+        let failure = match error {
+            Error::Suspended(notice) => Failure::Suspended(notice),
+            Error::WorkspaceBusy | Error::WorkspaceUnavailable(_) => Failure::Workspace,
+            _ => Failure::Other,
         };
-        let notice = match error {
-            Error::Suspended(notice) => Some(notice),
-            _ => None,
-        };
-        let mut response = (status, Extension(Failure(notice))).into_response();
+        let mut response = (status, Extension(failure)).into_response();
         if let Some(seconds) = retry_after {
             let headers = response.headers_mut();
             headers.insert(header::RETRY_AFTER, seconds.into());
@@ -58,9 +56,14 @@ impl IntoResponse for WebError {
     }
 }
 
-/// Marks an answer that `pages` has yet to give a body. With the notice for who is suspended.
+/// Marks an answer that `pages` has yet to give a body, where its status does not say it all.
 #[derive(Clone)]
-struct Failure(Option<Box<Notice>>);
+enum Failure {
+    Suspended(Box<Notice>),
+    /// This workspace is busy or does not open, and the others do.
+    Workspace,
+    Other,
+}
 
 /// Writes the error pages: only here is the reader's language known. The refusals of axum itself,
 /// such as a query that does not parse, come as plain text or as nothing, and get a page too.
@@ -78,7 +81,8 @@ pub async fn pages(lang: Language, request: Request, next: Next) -> Response {
     parts.headers.remove(header::CONTENT_LENGTH);
     parts.headers.remove(header::CONTENT_TYPE);
     let page = match failure {
-        Some(Failure(Some(notice))) => suspended_page(lang, &notice),
+        Some(Failure::Suspended(notice)) => suspended_page(lang, &notice),
+        Some(Failure::Workspace) => workspace_page(lang),
         _ => page(lang, parts.status),
     };
     (parts, page).into_response()
@@ -97,6 +101,18 @@ fn suspended_page(lang: Language, notice: &Notice) -> Html {
         Document::new(lang, lang.pick("Suspended", "Suspensão")),
         html! { main.single { (suspended(lang, &shown)) } },
     )
+}
+
+fn workspace_page(lang: Language) -> Html {
+    let title = lang.pick(
+        "This workspace is not available now",
+        "Este workspace está fora do ar",
+    );
+    let text = lang.pick(
+        "What is in it is not lost. Try again in a minute. If it goes on, tell whoever runs this server.",
+        "O que está nele não se perdeu. Tente de novo em um minuto. Se continuar, avise quem cuida deste servidor.",
+    );
+    plain_page(lang, title, text)
 }
 
 fn page(lang: Language, status: StatusCode) -> Html {
@@ -166,6 +182,10 @@ fn page(lang: Language, status: StatusCode) -> Html {
             ),
         ),
     };
+    plain_page(lang, title, text)
+}
+
+fn plain_page(lang: Language, title: &'static str, text: &'static str) -> Html {
     let text = html! {
         (text) " " a href="/" { (lang.pick("Go to the start page", "Ir para o início")) }
     };

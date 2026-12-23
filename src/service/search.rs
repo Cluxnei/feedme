@@ -26,12 +26,12 @@ impl WriteTx<'_> {
         // An id is no word: it would only be noise in the excerpts, and match by accident.
         let body = attachments::without_ids(entry.body);
         self.execute(
-            "INSERT INTO search_entries (workspace_id, kind, subject_id, title, body, updated_at)
+            "INSERT INTO search_entries (project_id, kind, subject_id, title, body, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-             ON CONFLICT (workspace_id, kind, subject_id) DO UPDATE
+             ON CONFLICT (project_id, kind, subject_id) DO UPDATE
              SET title = excluded.title, body = excluded.body, updated_at = excluded.updated_at",
             (
-                &access.workspace.id,
+                access.project_id(),
                 entry.kind,
                 entry.subject_id,
                 entry.title,
@@ -44,8 +44,8 @@ impl WriteTx<'_> {
 
     pub fn unindex(&self, access: &Access, kind: &str, subject_id: &str) -> Result<()> {
         self.execute(
-            "DELETE FROM search_entries WHERE workspace_id = ?1 AND kind = ?2 AND subject_id = ?3",
-            (&access.workspace.id, kind, subject_id),
+            "DELETE FROM search_entries WHERE project_id = ?1 AND kind = ?2 AND subject_id = ?3",
+            (access.project_id(), kind, subject_id),
         )?;
         Ok(())
     }
@@ -109,7 +109,7 @@ const SEARCH: &str = "WITH matches (id, rank) AS MATERIALIZED (
                 coalesce(cc.card_id, s.subject_id) AS subject_id
          FROM matches m JOIN search_entries s ON s.id = m.id
          LEFT JOIN card_comments cc ON s.kind = 'comment' AND cc.id = s.subject_id
-         WHERE s.workspace_id = ?2
+         WHERE s.project_id = ?2
      ), best AS (
          SELECT *, row_number() OVER (PARTITION BY kind, subject_id ORDER BY rank, id) AS n
          FROM found WHERE ?3 IS NULL OR kind = ?3
@@ -123,7 +123,7 @@ const SEARCH: &str = "WITH matches (id, rank) AS MATERIALIZED (
              FROM search_fts WHERE search_fts MATCH ?1 AND rowid = p.id),
             max(p.updated_at, s.updated_at)
      FROM page p JOIN search_entries s
-       ON s.workspace_id = ?2 AND s.kind = p.kind AND s.subject_id = p.subject_id
+       ON s.project_id = ?2 AND s.kind = p.kind AND s.subject_id = p.subject_id
      ORDER BY p.rank, p.id";
 
 /// Best match first. A query with no words finds nothing. Of a card and its comments, only the one that
@@ -136,8 +136,7 @@ pub fn search(
     kind: Option<&str>,
     page: &PageRequest,
 ) -> Result<Page<Hit>> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
         // Ranks are not stable keys, so this cursor is an offset.
         let offset = page.after::<u32>()?.unwrap_or(0);
         let rows = match to_fts(query) {
@@ -145,7 +144,7 @@ pub fn search(
             Some(fts) => query_all(
                 connection,
                 SEARCH,
-                (fts, &access.workspace.id, kind, page.fetch(), offset),
+                (fts, access.project_id(), kind, page.fetch(), offset),
                 |row| {
                     Ok(Hit {
                         kind: row.get(0)?,

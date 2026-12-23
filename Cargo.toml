@@ -26,7 +26,7 @@ maud = { version = "0.28", features = ["axum"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 rmcp = { version = "3.16", default-features = false, features = ["server", "transport-streamable-http-server"] }
 rpassword = "7"
-rusqlite = { version = "0.44", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["backup", "bundled", "limits"] }
 schemars = "1"
 # With ring, not the default aws-lc, which is a heavier build.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -47,7 +47,7 @@ image = { version = "0.25.10", default-features = false, features = ["png", "jpe
 rusty-s3 = { version = "0.12", default-features = false, features = ["rustcrypto", "xml"] }
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", features = ["process"] }
+rustix = { version = "1", features = ["fs", "process"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
@@ -63,8 +63,6 @@ windows-sys = { version = "0.61", features = [
 [dev-dependencies]
 flate2 = "1"
 http-body-util = "0.1"
-# Its online backup, to test that a copy made while feedme runs is whole.
-rusqlite = { version = "0.44", features = ["backup"] }
 rmcp = { version = "3.16", default-features = false, features = ["client", "transport-child-process", "transport-streamable-http-client-reqwest"] }
 # Reads the handlers, for tests/isolation. The derive macros build it already.
 syn = { version = "3", features = ["full", "visit"] }

@@ -9,13 +9,16 @@ pub mod auth;
 pub mod board;
 pub mod codes;
 pub mod connect;
+mod directory;
 pub mod events;
 pub mod members;
 pub mod reports;
 pub mod search;
 pub mod suspensions;
+pub mod tasks;
 pub mod throttle;
 pub mod tokens;
+pub mod upkeep;
 pub mod usage;
 pub mod users;
 pub mod wiki;
@@ -45,14 +48,18 @@ pub fn query_all<T>(
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// How SQLite would run a query, for the tests of what must stay fast in a large workspace.
+/// How SQLite would run a query on a workspace's file, for the tests of what must stay fast in a large one.
 #[cfg(test)]
 fn plan(sql: &str, params: impl Params) -> String {
-    let folder = tempfile::tempdir().unwrap();
-    let app = crate::App::open(crate::Config::new(folder.path().join("a.db"))).unwrap();
+    plan_with(&crate::db::WORKSPACE, sql, params)
+}
+
+#[cfg(test)]
+fn plan_with(schema: &crate::db::Schema, sql: &str, params: impl Params) -> String {
+    let mut connection = Connection::open_in_memory().unwrap();
+    schema.apply(&mut connection, None).unwrap();
     let sql = format!("EXPLAIN QUERY PLAN {sql}");
-    let steps = app.read(|connection| query_all(connection, &sql, params, |row| row.get(3)));
-    let steps: Vec<String> = steps.unwrap();
+    let steps: Vec<String> = query_all(&connection, &sql, params, |row| row.get(3)).unwrap();
     steps.join("\n")
 }
 

@@ -12,7 +12,7 @@ use super::access::{Access, Actor, Role, require_instance_admin};
 use super::audit::{self, NewEntry, Via};
 use super::suspensions::{Kind as SubjectKind, Subject};
 use super::{check_text, new_id, query_all};
-use crate::db::WriteTx;
+use crate::db::PlatformTx;
 use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -121,13 +121,21 @@ struct Copied {
 /// Reports something of a workspace that the actor can see. Reporting it again while the first report
 /// waits gives the same receipt.
 pub fn create(app: &App, actor: &Actor, slug: &str, new: NewReport) -> Result<Receipt> {
-    app.write(|tx| {
-        let access = Access::require(tx, actor, slug, Role::Viewer)?;
+    // The copy comes from the workspace's file and the report goes to the platform. If the server stops in between
+    // there is no report, as whoever makes it sees.
+    let (reporter, reason, copied) = app.read(actor, slug, Role::Viewer, |db, access| {
         let reporter = actor
             .id()
             .ok_or_else(|| Error::Forbidden("a report is made by a person or an agent".into()))?;
         let reason = check_text("reason", &new.reason, REASON_MAX)?;
-        let copied = copy(tx, &access, new.what, new.id.as_deref())?;
+        Ok((
+            reporter,
+            reason,
+            copy(db, access, new.what, new.id.as_deref())?,
+        ))
+    })?;
+    app.platform_write(|tx| {
+        let access = Access::require(tx, actor, slug, Role::Viewer)?;
         let waiting = tx
             .query_row(
                 "SELECT id, created_at FROM reports
@@ -199,29 +207,29 @@ fn copy(connection: &Connection, access: &Access, what: What, id: Option<&str>) 
         What::Card => (
             "SELECT c.id, c.key || ' ' || c.title, c.description, e.actor_kind, e.actor_id
              FROM cards c
-             LEFT JOIN events e ON e.workspace_id = c.workspace_id AND e.subject_type = 'card'
+             LEFT JOIN events e ON e.project_id = c.project_id AND e.subject_type = 'card'
                  AND e.subject_id = c.id AND e.verb = 'created'
-             WHERE c.workspace_id = ?1 AND (c.id = ?2 OR c.key = upper(?2))",
+             WHERE c.project_id = ?1 AND (c.id = ?2 OR c.key = upper(?2))",
             "card",
         ),
         What::Comment => (
             "SELECT m.id, c.key || ' ' || c.title, m.body, m.author_kind, m.author_id
              FROM card_comments m JOIN cards c ON c.id = m.card_id
-             WHERE c.workspace_id = ?1 AND m.id = ?2",
+             WHERE c.project_id = ?1 AND m.id = ?2",
             "comment",
         ),
         What::Page => (
             "SELECT p.id, v.title, v.body, v.author_kind, v.author_id
              FROM page_names n JOIN pages p ON p.id = n.page_id
              JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
-             WHERE n.workspace_id = ?1 AND n.name = ?2",
+             WHERE n.project_id = ?1 AND n.name = ?2",
             "page",
         ),
         // The columns of `FileFacts`, which `find` reads back.
         What::File => (
             "SELECT id, name, json_object('type', type, 'size', size, 'sha256', sha256),
                     author_kind, author_id
-             FROM attachments WHERE workspace_id = ?1 AND id = ?2",
+             FROM attachments WHERE project_id = ?1 AND id = ?2",
             "attachment",
         ),
     };
@@ -318,7 +326,7 @@ fn from_row(row: &Row) -> rusqlite::Result<Summary> {
 
 /// Those that wait, the oldest first; or those dealt with, the newest first.
 pub fn list(app: &App, actor: &Actor, closed: bool, page: &PageRequest) -> Result<Page<Summary>> {
-    app.read(|connection| {
+    app.platform_read(|connection| {
         require_instance_admin(connection, actor)?;
         let sql = if closed {
             format!(
@@ -343,7 +351,7 @@ pub fn list(app: &App, actor: &Actor, closed: bool, page: &PageRequest) -> Resul
 
 /// How many wait.
 pub fn waiting(app: &App, actor: &Actor) -> Result<i64> {
-    app.read(|connection| {
+    app.platform_read(|connection| {
         require_instance_admin(connection, actor)?;
         let sql = "SELECT count(*) FROM reports WHERE closed_at IS NULL";
         Ok(connection.query_row(sql, [], |row| row.get(0))?)
@@ -384,7 +392,7 @@ fn find(connection: &Connection, id: &str) -> Result<(Report, Subject)> {
 
 /// Reads what was reported. That an admin did is recorded, with the workspace it is from.
 pub fn read(app: &App, actor: &Actor, via: Via, id: &str) -> Result<Report> {
-    app.write(|tx| {
+    app.platform_write(|tx| {
         require_instance_admin(tx, actor)?;
         let (report, workspace) = find(tx, id)?;
         record(
@@ -402,7 +410,7 @@ pub fn read(app: &App, actor: &Actor, via: Via, id: &str) -> Result<Report> {
 
 /// Marks a report as dealt with. `outcome` says what was done; whoever reported is not told.
 pub fn close(app: &App, actor: &Actor, via: Via, id: &str, outcome: &str) -> Result<Summary> {
-    app.write(|tx| {
+    app.platform_write(|tx| {
         require_instance_admin(tx, actor)?;
         let outcome = check_text("outcome", outcome, REASON_MAX)?;
         let (report, workspace) = find(tx, id)?;
@@ -432,7 +440,7 @@ pub fn close(app: &App, actor: &Actor, via: Via, id: &str, outcome: &str) -> Res
 }
 
 fn record(
-    tx: &WriteTx,
+    tx: &PlatformTx,
     actor: &Actor,
     via: Via,
     action: &str,
@@ -454,12 +462,12 @@ fn record(
 pub fn forget(app: &App) -> Result<()> {
     let before = Timestamp::now().plus_seconds(-COPY_DAYS * 24 * 60 * 60);
     const OLD: &str = "closed_at < ?1 AND (title <> '' OR body <> '')";
-    let any: bool = app.read(|connection| {
+    let any: bool = app.platform_read(|connection| {
         let sql = format!("SELECT EXISTS (SELECT 1 FROM reports WHERE {OLD})");
         Ok(connection.query_row(&sql, [before], |row| row.get(0))?)
     })?;
     if any {
-        app.write(|tx| {
+        app.platform_write(|tx| {
             let sql = format!("UPDATE reports SET title = '', body = '' WHERE {OLD}");
             tx.execute(&sql, [before])?;
             Ok(())

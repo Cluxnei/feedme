@@ -29,6 +29,12 @@ pub fn sync_directory(path: &Path) -> Result<()> {
     File::open(path)?.sync_all()
 }
 
+/// The bytes that this user can still write to the volume of a directory.
+pub fn free_space(path: &Path) -> Result<u64> {
+    let volume = rustix::fs::statvfs(path)?;
+    Ok(volume.f_bavail.saturating_mul(volume.f_frsize))
+}
+
 /// Whether a name from elsewhere means a file of that name here. It may not have a separator of paths.
 pub fn is_file_name(_name: &str) -> bool {
     true

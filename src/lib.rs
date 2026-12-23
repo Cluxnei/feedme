@@ -16,6 +16,7 @@ pub mod mcp;
 mod os;
 pub mod page;
 pub mod service;
+pub mod split;
 pub mod store;
 pub mod time;
 pub mod ui;

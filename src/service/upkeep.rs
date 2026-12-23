@@ -1,0 +1,203 @@
+//! What the server does by itself in the workspaces' files: bring them to this version, log the claims that ran out,
+//! delete what was removed long ago. It acts for nobody.
+//!
+//! There may be a thousand workspaces, so it goes through them one at a time, in one file at once, and looks again only
+//! at the ones that were written to since (`Workspaces::stamp`) or whose time has come.
+
+use std::cmp::Reverse;
+use std::collections::HashMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use super::{query_all, tasks, workspaces};
+use crate::db::workspaces::Stamp;
+use crate::time::Timestamp;
+use crate::{App, Error, Result};
+
+#[derive(Default)]
+pub(crate) struct Upkeep {
+    seen: Mutex<HashMap<String, Seen>>,
+    health: Mutex<Health>,
+}
+
+/// What a file had when it was last looked at.
+struct Seen {
+    /// None: it may have been written to while it was looked at.
+    stamp: Option<Stamp>,
+    /// When the first claim runs out that the log does not tell of.
+    claim: Option<Timestamp>,
+    /// When the first removed file may be deleted.
+    file: Option<Timestamp>,
+}
+
+/// Whether this version can go on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Health {
+    /// Nobody asked it to look: this is a command, or a test.
+    #[default]
+    Unknown,
+    Starting,
+    Good,
+    /// The files do not open with it: more than one, or the only ones there are.
+    Bad,
+}
+
+/// How many workspaces, the ones used last, have to open before the server says that it is healthy.
+const FIRST: usize = 20;
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn health(app: &App) -> Health {
+    *lock(&app.upkeep().health)
+}
+
+/// Says that `start` is about to run, before anybody can ask.
+pub fn begin(app: &App) {
+    *lock(&app.upkeep().health) = Health::Starting;
+}
+
+/// Opens each workspace once, the one used last first, which brings its file to this version. One that does not open
+/// stays closed to its people alone. Once the first ones are known, `health` says whether this version is at fault.
+pub fn start(app: &App) -> Result<()> {
+    let result = open_all(app);
+    if result.is_err() {
+        *lock(&app.upkeep().health) = Health::Bad;
+    }
+    result
+}
+
+fn open_all(app: &App) -> Result<()> {
+    let mut ids: Vec<String> =
+        app.platform_read(|db| query_all(db, "SELECT id FROM workspaces", [], |row| row.get(0)))?;
+    ids.sort_by_cached_key(|id| Reverse(app.stamp(id).last_change()));
+    let (mut opened, mut failed) = (0, 0);
+    let judge = |opened: usize, failed: usize| {
+        let bad = failed > 1 || (failed > 0 && opened == 0);
+        *lock(&app.upkeep().health) = if bad { Health::Bad } else { Health::Good };
+    };
+    for (n, id) in ids.iter().enumerate() {
+        if n == FIRST {
+            judge(opened, failed);
+        }
+        match workspaces::finish(app, id).and_then(|()| look(app, id)) {
+            Ok(_) => opened += 1,
+            // Not its fault, and it opens.
+            Err(Error::WorkspaceBusy) => opened += 1,
+            Err(error) => {
+                failed += 1;
+                tracing::error!("workspace {id} does not open: {error}");
+            }
+        }
+    }
+    if ids.len() <= FIRST {
+        judge(opened, failed);
+    }
+    if failed > 0 {
+        tracing::error!("{failed} workspaces do not open: `feedme admin status` lists them");
+    }
+    Ok(())
+}
+
+/// The claim and the file whose time comes first, from memory if nobody wrote to the file since.
+fn look(app: &App, id: &str) -> Result<(Option<Timestamp>, Option<Timestamp>)> {
+    // Before reading: what comes in between shows the next time.
+    let stamp = app.stamp(id);
+    if let Some(seen) = lock(&app.upkeep().seen).get(id)
+        && seen.stamp.as_ref() == Some(&stamp)
+    {
+        return Ok((seen.claim, seen.file));
+    }
+    let (claim, file) = app.upkeep_read(id, |db| {
+        Ok(db.query_row(
+            "SELECT (SELECT min(expires_at) FROM card_claims WHERE expiry_logged = 0),
+                    (SELECT min(delete_after) FROM unattached_files)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?)
+    })?;
+    let seen = Seen {
+        stamp: stamp.is_settled().then_some(stamp),
+        claim,
+        file,
+    };
+    lock(&app.upkeep().seen).insert(id.to_owned(), seen);
+    Ok((claim, file))
+}
+
+pub(super) enum What {
+    Claims,
+    Files,
+}
+
+/// The workspaces where the time of something has come. One that does not open is not among them.
+pub(super) fn due(app: &App, what: What) -> Result<Vec<String>> {
+    let ids = active(app)?;
+    let now = Timestamp::now();
+    let is_due = |id: &String| match look(app, id) {
+        Ok((claim, file)) => match what {
+            What::Claims => claim.is_some_and(|at| at <= now),
+            What::Files => file.is_some_and(|at| at <= now),
+        },
+        Err(error) => {
+            tracing::debug!("workspace {id} is left out: {error}");
+            false
+        }
+    };
+    Ok(ids.into_iter().filter(is_due).collect())
+}
+
+/// The ids of all workspaces.
+pub(super) fn active(app: &App) -> Result<Vec<String>> {
+    let sql = "SELECT id FROM workspaces WHERE state = 'active' ORDER BY id";
+    app.platform_read(|db| query_all(db, sql, [], |row| row.get(0)))
+}
+
+/// What there is to see to, for whoever runs the server.
+#[derive(Debug, serde::Serialize)]
+pub struct Status {
+    pub workspaces: usize,
+    /// The slug of each that does not open, and why.
+    pub closed: Vec<(String, String)>,
+    pub late: Vec<tasks::Late>,
+    /// Files in the folder of the workspaces that are no workspace's.
+    pub strangers: Vec<String>,
+}
+
+/// Opens every workspace to see whether it does.
+pub fn status(app: &App) -> Result<Status> {
+    let all: Vec<(String, String)> = app.platform_read(|db| {
+        let sql = "SELECT id, slug FROM workspaces ORDER BY slug";
+        query_all(db, sql, [], |row| Ok((row.get(0)?, row.get(1)?)))
+    })?;
+    let mut closed = Vec::new();
+    for (id, slug) in &all {
+        let sound = app.upkeep_read(id, |db| {
+            Ok(db.query_row("PRAGMA quick_check(1)", [], |row| row.get::<_, String>(0))?)
+        });
+        let why = match sound {
+            Ok(answer) if answer == "ok" => continue,
+            Ok(problem) => problem,
+            Err(Error::Internal(cause) | Error::WorkspaceUnavailable(cause)) => {
+                format!("{cause:#}")
+            }
+            Err(error) => error.to_string(),
+        };
+        closed.push((slug.clone(), why));
+    }
+    let known = |name: &str| all.iter().any(|(id, _)| name.starts_with(id.as_str()));
+    let mut strangers: Vec<String> = std::fs::read_dir(app.home().workspaces())
+        .map(|files| {
+            let names = files.flatten().map(|file| file.file_name());
+            let names = names.map(|name| name.to_string_lossy().into_owned());
+            names.filter(|name| !known(name)).collect()
+        })
+        .unwrap_or_default();
+    strangers.sort();
+    Ok(Status {
+        workspaces: all.len(),
+        closed,
+        late: tasks::late(app)?,
+        strangers,
+    })
+}
