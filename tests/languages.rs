@@ -216,11 +216,21 @@ async fn a_fragment_keeps_the_language_of_its_page() {
     for (code, words) in [
         (
             "en",
-            ["now", "{count} min ago", "{count} h ago", "{count} d ago"],
+            [
+                "now",
+                "{count}\u{a0}min ago",
+                "{count}\u{a0}h ago",
+                "{count}\u{a0}d ago",
+            ],
         ),
         (
             "pt-BR",
-            ["agora", "há {count} min", "há {count} h", "há {count} d"],
+            [
+                "agora",
+                "há {count}\u{a0}min",
+                "há {count}\u{a0}h",
+                "há {count}\u{a0}d",
+            ],
         ),
     ] {
         // Which plural each number takes, and then the forms of each unit.
@@ -295,13 +305,13 @@ async fn the_login_says_what_went_wrong_in_the_language() {
             "en",
             "The form expired. Try again.",
             "Wrong username or password.",
-            "Too many attempts. Try again in 15 min.",
+            "Too many attempts. Try again in 15\u{a0}min.",
         ),
         (
             "pt-BR",
             "O formulário expirou. Tente de novo.",
             "Usuário ou senha incorretos.",
-            "Muitas tentativas. Tente de novo em 15 min.",
+            "Muitas tentativas. Tente de novo em 15\u{a0}min.",
         ),
     ] {
         let w = World::new();
@@ -525,7 +535,7 @@ fn may_be_shared(text: &str) -> bool {
         return true;
     }
     // A size in a report, which is the same unless it has a point.
-    if text.ends_with(" bytes)") {
+    if text.ends_with("\u{a0}bytes)") {
         return true;
     }
     // The end of a sentence with a version, and the durations.

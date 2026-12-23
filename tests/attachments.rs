@@ -1321,7 +1321,7 @@ async fn an_image_that_a_comment_cannot_have_says_why() {
         (
             vec![part("images", Some("a.png"), &huge)],
             422,
-            "50 megapixels",
+            "50\u{a0}megapixels",
         ),
         (vec![part("images", Some("a.png"), b"")], 422, "is empty"),
         // Whatever comes with it.
@@ -1334,7 +1334,7 @@ async fn an_image_that_a_comment_cannot_have_says_why() {
         (
             vec![part("images", Some("a.png"), &large)],
             413,
-            "can have up to 10 MB",
+            "can have up to 10\u{a0}MB",
         ),
         (
             vec![part("images", Some("a.txt"), b"text")],

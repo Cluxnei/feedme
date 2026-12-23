@@ -189,9 +189,9 @@ mod tests {
         for (minutes, english, portuguese) in [
             (-3, "now", "agora"),
             (0, "now", "agora"),
-            (59, "59 min ago", "há 59 min"),
-            (60, "1 h ago", "há 1 h"),
-            (1440, "1 d ago", "há 1 d"),
+            (59, "59\u{a0}min ago", "há 59\u{a0}min"),
+            (60, "1\u{a0}h ago", "há 1\u{a0}h"),
+            (1440, "1\u{a0}d ago", "há 1\u{a0}d"),
         ] {
             assert_eq!(ago(English, minutes * MINUTE).unwrap(), english);
             assert_eq!(ago(Portuguese, minutes * MINUTE).unwrap(), portuguese);
