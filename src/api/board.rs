@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{ApiResult, Body, Caller, Params};
@@ -15,6 +15,7 @@ use crate::service::board::boards::{self, Board, Column, ColumnPatch, NewColumn}
 use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard, Summary};
 use crate::service::board::claims::{self, Claim, ClaimRequest};
 use crate::service::board::comments::{self, Comment};
+use crate::service::board::mentions::{self, Mention};
 use crate::service::board::pages;
 use crate::{App, Error};
 
@@ -58,6 +59,7 @@ pub fn router() -> Router<App> {
             "/workspaces/{ws}/cards/{card}/pages/{page}",
             put(link_page).delete(unlink_page),
         )
+        .route("/workspaces/{ws}/cards/{card}/mentions", get(list_mentions))
         .route(
             "/workspaces/{ws}/cards/{card}/comments",
             get(list_comments).post(create_comment),
@@ -235,13 +237,40 @@ async fn create_card(
     Ok((StatusCode::CREATED, Json(created.await?)))
 }
 
+/// A card read alone, with what only that answer has.
+#[derive(Serialize)]
+struct Shown {
+    #[serde(flatten)]
+    card: Card,
+    /// The first of them. Its cursor goes on in `/mentions`.
+    mentioned_in: Page<Mention>,
+}
+
 async fn show_card(
     State(app): State<App>,
     caller: Caller,
     Path((ws, card)): Path<(String, String)>,
-) -> ApiResult<Json<Card>> {
-    let found = app.call(move |app| cards::get(app, &caller.actor, &ws, &card));
+) -> ApiResult<Json<Shown>> {
+    let found = app.call(move |app| {
+        let card = cards::get(app, &caller.actor, &ws, &card)?;
+        let some = PageRequest {
+            limit: Some(20),
+            cursor: None,
+        };
+        let mentioned_in = mentions::of_card(app, &caller.actor, &ws, &card.id, &some)?;
+        Ok(Shown { card, mentioned_in })
+    });
     Ok(Json(found.await?))
+}
+
+async fn list_mentions(
+    State(app): State<App>,
+    caller: Caller,
+    Path((ws, card)): Path<(String, String)>,
+    Params(page): Params<PageRequest>,
+) -> ApiResult<Json<Page<Mention>>> {
+    let list = app.call(move |app| mentions::of_card(app, &caller.actor, &ws, &card, &page));
+    Ok(Json(list.await?))
 }
 
 async fn update_card(

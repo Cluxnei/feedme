@@ -26,8 +26,25 @@ TERMINAL = {
 }
 
 
+class Clock:
+    """The story's time. On a busy machine it runs `slow` times slower than the wall's: everything is played and
+    filmed that much slower, and the film has its normal pace."""
+
+    slow = 1
+    began = time.time()
+
+    def time(self, wall=None):
+        return self.began + ((wall or time.time()) - self.began) / self.slow
+
+    def sleep(self, seconds):
+        time.sleep(max(0, seconds) * self.slow)
+
+
+clock = Clock()
+
+
 def wait_for(what, condition, seconds=15):
-    end = time.monotonic() + seconds
+    end = time.monotonic() + seconds * clock.slow
     while time.monotonic() < end:
         if found := condition():
             return found
@@ -86,13 +103,29 @@ class Stage:
         return run.stdout
 
     def serve(self, workspace, name):
+        """A workspace with a few cards, and the agents of the films that begin at work."""
+        self.found(workspace, name)
+        printed = self.admin("create-agent", "--workspace", workspace, "--name", "lead", "--role", "admin", "--as", "ana")
+        self.tokens["lead"] = re.search(r"fdm_\S+", printed)[0]
+        self.run_server(free_port())
+        self.seed()
+
+    def serve_new(self, workspace, name):
+        """An empty workspace, at the address that the README's quickstart has. It is read on the film."""
+        self.found(workspace, name)
+        with socket.socket() as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.bind(("127.0.0.1", 3000))  # Fails if something else answers there.
+        self.run_server(3000, "localhost")
+        return f"/w/{workspace}/board"
+
+    def found(self, workspace, name):
         self.workspace = workspace
         self.admin("init", "--username", "ana", "--display-name", "Ana Lima", "--workspace", workspace,
                    "--workspace-name", name, "--language", self.language, stdin=PASSWORD + "\n")  # fmt: skip
-        printed = self.admin("create-agent", "--workspace", workspace, "--name", "lead", "--role", "admin", "--as", "ana")
-        self.tokens["lead"] = re.search(r"fdm_\S+", printed)[0]
-        port = free_port()
-        self.url = f"http://127.0.0.1:{port}"
+
+    def run_server(self, port, host="127.0.0.1"):
+        self.url = f"http://{host}:{port}"
         self.start(self.feedme, "serve", "--listen", f"127.0.0.1:{port}",
                    env=self.env(FEEDME_DB=str(self.home / "feedme.db")),
                    stdout=subprocess.DEVNULL, stderr=(self.work / "server.log").open("w"))  # fmt: skip
@@ -104,6 +137,9 @@ class Stage:
                 return None
 
         wait_for("the server", up)
+
+    def seed(self):
+        """What the films that begin at work have on the board."""
         seed = [sys.executable, ROOT / "scripts/seed-demo.py", "--small", "--language", self.language]
         env = self.env(FEEDME_URL=self.url, FEEDME_TOKEN=self.tokens["lead"])
         subprocess.run(seed, env=env, check=True, stdout=subprocess.DEVNULL)
@@ -151,8 +187,11 @@ class Stage:
         directory = self.home / agent
         directory.mkdir()
         # In a file, not in the environment: tmux gives every session that of the first.
+        # An agent without a token signs in on the film. What `login` prints has the name of the file it writes.
+        token = self.tokens.get(agent)
+        signed_in = f"FEEDME_URL={self.url} FEEDME_TOKEN={token}" if token else "FEEDME_CONFIG=.config/feedme/config.json"
         (directory / "rc").write_text(
-            f"export FEEDME_URL={self.url} FEEDME_TOKEN={self.tokens[agent]}\n"
+            f"export {signed_in}\n"
             "PS1='\\[\\e[33m\\]$\\[\\e[0m\\] '\nunset HISTFILE\n")  # fmt: skip
         shell = ["tmux", "-S", str(self.home / "tmux"), "-f", "/dev/null", "new-session", "-s", agent, "-c", str(directory),
                  "bash", "--noprofile", "--rcfile", str(directory / "rc"), ";", "set", "-g", "status", "off"]  # fmt: skip
@@ -198,23 +237,25 @@ class Stage:
             )  # fmt: skip
         self.typist.stdin.write(" ; ".join(lines) + "\n")
 
-    def type_in(self, commands, pause=0.45, typed=None):
-        """Types {agent: command} at the same time, calls `typed`, and presses Enter in all of them at once."""
-        start, at = time.monotonic(), 0
+    def type_in(self, commands, pause=0.45, typed=None, seconds=1.8):
+        """Types {agent: command} at the same time, calls `typed`, and presses Enter in all of them at once.
+
+        It takes `seconds` at most, whatever the length."""
+        start, at = clock.time(), 0
         # What is long goes faster.
-        beat = min(0.045, 1.8 / max(map(len, commands.values())))
+        beat = min(0.045, seconds / max(map(len, commands.values())))
         for column in range(max(map(len, commands.values()))):
             for agent, command in commands.items():
                 if column < len(command):
                     # As a number, there is nothing to quote.
                     self.keys_to(f"send-keys -t {agent} -H " + " ".join(f"{byte:x}" for byte in command[column].encode()))
             at += beat * (0.7 + self.random.random() * 0.6)
-            time.sleep(max(0, start + at - time.monotonic()))
+            clock.sleep(start + at - clock.time())
         if typed:
             typed()
-        time.sleep(pause)
+        clock.sleep(pause)
         self.keys_to(*(f"send-keys -t {agent} Enter" for agent in commands))
-        time.sleep(0.15)
+        clock.sleep(0.15)
         for agent in commands:
             wait_for(f"{agent}'s command", lambda agent=agent: self.prompted(agent))
 
@@ -236,8 +277,13 @@ class Stage:
         context = browser.new_context(no_viewport=True, locale=self.language, color_scheme=self.theme)
         # Its only dictionary is English, which underlines every word in Portuguese.
         context.add_init_script("addEventListener('DOMContentLoaded', () => { document.documentElement.spellcheck = false; })")
+        # In a scene that is played slower, it would blink faster than anybody's.
+        context.add_init_script("addEventListener('DOMContentLoaded', () => document.documentElement.style.setProperty('caret-animation', 'manual'))")
         self.page = page = context.new_page()
-        page.set_default_timeout(8000)
+        page.set_default_timeout(8000 * clock.slow)
+        session = context.new_cdp_session(page)
+        session.send("Animation.enable")
+        session.send("Animation.setPlaybackRate", {"playbackRate": 1 / clock.slow})
         page.goto(self.url + "/login")
         page.fill("[name=username]", "ana")
         page.fill("[name=password]", PASSWORD)
@@ -300,7 +346,7 @@ class Stage:
             eased = t * t * t * (t * (6 * t - 15) + 10)
             bend = math.sin(math.pi * eased) * 0.06
             path += ["mousemove", round(x0 + (x - x0) * eased - (y - y0) * bend), round(y0 + (y - y0) * eased + (x - x0) * bend)]
-            path += ["sleep", f"{seconds / steps:.4f}"]
+            path += ["sleep", f"{seconds * clock.slow / steps:.4f}"]
         self.xdo(*path)
         self.mouse_at = (x, y)
 
@@ -322,15 +368,19 @@ class Stage:
                 break
             before = self.page.evaluate("scrollY")
             self.xdo("click", button)
-            time.sleep(0.16)
+            clock.sleep(0.16)
             if self.page.evaluate("scrollY") == before:
                 break  # The end of the page.
-        time.sleep(0.15)
+        clock.sleep(0.15)
 
     def settle(self, target, under):
         """Scrolls smoothly until the target is right under a bar. A turn of the wheel is too much for that."""
         (_, y, _, _), (_, bar_y, _, bar_h) = self.box(target), self.box(under)
-        self.page.evaluate("top => scrollBy({ top, behavior: 'smooth' })", (y - bar_y - bar_h) / self.scale - 10)
+        start, way = self.page.evaluate("scrollY"), (y - bar_y - bar_h) / self.scale - 10
+        for step in range(1, 19):
+            t = step / 18
+            self.page.evaluate("top => scrollTo(0, top)", start + way * t * t * (3 - 2 * t))
+            clock.sleep(0.03)
 
     def point(self, target, across=0.5):
         self.bring(target)
@@ -339,14 +389,14 @@ class Stage:
 
     def click(self, target, across=0.5):
         self.point(target, across)
-        time.sleep(0.25)
+        clock.sleep(0.25)
         self.xdo("click", 1)
 
     def type(self, text):
         """Into the field that has the focus."""
         for word in re.findall(r"\S+\s*", text):
-            self.xdo("type", "--clearmodifiers", "--delay", 55, "--", word)
-            time.sleep(0.03 + self.random.random() * 0.06)
+            self.xdo("type", "--clearmodifiers", "--delay", 45 * clock.slow, "--", word)
+            clock.sleep(0.03 + self.random.random() * 0.06)
         typed = self.page.evaluate("document.activeElement.value")
         if typed != text:
             raise RuntimeError(f"the display's keyboard typed {typed!r} for {text!r}")
@@ -361,13 +411,13 @@ class Stage:
         width, height = self.size
         log = self.work / "x11grab.log"
         self.camera = self.start(
-            "ffmpeg", "-hide_banner", "-y", "-f", "x11grab", "-framerate", FPS, "-video_size", f"{width}x{height - top}",
+            "ffmpeg", "-hide_banner", "-y", "-f", "x11grab", "-framerate", f"{FPS}/{clock.slow}", "-video_size", f"{width}x{height - top}",
             "-draw_mouse", 1, "-grab_y", top, "-thread_queue_size", 32, "-i", self.display, "-c:v", "qtrle", "-g", 300, "-fps_mode", "cfr", path,
             env=self.x_env(), stdin=subprocess.PIPE, stderr=log.open("w"),
         )  # fmt: skip
         started = wait_for("the recording", lambda: re.search(r"start: ([\d.]+)", log.read_text()))
         wait_for("the first frame", lambda: "Press [q]" in log.read_text())
-        return float(started[1])
+        return clock.time(float(started[1]))
 
     def cut(self):
         """Stops filming. Returns the part of the frames that came late, and were filled in with the one before."""

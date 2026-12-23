@@ -9,7 +9,7 @@ use crate::db::watch::Settings;
 use crate::operation::{self, Operation};
 use crate::os::Stops;
 use crate::service::attachments::cleaning;
-use crate::service::board::claims;
+use crate::service::board::{claims, mentions};
 use crate::service::usage::{self, Limits};
 use crate::service::{database, reports};
 use crate::{App, Config, http};
@@ -124,6 +124,16 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
     if app.watches().settings().on {
         tokio::spawn(watch_database(app.clone()));
     }
+    // Its own thread, which a server that stops does not wait for.
+    let old_texts = app.clone();
+    std::thread::spawn(move || {
+        let read = || mentions::catch_up(&old_texts);
+        if let Err(error) = operation::during(job("mentions in older texts"), read) {
+            tracing::warn!(
+                "cannot find the cards that older texts mention, until the next start: {error}"
+            );
+        }
+    });
     let counted = app.clone();
     let mut stops = Stops::listen()?;
     let service = http::router(app.clone()).into_make_service_with_connect_info::<SocketAddr>();
@@ -154,7 +164,7 @@ const fn job(name: &'static str) -> Option<Operation> {
 
 const STATUS: Option<Operation> = job("state of the database");
 
-/// Keeps what is known of the database for `feedme admin database`, every five minutes, and sizes its tables
+/// Keeps what is known of the database for `feedme admin database`, every minute, and sizes its tables
 /// once a day: not at once, when everybody is coming back.
 async fn watch_database(app: App) {
     let mut interval = tokio::time::interval(Duration::from_secs(60));
@@ -164,9 +174,7 @@ async fn watch_database(app: App) {
         interval.tick().await;
         minute += 1;
         app.watches().a_minute_later();
-        if minute % 5 == 1
-            && let Err(error) = operation::scope(STATUS, app.call(database::keep)).await
-        {
+        if let Err(error) = operation::scope(STATUS, app.call(database::keep)).await {
             tracing::warn!("cannot keep the state of the database: {error}");
         }
         if minute % (24 * 60) == 10
