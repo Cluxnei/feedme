@@ -93,6 +93,11 @@ id = "selesai"
 en = "archived"
 id = "diarsipkan"
 
+[common.cited_card_archived]
+# On hover, over the key of an archived card in a text. {card} is its key and title, {column} the name of its column.
+en = "{card} — {column} (archived)"
+id = "{card} — {column} (diarsipkan)"
+
 [common.page_archived]
 # After the title of a page of the wiki.
 en = "archived"
@@ -644,6 +649,16 @@ id = "melepas tautan halaman {page} dari {card}"
 en = "unlinked the page {page} from the card"
 id = "melepas tautan halaman {page} dari kartu"
 
+[activity.card_mentioned]
+# {place} is the link to the card or the wiki page whose text cites this card.
+en = "mentioned {card} in {place}"
+id = "menyebut {card} di {place}"
+
+[activity.this_card_mentioned]
+# {place} is the link to the card or the wiki page whose text cites this card.
+en = "mentioned the card in {place}"
+id = "menyebut kartu di {place}"
+
 [activity.card_file_attached]
 en = "attached {file} to {card}"
 id = "melampirkan {file} ke {card}"
@@ -873,6 +888,17 @@ id = "Halaman"
 en = "Comments"
 id = "Komentar"
 
+[board.mentioned_in]
+# Heading on a card: the cards and wiki pages whose text cites it.
+en = "Mentioned in"
+id = "Disebut di"
+
+[board.search_all_mentions]
+# A link at the end of the list under mentioned_in, if it is long: it searches for all the cards and pages that
+# mention the card.
+en = "Search for all of them"
+id = "Cari semuanya"
+
 [board.earlier_comments]
 en = "Earlier comments"
 id = "Komentar sebelumnya"
@@ -984,8 +1010,8 @@ id = "Batal"
 # The button that sends the comment. A verb.
 # At most 16 characters.
 en = "Comment"
-id = "Kirim"
 why = "The button sends the comment, so it says that: “Komentar” alone reads as a noun."
+id = "Kirim"
 
 [comment.images_choose_paste_or_drop]
 # Label of the field for images. Three ways to add them: choose files, paste, or drag and drop.
@@ -1104,8 +1130,8 @@ id = "membuat"
 [wiki.edited]
 # As created: “codex edited 5 min ago”.
 en = "edited"
-id = "mengedit"
 why = "Active verb after a name; “diedit” is for the comment that was changed."
+id = "mengedit"
 
 [wiki.version_count]
 en.one = "{count} version"
@@ -1138,6 +1164,16 @@ id = "dan lainnya"
 # Heading: cards linked to the page.
 en = "Cards"
 id = "Kartu"
+
+[wiki.mentioned_in_the_text]
+# Heading on a wiki page: the cards that its text cites by their keys.
+en = "Mentioned in the text"
+id = "Disebut dalam teks"
+
+[wiki.and_other_cards]
+# At the end of the list of cards under mentioned_in_the_text, if it is long.
+en = "and others"
+id = "dan lainnya"
 
 [wiki.report_abuse]
 en = "Report abuse"
