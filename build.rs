@@ -34,6 +34,11 @@ fn main() {
         let mut migrations = String::from("&[\n");
         for path in sorted(folder, "sql") {
             let name = path.file_stem().unwrap().to_str().unwrap();
+            // On main after 1.2.0, the last 1.x, and in no release: `undo` has to make what 1.2.0 knows. What it adds is
+            // in migrations/workspace.
+            if name == "0408_search_words" {
+                continue;
+            }
             let full = Path::new(&root).join(&path);
             migrations += &format!("    ({name:?}, include_str!({full:?})),\n");
         }

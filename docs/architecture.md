@@ -165,7 +165,8 @@ SQLite cannot commit to two files at once, so **every operation is decided by on
 ### Migrations
 
 `migrations/platform/` and `migrations/workspace/` are applied each to its own kind of file. `migrations/*.sql` are those of 1.x:
-none is added there any more, except for a 1.x that is still released, and then `split/tables.rs` has to say where it goes.
+none is added there any more, except for a 1.x that is still released, and then `split/tables.rs` has to say where it goes. The last
+one, 0408, was in no release: `build.rs` leaves it out, so that going back makes a database that 1.2.0 knows.
 
 `platform.db` migrates as the server starts. A workspace's file migrates when it is first opened, and the server opens all
 of them once after it started, the ones used last first. All that a version adds to a file is one transaction. Before
