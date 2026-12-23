@@ -15,6 +15,7 @@ use super::workspaces::after_login;
 use super::{CsrfForm, Session, WebResult};
 use crate::http::client_address;
 use crate::service::auth;
+use crate::texts::say;
 use crate::ui::layout::{Document, document};
 use crate::ui::login::{login_form, wrong_login};
 use crate::ui::shell::language_switch;
@@ -75,7 +76,7 @@ fn page(
     let form = login_form(lang, csrf, username, next, error, unsent);
     let query = serde_urlencoded::to_string([("next", next)]).unwrap_or_default();
     document(
-        Document::new(lang, lang.pick("Log in", "Entrar")),
+        Document::new(lang, say!(lang, login::log_in)),
         html! {
             main.single {
                 div { (form) (language_switch(lang, csrf, &format!("/login?{query}"))) }
@@ -154,10 +155,7 @@ async fn log_in(
         Err(error @ Error::BadRequest(_)) => return Err(error.into()),
         // The cookie went away while the form was open, or this is not our form.
         _ => {
-            let error = Some(lang.pick(
-                "The form expired. Try again.",
-                "O formulário expirou. Tente de novo.",
-            ));
+            let error = Some(say!(lang, login::form_expired_try_again));
             // What it carried still counts, when the browser says that it is ours.
             let (next, unsent) = comments::is_ours(&headers)
                 .then(|| serde_urlencoded::from_bytes::<Login>(&body).ok())
@@ -219,10 +217,7 @@ async fn log_in(
             StatusCode::TOO_MANY_REQUESTS,
             {
                 let minutes = retry_after.div_ceil(60);
-                lang.pick(
-                    format!("Too many attempts. Try again in {minutes} min."),
-                    format!("Muitas tentativas. Tente de novo em {minutes} min."),
-                )
+                say!(lang, login::too_many_attempts_try_again, minutes = minutes)
             },
             Some([(header::RETRY_AFTER, retry_after)]),
         ),

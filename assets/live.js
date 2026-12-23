@@ -278,16 +278,17 @@
     if (key === 'Tab') document.activeElement.closest('.card')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
 
-  // ---- Relative times, counted as ui::relative_time does, in the words the page brings ----
+  // ---- Relative times, counted as ui::relative_time does, with the words and the plurals the page brings ----
 
-  const [now, ...ago] = body.dataset.ago.split('|');
+  const [now, plurals, ...ago] = body.dataset.ago.split('|');
   setInterval(() => {
     for (const time of document.querySelectorAll('time[datetime]')) {
       const minutes = Math.floor((Date.now() - Date.parse(time.dateTime)) / 60000);
       if (minutes >= 10080) continue;
       const unit = minutes < 60 ? 0 : minutes < 1440 ? 1 : 2;
+      const count = Math.floor(minutes / [1, 60, 1440][unit]);
       time.textContent = minutes < 1 ? now
-        : ago[unit].replace('{}', Math.floor(minutes / [1, 60, 1440][unit]));
+        : ago[unit * ago.length / 3 + +plurals[count]].replace('{count}', count);
     }
     // A sign of life is not an event, so ask, or an agent at work would seem silent.
     if (document.hidden || !getSelection().isCollapsed) return;

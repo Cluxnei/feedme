@@ -142,6 +142,15 @@ jobs:
         with:
           persist-credentials: false
       - run: shellcheck scripts/*.sh deploy/bin/feedme-ctl
+      # The texts of the web UI in each language. What one lacks is said here, and on the run's own page, and fails nothing.
+      - run: scripts/test-texts.py
+      - run: |
+          status=0
+          python3 scripts/texts.py >texts.txt || status=$?
+          cat texts.txt
+          { echo '### Languages'; echo '```'; cat texts.txt; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+          rm texts.txt
+          exit "$status"
       # The site is in budget, and the archive of one is installed, refused and taken back as it should.
       - run: python3 site/build.py --check
       - run: scripts/test-site.sh

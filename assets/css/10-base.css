@@ -5,6 +5,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 13px/1.45 system-ui, sans-serif;
+  overflow-wrap: break-word;
 }
 h1, h2, h3, p, ul, ol { margin: 0; }
 h1 { font-size: 16px; }
@@ -44,6 +45,12 @@ button.primary:not(:disabled):hover { background: color-mix(in srgb, var(--accen
 button.quiet { padding: 4px 6px; white-space: nowrap; border-color: transparent; background: none; color: var(--muted); }
 button.quiet:not(:disabled):hover { background: var(--hover); color: var(--text); }
 
+/* What is typed, and keys, read from left to right in every language; names and titles, as whoever wrote them does. */
+code, pre, kbd, .key { direction: ltr; unicode-bidi: isolate; }
+pre { text-align: left; }
+.who, .tag, em, strong { unicode-bidi: isolate; }
+h1, h2, h3, blockquote, .card-title, .quote, .tree a, .crumbs a, .items a { unicode-bidi: plaintext; }
+
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .row.top { align-items: flex-start; gap: 16px; }
 .spacer { flex: 1; }
@@ -51,8 +58,8 @@ button.quiet:not(:disabled):hover { background: var(--hover); color: var(--text)
 .bare { margin: 0; padding: 0; border: 0; min-width: 0; }
 /* Only read out. */
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.skip { position: absolute; left: -999px; }
-.skip:focus { left: 8px; top: 8px; z-index: 2; padding: 6px; background: var(--surface); }
+.skip { position: absolute; inset-inline-start: -999px; }
+.skip:focus { inset-inline-start: 8px; top: 8px; z-index: 2; padding: 6px; background: var(--surface); }
 
 /* Fields under 16px make iOS zoom in; fingers need more room than a pointer. */
 @media (pointer: coarse) {

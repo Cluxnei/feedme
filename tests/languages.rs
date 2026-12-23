@@ -64,7 +64,8 @@ async fn a_choice_wins_over_the_browser_which_wins_over_english() {
     let w = World::new();
     for (cookie, accepted, expected) in [
         (None, None, "en"),
-        (None, Some("fr"), "en"),
+        (None, Some("xx"), "en"),
+        (None, Some("xx, PT-pt;q=0.2"), "pt-BR"),
         (None, Some("pt-BR,en;q=0.5"), "pt-BR"),
         (Some("en"), Some("pt-BR"), "en"),
         (Some("pt-BR"), Some("en"), "pt-BR"),
@@ -156,6 +157,37 @@ async fn the_switcher_works_before_and_after_login() {
     }
 }
 
+#[tokio::test]
+async fn every_language_offered_is_in_the_chooser_by_its_own_name() {
+    let w = World::new();
+    let (_, page) = get(&w, "/login", &[]).await;
+    let (_, list) = page.split_once("id=\"languages\" popover").unwrap();
+    let mut offered = 0;
+    for language in Language::offered() {
+        let button = format!("value=\"{0}\" lang=\"{0}\"", language.code());
+        let (_, rest) = list.split_once(&button).unwrap();
+        assert!(rest.split_once('>').unwrap().1.starts_with(language.name()));
+        // And it is answered in it, whatever the browser prefers.
+        let cookie = format!("feedme_language={}", language.code());
+        let (_, page) = get(
+            &w,
+            "/login",
+            &[("cookie", &cookie), ("accept-language", "en")],
+        )
+        .await;
+        assert!(in_language(&page, language.code()), "{language:?}");
+        offered += 1;
+    }
+    assert_eq!(list.matches("name=\"language\"").count(), offered);
+    // One without its texts is not there, and choosing it by hand changes nothing.
+    for language in Language::known().filter(|language| !language.is_offered()) {
+        assert!(!page.contains(language.name()), "{language:?}");
+        let cookie = format!("feedme_language={}", language.code());
+        let (_, page) = get(&w, "/login", &[("cookie", &cookie)]).await;
+        assert!(in_language(&page, "en"), "{language:?}");
+    }
+}
+
 fn feedme_token_of(cookie: &str) -> String {
     use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
     use sha2::{Digest, Sha256};
@@ -180,9 +212,19 @@ async fn a_fragment_keeps_the_language_of_its_page() {
     assert!(script.contains("'X-Page-Language': root.lang"));
     assert!(!script.contains("agora") && !script.contains("min ago"));
     for (code, words) in [
-        ("en", "now|{} min ago|{} h ago|{} d ago"),
-        ("pt-BR", "agora|há {} min|há {} h|há {} d"),
+        (
+            "en",
+            ["now", "{count} min ago", "{count} h ago", "{count} d ago"],
+        ),
+        (
+            "pt-BR",
+            ["agora", "há {count} min", "há {count} h", "há {count} d"],
+        ),
     ] {
+        // Which plural each number takes, and then the forms of each unit.
+        let [now, minutes, hours, days] = words;
+        let plurals = format!("10{}", "1".repeat(58));
+        let words = [now, &plurals, minutes, minutes, hours, hours, days, days].join("|");
         let headers = [("cookie", session.as_str()), ("accept-language", code)];
         let (_, page) = get(&w, "/w/casa/board", &headers).await;
         assert!(page.contains(&format!("data-ago=\"{words}\"")));
@@ -310,6 +352,97 @@ fn texts(html: &str) -> BTreeSet<String> {
     }
     found.retain(|text| text.chars().any(char::is_alphabetic));
     found
+}
+
+/// What a page in `en-XA` says outside of the texts' files, which come between `⟦` and `⟧` there.
+fn outside_the_files(html: &str) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    let mut inside = 0;
+    let mut own_language = false;
+    let mut look = |text: &str, inside: &mut usize| {
+        let mut outside = String::new();
+        for letter in text.chars() {
+            match letter {
+                '⟦' => *inside += 1,
+                '⟧' => *inside -= 1,
+                letter if *inside == 0 => outside.push(letter),
+                _ => {}
+            }
+        }
+        if outside.chars().any(char::is_alphabetic) {
+            found.insert(outside.trim().to_owned());
+        }
+    };
+    for piece in html.split('<').skip(1) {
+        let (tag, text) = piece.split_once('>').unwrap_or((piece, ""));
+        for name in [
+            "title",
+            "aria-label",
+            "placeholder",
+            "data-done",
+            "data-too-large",
+        ] {
+            if let Some((_, rest)) = tag.split_once(&format!(" {name}=\"")) {
+                look(rest.split('"').next().unwrap(), &mut 0);
+            }
+        }
+        if !tag.starts_with('/') {
+            own_language = !tag.starts_with("html") && tag.contains(" lang=\"");
+        }
+        if !own_language {
+            look(text, &mut inside);
+        }
+    }
+    found
+}
+
+/// What is not a text of the UI: data of the test's world, and what is the same in every language.
+fn is_data(text: &str) -> bool {
+    const DATA: &[&str] = &[
+        // Names, slugs and columns of the test's world.
+        "Casa",
+        "casa",
+        "loja",
+        "Loja",
+        "outsider",
+        "ana",
+        "root",
+        "rui",
+        "test",
+        "To do",
+        "In progress",
+        "Done",
+        "-label",
+        "-missing]]",
+        "-top]]",
+        "TXT",
+        "SHA-256",
+        "text/plain",
+        "feedme",
+        "· feedme",
+        "Design system",
+    ];
+    let text = text.strip_suffix(" · feedme").unwrap_or(text);
+    let reference = text.len() == 12 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
+    let hash = text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
+    // `23 Dec 2026, 14:03 UTC`, as the English writes it.
+    let words: Vec<&str> = text
+        .split([' ', ','])
+        .filter(|word| !word.is_empty())
+        .collect();
+    let date = matches!(words[..], [day, month, year, ..]
+        if day.parse::<u8>().is_ok() && month.len() == 3 && year.parse::<u16>().is_ok());
+    let known = || {
+        text.split([',', '›'])
+            .all(|part| DATA.contains(&part.trim()))
+    };
+    text.contains("zz")
+        || text.contains("ZZ-")
+        || text.starts_with("fdm_")
+        || reference
+        || hash
+        || date
+        || known()
 }
 
 /// Texts that are the same in both languages. What people wrote in the test's world has `zz`.
@@ -715,6 +848,23 @@ async fn every_page_is_whole_in_both_languages() {
                 visits.push((user, next));
             }
             said.push(texts(&html));
+        }
+        // And in the language that is made up of the English, where what no file has stands out.
+        for code in ["en-XA", "ar-XB"] {
+            let headers = [("cookie", cookie), ("accept-language", code)];
+            let (_, html) = get(&w, &path, &headers).await;
+            let direction = if code == "ar-XB" { "rtl" } else { "ltr" };
+            assert!(
+                !html.starts_with("<!")
+                    || html.contains(&format!("<html lang=\"{code}\" dir=\"{direction}\"")),
+                "{path}"
+            );
+            for text in outside_the_files(&html) {
+                // /design has names and code for samples: `design_shows_either_language` lists them.
+                if path != "/design" && !is_data(&text) {
+                    problems.insert(format!("{path}: {text:?} is in no file of texts"));
+                }
+            }
         }
         seen += 1;
         for shared in said[0].intersection(&said[1]) {

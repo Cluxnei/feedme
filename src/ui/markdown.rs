@@ -5,6 +5,7 @@ use super::Sample;
 use crate::Language;
 use crate::service::attachments::SCHEME;
 use crate::service::wiki::text::OPTIONS;
+use crate::texts::say;
 
 /// Renders markdown written by anyone, agents included, as safe HTML.
 ///
@@ -27,6 +28,12 @@ pub struct PageLink {
     pub title: String,
 }
 
+/// The start of a link to a page that is not there.
+fn missing_link(lang: Language) -> String {
+    let link = html! { span.missing title=(say!(lang, wiki::no_such_page)) {} }.into_string();
+    link.trim_end_matches("</span>").to_owned()
+}
+
 /// `markdown` with `[[name]]` and `[[name|text]]` as links to the pages that `page` finds. Without
 /// a text, a link says the page's title. One to a page that does not exist is marked.
 pub fn markdown_with_pages(
@@ -34,10 +41,7 @@ pub fn markdown_with_pages(
     source: &str,
     page: impl Fn(&str) -> Option<PageLink>,
 ) -> Html {
-    let missing = lang.pick(
-        r#"<span class="missing" title="This page does not exist">"#,
-        r#"<span class="missing" title="Esta página não existe">"#,
-    );
+    let missing = &missing_link(lang);
     render(source, OPTIONS, missing, page, None)
 }
 
@@ -60,11 +64,8 @@ pub fn markdown_of_workspace(
     base: &str,
     file: impl Fn(&str) -> Option<FileLink>,
 ) -> Html {
-    let missing_page = lang.pick(
-        r#"<span class="missing" title="This page does not exist">"#,
-        r#"<span class="missing" title="Esta página não existe">"#,
-    );
-    let missing = lang.pick("This file does not exist", "Este arquivo não existe");
+    let missing_page = &missing_link(lang);
+    let missing = say!(lang, common::this_file_does_not_exist);
     let files = Files {
         base,
         missing,
@@ -197,7 +198,7 @@ fn render(
         .link_rel(Some("noopener noreferrer nofollow"))
         .clean(&html)
         .to_string();
-    html! { div.markdown { (Html::from_already_escaped(clean)) } }
+    html! { div.markdown dir="auto" { (Html::from_already_escaped(clean)) } }
 }
 
 /// The plain text of a link or an image that was just opened, up to its end.
@@ -271,17 +272,20 @@ pub fn samples(lang: Language) -> Vec<Sample> {
     let page = |name: &str| {
         (name == "auth").then(|| PageLink {
             href: "#".into(),
-            title: lang.pick("Authentication", "Autenticação").into(),
+            title: say!(lang, design::authentication).into(),
         })
     };
-    let links = lang.pick(
-        "See [[auth]], [[auth|how to log in]] and [[limits]].",
-        "Veja [[auth]], [[auth|como entrar]] e [[limites]].",
-    );
+    let links = say!(lang, design::see_auth_auth_how_to);
     vec![
-        ("Markdown", markdown(lang.pick(SAMPLE, SAMPLE_PORTUGUESE))),
         (
-            lang.pick("Links between pages", "Links entre páginas"),
+            "Markdown",
+            markdown(match lang {
+                Language::Portuguese => SAMPLE_PORTUGUESE,
+                _ => SAMPLE,
+            }),
+        ),
+        (
+            say!(lang, design::links_between_pages),
             markdown_with_pages(lang, links, page),
         ),
     ]

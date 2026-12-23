@@ -5,6 +5,7 @@ use maud::{Html, html};
 use super::brand::symbol;
 use super::{PRODUCT, Sample};
 use crate::Language;
+use crate::texts::{say, say_html};
 use crate::time::Timestamp;
 
 pub struct Suspended<'a> {
@@ -20,12 +21,9 @@ pub struct Suspended<'a> {
 
 pub fn suspended(lang: Language, it: &Suspended) -> Html {
     let title = match (it.workspace, it.ban) {
-        (true, _) => lang.pick(
-            "This workspace is suspended",
-            "Este workspace está suspenso",
-        ),
-        (false, false) => lang.pick("Your account is suspended", "Sua conta está suspensa"),
-        (false, true) => lang.pick("Your account is banned", "Sua conta está banida"),
+        (true, _) => say!(lang, suspension::this_workspace_suspended),
+        (false, false) => say!(lang, suspension::your_account_suspended),
+        (false, true) => say!(lang, suspension::your_account_banned),
     };
     html! {
         article.suspended {
@@ -34,37 +32,25 @@ pub fn suspended(lang: Language, it: &Suspended) -> Html {
             blockquote { (it.reason) }
             p {
                 @if it.workspace {
-                    (lang.pick(
-                        "Nobody in it can open it, and its agents are stopped. Nothing was deleted.",
-                        "Ninguém consegue abri-lo, e os agentes dele estão parados. Nada foi excluído.",
-                    ))
+                    (say!(lang, suspension::nobody_in_can_open_and))
                 } @else {
-                    (lang.pick(
-                        "You cannot use your account, and your agents are stopped. Nothing was deleted.",
-                        "Você não pode usar a conta, e os seus agentes estão parados. Nada foi excluído.",
-                    ))
+                    (say!(lang, suspension::you_cannot_use_your_account))
                 }
             }
             @match it.until {
-                Some(until) => p { (lang.pick(
-                    html! { "It ends on " strong { (until.absolute(lang)) } "." },
-                    html! { "Termina em " strong { (until.absolute(lang)) } "." },
-                )) },
-                None => p { (lang.pick("It has no end date.", "Não há data para terminar.")) },
+                Some(until) => p { (say_html!(lang, suspension::ends_on, until = until.absolute(lang))) },
+                None => p { (say!(lang, suspension::has_no_end_date)) },
             }
-            h2 { (lang.pick("If you disagree", "Se você discorda")) }
+            h2 { (say!(lang, suspension::if_you_disagree)) }
             p {
                 (appeal(lang, it.contact)) " "
-                (lang.pick(
-                    html! { "Give this reference: " code { (it.reference) } },
-                    html! { "Informe esta referência: " code { (it.reference) } },
-                ))
+                (say_html!(lang, suspension::give_this_reference, reference = it.reference))
             }
             p {
                 @if it.workspace {
-                    a href="/workspaces" { (lang.pick("Your workspaces", "Seus workspaces")) }
+                    a href="/workspaces" { (say!(lang, suspension::your_workspaces)) }
                 } @else {
-                    a href="/login" { (lang.pick("Log in with another account", "Entrar com outra conta")) }
+                    a href="/login" { (say!(lang, suspension::log_in_with_another_account)) }
                 }
             }
         }
@@ -73,10 +59,7 @@ pub fn suspended(lang: Language, it: &Suspended) -> Html {
 
 fn appeal(lang: Language, contact: Option<&str>) -> Html {
     let Some(contact) = contact else {
-        return html! { (lang.pick(
-            "Write to whoever runs this server.",
-            "Escreva para quem administra este servidor.",
-        )) };
+        return html! { (say!(lang, suspension::write_to_whoever_runs_this)) };
     };
     let href = if contact.starts_with("https://") {
         Some(contact.to_owned())
@@ -85,25 +68,21 @@ fn appeal(lang: Language, contact: Option<&str>) -> Html {
     } else {
         None
     };
-    html! {
-        (lang.pick("You can appeal: ", "Você pode recorrer: "))
+    let contact = html! {
         @match href { Some(href) => a href=(href) { (contact) }, None => (contact) }
-        "."
-    }
+    };
+    say_html!(lang, suspension::can_appeal, contact = contact)
 }
 
 pub fn samples(lang: Language) -> Vec<Sample> {
     vec![(
-        lang.pick("Suspended account", "Conta suspensa"),
+        say!(lang, design::suspended_account),
         suspended(
             lang,
             &Suspended {
                 workspace: false,
                 ban: false,
-                reason: lang.pick(
-                    "Your agents filled other people's boards with advertising.",
-                    "Seus agentes encheram os boards de outras pessoas de propaganda.",
-                ),
+                reason: say!(lang, design::your_agents_filled_other_peoples),
                 until: Some(Timestamp(1_798_588_800_000)),
                 reference: "4f1c09ab27de",
                 contact: Some("abuse@example.org"),

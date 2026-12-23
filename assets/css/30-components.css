@@ -26,7 +26,7 @@
   content: "";
   display: inline-block;
   width: 7px; height: 7px;
-  margin-right: 5px;
+  margin-inline-end: 5px;
   border: 1px solid currentColor;
   border-radius: 50%;
 }
@@ -92,7 +92,7 @@
 .items { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .items > li { padding: 8px 10px; }
 .items > li + li { border-top: 1px solid var(--line); }
-.items .end { margin-left: auto; flex-wrap: nowrap; }
+.items .end { margin-inline-start: auto; flex-wrap: nowrap; }
 .items a { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .report { margin-top: 24px; font-size: 12px; }
 .report a { color: var(--muted); }
@@ -101,22 +101,22 @@
 .facts { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; }
 .admin { max-width: 672px; margin: 0 auto; padding: 20px 16px 48px; }
 .admin .page-header { flex-wrap: wrap; gap: 4px; }
-.admin h1 { margin-right: auto; overflow-wrap: anywhere; }
+.admin h1 { margin-inline-end: auto; overflow-wrap: anywhere; }
 .admin .items p { overflow-wrap: anywhere; }
 /* Wider than the rest of its page, and scrolls by itself on a narrow screen. */
 .usage { overflow-x: auto; }
 .usage table { width: 100%; border-collapse: collapse; }
 .usage tr { border-bottom: 1px solid var(--line); }
-.usage th, .usage td { padding: 7px 8px; text-align: left; vertical-align: top; }
-.usage th:first-child { position: sticky; left: 0; min-width: 150px; padding-left: 0; background: var(--bg); overflow-wrap: anywhere; }
+.usage th, .usage td { padding: 7px 8px; text-align: start; vertical-align: top; }
+.usage th:first-child { position: sticky; inset-inline-start: 0; min-width: 150px; padding-inline-start: 0; background: var(--bg); overflow-wrap: anywhere; }
 .usage thead th { color: var(--muted); font-size: 12px; font-weight: 400; vertical-align: bottom; }
-.usage .number { font-variant-numeric: tabular-nums; text-align: right; }
+.usage .number { font-variant-numeric: tabular-nums; text-align: end; }
 .usage .unusual { max-width: 260px; color: var(--accent); font-size: 12px; font-weight: 400; }
 .admin.wide { max-width: 960px; }
 
 /* The agents of a workspace: web/agents.rs */
 .agents { max-width: 760px; }
-.agents .form { margin-top: 6px; padding-left: 26px; }
+.agents .form { margin-top: 6px; padding-inline-start: 26px; }
 .agents .note, .error + .note { margin-top: 8px; }
 .agents code, .facts code, .hint code, .wait + details code { overflow-wrap: anywhere; }
 .hint .whole { white-space: nowrap; }
@@ -159,7 +159,7 @@
 .wait { min-height: 30px; }
 .wait.done { color: var(--ok); }
 .wait + details { margin-top: 6px; color: var(--muted); }
-.wait + details ul { display: grid; gap: 6px; margin-top: 6px; padding-left: 16px; list-style: disc; }
+.wait + details ul { display: grid; gap: 6px; margin-top: 6px; padding-inline-start: 16px; list-style: disc; }
 .wait + p { margin-top: 10px; }
 .button { display: inline-block; padding: 6px 12px; border-radius: 4px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
 
@@ -167,7 +167,7 @@
 .design > section { padding: 14px 0 18px; border-top: 1px solid var(--line); }
 .design > section > h2 { margin-bottom: 10px; color: var(--muted); font-weight: 400; }
 .design .page-header { flex-wrap: wrap; }
-.design h1 { margin-right: auto; }
+.design h1 { margin-inline-end: auto; }
 .design nav [aria-current] { color: inherit; text-decoration: none; }
 .shell-sample { width: 184px; height: 260px; border: 1px solid var(--line); border-width: 1px 0 1px 1px; }
 .shell-sample .shell { height: 100%; }
