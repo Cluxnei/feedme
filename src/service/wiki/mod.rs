@@ -34,7 +34,7 @@ pub use versions::{
 };
 
 /// In bytes. Every version keeps the whole body.
-const MAX_BODY: usize = 512 * 1024;
+pub(super) const MAX_BODY: usize = 512 * 1024;
 /// The most pages that one can link to. Each is a row, written while nobody else can write.
 const MAX_LINKS: usize = 1000;
 

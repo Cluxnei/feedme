@@ -651,6 +651,8 @@ struct Phrase {
 /// How much of a query is looked at. Nobody types more, and each word is a search of its own.
 const MAX_PHRASES: usize = 16;
 const MAX_WORDS: usize = 128;
+/// How many places in a text an excerpt is chosen from.
+const MAX_PLACES: usize = 1000;
 
 /// What somebody typed: every phrase must match, the last one as a prefix.
 pub(super) struct Query {
@@ -674,34 +676,41 @@ impl Query {
     pub fn new(query: &str) -> Option<Self> {
         let folded = fold(query);
         let count = folded.words.len().min(MAX_WORDS);
-        let mut phrases: Vec<Phrase> = Vec::new();
+        let mut typed: Vec<Range<usize>> = Vec::new();
         for (at, word) in folded.words[..count].iter().enumerate() {
-            if word.joined
-                && let Some(phrase) = phrases.last_mut()
-            {
-                phrase.words.end = at + 1;
+            match typed.last_mut() {
+                Some(words) if word.joined => words.end = at + 1,
+                _ => typed.push(at..at + 1),
+            }
+        }
+        let mut phrases: Vec<Phrase> = Vec::new();
+        let mut last = 0;
+        for mut words in typed {
+            // The pair before it says so already, and the text may go on.
+            if folded.words[words.end - 1].kind == Kind::Last {
+                words.end -= 1;
+            }
+            // Typed again, it asks for nothing more.
+            let texts = |words: &Range<usize>| {
+                let words = folded.words[words.clone()].iter();
+                words.map(|word| folded.word(word))
+            };
+            let same = |phrase: &Phrase| texts(&phrase.words).eq(texts(&words));
+            if let Some(at) = phrases.iter().position(same) {
+                last = at;
                 continue;
             }
             if phrases.len() == MAX_PHRASES {
                 break;
             }
+            last = phrases.len();
             phrases.push(Phrase {
-                words: at..at + 1,
-                unfinished: false,
+                unfinished: folded.words[words.end - 1].kind == Kind::Single,
+                words,
             });
         }
-        let last = phrases.len().checked_sub(1)?;
-        for (at, phrase) in phrases.iter_mut().enumerate() {
-            // The pair before it says so already, and the text may go on.
-            if folded.words[phrase.words.end - 1].kind == Kind::Last {
-                phrase.words.end -= 1;
-            }
-            phrase.unfinished = match folded.words[phrase.words.end - 1].kind {
-                Kind::Word => at == last,
-                Kind::Single => true,
-                Kind::Pair | Kind::Last => false,
-            };
-        }
+        let phrase = phrases.get_mut(last)?;
+        phrase.unfinished |= folded.words[phrase.words.end - 1].kind == Kind::Word;
         // In quotes, so FTS5's own syntax is never interpreted.
         let phrase = |phrase: &Phrase| {
             let words = &folded.words[phrase.words.clone()];
@@ -718,7 +727,7 @@ impl Query {
         })
     }
 
-    /// Every place where a phrase is, in order.
+    /// The first places where a phrase is, in order, and at most `MAX_PLACES`.
     fn find_in(&self, doc: &Folded) -> Vec<Found> {
         let mut found = Vec::new();
         for start in 0..doc.words.len() {
@@ -749,6 +758,9 @@ impl Query {
                     words: start..start + asked.len(),
                     source: words[0].source.start..end,
                 });
+                if found.len() == MAX_PLACES {
+                    return found;
+                }
             }
         }
         found
@@ -851,6 +863,7 @@ pub fn search(
 mod tests {
     use super::*;
     use crate::service::plan_of;
+    use crate::service::wiki::MAX_BODY;
 
     #[test]
     fn texts_are_read_only_for_what_is_shown() {
@@ -884,13 +897,22 @@ mod tests {
             ("東京都 庁", Some(r#""東京 京都" "庁"*"#)),
             ("第3章", Some(r#""第 3 章"*"#)),
             ("FEE案件 x", Some(r#""fee 案件" "x"*"#)),
+            // What is typed twice is asked once, and may go on if it does in one of them.
+            ("Foo bar foo", Some(r#""foo"* "bar""#)),
+            ("東京 東京都 東京", Some(r#""東京" "東京 京都""#)),
         ] {
             assert_eq!(words(query).as_deref(), asked, "{query}");
         }
         assert_eq!(former("a-b"), r#""a" "b"*"#);
         // However much somebody pastes.
         assert!(words(&"京都".repeat(10_000)).unwrap().len() < 1_100);
-        assert!(words(&"a ".repeat(10_000)).unwrap().len() < 70);
+        assert_eq!(words(&"a ".repeat(10_000)).unwrap(), r#""a"*"#);
+        let repeated = "a ".repeat(MAX_PHRASES) + "b";
+        assert_eq!(words(&repeated).unwrap(), r#""a" "b"*"#);
+        let many: Vec<String> = (0..100).map(|n| n.to_string()).collect();
+        let many = words(&many.join(" ")).unwrap();
+        assert_eq!(many.split(' ').count(), MAX_PHRASES);
+        assert!(many.ends_with(r#" "15"*"#), "{many}");
     }
 
     #[test]
@@ -1000,6 +1022,36 @@ mod tests {
         );
         // As many characters as the longest query has.
         assert!(marked(&long, &long).starts_with('['));
+    }
+
+    #[test]
+    fn an_excerpt_is_chosen_among_the_first_places() {
+        let excerpt = |text: &str, query: &str| {
+            let query = Query::new(query).unwrap();
+            let places = query.find_in(&fold(text)).len();
+            (query.phrases.len(), places, Snippet::of(text, &query))
+        };
+        // One word typed many times.
+        let text = "a ".repeat(MAX_BODY / 2);
+        let (phrases, places, snippet) = excerpt(&text, &"a ".repeat(16));
+        assert_eq!((phrases, places), (1, MAX_PLACES));
+        let mut shown = vec![(true, "a"); 47];
+        shown
+            .iter_mut()
+            .skip(1)
+            .step_by(2)
+            .for_each(|part| *part = (false, " "));
+        shown.push((false, "…"));
+        assert_eq!(snippet.parts().collect::<Vec<_>>(), shown);
+
+        // Phrases that are not the same, and are all in the same places.
+        let text = "東".repeat(MAX_BODY / "東".len());
+        let query: Vec<String> = (2..16).map(|length| "東".repeat(length)).collect();
+        let (phrases, places, snippet) = excerpt(&text, &query.join(" "));
+        assert_eq!((phrases, places), (14, MAX_PLACES));
+        let shown = "東".repeat(ROOM + 1);
+        let parts: Vec<_> = snippet.parts().collect();
+        assert_eq!(parts, [(true, shown.as_str()), (false, "…")]);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 -- The search index of words as service::search folds them, so that other spellings of a word find it, and a word
--- inside a sentence in Chinese or Japanese. It has no texts of its own, and no tokenizer of ours: any SQLite can check
--- and copy the file. `ascii` splits at the spaces that service::search writes, and leaves everything else alone.
+-- inside a sentence in Chinese or Japanese. It has no texts of its own, and no tokenizer of ours: any SQLite from 3.43
+-- can check and copy the file. `ascii` splits at the spaces that service::search writes, and leaves everything else
+-- alone.
 CREATE VIRTUAL TABLE search_words USING fts5 (
     title, body,
     -- What a text says without showing it: where its links lead.
