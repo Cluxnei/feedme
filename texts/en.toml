@@ -3383,8 +3383,8 @@ en = "Nothing that asks for anything."
 
 [database.disk_will_be_full]
 note = "A problem. What to know follows, as disk_at_this_pace."
-en.one = "The disk will be full in {count} day"
-en.other = "The disk will be full in {count} days"
+en.one = "The disk will be full in {count} day."
+en.other = "The disk will be full in {count} days."
 
 [database.disk_at_this_pace]
 note = "{size} is how much room the disk has."
@@ -3392,7 +3392,7 @@ en = "It has {size} left, at the pace of the last weeks."
 
 [database.disk_almost_full]
 note = "A problem."
-en = "The disk is almost full"
+en = "The disk is almost full."
 
 [database.disk_has_left]
 note = "{size} is how much room the disk has."
@@ -3400,7 +3400,7 @@ en = "It has {size} left. When there is none, nothing can be saved."
 
 [database.log_does_not_shrink]
 note = "A problem. The write-ahead log is a file of SQLite (WAL) where changes go first."
-en = "The write-ahead log does not shrink"
+en = "The write-ahead log does not shrink."
 
 [database.log_has]
 note = "About the write-ahead log. {size} is how large it is."
@@ -3408,7 +3408,7 @@ en = "It has {size}, where 4 MB is usual: something has been reading for very lo
 
 [database.became_slow]
 note = "A problem. A statement is one of SQL."
-en = "A statement became slow"
+en = "A statement became slow."
 
 [database.takes_and_took]
 note = "{now} and {before} are times, as “35 ms”. A statement of SQL comes after the colon."
@@ -3416,7 +3416,7 @@ en = "It takes {now} on average, and took {before}:"
 
 [database.changes_wait]
 note = "A problem."
-en = "Changes wait for each other"
+en = "Changes wait for each other."
 
 [database.one_waited]
 note = "{time} is how long, as “2.1 s”."
@@ -3424,7 +3424,7 @@ en = "One waited {time} in the last minutes. Only one is written at a time."
 
 [database.much_is_empty]
 note = "A problem. The file is the database."
-en = "Much of the file is empty"
+en = "Much of the file is empty."
 
 [database.vacuum_gives_back]
 note = "{size} is how much of the file is empty. VACUUM is a command of SQLite."

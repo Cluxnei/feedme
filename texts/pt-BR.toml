@@ -3653,50 +3653,50 @@ en = "Nothing that asks for anything."
 pt-BR = "Nada que peça alguma coisa."
 
 [database.disk_will_be_full]
-en.one = "The disk will be full in {count} day"
-en.other = "The disk will be full in {count} days"
-pt-BR.one = "O disco vai encher em {count} dia"
-pt-BR.other = "O disco vai encher em {count} dias"
+en.one = "The disk will be full in {count} day."
+en.other = "The disk will be full in {count} days."
+pt-BR.one = "O disco vai encher em {count} dia."
+pt-BR.other = "O disco vai encher em {count} dias."
 
 [database.disk_at_this_pace]
 en = "It has {size} left, at the pace of the last weeks."
 pt-BR = "Restam {size}, no ritmo das últimas semanas."
 
 [database.disk_almost_full]
-en = "The disk is almost full"
-pt-BR = "O disco está quase cheio"
+en = "The disk is almost full."
+pt-BR = "O disco está quase cheio."
 
 [database.disk_has_left]
 en = "It has {size} left. When there is none, nothing can be saved."
 pt-BR = "Restam {size}. Quando acabar, nada mais pode ser salvo."
 
 [database.log_does_not_shrink]
-en = "The write-ahead log does not shrink"
-pt-BR = "O log de escrita não diminui"
+en = "The write-ahead log does not shrink."
+pt-BR = "O log de escrita não diminui."
 
 [database.log_has]
 en = "It has {size}, where 4 MB is usual: something has been reading for very long."
 pt-BR = "Está com {size}, e o normal são 4 MB: alguma leitura não termina."
 
 [database.became_slow]
-en = "A statement became slow"
-pt-BR = "Uma consulta ficou lenta"
+en = "A statement became slow."
+pt-BR = "Uma consulta ficou lenta."
 
 [database.takes_and_took]
 en = "It takes {now} on average, and took {before}:"
 pt-BR = "Leva {now} em média, e levava {before}:"
 
 [database.changes_wait]
-en = "Changes wait for each other"
-pt-BR = "Mudanças esperam umas pelas outras"
+en = "Changes wait for each other."
+pt-BR = "Mudanças esperam umas pelas outras."
 
 [database.one_waited]
 en = "One waited {time} in the last minutes. Only one is written at a time."
 pt-BR = "Uma esperou {time} nos últimos minutos. Só uma é escrita por vez."
 
 [database.much_is_empty]
-en = "Much of the file is empty"
-pt-BR = "Boa parte do arquivo está vazia"
+en = "Much of the file is empty."
+pt-BR = "Boa parte do arquivo está vazia."
 
 [database.vacuum_gives_back]
 en = "{size} are kept for what comes next. A VACUUM gives them back to the disk."

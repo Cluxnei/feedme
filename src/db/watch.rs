@@ -6,6 +6,7 @@
 //! wrote. SQLite's own trace tells of each run, so that a statement is counted however it was run.
 
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -199,8 +200,39 @@ pub struct Writer {
 struct Running {
     id: usize,
     counted: Shared,
+    /// This one included, since it was prepared.
+    runs: u64,
     began: Instant,
     rows: u64,
+}
+
+/// What a statement goes through to answer, on average.
+struct Effort {
+    scanned: u64,
+    sorts: bool,
+}
+
+/// Of the ids of statements, which nobody outside chooses: the standard hash guards against that, and costs more than
+/// all else that is done for a statement.
+#[derive(Default)]
+struct ById(u64);
+
+impl Hasher for ById {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        bytes
+            .iter()
+            .for_each(|byte| self.write_usize(usize::from(*byte)));
+    }
+
+    fn write_usize(&mut self, id: usize) {
+        // They are addresses, whose last bits are all the same: the table goes by the first and the last ones.
+        let mixed = (self.0 ^ id as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        self.0 = mixed ^ (mixed >> 32);
+    }
 }
 
 struct Slow {
@@ -264,7 +296,8 @@ impl Watch {
         // tables.
         let mut running: Vec<Running> = Vec::new();
         // What each prepared statement is counted in, by its id. None: it is not.
-        let mut known: HashMap<usize, Option<Shared>> = HashMap::new();
+        let mut known: HashMap<usize, Option<Shared>, BuildHasherDefault<ById>> =
+            HashMap::default();
         // While one of ours runs others of SQLite's own, those that begin are of no interest until it ends.
         let mut in_search = false;
         trace::trace(connection, move |event, statement| {
@@ -274,13 +307,15 @@ impl Watch {
                 (Event::Began, None) => {
                     // One that never ran is a new one, which may have the id of one that is gone. Its text is read
                     // then only: it is long, and nobody else needs it in the processor's cache.
-                    let is_new = statement.status(SQLITE_STMTSTATUS_RUN) == 0;
+                    let runs = statement.status(SQLITE_STMTSTATUS_RUN);
+                    let is_new = runs == 0;
                     let counted = known.get(&id).filter(|_| !is_new).cloned();
                     let counted = counted.unwrap_or_else(|| {
                         if known.len() >= MAX_KNOWN {
                             known.clear();
                         }
-                        let counted = watch.counted_in(&String::from_utf8_lossy(statement.text()));
+                        let text = str::from_utf8(statement.text()).unwrap_or(OTHERS);
+                        let counted = watch.counted_in(text);
                         known.insert(id, counted.clone());
                         counted
                     });
@@ -288,6 +323,7 @@ impl Watch {
                         running.push(Running {
                             id,
                             counted,
+                            runs: runs + 1,
                             began: Instant::now(),
                             rows: 0,
                         });
@@ -299,10 +335,12 @@ impl Watch {
                 (Event::Ended, Some(at)) => {
                     let ran = running.swap_remove(at);
                     let took = ran.began.elapsed();
-                    let runs = statement.status(SQLITE_STMTSTATUS_RUN).max(1);
-                    let scanned = statement.status(SQLITE_STMTSTATUS_FULLSCAN_STEP) / runs;
-                    let sorts = statement.status(SQLITE_STMTSTATUS_SORT) > 0;
-                    watch.ran(&ran.counted, took, ran.rows, scanned, sorts);
+                    // SQLite adds these up over the runs, so not each has to ask: the first ones, and then some.
+                    let effort = (ran.runs < 4 || ran.runs.is_multiple_of(16)).then(|| Effort {
+                        scanned: statement.status(SQLITE_STMTSTATUS_FULLSCAN_STEP) / ran.runs,
+                        sorts: statement.status(SQLITE_STMTSTATUS_SORT) > 0,
+                    });
+                    watch.ran(&ran.counted, took, ran.rows, effort);
                 }
                 _ => {}
             }
@@ -331,15 +369,17 @@ impl Watch {
         Some(Arc::clone(counted))
     }
 
-    fn ran(&self, counted: &Shared, took: Duration, rows: u64, scanned: u64, sorts: bool) {
+    fn ran(&self, counted: &Shared, took: Duration, rows: u64, effort: Option<Effort>) {
         let mut statement = lock(counted);
         if statement.time.add(took) {
             statement.time.worst_in = operation::current().map(|operation| operation.to_string());
         }
         statement.lately.add(took);
         statement.rows += rows;
-        statement.scanned = scanned;
-        statement.sorts |= sorts;
+        if let Some(effort) = effort {
+            statement.scanned = effort.scanned;
+            statement.sorts |= effort.sorts;
+        }
         if self.slow.is_none_or(|limit| took < limit) {
             return;
         }
@@ -526,7 +566,7 @@ mod tests {
             let watch = watches.file(&format!("file {file}")).unwrap();
             for statement in 0..MAX_STATEMENTS + 5 {
                 let counted = watch.counted_in(&format!("SELECT {statement}")).unwrap();
-                watch.ran(&counted, TOOK, 1, 0, false);
+                watch.ran(&counted, TOOK, 1, None);
             }
         }
         let counted = watches.counted();
@@ -574,12 +614,12 @@ mod tests {
         let watches = Watches::new(settings);
         let watch = watches.file("database").unwrap();
         let counted = watch.counted_in("SELECT 1").unwrap();
-        let slow = || watch.ran(&counted, Duration::from_millis(2), 1, 0, false);
+        let slow = || watch.ran(&counted, Duration::from_millis(2), 1, None);
         let told = || {
             let told = std::mem::take(&mut *lock(&watch.to_tell));
             told.iter().map(|slow| slow.more).collect::<Vec<_>>()
         };
-        watch.ran(&counted, TOOK, 1, 0, false);
+        watch.ran(&counted, TOOK, 1, None);
         assert_eq!(told(), [0; 0]);
         (0..3).for_each(|_| slow());
         assert_eq!(told(), [0]);
