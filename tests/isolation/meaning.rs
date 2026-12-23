@@ -73,11 +73,14 @@ fn means(name: &str) -> Option<Means> {
         "agent" => AGENT,
         "token" | "token revoke.id" | "token replace.id" => Is(&["token"]),
         // The second is on both sides, with an agent on the other.
-        "DELETE /api/v1/workspaces/{ws}/members/{username}.username" => Is(&["user", "both"]),
+        "DELETE /api/v1/workspaces/{ws}/members/{username}.username" | "member remove.username" => {
+            Is(&["user", "both"])
+        }
         "username" => Is(&["user"]),
         "assignee" => Is(&["agent", "agent_id", "user", "user_name", "user_id"]),
         "actor" => Is(&["agent_admin_id", "user_id"]),
-        "activity.actor" => AGENT,
+        // Of the command and of the tool: by name, whoever it is.
+        "activity.actor" | "activity.agent" => Is(&["agent", "agent_id", "user"]),
         // Of the log: any id is somebody's.
         "subject_id" => Is(&["card_id", "page_id", "comment", "agent_id", "board"]),
         "subject_type" | "kind" => Text("card"),
@@ -100,6 +103,8 @@ fn means(name: &str) -> Option<Means> {
         }
         "what" => Is(&["card_reported", "comment_reported", "page_reported"]),
         "report_abuse.comment" => Text("remark"),
+        // The other has two of its own that say "remark".
+        "comment_on_card.replaces" => Text("remark 0"),
         "reason" | "note" | "outcome" => Text("words"),
         "lost_images" => Text("1"),
 
@@ -229,6 +234,8 @@ const NEEDS: &[(&str, &str, Needs)] = {
         ("update_card", "link_page", ALONE),
         ("update_card", "unlink_page", ALONE),
         ("update_claim", "", HELD),
+        ("overview", "offset", &[("people", Json("true"))]),
+        ("agent connect", "again", &[("name", Side("agent"))]),
         ("edit_page", "", LAST),
         ("edit_page", "body", ALONE),
         ("edit_page", "replace", ALONE),

@@ -516,3 +516,33 @@ async fn an_agent_sees_what_is_left_before_it_is_refused() {
     }
     panic!("never refused");
 }
+
+/// Without a clock: nothing comes back to a count that is full, and none was used here before.
+#[test]
+fn what_one_workspace_uses_is_nothing_to_another() {
+    let w = world(Limits::default());
+    let left = |actor: &Actor, slug: &str| {
+        let of = usage::standing(&w.app, actor, slug).unwrap();
+        [of.own.writes.left, of.workspace.writes.left].map(Option::unwrap)
+    };
+    let full = [600, 3000];
+    assert_eq!(left(&w.ana, "casa"), full);
+    for _ in 0..400 {
+        let new = NewCard {
+            title: "Card".into(),
+            ..NewCard::default()
+        };
+        cards::create(&w.app, &w.ana, "casa", new).unwrap();
+    }
+    let [own, workspace] = left(&w.ana, "casa");
+    assert!(own < full[0] && workspace < full[1], "{own} {workspace}");
+    assert_eq!(left(&w.root, "loja"), full);
+    // The workspace's is shared, and one's own is not.
+    let [own, workspace] = left(&w.root, "casa");
+    assert!(own == full[0] && workspace < full[1], "{own} {workspace}");
+    // Who is not there learns nothing, not even that it is.
+    for actor in [&w.ana, &w.outsider] {
+        let refused = usage::standing(&w.app, actor, "loja");
+        assert!(matches!(refused, Err(Error::NotFound(_))));
+    }
+}
