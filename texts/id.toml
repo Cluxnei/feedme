@@ -1521,7 +1521,7 @@ id = "Dilampirkan di"
 
 [files.only_if_expected]
 en = "Only open it if you expected it from who attached it: no check finds everything."
-id = "Buka hanya jika Anda memang menunggu file ini dari pelampirnya: tidak ada pemeriksaan yang menemukan semuanya."
+id = "Buka hanya jika Anda memang menunggu file ini dari yang melampirkannya: tidak ada pemeriksaan yang menemukan semuanya."
 
 [files.saved_as]
 # {name} is the name of a file.
@@ -3455,7 +3455,7 @@ id = "Kartu dihitung sejak {date}."
 [overview.counting_is_off]
 # FEEDME_OVERVIEW is the setting that turned it off.
 en = "This instance counts nothing any more (`FEEDME_OVERVIEW`). What was counted is deleted as it gets old."
-id = "Instans ini tidak lagi menghitung apa pun (`FEEDME_OVERVIEW`). Data yang sudah dihitung dihapus setelah lama."
+id = "Instans ini tidak lagi menghitung apa pun (`FEEDME_OVERVIEW`). Data yang sudah dihitung dihapus setelah usang."
 
 [overview.past_still_counted]
 en.one = "Past work is still being counted, in {count} workspace."
@@ -3550,7 +3550,7 @@ id = "Agen di {workspace} diminta menunggu {count} kali."
 [overview.see_who_asks]
 # A link to the page of who uses the server how much.
 en = "See who asks that much"
-id = "Lihat siapa yang meminta sebanyak itu"
+id = "Lihat siapa yang mengirim permintaan sebanyak itu"
 
 [overview.who_uses_it]
 # Heading.
@@ -3585,7 +3585,7 @@ id = "Hari ini"
 [overview.in_seven_days]
 # Heading of a column.
 en = "In 7 days"
-id = "Dalam 7 hari"
+id = "7 hari terakhir"
 
 [overview.new_in_period]
 # Heading of a column.
@@ -3620,7 +3620,7 @@ id = "Paling banyak {number}, pada {day}"
 [overview.nothing_on_these_days]
 # In the place of at_most.
 en = "Nothing on these days"
-id = "Tidak ada apa pun pada hari-hari ini"
+id = "Tidak ada data pada hari-hari tersebut"
 
 [overview.chart_label]
 # For who does not see the chart: {title} is its title, {summary} is at_most.
@@ -3674,7 +3674,7 @@ id = "Sejauh mana agen baru melangkah"
 
 [overview.steps_are_of]
 en = "Of the agents created in the period, within 30 days from then."
-id = "Dari agen yang dibuat pada periode ini, dalam 30 hari sejak itu."
+id = "Dari agen yang dibuat pada periode ini, dalam 30 hari sejak dibuat."
 
 [overview.step]
 # Heading of a column.
@@ -3719,7 +3719,7 @@ id = "MCP dan baris perintah"
 [overview.what]
 # Heading of a column with the names of tools, commands and routes.
 en = "What"
-id = "Apa"
+id = "Operasi"
 
 [overview.calls]
 # Heading of a column.
@@ -3789,7 +3789,7 @@ id = "Alasan"
 [overview.times]
 # Heading of a column of numbers.
 en = "Times"
-id = "Kali"
+id = "Jumlah"
 
 [overview.clients]
 # Heading: the programs that agents connect with.
@@ -3933,12 +3933,12 @@ id = "{number}\u00a0dtk"
 [database.numbers_of]
 # {time} is when the numbers are from, as “now” or “3 min ago”. {since} is when the server started, as “2 h ago”.
 en = "Numbers from {time}. The server counts in memory since it started, {since}: a restart begins again. Statements are those of the code, with ? for each value, never what people wrote."
-id = "Angka per {time}. Server menghitung di memori sejak dijalankan, {since}: jika dimulai ulang, hitungan mulai dari awal. Statement yang tampil adalah yang ada di kode, dengan ? untuk tiap nilai, tidak pernah tulisan orang."
+id = "Angka diambil {time}. Server menghitung di memori sejak dijalankan, {since}: jika dimulai ulang, hitungan mulai dari awal. Statement yang tampil adalah yang ada di kode, dengan ? untuk tiap nilai, tidak pernah tulisan orang."
 
 [database.counting_is_off]
 # {time} is when the numbers are from, as “now”. FEEDME_WATCH_DATABASE is the name of a setting.
 en = "Sizes from {time}. Nothing else is known: counting is off (FEEDME_WATCH_DATABASE)."
-id = "Ukuran per {time}. Tidak ada data lain: penghitungan dimatikan (FEEDME_WATCH_DATABASE)."
+id = "Ukuran diambil {time}. Tidak ada data lain: penghitungan dimatikan (FEEDME_WATCH_DATABASE)."
 
 [database.what_is_wrong]
 # Heading of a list of problems, which may be empty.
@@ -4028,7 +4028,7 @@ id = "Pertumbuhan per hari"
 [database.empty_pages]
 # “It” is the file. Pages are how SQLite divides a file, not those of the wiki.
 en = "Empty pages in it"
-id = "Page kosong di dalamnya"
+id = "Halaman database yang kosong"
 
 [database.left_on_disk]
 en = "Left on the disk"
@@ -4097,7 +4097,7 @@ id = "Statement"
 [database.times]
 # Heading of a column: how many times it ran.
 en = "Times"
-id = "Kali"
+id = "Dijalankan"
 
 [database.in_all]
 # Heading of a column: how long all the times took together.
