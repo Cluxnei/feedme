@@ -897,7 +897,7 @@ id = "Disebut di"
 # A link at the end of the list under mentioned_in, if it is long: it searches for all the cards and pages that
 # mention the card.
 en = "Search for all of them"
-id = "Cari semuanya"
+id = "Cari semua penyebutan"
 
 [board.earlier_comments]
 en = "Earlier comments"
