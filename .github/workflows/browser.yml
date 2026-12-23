@@ -34,7 +34,7 @@ jobs:
           path: |
             ~/.cargo/registry
             target
-          key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-          restore-keys: cargo-${{ runner.os }}-
+          key: cargo-deps-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: cargo-deps-${{ runner.os }}-
       - run: rustup toolchain install
       - run: cargo test --locked --test browser -- --ignored --test-threads 3
