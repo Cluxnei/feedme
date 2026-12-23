@@ -341,6 +341,129 @@ fn the_database_is_its_owners_alone() {
     server.wait().unwrap();
 }
 
+/// A cron job with a wrong path would make copies of nothing, and say that all is well.
+#[test]
+fn only_init_and_restore_make_an_instance() {
+    let folder = tempfile::tempdir().unwrap();
+    let data = folder.path().join("data");
+    let database = data.join("feedme.db");
+    let to = folder.path().join("copy");
+    let run = |arguments: &[&str]| {
+        let mut command = Command::new(FEEDME);
+        command.args(["admin", "--db"]).arg(&database);
+        let output = command.args(arguments).stdin(Stdio::null()).output();
+        let output = output.unwrap();
+        let said = String::from_utf8_lossy(&output.stderr).into_owned();
+        (output.status.code(), said)
+    };
+    let create = ["create-user", "--username", "ana"];
+    let commands: [&[&str]; 9] = [
+        &["backup", "--to", to.to_str().unwrap()],
+        &["status"],
+        &["database"],
+        &["overview"],
+        &["delete-removed-files"],
+        &["split", "undo"],
+        &["split", "forget", "--yes"],
+        &["split", "check"],
+        &create,
+    ];
+    let refuses = || {
+        for arguments in commands {
+            let (code, said) = run(arguments);
+            assert_eq!(code, Some(1), "{arguments:?}: {said}");
+            for part in [data.to_str().unwrap(), "--db", "FEEDME_DB"] {
+                assert!(said.contains(part), "{arguments:?}: {said}");
+            }
+        }
+        assert!(!to.exists());
+    };
+    // The folder is not there, and then it is empty.
+    refuses();
+    assert!(!data.exists());
+    std::fs::create_dir(&data).unwrap();
+    refuses();
+    assert_eq!(std::fs::read_dir(&data).unwrap().count(), 0);
+}
+
+/// `feedme admin database | head -1`, with whoever reads gone before the first word.
+#[test]
+fn nobody_reading_is_a_quiet_end() {
+    let s = Server::new();
+    let database = s.w.dir.path().join("test.db");
+    let to = s.w.dir.path().join("copy");
+    let to = to.to_str().unwrap();
+    let admin: [&[&str]; 6] = [
+        &["database"],
+        &["database", "--json"],
+        &["status"],
+        &["overview"],
+        &["usage"],
+        &["backup", "--to", to],
+    ];
+    let mut commands = Vec::new();
+    for arguments in admin {
+        let mut command = Command::new(FEEDME);
+        command.args(["admin", "--db"]).arg(&database);
+        command.args(arguments);
+        commands.push(command);
+    }
+    for arguments in [&["completions", "bash"][..], &["--help"]] {
+        let mut command = Command::new(FEEDME);
+        command.args(arguments);
+        commands.push(command);
+    }
+    for mut command in commands {
+        // Its reading end is closed.
+        let (_, closed) = std::io::pipe().unwrap();
+        let output = command.stdout(closed).stderr(Stdio::piped()).output();
+        let output = output.unwrap();
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success() && said.is_empty(),
+            "{command:?}: {said}"
+        );
+    }
+    // What fails still says so with its code.
+    let (_, closed) = std::io::pipe().unwrap();
+    let mut command = Command::new(FEEDME);
+    command.args(["admin", "--db"]).arg(&database);
+    command.args(["backup", "--to", to]);
+    command.stdout(closed.try_clone().unwrap()).stderr(closed);
+    assert_eq!(command.status().unwrap().code(), Some(1));
+}
+
+/// The SDK told of each call in three lines, and the warnings were lost among them.
+#[test]
+fn a_call_of_mcp_that_goes_well_is_not_in_the_log() {
+    let w = World::new();
+    let token = w.agent("casa", "bot", Role::Member).token;
+    let mut server = common::server(&w.dir.path().join("test.db"), "127.0.0.1:0")
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(server.stdout.take().unwrap()).lines();
+    let first = lines.next().unwrap().unwrap();
+    let address = first.split_once("http://").unwrap().1.trim().to_owned();
+    for _ in 0..3 {
+        let call = json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": { "name": "list_cards", "arguments": {} }
+        });
+        let agent: ureq::Agent = feedme::cli::http_agent().build().into();
+        let answer = agent
+            .post(format!("http://{address}/mcp"))
+            .header("authorization", format!("Bearer {token}"))
+            .header("accept", "application/json, text/event-stream")
+            .content_type("application/json")
+            .send(call.to_string());
+        assert!(answer.unwrap().status().is_success());
+    }
+    server.kill().unwrap();
+    server.wait().unwrap();
+    let rest: Vec<String> = lines.map(|line| line.unwrap()).collect();
+    assert!(rest.is_empty(), "{rest:#?}");
+}
+
 /// Its log goes to a file or a journal: colours are for a terminal.
 #[test]
 fn the_log_has_no_colours_in_a_file() {

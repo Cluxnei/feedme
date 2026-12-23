@@ -19,7 +19,7 @@
 | `--clamav`, `--clamav-down` | `FEEDME_CLAMAV`, `FEEDME_CLAMAV_DOWN` | off, `refuse` | [An antivirus](#an-antivirus) that sees every file first |
 | `--storage` … | `FEEDME_STORAGE` … | `dir` | [Where files are](#where-files-are) |
 | `--overview` | `FEEDME_OVERVIEW` | `true` | Count [how agents use the instance](operations.md#how-the-instance-is-used), for its admins, in its `platform.db`. feedme never sends any of it anywhere. `false` counts nothing, and what was counted is deleted as it gets old. The counts of [who uses it how much](moderation.md#seeing-it) go on: the limits need them |
-| | `RUST_LOG` | `info` | Log filter |
+| | `RUST_LOG` | `info` | Log filter. With `info` alone, the lines that the MCP library writes for each call are left out: `info,rmcp=info` has them |
 
 The page that connects an agent writes this instance's address into its commands. It is the `Host` that the browser
 asked for, so a reverse proxy has to pass that on, and it is `https://` with `--secure-cookies`, or with `--trust-proxy` and an

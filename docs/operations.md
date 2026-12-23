@@ -55,6 +55,7 @@ WARN slow: SELECT … ms=412 operation="list_cards" file="workspaces/<id>.db" mo
 
 | It says | It means | What to do |
 |---|---|---|
+| The workspace … does not open | Its file is damaged or gone. Nobody can use it, and the others go on. What needs attention at `/admin/overview` has it too. Damage in the middle of a file may only show in `feedme admin status`, which reads all of each | [Put its file back](#a-workspace-that-does-not-open) |
 | The disk will be full in *n* days | At the pace of the last weeks, 30 days or fewer are left. It takes three days of sizes to tell | Give it more room, or [delete what else is there](#backups-and-restoring), such as old backups. Attached files may be what grows: `feedme admin usage` has the size of each workspace |
 | The disk is almost full | Less than 500 MB is left. With none, nothing can be saved | The same, today |
 | The write-ahead log does not shrink | Changes to a database go to the `-wal` file beside it first, which starts over at about 4 MB, once nobody reads an older state. At 64 MB, something has been reading all along | Look for another program with the file open: a copy being made, a database viewer. If there is none, restart feedme, which empties it |
@@ -167,7 +168,8 @@ cp -r data/files /backups/2027-01-31/            # not needed with files in S3
 
 Never copy the databases while the server runs: a change may still be in the `-wal` beside a file. `backup` takes each
 as it is at one moment, `platform.db` first, and checks it. One workspace whose file is damaged does not stop the
-others: the command names it and exits with 1. If `cp` says that a file in `files` is not there any more, it was an upload on
+others: the command names it and exits with 1. So does one that finds no feedme in the folder of `--db` or `FEEDME_DB`, which
+is `data/` where it is run: only `admin init` and `admin restore` make something where there is nothing. If `cp` says that a file in `files` is not there any more, it was an upload on
 its way, and the backup is whole.
 
 To go back to it, stop the server, and:
@@ -194,8 +196,16 @@ sqlite3 -readonly data/workspaces/<id>.db "SELECT key, title FROM cards LIMIT 10
 2.0.0 keeps each workspace in a file of its own, where 1.x had one database for everything. The first start converts it:
 there is nothing to run and nothing changes for people and agents, whose addresses, sessions, tokens and ids stay.
 
-1. **Try it on a backup**, some day before: `feedme admin split check backup.db`, with the binary of 2.0.0. It makes the whole
-   conversion beside that file, compares every row, prints how many there are, and deletes what it made.
+1. **Try it on a backup**, some day before. 1.x has no command that makes one, but `sqlite3` does, while 1.x runs. The check is
+   done by the binary of 2.x, which makes the whole conversion beside the copy, compares every row, prints how many
+   there are, and deletes what it made:
+
+   ```sh
+   sqlite3 data/feedme.db ".backup backup.db"     # never cp: a change may still be in the -wal beside it
+   feedme admin split check backup.db
+   ```
+
+   With `feedme-ctl`, `bin/feedme-ctl backup` of 1.x makes one in `backups/`: `gunzip -c backups/daily-….db.gz > backup.db`.
 2. **See that there is room**: three times the size of `feedme.db` free where it is. Otherwise 2.0.0 does not start, and says
    how much it wants.
 3. **Stop 1.x and start 2.0.0.** It does not convert a database that something else has open. A large one takes a while,
@@ -237,7 +247,10 @@ bin/feedme-ctl deploy --allow-downgrade 1.2.0 <image>@sha256:<digest>
 ```
 
 **When you are sure**, `feedme admin split forget` deletes `feedme.v1.db` and `split.tmp`, a copy that the conversion worked on.
-It says what it deletes, and asks. Until then they take twice the size of the old database.
+After having gone back and converted again, there is more: a `feedme.v1-2.db` for each time, and the folders `undone`, `undone-2`…,
+which have what 2.x had. It says what it deletes, with the sizes, and asks. Until then they take twice the size of the old
+database, or more. What only has such a name, and nothing shows that feedme made it, such as a copy of your own, is named
+and stays.
 
 ### A workspace that does not open
 
@@ -813,11 +826,13 @@ losing the bucket: turn on versioning or replication in the service, or copy it 
 `feedme admin copy-files --from s3 --to dir --files-dir …`. Never let two instances share a bucket and prefix if one
 has a copy of the other's database, a rehearsal say: each would delete files that only the other knows.
 
-What files take now, by workspace:
+What files take now, by workspace. Each has its own database, so this asks one after the other, in the folder with
+`platform.db` and `workspaces/`. It prints the slug, how many files there are, and their MB:
 
-```sql
-SELECT w.slug, count(*), sum(a.size) / 1048576 AS mb
-FROM attachments a JOIN workspaces w ON w.id = a.workspace_id GROUP BY w.slug;
+```sh
+sqlite3 -readonly platform.db "SELECT id, slug FROM workspaces" | while IFS='|' read -r id slug; do
+  sqlite3 -readonly "workspaces/$id.db" "SELECT '$slug', count(*), coalesce(sum(size), 0) / 1048576 FROM attachments"
+done
 ```
 
 On a new server: steps 3 and 4 with the version in the backup's name, or a later one; then restore.

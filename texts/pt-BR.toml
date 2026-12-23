@@ -2415,6 +2415,10 @@ pt-BR = "Essa não é a sua senha. Nada foi alterado."
 en = "The end has to be a day to come, and a ban has none: leave it empty."
 pt-BR = "O fim precisa ser um dia futuro, e um banimento não tem fim: deixe em branco."
 
+[admin.end_is_past]
+en = "The end has to be a day to come. Leave it empty for no end."
+pt-BR = "O fim precisa ser um dia futuro. Deixe em branco para não ter fim."
+
 [admin.write_reason_and_note_on]
 en = "Write the reason and the note on one line each, of up to {reason_max}\u00a0characters."
 pt-BR = "Escreva o motivo e a nota em uma linha cada, de até {reason_max}\u00a0caracteres."
@@ -3761,6 +3765,14 @@ pt-BR = "O que está errado"
 [database.nothing_wrong]
 en = "Nothing that asks for anything."
 pt-BR = "Nada que peça alguma coisa."
+
+[database.workspace_does_not_open]
+en = "The workspace {workspace} does not open."
+pt-BR = "O workspace {workspace} não abre."
+
+[database.put_its_file_back]
+en = "Nobody can use it, and the others go on. With feedme stopped, put its file back from a backup."
+pt-BR = "Ninguém consegue usá-lo, e os outros continuam. Com o feedme parado, coloque de volta o arquivo dele a partir de um backup."
 
 [database.disk_will_be_full]
 en.one = "The disk will be full in {count}\u00a0day."

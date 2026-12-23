@@ -82,6 +82,12 @@ pub struct File {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "what")]
 pub enum Warning {
+    /// A workspace's, by its slug. The others go on.
+    DoesNotOpen {
+        file: String,
+        workspace: String,
+        why: String,
+    },
     DiskFull {
         file: String,
         days: i64,
@@ -196,10 +202,11 @@ impl Warning {
     /// The most urgent first.
     fn order(&self) -> u8 {
         match self {
-            Self::DiskFull { .. } | Self::DiskLow { .. } => 0,
-            Self::LogLarge { .. } | Self::WritersWait { .. } => 1,
-            Self::BecameSlow { .. } => 2,
-            Self::FreePages { .. } => 3,
+            Self::DoesNotOpen { .. } => 0,
+            Self::DiskFull { .. } | Self::DiskLow { .. } => 1,
+            Self::LogLarge { .. } | Self::WritersWait { .. } => 2,
+            Self::BecameSlow { .. } => 3,
+            Self::FreePages { .. } => 4,
         }
     }
 
@@ -207,7 +214,8 @@ impl Warning {
     pub fn file(&self) -> Option<&str> {
         match self {
             Self::DiskFull { .. } | Self::DiskLow { .. } | Self::BecameSlow { .. } => None,
-            Self::LogLarge { file, .. }
+            Self::DoesNotOpen { file, .. }
+            | Self::LogLarge { file, .. }
             | Self::WritersWait { file, .. }
             | Self::FreePages { file, .. } => Some(file),
         }
@@ -248,11 +256,21 @@ fn take(app: &App) -> Result<Report> {
     let mut statements = merged(counted.values());
     let folder = app.home().folder();
     let disk_free = os::free_space(&folder).ok();
-    let mut files = Vec::new();
+    let (mut files, mut found) = (Vec::new(), Vec::new());
     for (name, workspace) in all_files(app)? {
-        // One that does not open has its size, and is told of by `feedme admin status`.
         let id = workspace.as_ref().map(|[id, _]| id.as_str());
-        let pages = pages(app, &name, id).unwrap_or_default();
+        let pages = pages(app, &name, id);
+        if let (Err(error), Some([_, slug])) = (&pages, &workspace)
+            && let Some(why) = upkeep::why_closed(error)
+        {
+            found.push(Warning::DoesNotOpen {
+                file: name.clone(),
+                workspace: slug.clone(),
+                why,
+            });
+        }
+        // One that does not open still has its size.
+        let pages = pages.unwrap_or_default();
         let mut facts = facts(&folder.join(&name), pages, growth.get(&name));
         facts.disk_free = disk_free;
         if name == FILE {
@@ -265,7 +283,7 @@ fn take(app: &App) -> Result<Report> {
     for (name, one) in counted {
         files.push(file(name, None, Facts::default(), Some(one)));
     }
-    let warnings = warnings(&files, slower(&statements));
+    found.extend(warnings(&files, slower(&statements)));
     statements.sort_by_key(|statement| std::cmp::Reverse(statement.time.total_ns));
     let (statement_count, file_count) = (statements.len(), files.len());
     statements.truncate(STATEMENTS);
@@ -274,7 +292,7 @@ fn take(app: &App) -> Result<Report> {
         since: app.watches().since.0,
         slow_ms: settings.slow.map(|slow| slow.as_millis() as u64),
         counting: settings.on,
-        warnings,
+        warnings: found,
         files: worst(files),
         file_count,
         statements,

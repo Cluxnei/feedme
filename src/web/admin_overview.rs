@@ -167,6 +167,12 @@ fn one(lang: Language, found: &Attention) -> Html {
         html! { @if let Some(before) = before { (before) " " } }
     };
     match found {
+        Attention::Closed { workspace: slug } => {
+            html! {
+                p { (say_html!(lang, database::workspace_does_not_open, workspace = workspace(slug))) }
+                p.hint { (say!(lang, database::put_its_file_back)) }
+            }
+        }
         Attention::Failing {
             surface: on,
             operation,

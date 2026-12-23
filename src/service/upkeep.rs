@@ -198,6 +198,25 @@ pub(super) fn active(app: &App) -> Result<Vec<String>> {
     app.platform_read(|db| query_all(db, sql, [], |row| row.get(0)))
 }
 
+/// Why a file does not open, if that is what an error says: one that is busy does.
+pub(super) fn why_closed(error: &Error) -> Option<String> {
+    match error {
+        Error::Internal(cause) | Error::WorkspaceUnavailable(cause) => Some(format!("{cause:#}")),
+        _ => None,
+    }
+}
+
+/// The slugs of the workspaces that do not open. Each is only looked at if something was written to it since
+/// (`look`): `status` checks all that is in them.
+pub(super) fn closed(app: &App) -> Result<Vec<String>> {
+    let sql = "SELECT id, slug FROM workspaces WHERE state = 'active' ORDER BY slug";
+    let all: Vec<(String, String)> =
+        app.platform_read(|db| query_all(db, sql, [], |row| Ok((row.get(0)?, row.get(1)?))))?;
+    let is_closed = |id: &str| look(app, id).is_err_and(|error| why_closed(&error).is_some());
+    let closed = all.into_iter().filter(|(id, _)| is_closed(id));
+    Ok(closed.map(|(_, slug)| slug).collect())
+}
+
 /// What there is to see to, for whoever runs the server.
 #[derive(Debug, serde::Serialize)]
 pub struct Status {
@@ -223,10 +242,7 @@ pub fn status(app: &App) -> Result<Status> {
         let why = match sound {
             Ok(answer) if answer == "ok" => continue,
             Ok(problem) => problem,
-            Err(Error::Internal(cause) | Error::WorkspaceUnavailable(cause)) => {
-                format!("{cause:#}")
-            }
-            Err(error) => error.to_string(),
+            Err(error) => why_closed(&error).unwrap_or_else(|| error.to_string()),
         };
         closed.push((slug.clone(), why));
     }

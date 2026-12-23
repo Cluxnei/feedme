@@ -795,7 +795,7 @@ fn furnish(w: &World) -> Vec<String> {
     }
     for query in [
         String::new(),
-        "?missing=true".into(),
+        "?missing=zz".into(),
         "?removed=1".into(),
         "?removed=2".into(),
         format!("/{}", id(0)),

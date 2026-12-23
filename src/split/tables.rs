@@ -283,6 +283,8 @@ pub fn tally_platform(
     numbered: bool,
 ) -> Result<()> {
     for Moved { table, to } in MOVED {
+        // Those of the workspaces too, which have no rows if there are none.
+        let tally = tallies.entry(table).or_default();
         let list = compared(table, &columns[*table], numbered);
         let sql = match to {
             To::Platform => format!("SELECT {} FROM {table}", list.join(", ")),
@@ -292,7 +294,7 @@ pub fn tally_platform(
             }
             To::Workspace(_) => continue,
         };
-        tallies.entry(table).or_default().count(platform, &sql)?;
+        tally.count(platform, &sql)?;
     }
     Ok(())
 }

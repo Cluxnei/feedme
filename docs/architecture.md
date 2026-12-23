@@ -201,7 +201,9 @@ damaged files are not its fault, and no other version would open them. A file fr
 
 The database may be in a folder with other things in it. feedme deletes, or moves into, only a folder with a file of its own
 in it that says so (`db/ours.rs`), or an empty one, and refuses otherwise with nothing changed. So does a new instance beside a
-`workspaces` that is somebody else's, and so do `undo`, `restore` and `forget`.
+`workspaces` that is somebody else's, and so do `undo`, `restore` and `forget`. Of the old databases, `forget` deletes those that a
+`platform.db` says it was made of, the one in use or one in a folder `undone` of ours: by name, and by the time to the
+millisecond at which each migration was applied. The others it only names.
 
 Nothing is deleted. Ids stay, those of events included: a client goes on from the last id that it saw. From then on each
 workspace counts its events for itself, so two may have the same id, in different files.

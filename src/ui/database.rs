@@ -40,6 +40,14 @@ fn ours(what: &str) -> Html {
 
 fn warning(lang: Language, warning: &Warning) -> Html {
     let (what, then) = match warning {
+        Warning::DoesNotOpen { workspace, .. } => (
+            say!(
+                lang,
+                database::workspace_does_not_open,
+                workspace = workspace
+            ),
+            say!(lang, database::put_its_file_back).into(),
+        ),
         Warning::DiskFull { days, free, .. } => (
             say!(lang, database::disk_will_be_full, count = *days),
             say!(lang, database::disk_at_this_pace, size = bytes(lang, *free)),
@@ -73,6 +81,7 @@ fn warning(lang: Language, warning: &Warning) -> Html {
     html! { li {
         strong { (what) } " " (then)
         @if let Warning::BecameSlow { sql, .. } = warning { " " (ours(sql)) }
+        @if let Warning::DoesNotOpen { why, .. } = warning { " " (ours(why)) }
         @if let Some(file) = warning.file() { " " (ours(file)) }
     } }
 }

@@ -775,6 +775,29 @@ async fn an_admin_suspends_and_reinstates_on_the_web() {
     assert!(no_token.status().is_client_error());
     let (status, html) = post("/admin/users/root", &filled("suspend", PASSWORD)).await;
     assert!(status == 409 && html.contains("cannot suspend yourself"));
+    // Each refusal is about what was wrong.
+    w.agent("casa", "bot", Role::Member);
+    for (path, action, field, typed, says, not) in [
+        (ana, "suspend", 1, " ", "Say why", "characters"),
+        (ana, "suspend", 3, "2020-01-31", "a day to come", "a ban"),
+        (
+            "/admin/agents/casa/bot",
+            "suspend",
+            3,
+            "2020-01-31",
+            "a day to come",
+            "a ban",
+        ),
+        (ana, "ban", 3, "2999-01-31", "a ban has none", "Leave it"),
+    ] {
+        let mut form = filled(action, PASSWORD);
+        form[field].1 = typed;
+        let (status, html) = post(path, &form).await;
+        let (_, said) = html.split_once("role=\"alert\"").expect("a refusal");
+        let said = said.split("</p>").next().unwrap();
+        assert!(status == 422 && said.contains(says), "{typed}: {said}");
+        assert!(!said.contains(not), "{typed}: {said}");
+    }
     assert_eq!(w.count("SELECT count(*) FROM audit"), 0);
 
     assert_eq!(post(ana, &filled("suspend", PASSWORD)).await.0, 303);
