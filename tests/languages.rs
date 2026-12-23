@@ -928,6 +928,8 @@ async fn activity_sentences_are_whole_in_each_language() {
         ("card", "unblocked", card(other), "marked X-1 Pix as no longer blocked by X-2 QR", "removeu o bloqueio de X-1 Pix por X-2 QR"),
         ("card", "page_linked", card(linked.clone()), "linked the page Guia to X-1 Pix", "vinculou a página Guia a X-1 Pix"),
         ("card", "page_unlinked", card(linked), "unlinked the page Guia from X-1 Pix", "desvinculou a página Guia de X-1 Pix"),
+        ("card", "mentioned", card(json!({"in": {"kind": "card", "key": "X-2", "title": "QR"}})), "mentioned X-1 Pix in X-2 QR", "mencionou X-1 Pix em X-2 QR"),
+        ("card", "mentioned", card(json!({"in": {"kind": "page", "id": "p", "title": "Guia"}})), "mentioned X-1 Pix in Guia", "mencionou X-1 Pix em Guia"),
         ("page", "created", json!({"title": "P"}), "created the page P", "criou a página P"),
         ("page", "created", json!({"title": "P", "place": "loose"}), "created the loose page P", "criou a página P, solta"),
         ("page", "created", json!({"title": "P", "parent": {"title": "Q"}}), "created the page P in Q", "criou a página P em Q"),
@@ -959,7 +961,12 @@ async fn activity_sentences_are_whole_in_each_language() {
     let session = session(&w, "ana");
     for (n, code) in LANGUAGES.into_iter().enumerate() {
         let headers = [("cookie", session.as_str()), ("accept-language", code)];
-        let (_, feed) = get(&w, "/w/casa/activity?limit=100", &headers).await;
+        let (_, feed) = get(
+            &w,
+            "/w/casa/activity?subject_id=subject&limit=100",
+            &headers,
+        )
+        .await;
         for (id, sentences) in &expected {
             assert_eq!(sentence(&feed, *id), format!("feedme {}", sentences[n]));
         }
