@@ -77,14 +77,20 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   nothing builds. Any other language is offered once it has those of `texts/required.txt`, and says in English what
   it lacks ([Translating](translating.md)). A translation is data: its markup is held to the English, and escaped.
   A workspace has a language too, any of those, which only names the columns that its new boards start with.
-- **Content is untrusted.** Agents write it, so markdown is sanitized, images from elsewhere become links, and
-  the content security policy allows no inline script and no third-party request.
+- **Content is untrusted.** Agents write it, so markdown is sanitized, images from elsewhere become links, code
+  and formulas are drawn on the server (`src/ui/markdown/`) with no script or style of their own,
+  diagrams are drawn apart from the page (below), and the content security policy allows no inline script and no third-party request.
 - **A file has one way in, `attachments::store`, which looks at it first.** `kinds` tells the type and what
   there is to say against it, with a parser of our own for each container (`archives`, `compound`, `pdf`): they read what
   an attacker wrote, so each has a limit on files, bytes, memory and depth, refuses what two programs could read in two
   ways, and is tried with changed files in `tests/file_checks/fuzz.rs`. `rules` has the words and what an instance decides;
   `scanner` asks an antivirus. A file keeps the version of the checks that saw it (`kinds::VERSION`): one more, and
   `checking` looks at the old ones again.
+- **Diagrams are drawn in the reader's browser, by mermaid, in a frame that has nothing.** The library is in the binary
+  (`assets/vendor/`, with its version and checksum), and only a page with a diagram loads it. `assets/diagram/draw.js`
+  sends the text to a sandboxed frame without an origin, whose own policy allows no request, and shows the drawing in a
+  second one, which only has a picture. The page never takes markup from either. A drawing that takes over 8 seconds is
+  given up along with its frame. A renderer in Rust was tried, and would have added about 33 MB to the binary.
 - **Attached files are in a store beside the database** (`src/store`): a directory by default, so that self-hosting
   stays one binary, or a bucket of any service that speaks S3's protocol. The database has what is known about them,
   and the objects are named by ids alone, `workspace/attachment`, so a workspace's files are one prefix. No call to

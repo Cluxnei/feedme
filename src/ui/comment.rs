@@ -130,8 +130,8 @@ pub fn samples(lang: Language) -> Vec<Sample> {
     vec![(
         say!(lang, design::comment),
         html! {
-            (comment(lang, "1", &by(Who::Human("Ana Lima")), markdown(say!(lang, design::can_count_per_address_and)), ago(12), false, Some("#")))
-            (comment(lang, "2", &by(Who::Agent("codex-api")), markdown(say!(lang, design::yes_this_how_throttle_rs)), ago(4), true, None))
+            (comment(lang, "1", &by(Who::Human("Ana Lima")), markdown(lang, say!(lang, design::can_count_per_address_and)), ago(12), false, Some("#")))
+            (comment(lang, "2", &by(Who::Agent("codex-api")), markdown(lang, say!(lang, design::yes_this_how_throttle_rs)), ago(4), true, None))
             (comment_form(lang, &form(false)))
             fieldset.bare disabled { (comment_form(lang, &form(true))) }
         },

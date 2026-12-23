@@ -147,21 +147,34 @@ fn chromedriver() -> PathBuf {
     folder.unwrap_or_default().join("chromedriver")
 }
 
+/// ChromeDriver and its port, unless it ended without one.
+fn start_driver() -> Option<(Child, u16)> {
+    let mut driver = Command::new(chromedriver())
+        .arg("--port=0")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("these tests need ChromeDriver: see the top of tests/browser.rs");
+    let mut lines = BufReader::new(driver.stdout.take().unwrap()).lines();
+    let port = lines.by_ref().map(Result::unwrap).find_map(|line| {
+        let (_, port) = line.split_once("started successfully on port ")?;
+        port.trim_end_matches('.').parse::<u16>().ok()
+    });
+    let Some(port) = port else {
+        driver.wait().unwrap();
+        return None;
+    };
+    std::thread::spawn(move || lines.for_each(drop));
+    Some((driver, port))
+}
+
 impl Browser {
     fn new() -> Self {
-        let mut driver = Command::new(chromedriver())
-            .arg("--port=0")
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("these tests need ChromeDriver: see the top of tests/browser.rs");
-        let mut lines = BufReader::new(driver.stdout.take().unwrap()).lines();
-        let port = lines.by_ref().map(Result::unwrap).find_map(|line| {
-            let (_, port) = line.split_once("started successfully on port ")?;
-            port.trim_end_matches('.').parse::<u16>().ok()
-        });
-        std::thread::spawn(move || lines.for_each(drop));
-        let root = format!("http://127.0.0.1:{}", port.expect("ChromeDriver's port"));
+        // It takes a port that is free in IPv6, and ends if IPv4 has it in use: then another one is.
+        let (driver, port) = (0..20)
+            .find_map(|_| start_driver())
+            .expect("ChromeDriver's port");
+        let root = format!("http://127.0.0.1:{port}");
         let options = json!({
             "args": [
                 "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
@@ -1038,6 +1051,28 @@ fn images_are_pasted_dropped_and_looked_at() {
         "the image",
         "document.querySelector('.viewer[open] img')?.naturalWidth === 1",
     );
+    // Nothing of the window was on the page before.
+    assert!(browser.holds("document.activeElement.matches('.viewer .stage')"));
+    let level = "document.querySelector('.viewer output').textContent";
+    assert_eq!(browser.see(level), "100%");
+    browser.press("+");
+    assert_eq!(browser.see(level), "125%");
+    browser.press("-");
+    browser.press("-");
+    assert_eq!(browser.see(level), "80%");
+    browser.press("0");
+    assert_eq!(browser.see(level), "100%");
+    // One pixel, 8 times as large, is still in the middle, and larger than the window it can be moved.
+    let places = "(() => { const [a, b] = ['.stage', '.stage img'].map((css) =>
+        document.querySelector(`.viewer ${css}`).getBoundingClientRect());
+        return Math.abs(a.left + a.width / 2 - b.left - b.width / 2) < 1; })()";
+    for _ in 0..12 {
+        browser.press("+");
+    }
+    assert_eq!(browser.see(level), "800%");
+    assert!(browser.holds(places));
+    browser.click(".viewer [data-do=fit]");
+    assert_eq!(browser.see(level), "100%");
     // An update meanwhile replaces the link that it came from: the focus goes back to the one in
     // its place, and not to the same image in the list of files, further up.
     browser.run("window.link = document.querySelector('.comment a[data-image]')");
@@ -1149,6 +1184,332 @@ fn a_long_line_stays_where_it_was_read_while_an_agent_comments() {
         ),
         json!([0, 300, 200])
     );
+}
+
+/// Pictures of two sizes: one that is moved and zoomed, and a tall one, which opens as wide as it is.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_large_image_is_moved_and_a_tall_one_is_read_from_its_top() {
+    let site = Site::new();
+    let (key, _) = site.card("Large");
+    let browser = Browser::of(&site);
+    browser.follow(&site.url(&format!("/w/casa/cards/{key}")));
+    // The viewer takes any link that says it is an image.
+    browser.run(
+        "window.show = async (width, height) => {
+            const canvas = new OffscreenCanvas(width, height);
+            canvas.getContext('2d').fillRect(0, 0, width, height);
+            const link = document.createElement('a');
+            Object.assign(link, { href: '/assets/favicon.svg', textContent: 'x' });
+            link.dataset.image = 'made.png';
+            document.querySelector('main').append(link);
+            link.click();
+            while (!document.querySelector('.viewer[open]')) await new Promise(requestAnimationFrame);
+            const image = document.querySelector('.viewer img');
+            Object.defineProperties(image, { naturalWidth: { value: width, configurable: true },
+                naturalHeight: { value: height, configurable: true } });
+            await image.onload();
+            window.shown = true;
+        };
+        window.stage = () => document.querySelector('.viewer .stage').getBoundingClientRect();
+        window.picture = () => document.querySelector('.viewer .stage img').getBoundingClientRect();
+        window.turn = (deltaY, more) => document.querySelector('.viewer .stage').dispatchEvent(
+            new WheelEvent('wheel', { deltaY, clientX: innerWidth / 2, clientY: innerHeight / 2,
+                bubbles: true, cancelable: true, ...more }));
+        show(4000, 3000);",
+    );
+    browser.wait("the image", "window.shown");
+    assert!(
+        browser.holds("picture().height <= stage().height && picture().width <= stage().width")
+    );
+    browser.run("window.was = picture().width; turn(-500)");
+    assert!(browser.holds("picture().width > was * 2"));
+    // It follows the pointer, and never leaves a gap at the edge.
+    browser.run(
+        "window.x = picture().left;
+         const box = document.querySelector('.viewer .stage');
+         box.setPointerCapture = () => {};
+         const at = (type, clientX) => box.dispatchEvent(new PointerEvent(type,
+            { pointerId: 1, clientX, clientY: 300, bubbles: true }));
+         at('pointerdown', 300); at('pointermove', 260);
+         window.moved = picture().left - x;
+         at('pointermove', 9000); at('pointerup', 9000);",
+    );
+    assert_eq!(browser.see("Math.round(moved)"), -40);
+    assert!(browser.holds("Math.abs(picture().left - stage().left) < 1"));
+    browser.press("0");
+    browser.press("+");
+    // Two fingers that part.
+    browser.run(
+        "window.was = picture().width;
+         const box = document.querySelector('.viewer .stage');
+         const at = (type, pointerId, clientX) => box.dispatchEvent(new PointerEvent(type,
+            { pointerId, clientX, clientY: 300, bubbles: true }));
+         at('pointerdown', 1, 300); at('pointerdown', 2, 400); at('pointermove', 2, 500);
+         at('pointerup', 1, 300); at('pointerup', 2, 500);",
+    );
+    assert!(browser.holds("Math.abs(picture().width / was - 2) < 0.01"));
+    browser.press(ESCAPE);
+    browser.wait("the end", "!document.querySelector('.viewer[open]')");
+
+    browser.run("window.shown = false; show(800, 9000)");
+    browser.wait("the tall one", "window.shown");
+    assert!(browser.holds("picture().width > 600 && Math.abs(picture().top - stage().top) < 1"));
+    browser.run("window.was = picture().width; turn(300)");
+    assert!(
+        browser.holds("picture().width === was && Math.abs(picture().top - stage().top + 300) < 1")
+    );
+    browser.run("turn(-100, { ctrlKey: true })");
+    assert!(browser.holds("picture().width > was"));
+}
+
+// ---- Diagrams ----
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_diagram_is_drawn_apart_from_the_page_and_opens_larger() {
+    let site = Site::new();
+    let (key, _) = site.card("Diagrams");
+    let browser = Browser::of(&site);
+    browser.follow(&site.url(&format!("/w/casa/cards/{key}")));
+    browser.wait(
+        "the stream",
+        "document.documentElement.dataset.stream === 'on'",
+    );
+    // A page without diagrams, images or marks has nothing of theirs.
+    let extra = "performance.getEntriesByType('resource').map((one) => one.name)
+        .filter((name) => /draw|view|rich|mermaid|diagram/.test(name)).length";
+    assert_eq!(browser.see(extra), 0);
+
+    // One comes with a live update, and draws.
+    site.comment(
+        &key,
+        "```mermaid\nflowchart LR\n  A[Start] --> B{Ready?}\n  B -- yes --> C[Go]\n```",
+    );
+    browser.wait(
+        "the drawing",
+        "document.querySelector('.drawing iframe')?.offsetHeight > 20",
+    );
+    assert!(browser.holds("!document.querySelector('.diagram details').open"));
+    // Neither frame can be reached from the page, nor the page from it.
+    assert!(browser.holds(
+        "[...document.querySelectorAll('iframe')].every((one) => one.contentDocument === null
+            && one.getAttribute('sandbox') === 'allow-scripts')"
+    ));
+
+    // It has its colours, which only a look inside of the frame tells.
+    let frame = browser.see("document.querySelector('.drawing iframe')");
+    browser.post("frame", &json!({ "id": frame }));
+    browser.wait("the colours", "document.querySelector('.node')");
+    assert!(browser.holds(
+        "[...document.querySelectorAll('.node :is(rect, polygon, path)')].some((one) =>
+            !['none', 'rgb(0, 0, 0)'].includes(getComputedStyle(one).fill))"
+    ));
+    browser.post("frame", &json!({ "id": null }));
+
+    // A broken one is its text, with what is wrong in a line.
+    site.comment(
+        &key,
+        "```mermaid\nflowchart TD\n  A --> B\n  B -->|oops C\n```",
+    );
+    browser.wait(
+        "what is wrong",
+        "document.querySelector('.failed')?.textContent.includes('Error at line 3')",
+    );
+    assert!(
+        browser
+            .holds("document.querySelector('.failed').parentElement.querySelector('details').open")
+    );
+    assert!(browser.holds("!document.querySelector('.failed').textContent.includes('\\n')"));
+    // The first is still there after that update, without being asked for again.
+    browser.wait(
+        "the first again",
+        "document.querySelectorAll('.drawing iframe').length === 1",
+    );
+
+    browser.click(".diagram .larger");
+    browser.wait(
+        "the viewer",
+        "document.querySelector('.viewer[open] .stage iframe')?.offsetWidth > 100",
+    );
+    browser.run("window.was = document.querySelector('.viewer .stage iframe').offsetWidth");
+    browser.press("+");
+    assert!(browser.holds("document.querySelector('.viewer .stage iframe').offsetWidth > was"));
+    site.comment(&key, "meanwhile");
+    browser.wait(
+        "the update",
+        "document.querySelectorAll('.comment').length === 3",
+    );
+    browser.press(ESCAPE);
+    browser.wait("the end", "!document.querySelector('.viewer[open]')");
+    browser.wait(
+        "the focus",
+        "document.activeElement.matches('.diagram .larger')",
+    );
+    assert!(browser.holds("!document.querySelector('.viewer iframe')"));
+}
+
+/// The addresses in a text are its own: they move when it changes, and what is read, open or drawn does not.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn what_is_read_in_a_text_stays_when_the_text_changes() {
+    let site = Site::new();
+    let words = "Words to read.\n\n".repeat(12);
+    let code = |name: &str| format!("```\n{}```\n\n", format!("{name}\n").repeat(60));
+    let drawn = |name: &str| format!("```mermaid\nflowchart TD\n  A --> {name}\n```\n\n");
+    let body = format!(
+        "{}{}## Notes\n\n{words}## 2026: what is next?\n\n{words}## Notes\n\n{words}See[^1].\n\n[^1]: Small.",
+        code("kept"),
+        drawn("Kept")
+    );
+    let page = site.agent("POST", "/pages", json!({ "title": "Plan", "body": body }));
+    let version = page["version"].as_i64().unwrap();
+    let browser = Browser::of(&site);
+    browser.follow(&site.url("/w/casa/pages/plan"));
+    browser.wait(
+        "the drawing",
+        "document.querySelector('.drawing iframe')?.offsetHeight > 20",
+    );
+    browser.click(".markdown .long summary");
+    // Of the drawing, the frame itself is what must stay: one that leaves the page starts again.
+    browser.run(
+        "window.kept = document.querySelector('.drawing iframe');
+         window.loads = 0;
+         kept.addEventListener('load', () => loads++);
+         window.fresh = [];
+         new MutationObserver((all) => {
+            for (const { addedNodes } of all) for (const node of addedNodes) {
+                if (node.querySelectorAll) fresh.push(...node.querySelectorAll('.markdown .is-new'));
+            }
+         }).observe(document.querySelector('main'), { childList: true, subtree: true });",
+    );
+    let read = "[id=\"2026-what-is-next\"]";
+    scroll_to(&browser, read, 200);
+
+    // Before all of it: another block of code, another diagram and another heading that says the same.
+    let more = format!("## Notes\n\n{words}{}{}{body}", code("new"), drawn("New"));
+    let edit = json!({ "body": more, "base_version": version });
+    site.agent("PATCH", "/pages/plan", edit);
+    browser.wait(
+        "the other drawing",
+        "document.querySelectorAll('.drawing iframe').length === 2",
+    );
+    let now = top_of(&browser, read);
+    assert!((now - 200.0).abs() < 2.0, "at {now}");
+    assert_eq!(browser.see("fresh.length"), 0);
+    assert!(browser.holds("kept.isConnected && loads === 0"));
+    assert!(browser.holds("document.querySelectorAll('.drawing iframe')[1] === kept"));
+    assert_eq!(
+        browser.see("[...document.querySelectorAll('.long details')].map((one) => one.open)"),
+        json!([false, true])
+    );
+    // The addresses lead where they say, the numbered ones too.
+    for (address, text) in [("notes-3", "Notes"), ("2026-what-is-next", "2026")] {
+        browser.run(&format!("location.hash = '#{address}'"));
+        assert!(browser.holds(&format!(
+            "document.querySelector(':target').closest('h2').textContent.startsWith('{text}')"
+        )));
+    }
+    assert!(
+        browser
+            .holds("(location.hash = '#fn:1') && document.querySelector('li > :target') !== null")
+    );
+
+    // In a comment, with an answer that comes while it is read.
+    let (key, _) = site.card("Talked about");
+    site.comment(&key, &format!("First.\n\n{words}"));
+    site.comment(
+        &key,
+        &format!("## 1st: why?\n\n{words}## Notes\n\n{words}## Notes\n\n{words}"),
+    );
+    browser.follow(&site.url(&format!("/w/casa/cards/{key}")));
+    browser.wait(
+        "the stream",
+        "document.documentElement.dataset.stream === 'on'",
+    );
+    let read = ".comment h2[id$=\"-1st-why\"]";
+    scroll_to(&browser, read, 250);
+    let description = json!({ "description": format!("## Notes\n\n{words}{words}") });
+    site.agent("PATCH", &format!("/cards/{key}"), description);
+    site.comment(&key, "## An answer\n\nYes.");
+    browser.wait(
+        "the answer",
+        "document.querySelectorAll('.comment').length === 3",
+    );
+    browser.wait("the description", "document.querySelector('#notes')");
+    let now = top_of(&browser, read);
+    assert!((now - 250.0).abs() < 2.0, "in a comment: at {now}");
+    // The comment is new, and nothing in it.
+    assert!(browser.holds("!document.querySelector('.markdown .is-new')"));
+    assert!(browser.holds("document.querySelector('.comment:last-of-type, .comment:last-child').closest('.is-new') !== null"));
+}
+
+/// Whatever a diagram asks for, nobody hears of it, and the page goes on.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_hostile_diagram_reaches_nobody() {
+    let site = Site::new();
+    let (key, _) = site.card("Hostile");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let evil = format!("http://{}", listener.local_addr().unwrap());
+    let branches: String = (0..1500).map(|i| format!("  n{i}\n")).collect();
+    let many = |name: &str| {
+        (0..300)
+            .map(|i| format!("{name}{i}"))
+            .collect::<Vec<_>>()
+            .join(" & ")
+    };
+    let diagrams = [
+        format!(
+            "%%{{init: {{\"securityLevel\": \"loose\", \"themeCSS\": \"@import url({evil}/a.css); * {{ background: url({evil}/b) }}\"}}}}%%\nflowchart LR\n  A --> B"
+        ),
+        format!(
+            "flowchart LR\n  A[\"<img src='{evil}/c.png' onerror='top.hit = 1'>\"] --> B[\"<script>top.hit = 1</script>b\"]"
+        ),
+        format!("flowchart LR\n  A --> C@{{ img: \"{evil}/d.png\", label: \"x\", w: 60, h: 60 }}"),
+        format!(
+            "flowchart LR\n  A --> B\n  click A \"{evil}/e\" _self\n  click B href \"javascript:top.hit = 1\""
+        ),
+        format!(
+            "flowchart LR\n  A --> B\n  style A fill:url({evil}/f)\n  linkStyle 0 stroke:url({evil}/g)"
+        ),
+        format!(
+            "sequenceDiagram\n  participant A\n  link A: x @ {evil}/h\n  A->>A: <iframe src='{evil}/i'></iframe>"
+        ),
+        format!("mindmap\n  root\n{branches}"),
+        format!("flowchart LR\n  {} --> {}", many("a"), many("b")),
+    ];
+    for diagram in &diagrams {
+        site.comment(&key, &format!("```mermaid\n{diagram}\n```"));
+    }
+    let browser = Browser::of(&site);
+    browser.run("window.name = 'x'");
+    browser.follow(&site.url(&format!("/w/casa/cards/{key}")));
+    browser.run("window.worst = 0; window.last = performance.now();
+        setInterval(() => { const now = performance.now(); worst = Math.max(worst, now - last); last = now; }, 20)");
+    for _ in 0..4 {
+        // Each wait is of some seconds, and the largest take theirs.
+        let done = "document.querySelectorAll('.drawing, .failed').length";
+        if browser.see(done) == diagrams.len() {
+            break;
+        }
+        std::thread::sleep(Duration::from_secs(4));
+    }
+    browser.wait(
+        "all of them",
+        &format!(
+            "document.querySelectorAll('.drawing, .failed').length === {}",
+            diagrams.len()
+        ),
+    );
+    assert!(
+        browser.holds("window.hit === undefined && location.pathname.startsWith('/w/casa/cards/')")
+    );
+    assert!(browser.holds("document.querySelectorAll('.drawing').length >= 3"));
+    let error = listener.accept().unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock);
+    assert!(browser.holds("worst < 3000"), "{}", browser.see("worst"));
 }
 
 // ---- What is shown once, copied and counted ----

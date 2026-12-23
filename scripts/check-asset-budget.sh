@@ -4,10 +4,20 @@ set -eu
 cd "$(dirname "$0")/.."
 
 check() {
-    size=$(cat "$2"/*."$1" | gzip -9 | wc -c)
-    echo "$1: $size of $3 bytes gzipped"
-    [ "$size" -le "$3" ] || { echo "$1 is over its budget" >&2; return 1; }
+    name=$1 budget=$2
+    shift 2
+    size=$(cat "$@" | gzip -9 | wc -c)
+    echo "$name: $size of $budget bytes gzipped"
+    [ "$size" -le "$budget" ] || { echo "$name is over its budget" >&2; return 1; }
 }
 
-check js assets 5120
-check css assets/css 10240
+# What every page loads.
+check js 5120 assets/live.js
+check css 10240 assets/css/*.css
+# Only where a text has headings, code, formulas, alerts or footnotes.
+check rich.css 2048 assets/rich.css
+# Only once somebody opens an image or a diagram.
+check view.js 3072 assets/view.js
+# Only on a page with a diagram, and mermaid itself in a frame.
+check diagram 5120 assets/diagram/*.js
+check view.css 1024 assets/view.css

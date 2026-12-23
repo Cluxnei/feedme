@@ -35,3 +35,12 @@ condition = "AND"
 paths = ['''^scripts/test-deploy\.sh$''']
 regexTarget = "line"
 regexes = ['''curl -fs -o /dev/null "http://127\.0\.0\.1:\$port/healthz"''']
+
+# Code of mermaid, minified, that has variables named `tokens`. The file is the one npm publishes: its checksum is in
+# assets/vendor/mermaid.txt, and tests/hardening.rs compares it. Look again: until 2027-12-22.
+[[allowlists]]
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^assets/vendor/mermaid\.min\.js$''']
+regexTarget = "match"
+regexes = ['''lexed\.tokens,a=this\.probe=new ''', '''t\.tokens,o=r\.length-1;''']

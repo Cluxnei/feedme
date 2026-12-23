@@ -3,7 +3,9 @@ use maud::{DOCTYPE, Html, html};
 use super::{PRODUCT, basics::ago_words};
 use crate::Language;
 
-const VERSION: &str = env!("ASSET_VERSION");
+pub(crate) const VERSION: &str = env!("ASSET_VERSION");
+/// The styles of what `ui::markdown` makes besides words.
+pub(super) const RICH: &str = concat!("/assets/rich.css?v=", env!("ASSET_VERSION"));
 
 pub struct Document<'a> {
     pub lang: Language,
@@ -39,6 +41,8 @@ pub fn document(document: Document, body: Html) -> Html {
                 meta name="theme-color" content="#161614" media="(prefers-color-scheme: dark)";
                 link rel="icon" href={ "/assets/favicon.svg?v=" (VERSION) } type="image/svg+xml";
                 link rel="stylesheet" href={ "/assets/app.css?v=" (VERSION) };
+                // A text brings it, but a live update replaces the text, and its styles would blink.
+                @if body.clone().into_string().contains(RICH) { link rel="stylesheet" href=(RICH); }
                 script src={ "/assets/live.js?v=" (VERSION) } defer {}
             }
             // The script takes the words of relative times from here.

@@ -1,0 +1,24 @@
+/* The window of images and diagrams. view.js brings it. */
+.viewer { width: 100vw; height: 100dvh; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: inherit; }
+.viewer[open] { display: flex; flex-direction: column; }
+.viewer:fullscreen { max-width: none; max-height: none; border: 0; border-radius: 0; }
+.viewer::backdrop { background: rgb(0 0 0 / 65%); }
+.viewer .row { flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.viewer strong { flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewer .zoom { display: flex; align-items: center; gap: 6px; }
+.viewer output { min-width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
+.viewer .row > a { margin-inline: 6px; }
+.viewer .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; user-select: none; background: var(--bg); }
+.viewer .stage:focus-visible { outline-offset: -2px; }
+.viewer .stage.larger { cursor: grab; }
+.viewer .stage.held { cursor: grabbing; }
+.viewer .stage > :is(img, iframe) { border: 0; }
+.viewer [hidden] { display: none; }
+.viewer .stage iframe { position: absolute; inset: 0 auto auto 0; pointer-events: none; }
+.viewer .stage img { position: absolute; inset: 0 auto auto 0; max-width: none; background: var(--behind); pointer-events: none; }
+@media (max-width: 560px) {
+  .viewer { width: 100vw; max-width: none; max-height: none; border: 0; border-radius: 0; }
+  .viewer strong { flex-basis: 40%; }
+  .viewer .zoom { order: 1; width: 100%; justify-content: space-between; }
+  .viewer button { min-width: 40px; min-height: 40px; }
+}

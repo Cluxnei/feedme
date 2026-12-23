@@ -44,11 +44,13 @@
     if (state.stale && !inUse(region)) refresh(region);
   }
 
+  const by = (id) => `#${CSS.escape(id)}`;
+
   function swap(region, html) {
     const { content } = Object.assign(document.createElement('template'), { innerHTML: html });
     for (const node of content.querySelectorAll('[id]')) {
       const before = document.getElementById(node.id);
-      if (!before) node.classList.add('is-new');
+      if (!before) node.closest('.markdown') || node.classList.add('is-new');
       else if (node.localName === 'details') node.open = before.open;
     }
     const scrolled = [];
@@ -67,16 +69,18 @@
     for (const css of ['input:focus, textarea:focus', '.column:hover .card', '[id]:not(:has([id]))'].slice(0, box.scrollTop ? 3 : 1)) {
       for (const node of place.querySelectorAll(css)) {
         const { top, bottom, left } = node.getBoundingClientRect();
-        const key = `#${node.parentNode.closest('[id]').id} #${node.id}`;
+        const key = `${by(node.parentNode.closest('[id]').id)} ${by(node.id)}`;
         if (bottom > 0 && top < innerHeight && left >= 0 && left < innerWidth) lines.push([node, key, top]);
       }
     }
     // A link or button keeps the focus if its address tells it, in the same line first. An avatar links to the
     // same place as the name after it, and the keyboard skips it.
-    const link = active.id ? `#${active.id}`
+    const link = active.id ? by(active.id)
       : `[href="${CSS.escape(active.getAttribute('href'))}"]${active.tabIndex < 0 ? '' : ':not([tabindex="-1"])'}`;
-    const line = region.contains(active) && `#${active.closest('[data-live] [id]')?.id} ${link}`;
-    region.replaceChildren(content);
+    const line = region.contains(active) && `${by(active.closest('[data-live] [id]')?.id)} ${link}`;
+    // Drawings stay.
+    drawing?.replace(region, content) ?? region.replaceChildren(content);
+    draw();
     for (const [node, to] of scrolled) node?.scrollTo(to);
     lines.some(([node, key, top]) => {
       const now = node.isConnected ? node : region.querySelector(key);
@@ -85,6 +89,14 @@
     });
     if (line) (region.querySelector(line) ?? region.querySelector(link))?.focus({ preventScroll: true });
   }
+
+  // Only for a page with a diagram.
+  const { src } = document.currentScript;
+  let drawing;
+  const draw = async () => {
+    if (!drawing && document.querySelector('.diagram')) (drawing = await import(src.replace('live', 'draw'))).default();
+  };
+  draw();
 
   const regions = () => document.querySelectorAll('[data-live]');
   // Whatever kept a region in use may be over.
@@ -137,25 +149,16 @@
 
   // ---- Images ----
 
-  // One opens larger in the page's dialog. With a key for another tab, it is a link.
-  const viewer = document.querySelector('.viewer');
-  document.addEventListener('click', (event) => {
+  // One opens larger. Without view.js, or with a key for another tab, it is a link.
+  document.addEventListener('click', async (event) => {
     const link = event.target.closest('a[data-image]');
-    if (!link || !viewer || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
-    const href = link.getAttribute('href');
-    const line = link.closest('[data-live] [id]')?.id;
-    const image = viewer.querySelector('img');
-    viewer.querySelector('strong').textContent = image.alt = link.dataset.image;
-    viewer.querySelector('a').href = image.src = href;
-    viewer.showModal();
-    viewer.onclose = () => {
-      image.removeAttribute('src');
-      // The browser gives the focus back, unless a live update replaced the link.
-      if (!link.isConnected) {
-        (document.getElementById(line) ?? document).querySelector(`a[data-image][href="${CSS.escape(href)}"]`)?.focus();
-      }
-    };
+    try {
+      await (await import(src.replace('live', 'view'))).default(link);
+    } catch {
+      location = link.href;
+    }
   });
 
   // Images pasted or dropped on the comment form join the ones chosen in its field.

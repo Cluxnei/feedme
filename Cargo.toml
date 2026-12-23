@@ -24,6 +24,7 @@ futures-util = { version = "0.3", default-features = false }
 getrandom = "0.4"
 http-body = "1"
 jiff = "0.2"
+math-core = { version = "0.9", default-features = false }
 maud = { version = "0.28", features = ["axum"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 rmcp = { version = "3.16", default-features = false, features = ["server", "transport-streamable-http-server"] }
@@ -37,12 +38,14 @@ serde_json = "1"
 serde_urlencoded = "0.7"
 sha2 = "0.11"
 similar = { version = "3", features = ["inline"] }
+syntect = { version = "5.3", default-features = false, features = ["parsing", "regex-fancy", "dump-load"] }
 thiserror = "2"
 time = { version = "0.3", default-features = false }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tower-http = { version = "0.6", features = ["trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"] }
 unicode-normalization = "0.1"
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 uuid = { version = "1", features = ["v7"] }
@@ -62,6 +65,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_JobObjects",
     "Win32_System_Threading",
 ] }
+
+# Packs what the binary carries for browsers.
+[build-dependencies]
+flate2 = "1"
 
 [dev-dependencies]
 http-body-util = "0.1"
@@ -94,6 +101,14 @@ opt-level = 3
 opt-level = 3
 # The tests open and read some thousand databases.
 [profile.dev.package.libsqlite3-sys]
+opt-level = 3
+
+# The colours of code are found with thousands of regular expressions.
+[profile.dev.package.syntect]
+opt-level = 3
+[profile.dev.package.fancy-regex]
+opt-level = 3
+[profile.dev.package.regex-automata]
 opt-level = 3
 
 [profile.release]

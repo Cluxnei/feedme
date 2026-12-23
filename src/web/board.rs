@@ -390,13 +390,13 @@ async fn load_card(
             cursor: None,
         };
         // One by one: an unclosed code block in one must not swallow the links of the next.
-        let render = |text: &str| wiki::render_body(lang, app, &actor, &slug, text);
+        let render = |ids: &str, text: &str| wiki::render_body(lang, app, &actor, &slug, ids, text);
         Ok(Loaded {
-            description: render(&card.description)?,
+            description: render("", &card.description)?,
             bodies: comments
                 .items
                 .iter()
-                .map(|item| render(&item.body))
+                .map(|item| render(&format!("comment-{}-", item.id), &item.body))
                 .collect::<Result<_>>()?,
             mentions: mentions::of_card(app, &actor, &slug, &card.id, &some)?,
             card,

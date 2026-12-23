@@ -187,7 +187,13 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - The events table is append-only (triggers enforce it), and streams read it: do not send data through
   the broadcast.
 - The CSP forbids inline scripts and styles, `style=""` included.
-- Markdown goes through `ui::markdown`; nothing else may use `Html::from_already_escaped`.
+- Markdown goes through `ui::markdown`, and what it adds to a text through its sanitizer; nothing else may use
+  `Html::from_already_escaped`. Its styles are in `assets/rich.css`, linked only by a text that needs them.
+- What a diagram comes out as stays in the frames of `assets/diagram/`: the page gets sizes and an error's text from them,
+  never markup. Their policy (`web/assets.rs`, `framed`) allows no request. `scripts/vendor-mermaid.sh` updates mermaid;
+  look at every kind of diagram after it, light and dark.
+- The viewer (`assets/view.js`) and what draws diagrams come with the first image opened or diagram shown. What every page
+  loads is `live.js`, which has no room to spare.
 - The product's name in the UI is `ui::PRODUCT`; do not write it out.
 - `assets/brand/` and `docs/brand.md` belong to the brand work. The app takes the favicon and the symbol's
   outlines (`ui::brand`) from there at build time.
@@ -227,6 +233,9 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - A heartbeat is no event: `live.js` asks again for the regions with something `.working`.
 - Live updates keep the scroll of an element only if it has an `id`, and what is being read in its place on the screen only
   if it, or something around it in the list, has one (`swap` in `live.js`).
+- So an `id` in a text people wrote is what stays the same when the text changes: a heading that no other repeats, or the
+  hash of a block of code. What is numbered (`notes-2`, footnotes) is the `name` of a link. Nothing inside of `.markdown`
+  is `is-new`. Drawn diagrams are moved, not drawn again (`replace` in `assets/diagram/draw.js`).
 - An accent border means a card is being worked on; do not use it for anything else on a card.
 - `relative_time` counts in `ui/basics.rs` and in `assets/live.js`: change both. The words and the plurals are only in the first.
 - A change of `assets/live.js`, or of what it swaps, needs `tests/browser.rs`: what broke once is a scenario there.
