@@ -83,6 +83,10 @@ def take(folder, chromium, home):
         page.fill("textarea[name=body]", comment)
         page.click(".comment-form button.primary")
         page.wait_for_selector(f"article.comment:has-text('{comment}')")
+        # As tall as it takes to show the person's comment, the last one, which the READMEs' `alt` names.
+        box = page.locator("article.comment").last.bounding_box()
+        bottom = box["y"] + box["height"] + page.evaluate("scrollY")
+        page.set_viewport_size({"width": 1100, "height": round(bottom) + 24})
         picture(page, "card", f"cards/{key}")
         phone = chromium.new_context(
             viewport={"width": 390, "height": 640}, device_scale_factor=2, locale=language, storage_state=wide.storage_state()

@@ -452,6 +452,8 @@ def main():
     parser.add_argument("--film-only", action="store_true", help="keep the take, without making the video")
     parser.add_argument("--compose-only", action="store_true", help="make the video again from the last take")
     options = parser.parse_args()
+    if options.slow < 1:
+        parser.error("--slow takes 1, which is real time, or more")
     clock.slow = options.slow
     if unknown := set(options.films) - set(FILMS):
         parser.error(f"no such film: {', '.join(unknown)}")
