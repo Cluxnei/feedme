@@ -93,6 +93,11 @@ vi = "đã xong"
 en = "archived"
 vi = "đã lưu trữ"
 
+[common.cited_card_archived]
+# On hover, over the key of an archived card in a text. {card} is its key and title, {column} the name of its column.
+en = "{card} — {column} (archived)"
+vi = "{card} — {column} (đã lưu trữ)"
+
 [common.page_archived]
 # After the title of a page of the wiki.
 en = "archived"
@@ -644,6 +649,16 @@ vi = "đã bỏ liên kết trang {page} khỏi {card}"
 en = "unlinked the page {page} from the card"
 vi = "đã bỏ liên kết trang {page} khỏi thẻ"
 
+[activity.card_mentioned]
+# {place} is the link to the card or the wiki page whose text cites this card.
+en = "mentioned {card} in {place}"
+vi = "đã nhắc đến {card} trong {place}"
+
+[activity.this_card_mentioned]
+# {place} is the link to the card or the wiki page whose text cites this card.
+en = "mentioned the card in {place}"
+vi = "đã nhắc đến thẻ trong {place}"
+
 [activity.card_file_attached]
 en = "attached {file} to {card}"
 vi = "đã đính kèm {file} vào {card}"
@@ -872,6 +887,17 @@ vi = "Trang"
 [board.comments]
 en = "Comments"
 vi = "Bình luận"
+
+[board.mentioned_in]
+# Heading on a card: the cards and wiki pages whose text cites it.
+en = "Mentioned in"
+vi = "Được nhắc đến trong"
+
+[board.search_all_mentions]
+# A link at the end of the list under mentioned_in, if it is long: it searches for all the cards and pages that
+# mention the card.
+en = "Search for all of them"
+vi = "Tìm tất cả"
 
 [board.earlier_comments]
 en = "Earlier comments"
@@ -1136,6 +1162,16 @@ vi = "và các trang khác"
 # Heading: cards linked to the page.
 en = "Cards"
 vi = "Thẻ"
+
+[wiki.mentioned_in_the_text]
+# Heading on a wiki page: the cards that its text cites by their keys.
+en = "Mentioned in the text"
+vi = "Được nhắc đến trong nội dung"
+
+[wiki.and_other_cards]
+# At the end of the list of cards under mentioned_in_the_text, if it is long.
+en = "and others"
+vi = "và các thẻ khác"
 
 [wiki.report_abuse]
 en = "Report abuse"
