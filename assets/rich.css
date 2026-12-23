@@ -57,8 +57,9 @@ mtd.right { border-right: 1px solid; }
 /* From its left in every language, as it was drawn. */
 :is(.drawing, .coming) { direction: ltr; }
 :is(.drawing, .coming) iframe { display: block; margin: auto; border: 0; pointer-events: none; color-scheme: auto; }
-/* On its way: laid out over its text, which stays until it can be seen. */
-.markdown .diagram > .coming { position: absolute; inset: 0 0 auto; max-height: 80vh; overflow: hidden; visibility: hidden; }
+/* On its way, with no height: the text stays until it can be seen. Not `absolute`, or the browser would lose the line
+   that is being read when it takes its place. */
+.markdown .diagram > .coming { height: 0; overflow: hidden; visibility: hidden; }
 .markdown .diagram > .larger { float: inline-end; margin: 4px 0; padding: 2px 8px; font-size: 12px; }
 .markdown .diagram .code { clear: both; }
 .markdown .diagram > .failed { margin: 0 0 6px; color: light-dark(#a4262c, #f59a9a); font-size: 12px; }
