@@ -152,6 +152,10 @@ counting. `admin overview` says so too if it has the same `FEEDME_OVERVIEW` as t
 A new version applies its migrations when it starts. They only go forward, so back up first; the deploy
 below does. Run one server per database: throttling and live updates live in its memory.
 
+The first start of 1.3 also indexes all texts again for the search, in the background: seconds for thousands of cards.
+Until it is done, what was written before is found as in 1.2. The database file grows by about a third meanwhile, and
+that room is used again by what is written later.
+
 Without the deploy below, back up the database first and then the directory `files` beside it. For the database,
 use `sqlite3 feedme.db ".backup copy.db"`, never by copying the file
 while the server runs. If `cp` says that a file in `files` is not there any more, it was an upload on its way, and the

@@ -56,7 +56,8 @@ fn statements_are_counted_by_their_text_and_no_value_is_kept() {
     work(&w);
     work(&w);
     let report = database::report(&w.app, &w.root).unwrap();
-    assert_eq!(runs(&report, "INSERT INTO search_entries"), (2, 0));
+    // Each gives back the id of its entry.
+    assert_eq!(runs(&report, "INSERT INTO search_entries"), (2, 2));
     // Both searches of `work`, and what is run after each: the hook hears of every one that begins again by then.
     assert_eq!(runs(&report, "WITH matches").0, 2);
     let count = |sql: &str| {

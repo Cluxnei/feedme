@@ -15,7 +15,7 @@ use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
 use crate::service::attachments::{self, FileRef};
 use crate::service::events::{EventActor, NewEvent};
-use crate::service::search::{Entry, to_fts};
+use crate::service::search::{Entry, MATCHING, Query};
 use crate::service::suspensions::{Kind as Stopped, not_suspended};
 use crate::service::wiki::PageRef;
 use crate::service::{check_labels, check_text, clean_text, new_id, query_all};
@@ -395,7 +395,11 @@ pub fn list(
                 (Some(board), Some(column), Some(card))
             });
         // An empty FTS query is an error to SQLite, and here it finds nothing.
-        let words = filter.q.as_deref().map(|q| to_fts(q).unwrap_or("\"\"".into()));
+        let (words, former) = match filter.q.as_deref().map(Query::new) {
+            None => (None, None),
+            Some(None) => (Some("\"\"".into()), Some("\"\"".into())),
+            Some(Some(query)) => (Some(query.words), Some(query.former)),
+        };
         let label = filter.label.as_deref().map(fold_label);
         let find = |from: From, in_column: Option<&str>, limit: i64| {
             query_all(
@@ -412,6 +416,7 @@ pub fn list(
                     ":ready": filter.ready,
                     ":claimed": filter.claimed,
                     ":words": words,
+                    ":former": former,
                     ":now": now,
                     ":after_board": after_board,
                     ":after_column": after_column,
@@ -493,7 +498,7 @@ pub fn held(app: &App, actor: &Actor, slug: &str) -> Result<Vec<Card>> {
 enum From {
     /// The cards of `:in_column`, as they are ordered.
     Column,
-    /// What matches `:words`.
+    /// What matches `:words`, or `:former`.
     Words,
     /// What agents hold now.
     Claims,
@@ -501,16 +506,16 @@ enum From {
 
 /// Finds the cards of a listing: their ids, and their places for the cursor.
 fn finding(from: From, archived: bool) -> String {
+    let words = format!(
+        "c.id IN (SELECT coalesce(cc.card_id, s.subject_id) FROM ({MATCHING}) m
+              CROSS JOIN search_entries s ON s.id = m.id
+              LEFT JOIN card_comments cc ON s.kind = 'comment' AND cc.id = s.subject_id
+              WHERE s.workspace_id = :workspace
+                AND s.kind IN ('card', 'comment'))"
+    );
     let (tables, start) = match from {
         From::Column => (FROM_COLUMN, "col.id = :in_column"),
-        From::Words => (
-            FROM,
-            "c.id IN (SELECT coalesce(cc.card_id, s.subject_id) FROM search_fts
-                      CROSS JOIN search_entries s ON s.id = search_fts.rowid
-                      LEFT JOIN card_comments cc ON s.kind = 'comment' AND cc.id = s.subject_id
-                      WHERE search_fts MATCH :words AND s.workspace_id = :workspace
-                        AND s.kind IN ('card', 'comment'))",
-        ),
+        From::Words => (FROM, words.as_str()),
         // An active claim has no expiry to be logged, which is what the index has.
         From::Claims => (
             FROM,
@@ -535,7 +540,7 @@ fn finding(from: From, archived: bool) -> String {
                 OR (cl.expires_at IS NOT NULL AND cl.expires_at > :now) = :claimed)
            AND (:after_board IS NULL OR (bo.position, col.position, c.position)
                 > (:after_board, :after_column, :after_card))
-           AND :in_column IS :in_column AND :words IS :words
+           AND :in_column IS :in_column AND :words IS :words AND :former IS :former
          ORDER BY bo.position, col.position, c.position LIMIT :limit"
     )
 }
@@ -1221,7 +1226,7 @@ mod tests {
     fn a_listing_of_words_or_claims_starts_from_them() {
         let words = plan_of(&finding(From::Words, false));
         let (index, entry) = (
-            words.find("SCAN search_fts"),
+            words.find("SCAN search_words"),
             words.find("SEARCH s USING INTEGER PRIMARY KEY"),
         );
         assert!(index.is_some() && index < entry, "{words}");

@@ -492,17 +492,18 @@ async fn a_store_that_hangs_fails_once_and_soon() {
             get("/cards/CAS-1".into()).await
         },
     );
-    // One silence, and not another one to take back what was never stored.
-    // Counted from when the store was asked: looking at the picture before that takes a busy machine seconds.
     let mut asked = asked.lock().unwrap().clone();
     asked.sort();
     let methods: Vec<&str> = asked.iter().map(|(method, _)| method.as_str()).collect();
     assert_eq!(methods, ["GET", "GET", "PUT"]);
-    let (get, put) = (asked[0].1 - start, asked[2].1 - start);
+    // One silence, and not another one to take back what was never stored. It counts from when the store was asked: what
+    // the server does before that, such as reading a picture, takes seconds on a slow machine.
+    let (get, put) = (asked[0].1, asked[2].1);
     for ((status, after), asked) in [(answers.0, put), (answers.1, get), (answers.2, get)] {
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
         assert!(after >= SILENCE, "{after:?}");
-        assert!(after - asked < SILENCE * 2, "{after:?}, asked at {asked:?}");
+        let waited = (start + after).duration_since(asked);
+        assert!(waited < SILENCE * 2, "{waited:?}");
         // Everything else answers meanwhile.
         assert!(answers.3.1 < after, "{:?}, {after:?}", answers.3.1);
     }

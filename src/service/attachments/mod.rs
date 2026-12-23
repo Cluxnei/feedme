@@ -54,24 +54,6 @@ const MAX_FILES: i64 = 100;
 
 const MB: u64 = 1024 * 1024;
 
-/// A text whose links to files are only what they say: `![shot](attachment:0197…)` is `![shot]`.
-pub(super) fn without_ids(text: &str) -> String {
-    let mut parts = text.split("](attachment:");
-    let mut out = parts.next().unwrap_or_default().to_owned();
-    for part in parts {
-        out.push(']');
-        match part.split_once(')') {
-            Some((id, rest)) if id.len() <= 36 => out += rest,
-            _ => {
-                out.push('(');
-                out += SCHEME;
-                out += part;
-            }
-        }
-    }
-    out
-}
-
 /// What a file is attached to, by any reference that finds it.
 #[derive(Debug, Clone)]
 pub enum Owner {
@@ -893,19 +875,5 @@ mod tests {
         assert_eq!(cleaning::delete_due(&app, false).unwrap(), 1);
         assert_eq!(attach(&stored).unwrap_err().code(), "conflict");
         assert_eq!(app.store().list(&stored.workspace_id).unwrap().len(), 1);
-    }
-
-    #[test]
-    fn the_search_does_not_see_ids() {
-        for (text, seen) in [
-            (
-                "a ![b](attachment:0197) c [d](attachment:1)",
-                "a ![b] c [d]",
-            ),
-            ("[a](attachment:", "[a](attachment:"),
-            ("[a](https://b.example)", "[a](https://b.example)"),
-        ] {
-            assert_eq!(without_ids(text), seen);
-        }
     }
 }
