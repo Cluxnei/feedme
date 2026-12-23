@@ -118,8 +118,10 @@ pub fn database(lang: Language, report: &Report) -> Html {
             @if let Some(at) = report.tables_at {
                 p.hint { (say_html!(lang, database::tables_sized, time = relative_time(lang, Timestamp(at)))) }
                 (tables(lang, &report.tables))
-            } @else {
+            } @else if report.counting {
                 p.hint { (say!(lang, database::tables_not_sized)) }
+            } @else {
+                p.hint { (say_html!(lang, database::tables_never_sized, command = ours("feedme admin database --tables"))) }
             }
         }
     }
@@ -221,11 +223,11 @@ fn statements(lang: Language, rows: &[Statement]) -> Html {
                 tbody { @for row in rows { tr {
                     th scope="row" {
                         (statement(lang, row))
-                        @if row.scanned >= SCANNED_MANY {
+                        @if row.scanned >= SCANNED_MANY && !is_sizing(&row.sql) {
                             p.unusual { (say!(
                                 lang,
                                 database::goes_through,
-                                count = i64::try_from(row.scanned).unwrap_or(i64::MAX)
+                                count = count(lang, row.scanned)
                             )) }
                         }
                     }
@@ -244,6 +246,11 @@ fn statements(lang: Language, rows: &[Statement]) -> Html {
 /// What is seen of a longer one until it is opened.
 const SHORT: usize = 90;
 const SCANNED_MANY: u64 = 1000;
+
+/// What sizes the tables reads all there is, once a day, and nobody can do anything about it.
+fn is_sizing(sql: &str) -> bool {
+    sql.contains(" FROM dbstat ")
+}
 
 /// Its start. Opened, all of it, how long it took how often, and what it was slowest in.
 fn statement(lang: Language, row: &Statement) -> Html {

@@ -124,6 +124,27 @@ fn nothing_is_counted_when_it_is_off() {
     assert!(report.files[0].facts.bytes > 0);
 }
 
+#[tokio::test]
+async fn the_page_promises_sizes_only_if_somebody_takes_them() {
+    for (on, words) in [
+        (true, "ten minutes after the server starts"),
+        (false, "feedme admin database --tables"),
+    ] {
+        let w = world(Settings { on, slow: None });
+        let session = auth::log_in(&w.app, "root", PASSWORD, "x").unwrap();
+        let request = Request::builder()
+            .uri("/admin/database")
+            .header(header::COOKIE, format!("feedme_session={session}"));
+        let page = text(w.send(request.body(Body::empty()).unwrap()).await).await;
+        for each in [
+            "ten minutes after the server starts",
+            "feedme admin database --tables",
+        ] {
+            assert_eq!(page.contains(each), each == words, "{on}: {each}");
+        }
+    }
+}
+
 #[test]
 fn a_disk_that_fills_up_is_the_first_thing_said() {
     let w = world(Settings::default());
