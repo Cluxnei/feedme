@@ -59,6 +59,9 @@ fn statements_are_counted_by_their_text_and_no_value_is_kept() {
     assert_eq!(runs(&report, "INSERT INTO search_entries"), (2, 0));
     // What a search runs on its own tables is in its own time.
     assert!(!report.statements.iter().any(|s| s.sql.contains("'main'")));
+    // SQLite's own clock has whole milliseconds, which most take a small part of.
+    let short = report.statements.iter().map(|s| s.time.worst_ns);
+    assert!(short.filter(|ns| (1..1_000_000).contains(ns)).count() > 5);
     let file = &report.files[0];
     assert_eq!((file.writer.held.count, file.writer.waited.count), (2, 2));
     assert!(file.most_reading >= 1 && file.reading <= 1);

@@ -3,7 +3,7 @@
 //! `service::database`.
 //!
 //! The text is the one in the code, with `?1` where a value goes. Values never get here: they are what people
-//! wrote. SQLite's own profile hook tells of each run, so that a statement is counted however it was run.
+//! wrote. SQLite's own trace tells of each run, so that a statement is counted however it was run.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
@@ -194,6 +194,14 @@ pub struct Writer {
     pub held: Spread,
 }
 
+/// A statement that has begun and not ended.
+struct Running {
+    /// Where its text is.
+    text: usize,
+    began: Instant,
+    rows: u64,
+}
+
 struct Slow {
     what: String,
     took: Duration,
@@ -248,25 +256,42 @@ impl Watch {
     /// Counts all that is run on this connection from now on.
     pub fn attach(self: &Arc<Self>, connection: &mut Connection) -> rusqlite::Result<()> {
         let watch = Arc::clone(self);
-        // The rows of what is running, by where its text is. More than one runs when one is asked while the
-        // rows of another are read, and when a search reads its own tables.
-        let mut running: Vec<(usize, u64)> = Vec::new();
-        let events = TraceEventCodes::SQLITE_TRACE_PROFILE | TraceEventCodes::SQLITE_TRACE_ROW;
+        // More than one runs when one is asked while the rows of another are read, and when a search reads its own
+        // tables.
+        let mut running: Vec<Running> = Vec::new();
+        let events = TraceEventCodes::SQLITE_TRACE_STMT
+            | TraceEventCodes::SQLITE_TRACE_ROW
+            | TraceEventCodes::SQLITE_TRACE_PROFILE;
         connection.trace_v2(
             events,
             Some(move |event: TraceEvent| match event {
-                TraceEvent::Row(statement) => {
-                    let at = statement.sql().as_ptr() as usize;
-                    match running.iter_mut().rev().find(|(other, _)| *other == at) {
-                        Some((_, rows)) => *rows += 1,
-                        None => running.push((at, 1)),
+                TraceEvent::Stmt(statement, _) => {
+                    let text = statement.sql().as_ptr() as usize;
+                    // A trigger that it runs is told of as the statement itself, once more.
+                    if !running.iter().any(|other| other.text == text) {
+                        let began = Instant::now();
+                        running.push(Running {
+                            text,
+                            began,
+                            rows: 0,
+                        });
                     }
                 }
-                TraceEvent::Profile(statement, took) => {
+                TraceEvent::Row(statement) => {
+                    let text = statement.sql().as_ptr() as usize;
+                    let of = |other: &&mut Running| other.text == text;
+                    if let Some(running) = running.iter_mut().rev().find(of) {
+                        running.rows += 1;
+                    }
+                }
+                // SQLite's own measure is in whole milliseconds, and most statements take a small part of one.
+                TraceEvent::Profile(statement, in_ms) => {
                     let sql = statement.sql();
-                    let at = sql.as_ptr() as usize;
-                    let rows = running.iter().rposition(|(other, _)| *other == at);
-                    let rows = rows.map_or(0, |index| running.swap_remove(index).1);
+                    let text = sql.as_ptr() as usize;
+                    let at = running.iter().rposition(|other| other.text == text);
+                    let ran = at.map(|at| running.swap_remove(at));
+                    let (took, rows) =
+                        ran.map_or((in_ms, 0), |ran| (ran.began.elapsed(), ran.rows));
                     // What a search runs on its own tables, some thousand times: that is in its own time. Only SQLite
                     // writes the name of the file like this, as in `PRAGMA 'main'.data_version`.
                     if sql.contains("'main'.") {
