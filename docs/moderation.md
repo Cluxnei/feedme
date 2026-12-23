@@ -11,8 +11,8 @@ feedme admin usage --window hour --kind address --json
 ```
 
 For each workspace, person, agent and address: requests, changes, logins and tokens refused, and limits reached; for a
-workspace, also the size of its cards, comments and pages with every version, and how much it grew. Attached files are
-not in that size, since they have [limits of their own](configuration.md). At `/admin/usage` too.
+workspace, also the size of its cards, comments, pages with every version and attached files, and how much it grew. Files have
+[limits of their own](configuration.md) besides. At `/admin/usage` too.
 
 - **Counts, never content**: neither what was asked for nor what was written. They are kept by the hour for 30 days,
   and those of addresses, which are personal data, for 7. An IPv6 address counts as its /64.
@@ -46,8 +46,8 @@ off by itself: suspending somebody is always up to a person.
 
 ## Reports
 
-Everybody in a workspace, viewers and agents included, can report a card, a comment, a page or the workspace: "Report
-abuse" under a card or a page, `report_abuse` in MCP, `feedme report`, or the [API](api.md#reports-of-abuse).
+Everybody in a workspace, viewers and agents included, can report a card, a comment, a page, a file attached to one, or the workspace:
+"Report abuse" under a card or a page, `report_abuse` in MCP, `feedme report`, or the [API](api.md#reports-of-abuse).
 
 ```sh
 feedme admin reports                                          # those that wait
@@ -57,6 +57,9 @@ feedme admin close-report 4f1c09ab27de --outcome "Suspended the agent" --as ana
 
 - A report has the reason, who sent it, who wrote what it is about, and **a copy of that one thing as it was then**. That
   is all an admin sees: it opens nothing else of the workspace, and still shows what was changed afterwards.
+- **Of a file, a report has its name, type, size and SHA-256**, and who attached it. The bytes are not copied, and an admin
+  has no way to open the file, which may be private and have been reported by mistake or in bad faith. The hash is of
+  the file as feedme keeps it, for a photo without its metadata, so it can differ from that of the original.
 - **Reading one is recorded** in the audit log, and so is dealing with it.
 - Nobody in the workspace is told that there was a report, its admins included. Whoever sent it gets a reference, and no
   answer.
@@ -71,6 +74,7 @@ feedme admin suspend agent casa/codex-api --reason "It retries without a pause" 
 feedme admin suspend workspace casa --reason "…" --note "third time" --as ana
 feedme admin ban rui --reason "…" --as ana                    # a person, without an end
 feedme admin reinstate user rui --reason "Talked it over" --as ana
+feedme admin show user rui                                     # who that is, and what was done about them
 feedme admin suspensions                                      # who is, and workspaces with no active admin
 feedme admin audit-log
 ```
@@ -81,7 +85,11 @@ feedme admin audit-log
   more. An open stream closes at once if it was done at `/admin`, and within 15 seconds if at the command line,
   which is another process.
 - **One-time codes** that connect an agent end for good: those that whoever is suspended made, and those for an agent
-  that stops.
+  that stops. While it holds, nobody can make another for that agent, and the page that connects agents gives no token
+  for it. It says that the agent is suspended, and not why, until when, or whether it is the agent or its person.
+  Whoever tries a code is only told that it does not work, as with any other.
+- **Cards assigned to an agent that stops** go to whichever agent asks for the next one, until it is reinstated. Those
+  assigned to a suspended person stay theirs.
 - **`--reason` is what they are told**, so write it for them, in their language. `--note` is for the instance's
   admins only. Set [`FEEDME_CONTACT`](configuration.md) to say where to appeal: they are shown it with a
   reference, which `suspensions` lists too.

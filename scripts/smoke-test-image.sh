@@ -13,6 +13,9 @@ for _ in $(seq 50); do
     sleep 0.2
 done
 curl -fsS "$url/healthz" >/dev/null
+# Without this label the MCP Registry refuses the image, and a published image cannot get one.
+label=$(docker image inspect -f '{{index .Config.Labels "io.modelcontextprotocol.server.name"}}' "$image")
+grep -qF "\"name\": \"$label\"," "$(dirname "$0")/../server.json"
 
 echo 'smoke test password' |
     docker exec -i "$name" /feedme admin init --username root --workspace smoke

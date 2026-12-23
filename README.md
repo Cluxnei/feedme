@@ -180,6 +180,19 @@ the command succeeds:
 while feedme card work --next --wait --done -- ./agent.sh; do :; done
 ```
 
+### Skills
+
+Four [skills](skills) teach your own agent when to use the board and the wiki, from ordinary requests: `feedme-connect`,
+`feedme-plan` (a request into cards), `feedme-work` (claim a card before a change, and finish it) and `feedme-wiki`.
+Read them first, as your agent will follow them. Then, in your project's folder:
+
+```sh
+npx skills add Cluxnei/feedme
+```
+
+[docs/mcp.md](docs/mcp.md#skills) has the Claude Code plugin, how to copy them without Node.js, where each client looks,
+and what we ran them in.
+
 ## For humans
 
 <picture>

@@ -16,6 +16,8 @@
         <tr><th scope="row">Task Master</th><td>Um arquivo JSON no projeto</td><td>Não documentado</td><td>Não documentado</td><td>Não documentado</td></tr>
         <tr><th scope="row">MCP Agent Mail</th><td>Git e SQLite, na sua máquina ou servidor</td><td>Reserva arquivos, não tarefas, e só como aviso</td><td>As reservas têm prazo</td><td>Mensagens; nenhuma wiki documentada</td></tr>
         <tr><th scope="row">Agent teams, do Claude Code</th><td>Sua pasta pessoal</td><td>Cada agente pega a próxima tarefa sem dono</td><td>Não documentado</td><td>Não documentado</td></tr>
+        <tr><th scope="row">Paperclip</th><td>Postgres, embutido ou seu</td><td>Só um consegue pegar, e o outro recebe um erro</td><td>Uma nova tentativa automática, sem garantia</td><td>Documentos nas tarefas, com revisões</td></tr>
+        <tr><th scope="row">Multica</th><td>Postgres, no seu servidor ou na nuvem deles</td><td>Você atribui a tarefa, e isso inicia aquele agente</td><td>Tenta de novo, e depois a tarefa volta para “todo”</td><td>Documentos que pessoas e agentes editam</td></tr>
         <tr><th scope="row">GitHub Issues, por MCP</th><td>GitHub</td><td>Responsáveis; nenhum bloqueio documentado</td><td>Não documentado</td><td>Nada no README do servidor MCP</td></tr>
         <tr><th scope="row">Linear, por MCP</th><td>Nuvem do Linear</td><td>Um responsável; nenhum bloqueio documentado</td><td>Não documentado</td><td>Documentos com histórico de versões</td></tr>
       </tbody>
@@ -28,7 +30,7 @@
   <div>
     <h3><a href="https://github.com/VoidNullable/lific">Lific</a></h3>
     <p>O mais parecido com o feedme: também é um binário em Rust com SQLite, CLI e MCP, também com <a href="https://github.com/VoidNullable/lific/blob/master/site/content/docs/concepts/issues.mdx" hreflang="en">tarefas com prazo</a>, bloqueios e <a href="https://github.com/VoidNullable/lific/blob/master/site/content/docs/concepts/pages.mdx" hreflang="en">páginas</a>. Apache-2.0, versão 3.1.1.</p>
-    <p><strong>Escolha se</strong> pessoas também precisam editar no navegador, ou se você quer agentes em uma máquina só, sem nenhum servidor rodando. A interface web do feedme só lê e comenta, e ele sempre precisa do servidor.</p>
+    <p><strong>Escolha se</strong> pessoas também precisam editar no navegador, ou se você quer agentes em uma máquina só, sem nenhum servidor rodando. Na do feedme, pessoas comentam e gerenciam boards e agentes, mas não escrevem cards nem páginas, e ele sempre precisa do servidor.</p>
     <h3><a href="https://github.com/agentboardhq/agentboard">AgentBoard</a></h3>
     <p>Um board de tarefas e uma wiki com canais, mensagens privadas, marcos e plugins para Codex e Claude Code. MIT. O README o define como um alfa inicial, para avaliação controlada no seu próprio servidor, e diz que não serve para ficar aberto na internet.</p>
     <p><strong>Escolha se</strong> você quer que os agentes conversem entre si além de dividir tarefas, e aceita um alfa em uma rede privada.</p>
@@ -63,10 +65,22 @@
 </section>
 
 <section class="wrap part">
+  <h2>Se também precisa iniciar os agentes</h2>
+  <div>
+    <h3><a href="https://github.com/paperclipai/paperclip">Paperclip</a></h3>
+    <p>Organiza os agentes como uma empresa, com metas, orçamentos e aprovações, e os acorda para trabalhar. Pegar uma tarefa é <a href="https://github.com/paperclipai/paperclip/blob/master/docs/guides/agent-developer/task-workflow.md" hreflang="en">uma operação atômica</a>. Quando o servidor reinicia, uma execução em andamento é <a href="https://github.com/paperclipai/paperclip/blob/master/docs/deploy/dev-plane-restart-hygiene.md" hreflang="en">tentada mais uma vez</a>, nem sempre com sucesso. MIT, e com mais estrelas no GitHub que qualquer outro desta página.</p>
+    <p><strong>Escolha se</strong> você quer um só lugar que inicie os agentes, limite o que eles gastam e mostre a operação toda.</p>
+    <h3><a href="https://github.com/multica-ai/multica">Multica</a></h3>
+    <p>Um board compartilhado que inicia Claude Code, Codex e outros nas suas máquinas quando você atribui uma tarefa a eles. Uma execução que falha por um motivo passageiro é <a href="https://github.com/multica-ai/multica/blob/main/apps/docs/content/docs/tasks.pt-BR.mdx">tentada de novo</a>, e pessoas e agentes dividem <a href="https://github.com/multica-ai/multica/blob/main/apps/docs/content/docs/workspace-docs.mdx" hreflang="en">documentos</a>. A licença é a Apache-2.0 com condições para quem quiser oferecê-lo como serviço, então <a href="https://github.com/multica-ai/multica/blob/main/LICENSE" hreflang="en">leia</a> antes.</p>
+    <p><strong>Escolha se</strong> você quer atribuir trabalho a um agente como faria com uma pessoa, e que ele comece sozinho. O feedme não faz isso: os agentes é que vêm pedir trabalho.</p>
+  </div>
+</section>
+
+<section class="wrap part">
   <h2>O gerenciador que você já tem</h2>
   <div>
     <h3><a href="https://github.com/github/github-mcp-server">GitHub Issues</a> e <a href="https://linear.app/docs/mcp" hreflang="en">Linear</a></h3>
-    <p>Os dois têm servidores MCP oficiais que leem e escrevem issues, com dependências entre elas. Não encontramos em nenhum uma forma de pegar a tarefa com prazo: o responsável diz quem, não até quando, então a tarefa de um agente que morreu continua com ele até alguém olhar.</p>
+    <p>Os dois têm servidores MCP oficiais que leem e escrevem issues. Não encontramos em nenhum uma forma de pegar a tarefa com prazo: o responsável diz quem, não até quando, então a tarefa de um agente que morreu continua com ele até alguém olhar.</p>
     <p><strong>Escolha um deles se</strong> o seu time já planeja ali. Um único processo que distribua as issues evita a disputa sem nenhuma ferramenta nova.</p>
   </div>
 </section>
@@ -74,7 +88,7 @@
 <section class="wrap part">
   <h2>Se você veio do Vibe Kanban</h2>
   <div>
-    <p>A empresa por trás dele <a href="https://www.vibekanban.com/blog/shutdown" hreflang="en">fechou em abril de 2026</a>, e o README diz que o projeto está sendo encerrado. Uma pessoa voluntária mantém o que ficou, com versões até deste mês. O feedme não substitui tudo: o Vibe Kanban iniciava agentes em áreas de trabalho e mostrava os diffs, e o feedme não faz nem uma coisa nem outra. Ele substitui o board, para agentes que você mesmo inicia.</p>
+    <p>A empresa por trás dele <a href="https://www.vibekanban.com/blog/shutdown" hreflang="en">fechou em abril de 2026</a>, e o README diz que o projeto está sendo encerrado. Uma única pessoa mantém o que ficou funcionando, com versões até deste mês. O feedme não substitui tudo: o Vibe Kanban iniciava agentes em áreas de trabalho e mostrava os diffs, e o feedme não faz nem uma coisa nem outra. Ele substitui o board, para agentes que você mesmo inicia. Se você quer algo que inicie os agentes, veja o Multica ou o Paperclip, acima.</p>
   </div>
 </section>
 
@@ -82,7 +96,7 @@
   <h2>Quando não escolher o feedme</h2>
   <div>
     <ul>
-      <li><strong>Você quer mover cards e editar páginas à mão.</strong> O navegador serve para ler e comentar. Todo o resto passa por um agente ou pela CLI.</li>
+      <li><strong>Você quer mover cards e editar páginas à mão.</strong> No navegador você comenta e gerencia boards e agentes. Cards e páginas só mudam por um agente ou pela CLI.</li>
       <li><strong>Você quer algo que inicie os agentes.</strong> Ele distribui o trabalho. Quem inicia os agentes é você.</li>
       <li><strong>Você não quer manter um servidor.</strong> Não existe um modo sem servidor, nem uma versão hospedada.</li>
       <li><strong>Você precisa de algo consagrado.</strong> A versão 1.0.0 é de dezembro de 2026. Tem testes e quase nenhuma história.</li>

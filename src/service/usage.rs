@@ -16,7 +16,8 @@ use std::time::Instant;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use super::access::{Actor, require_instance_admin};
+use super::access::{Access, Actor, Role, require_instance_admin};
+use super::attachments::{self, Room};
 use super::{query_all, throttle};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -294,6 +295,84 @@ impl Usage {
     }
 }
 
+// ---- How far somebody is from a limit ----
+
+/// Of requests or of changes. Null, both, where there is no limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Allowance {
+    pub per_minute: Option<u32>,
+    /// How many can be made at once, now.
+    pub left: Option<u32>,
+}
+
+impl Allowance {
+    fn of(limit: u32, left: f64) -> Self {
+        let limited = limit > 0;
+        Self {
+            per_minute: limited.then_some(limit),
+            // Below zero is as good as none.
+            left: limited.then_some(left.max(0.0) as u32),
+        }
+    }
+
+    /// The one that runs out first.
+    pub fn tighter(self, other: Self) -> Self {
+        match (self.left, other.left) {
+            (Some(mine), Some(theirs)) if theirs < mine => other,
+            (None, Some(_)) => other,
+            _ => self,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Pace {
+    pub requests: Allowance,
+    pub writes: Allowance,
+}
+
+/// What somebody may still do before they are refused.
+#[derive(Debug, Serialize)]
+pub struct Standing {
+    /// Of the caller alone.
+    pub own: Pace,
+    /// Of all the agents of the workspace together.
+    pub workspace: Pace,
+    pub files: Room,
+}
+
+impl Usage {
+    fn pace(&self, key: Key) -> Pace {
+        let (requests, writes) = self.limits_of(key.0);
+        let left = self.with(key, Instant::now(), |entry| {
+            (entry.requests.left, entry.writes.left)
+        });
+        // Past the memory bound nobody is held up.
+        let full = |limit: u32| f64::from(limit) * 2.0;
+        let left = left.unwrap_or((full(requests), full(writes)));
+        Pace {
+            requests: Allowance::of(requests, left.0),
+            writes: Allowance::of(writes, left.1),
+        }
+    }
+}
+
+/// The caller's own, and their workspace's. It says nothing of who else uses how much.
+pub fn standing(app: &App, actor: &Actor, slug: &str) -> Result<Standing> {
+    let (workspace_id, files) = app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        let files = attachments::room(connection, app, &access)?;
+        Ok((access.workspace.id, files))
+    })?;
+    let own =
+        key(actor).ok_or_else(|| Error::Forbidden("only who is counted has limits".into()))?;
+    Ok(Standing {
+        own: app.usage().pace(own),
+        workspace: app.usage().pace((Kind::Workspace, workspace_id)),
+        files,
+    })
+}
+
 // ---- Keeping it ----
 
 fn hour_now() -> i64 {
@@ -366,7 +445,8 @@ pub fn measure(app: &App) -> Result<()> {
                     JOIN cards c ON c.id = m.card_id WHERE c.workspace_id = ?1)
                  + (SELECT coalesce(sum(octet_length(v.title) + octet_length(v.body)), 0)
                     FROM page_versions v JOIN pages p ON p.id = v.page_id
-                    WHERE p.workspace_id = ?1)",
+                    WHERE p.workspace_id = ?1)
+                 + (SELECT coalesce(sum(size), 0) FROM attachments WHERE workspace_id = ?1)",
                 [&id],
                 |row| row.get(0),
             )?)
