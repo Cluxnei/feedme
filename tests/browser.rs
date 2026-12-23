@@ -147,21 +147,34 @@ fn chromedriver() -> PathBuf {
     folder.unwrap_or_default().join("chromedriver")
 }
 
+/// ChromeDriver and its port, unless it ended without one.
+fn start_driver() -> Option<(Child, u16)> {
+    let mut driver = Command::new(chromedriver())
+        .arg("--port=0")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("these tests need ChromeDriver: see the top of tests/browser.rs");
+    let mut lines = BufReader::new(driver.stdout.take().unwrap()).lines();
+    let port = lines.by_ref().map(Result::unwrap).find_map(|line| {
+        let (_, port) = line.split_once("started successfully on port ")?;
+        port.trim_end_matches('.').parse::<u16>().ok()
+    });
+    let Some(port) = port else {
+        driver.wait().unwrap();
+        return None;
+    };
+    std::thread::spawn(move || lines.for_each(drop));
+    Some((driver, port))
+}
+
 impl Browser {
     fn new() -> Self {
-        let mut driver = Command::new(chromedriver())
-            .arg("--port=0")
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("these tests need ChromeDriver: see the top of tests/browser.rs");
-        let mut lines = BufReader::new(driver.stdout.take().unwrap()).lines();
-        let port = lines.by_ref().map(Result::unwrap).find_map(|line| {
-            let (_, port) = line.split_once("started successfully on port ")?;
-            port.trim_end_matches('.').parse::<u16>().ok()
-        });
-        std::thread::spawn(move || lines.for_each(drop));
-        let root = format!("http://127.0.0.1:{}", port.expect("ChromeDriver's port"));
+        // It takes a port that is free in IPv6, and ends if IPv4 has it in use: then another one is.
+        let (driver, port) = (0..20)
+            .find_map(|_| start_driver())
+            .expect("ChromeDriver's port");
+        let root = format!("http://127.0.0.1:{port}");
         let options = json!({
             "args": [
                 "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
