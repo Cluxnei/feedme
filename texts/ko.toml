@@ -378,12 +378,12 @@ ko = "{agent} 에이전트의 {label} token을 폐기했습니다"
 [activity.connected_with_code_ending_token]
 # After the agent's name: it connected with the other way that the page offered. {label} is the name of a token
 en = "connected with a code, which ended its token {label}, never used"
-ko = "코드로 연결했습니다. 이에 따라 한 번도 사용되지 않은 {label} token이 종료되었습니다"
+ko = "코드로 연결했습니다. 이에 따라 한 번도 사용되지 않은 token({label})이 종료되었습니다"
 
 [activity.made_new_way_ending_token]
 # After a person's name. {label} is the name of a token
 en = "made a new way to connect {agent}, which ended the token {label}, never used"
-ko = "{agent} 에이전트의 새 연결 방법을 만들었습니다. 이에 따라 한 번도 사용되지 않은 {label} token이 종료되었습니다"
+ko = "{agent} 에이전트를 연결할 새 방법을 만들었습니다. 이에 따라 한 번도 사용되지 않은 token({label})이 종료되었습니다"
 
 [activity.suspended_without_end]
 en = "suspended {subject}"
@@ -1476,7 +1476,7 @@ ko = "더블클릭하면 실행되는 스크립트가 안에 있습니다."
 [files.about_web_page]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
 en = "It opens in your browser, where it can run scripts and look like any site. Never type a password in it."
-ko = "브라우저에서 열리며, 스크립트를 실행하고 어떤 사이트처럼 보이게 할 수 있습니다. 이 페이지에 암호를 입력하지 마세요."
+ko = "브라우저에서 열리며, 스크립트를 실행하고 다른 어떤 사이트처럼도 보일 수 있습니다. 이 페이지에 암호를 입력하지 마세요."
 
 [files.about_unknown_type]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
@@ -1521,7 +1521,7 @@ ko = "첨부 위치"
 
 [files.only_if_expected]
 en = "Only open it if you expected it from who attached it: no check finds everything."
-ko = "첨부한 상대에게서 받을 것으로 예상한 파일만 여세요. 어떤 검사도 모든 것을 찾아내지는 못합니다."
+ko = "첨부한 사람에게서 받을 것으로 예상한 파일만 여세요. 어떤 검사도 모든 것을 찾아내지는 못합니다."
 
 [files.saved_as]
 # {name} is the name of a file.
@@ -3397,7 +3397,7 @@ ko = "제거"
 
 [admin.remove_file_hint]
 en = "It is gone from its card or page at once, and its people see that the administration of the server removed it. They are not told why."
-ko = "카드나 페이지에서 바로 사라지며, 사용자에게는 서버 운영 측이 제거했다고 표시됩니다. 사유는 알려 주지 않습니다."
+ko = "카드나 페이지에서 바로 사라지며, 사용자에게는 서버 관리자가 제거했다고 표시됩니다. 사유는 알려 주지 않습니다."
 
 [admin.remove_copies]
 # A button. {count} is 2 or more.
@@ -3495,7 +3495,7 @@ ko = "늘어난 오류, 거부를 반복하는 에이전트, 한도에 가까운
 # {operation} is the name of a tool, a command or a route.
 en.one = "<code>{operation}</code> failed {count} time."
 en.other = "<code>{operation}</code> failed {count} times."
-ko = "<code>{operation}</code> 실행이 {count}번 실패했습니다."
+ko = "<code>{operation}</code> 호출이 {count}번 실패했습니다."
 
 [overview.error_is_ours]
 # {reason} is the error's code.
@@ -3528,17 +3528,17 @@ ko = "{agent} 에이전트의 <code>{operation}</code> 요청이 한 시간에 {
 [overview.it_repeats_what_fails]
 # {time} is a date with its time.
 en = "It repeats what does not work. The hour began at {time}."
-ko = "되지 않는 작업을 반복하고 있습니다. 해당 시간의 시작: {time}"
+ko = "되지 않는 작업을 반복하고 있습니다. 해당 시간대 시작: {time}"
 
 [overview.nearly_full]
 # {workspace} is a link.
 en = "{workspace} uses {percent}% of its room for files."
-ko = "{workspace} 워크스페이스가 파일 공간의 {percent}%를 사용 중입니다."
+ko = "{workspace} 워크스페이스가 파일 저장 공간의 {percent}%를 사용 중입니다."
 
 [overview.size_of_limit]
 # Both are sizes: 882.1 MB of 1.0 GB.
 en = "{size} of {limit}."
-ko = "{limit} 중 {size}."
+ko = "{limit} 중 {size} 사용."
 
 [overview.told_to_wait]
 # {workspace} is a link.
@@ -3738,12 +3738,12 @@ ko = "실패"
 [overview.half_took]
 # Heading of a column of times: half of the calls took less than this.
 en = "Half took"
-ko = "절반 소요"
+ko = "중앙값"
 
 [overview.most_took]
 # Heading of a column of times: 95 of 100 calls took less than this.
 en = "95 in 100 took"
-ko = "95% 소요"
+ko = "95% 기준"
 
 [overview.answer_on_average]
 # Heading of a column of sizes.
@@ -3774,11 +3774,11 @@ ko = "사용 빈도와 관계없습니다. 스트림은 열릴 때까지의 시�
 [overview.refusals_met_most]
 # Heading of a table.
 en = "Refusals met most"
-ko = "가장 많은 거부"
+ko = "가장 자주 발생한 거부"
 
 [overview.refusals_are_texts]
 en = "One that many agents meet again and again is a text of {product}'s to improve. Agents are counted over 30 days at most."
-ko = "많은 에이전트가 거듭 겪는 거부는 {product}의 문구를 개선해야 한다는 뜻입니다. 에이전트 수는 최대 30일까지 셉니다."
+ko = "많은 에이전트가 거듭 겪는 거부는 {product}의 안내 문구를 개선해야 한다는 신호입니다. 에이전트 수는 최대 30일까지 셉니다."
 
 [overview.reason]
 # Heading of a column of error codes.
@@ -3862,7 +3862,7 @@ ko = "맡기 만료"
 [overview.half_done_in]
 # Heading of a column of times: half of the cards were done in less than this.
 en = "Half done in"
-ko = "절반 완료 시간"
+ko = "완료 시간 중앙값"
 
 [overview.no_work]
 # Title.
@@ -3958,7 +3958,7 @@ ko = "{count}일 후 디스크가 가득 찹니다."
 [database.disk_at_this_pace]
 # {size} is how much room the disk has.
 en = "It has {size} left, at the pace of the last weeks."
-ko = "최근 몇 주의 속도 기준이며, 남은 공간은 {size}입니다."
+ko = "남은 공간은 {size}이며, 최근 몇 주의 증가 속도를 기준으로 한 예측입니다."
 
 [database.disk_almost_full]
 # A problem.
@@ -3978,7 +3978,7 @@ ko = "WAL 파일이 줄지 않습니다."
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
 en = "It has {size}, where 4 MB is usual: something has been reading for very long."
-ko = "크기가 {size}입니다(보통 4\u00a0MB). 무언가가 아주 오랫동안 읽고 있습니다."
+ko = "크기가 {size}입니다(보통 4\u00a0MB). 무언가가 아주 오랫동안 읽기를 계속하고 있습니다."
 
 [database.became_slow]
 # A problem. A statement is one of SQL.
@@ -3998,7 +3998,7 @@ ko = "변경 작업이 서로 기다리고 있습니다."
 [database.one_waited]
 # {time} is how long, as “2.1 s”.
 en = "One waited {time} in the last minutes. Only one is written at a time."
-ko = "최근 몇 분 사이에 {time} 기다린 변경이 있습니다. 쓰기는 한 번에 하나씩 합니다."
+ko = "최근 몇 분 사이에 {time} 동안 기다린 변경이 있습니다. 쓰기는 한 번에 하나씩 합니다."
 
 [database.much_is_empty]
 # A problem. The file is the database.
@@ -4008,7 +4008,7 @@ ko = "파일의 상당 부분이 비어 있습니다."
 [database.vacuum_gives_back]
 # {size} is how much of the file is empty. VACUUM is a command of SQLite.
 en = "{size} are kept for what comes next. A VACUUM gives them back to the disk."
-ko = "{size}가 다음 쓰기를 위해 남아 있습니다. VACUUM을 실행하면 디스크에 반환됩니다."
+ko = "{size}의 공간이 다음 쓰기를 위해 남아 있습니다. VACUUM을 실행하면 디스크에 반환됩니다."
 
 [database.the_file]
 # Heading: the file of the database.
@@ -4031,7 +4031,7 @@ ko = "파일 안의 빈 페이지"
 
 [database.left_on_disk]
 en = "Left on the disk"
-ko = "디스크 남은 공간"
+ko = "남은 디스크 공간"
 
 [database.write_ahead_log]
 # A file of SQLite (WAL) where changes go first.
@@ -4111,7 +4111,7 @@ ko = "평균"
 [database.nine_in_ten]
 # Heading of a column of times: nine in ten took less than this.
 en = "9 in 10 under"
-ko = "90%가 이 미만"
+ko = "90% 기준"
 
 [database.worst]
 # Heading of a column: the longest time.
