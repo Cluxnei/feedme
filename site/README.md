@@ -29,9 +29,10 @@ refuses a page with one of those names. The policy (CSP) for all pages is there 
 change on the server as well.
 
 **The languages** are `LANGUAGES` in `build.py`, and every page is in all of them: the build stops at one that lacks its
-words, its text, a heading or its image. The product has no Spanish yet, so the Spanish pages show it in English
-(`shows`) and say so. Once `captured/`, `press/`, `posters/` and the videos have it: `shows` becomes `es`, and those
-sentences go. The words that Spanish uses are in [brand.md](../docs/brand.md#spanish).
+words, its text, a heading or its image. `shows` is the language of the product in a page's pictures and terminals, and
+`films` that of its videos. They are apart because the videos are on the server: the Spanish pages have the English ones,
+and say so, until the server has the Spanish ones. Then `films` becomes `es`, and those sentences go. The words that
+Spanish uses are in [brand.md](../docs/brand.md#spanish).
 
 When the product's look or the CLI's output changes, take the interface again:
 
@@ -39,6 +40,9 @@ When the product's look or the CLI's output changes, take the interface again:
 cargo build && uv run site/capture.py && python3 site/capture_guides.py && uv run site/press.py screenshots
 python3 site/build.py --check
 ```
+
+Each of the three also takes the path of a feedme to use, such as the binary of a release. The browser says some words of
+its own, as in the button that chooses a file, and has them in Portuguese and Spanish only with Debian's `chromium-l10n`.
 
 **The videos** are not in git. [record.py](../scripts/video/README.md) films them, and the server has them in `media/`,
 under the names that `VIDEOS` in `build.py` gives them. After filming: `uv run site/press.py posters target/video`, their

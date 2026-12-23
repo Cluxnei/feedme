@@ -16,6 +16,11 @@ import time
 import urllib.request
 from pathlib import Path
 
+# Only for this import: scripts/texts.py would hide the films' own texts/.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import demo_language  # noqa: E402
+sys.path.pop(0)
+
 ROOT = Path(__file__).resolve().parent.parent.parent
 PASSWORD = "only for this recording"
 FPS = 30
@@ -122,7 +127,8 @@ class Stage:
     def found(self, workspace, name):
         self.workspace = workspace
         self.admin("init", "--username", "ana", "--display-name", "Ana Lima", "--workspace", workspace,
-                   "--workspace-name", name, "--language", self.language, stdin=PASSWORD + "\n")  # fmt: skip
+                   "--workspace-name", name, "--language", demo_language.founded_in(self.language), stdin=PASSWORD + "\n")  # fmt: skip
+        demo_language.rename_in(self.home / "feedme.db", self.language)
 
     def run_server(self, port, host="127.0.0.1"):
         self.url = f"http://{host}:{port}"
@@ -270,7 +276,8 @@ class Stage:
         browser = playwright.chromium.launch(
             headless=False,
             ignore_default_args=["--enable-automation"],
-            env=self.x_env(XCURSOR_THEME="DMZ-White", XCURSOR_SIZE=str(round(20 * scale))),
+            env=self.x_env(XCURSOR_THEME="DMZ-White", XCURSOR_SIZE=str(round(20 * scale)),
+                           **demo_language.browser_env(self.language)),
             args=["--window-position=0,0", f"--window-size={math.ceil(width / scale)},{math.ceil(height / scale) + 160}",
                   f"--force-device-scale-factor={scale}", "--hide-scrollbars", "--disable-infobars", "--test-type"],
         )  # fmt: skip

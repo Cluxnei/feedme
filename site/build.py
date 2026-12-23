@@ -26,8 +26,9 @@ BASE_URL = "https://feedme.cluxnei.dev/"
 REPO = "https://github.com/Cluxnei/feedme"
 
 # Every page is in all of these: main() refuses to build one that lacks a language. `name` is what a language calls
-# itself, `choose` what the choice of language is called in it, and `shows` the language of the product in its pictures,
-# its videos and the output of commands: its own, once the interface and captured/ have it.
+# itself, `choose` what the choice of language is called in it, and `shows` the language of the product in its pictures
+# and in the output of commands: its own, once the interface and captured/ have it. `films` is the language of its videos:
+# its own, once the server has them, since a page would otherwise lead to files that are not there.
 LANGUAGES = {
     "en": {
         "code": "en",
@@ -37,6 +38,7 @@ LANGUAGES = {
         "choose": "Language",
         "guide_list": "More guides",
         "shows": "en",
+        "films": "en",
     },
     "pt-br": {
         "code": "pt-BR",
@@ -46,6 +48,7 @@ LANGUAGES = {
         "choose": "Idioma",
         "guide_list": "Outros guias",
         "shows": "pt-br",
+        "films": "pt-br",
     },
     "es": {
         "code": "es",
@@ -54,7 +57,8 @@ LANGUAGES = {
         "name": "Español",
         "choose": "Idioma",
         "guide_list": "Más guías",
-        "shows": "en",
+        "shows": "es",
+        "films": "en",
     },
 }
 
@@ -62,7 +66,7 @@ LANGUAGES = {
 # say of it, and `changed` the day its text last changed in substance, for the sitemap.
 PAGES = {
     "home": {
-        "changed": "2026-12-22",
+        "changed": "2026-12-23",
         "en": {
             "path": "",
             "title": "feedme: work as a team on your own, with your AI agent",
@@ -113,7 +117,7 @@ PAGES = {
         },
     },
     "handoff": {
-        "changed": "2026-12-22",
+        "changed": "2026-12-23",
         "en": {
             "path": "hand-off-claude-code-to-codex/",
             "title": "Hand unfinished work from Claude Code to Codex",
@@ -331,7 +335,7 @@ PAGES = {
         },
     },
     "press": {
-        "changed": "2026-12-22",
+        "changed": "2026-12-23",
         "en": {
             "path": "press/",
             "title": "Press kit: logos, screenshots and videos",
@@ -359,7 +363,7 @@ GUIDES = [name for name in PAGES if name not in ("home", "press")]
 
 # Filmed by scripts/video/record.py, and served from media/ beside the site, never from git or from a release. When
 # they are filmed again: their lengths in seconds here (a language without one is told of the films of the language it
-# `shows`), and `uv run site/press.py posters`.
+# `films` names), and `uv run site/press.py posters`.
 VIDEOS = {
     "main": {
         "size": (1920, 1080),
@@ -488,7 +492,7 @@ def structured(name, lang):
             ],
         }
         return trail if name == "press" else [trail, article(name, lang)]
-    code, filmed = LANGUAGES[lang]["code"], shown(lang)
+    code, filmed = LANGUAGES[lang]["code"], filmed_in(lang)
     video = VIDEOS["main"]
     film = {
         "@context": "https://schema.org",
@@ -560,9 +564,9 @@ def languages(name, lang, root):
     return f'<nav class="languages" aria-label="{LANGUAGES[lang]["choose"]}">{links}</nav>'
 
 
-def shown(lang):
-    """The language, as the names of the videos have it, of what the pages in `lang` show of the product."""
-    return LANGUAGES[LANGUAGES[lang]["shows"]]["code"]
+def filmed_in(lang):
+    """The language of the videos on the pages in `lang`, as the names of the files have it."""
+    return LANGUAGES[LANGUAGES[lang]["films"]]["code"]
 
 
 def terminal(lang, step):
@@ -629,7 +633,7 @@ def guide_list(lang, root, but=None):
 
 def film(lang, root):
     """The main video. Nothing of it is fetched before somebody presses play, except its poster."""
-    code, filmed, video = LANGUAGES[lang]["code"], shown(lang), VIDEOS["main"]
+    code, filmed, video = LANGUAGES[lang]["code"], filmed_in(lang), VIDEOS["main"]
     width, height = video["size"]
     file = f"{root}media/feedme-main-{filmed}.mp4"
     instead = {"en": "Download the video", "pt-br": "Baixar o vídeo", "es": "Descargar el video"}[lang]
@@ -641,14 +645,14 @@ def film(lang, root):
 
 
 def videos(lang, root):
-    """All six, as pictures that link to the files: six players would fetch six posters at once."""
+    """All of them, as pictures that link to the files: six players would fetch six posters at once."""
     play, get, silent = {
         "en": ("Watch", "Download MP4", "no sound"),
         "pt-br": ("Assistir", "Baixar MP4", "sem som"),
         "es": ("Ver", "Descargar MP4", "sin sonido"),
     }[lang]
     # Those there are, the ones that the page's own language shows first.
-    codes = sorted({shown(code) for code in LANGUAGES}, key=lambda code: (code != shown(lang), code))
+    codes = sorted({filmed_in(code) for code in LANGUAGES}, key=lambda code: (code != filmed_in(lang), code))
     names = {
         "en": {"en": "English", "pt-BR": "Portuguese", "es": "Spanish"},
         "pt-br": {"en": "inglês", "pt-BR": "português", "es": "espanhol"},
@@ -977,7 +981,7 @@ def main():
     (DIST / "llms.txt").write_text(llms_txt())
     (DIST / "sitemap.xml").write_text(sitemap())
     (DIST / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {BASE_URL}sitemap.xml\n")
-    for code in sorted({shown(lang) for lang in LANGUAGES}):
+    for code in sorted({filmed_in(lang) for lang in LANGUAGES}):
         poster = (DIST / f"posters/feedme-main-{code}.webp").stat().st_size
         over |= poster > POSTER_BUDGET
         print(f"{poster:>6} of {POSTER_BUDGET} bytes: the main video's poster, {code}")
