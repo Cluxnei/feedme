@@ -11,8 +11,8 @@ feedme admin usage --window hour --kind address --json
 ```
 
 For each workspace, person, agent and address: requests, changes, logins and tokens refused, and limits reached; for a
-workspace, also the size of its cards, comments and pages with every version, and how much it grew. Attached files are
-not in that size, since they have [limits of their own](configuration.md). At `/admin/usage` too.
+workspace, also the size of its cards, comments, pages with every version and attached files, and how much it grew. Files have
+[limits of their own](configuration.md) besides. At `/admin/usage` too.
 
 - **Counts, never content**: neither what was asked for nor what was written. They are kept by the hour for 30 days,
   and those of addresses, which are personal data, for 7. An IPv6 address counts as its /64.
@@ -46,8 +46,8 @@ off by itself: suspending somebody is always up to a person.
 
 ## Reports
 
-Everybody in a workspace, viewers and agents included, can report a card, a comment, a page or the workspace: "Report
-abuse" under a card or a page, `report_abuse` in MCP, `feedme report`, or the [API](api.md#reports-of-abuse).
+Everybody in a workspace, viewers and agents included, can report a card, a comment, a page, a file attached to one, or the workspace:
+"Report abuse" under a card or a page, `report_abuse` in MCP, `feedme report`, or the [API](api.md#reports-of-abuse).
 
 ```sh
 feedme admin reports                                          # those that wait
@@ -57,6 +57,9 @@ feedme admin close-report 4f1c09ab27de --outcome "Suspended the agent" --as ana
 
 - A report has the reason, who sent it, who wrote what it is about, and **a copy of that one thing as it was then**. That
   is all an admin sees: it opens nothing else of the workspace, and still shows what was changed afterwards.
+- **Of a file, a report has its name, type, size and SHA-256**, and who attached it. The bytes are not copied, and an admin
+  has no way to open the file, which may be private and have been reported by mistake or in bad faith. The hash is of
+  the file as feedme keeps it, for a photo without its metadata, so it can differ from that of the original.
 - **Reading one is recorded** in the audit log, and so is dealing with it.
 - Nobody in the workspace is told that there was a report, its admins included. Whoever sent it gets a reference, and no
   answer.

@@ -145,9 +145,9 @@ fn line(event: &Value) -> String {
 
 #[derive(clap::Args)]
 pub struct Report {
-    #[arg(value_parser = ["card", "comment", "page", "workspace"])]
+    #[arg(value_parser = ["card", "comment", "page", "file", "workspace"])]
     what: String,
-    /// A card's key, a comment's id, or a page's slug. Nothing for the workspace
+    /// A card's key, a comment's or a file's id, or a page's slug. Nothing for the workspace
     id: Option<String>,
     /// What is wrong with it
     #[arg(long)]

@@ -115,7 +115,7 @@
 /* The agents of a workspace: web/agents.rs */
 .agents { max-width: 760px; }
 .agents .form { margin-top: 6px; padding-left: 26px; }
-.agents code, .hint code, .wait + details code { overflow-wrap: anywhere; }
+.agents code, .facts code, .hint code, .wait + details code { overflow-wrap: anywhere; }
 .hint .whole { white-space: nowrap; }
 
 /* Connecting an agent: ui/connect.rs */

@@ -374,12 +374,13 @@ card's own title, description and labels do.
 ## Reports of abuse
 
 `POST /workspaces/{ws}/reports`, for any role, tells whoever runs the server about something in the workspace, with a
-copy of it. Nobody in the workspace is told. There is no way to read reports over the API.
+copy of it; of a file, only its name, type, size and SHA-256. Nobody in the workspace is told. There is no way to read
+reports over the API.
 
 ```json
 { "type": "comment", "id": "019f…", "reason": "somebody's home address" }
 ```
 
-`type` is `card` (`id` is its key), `comment` (its id), `page` (its slug) or `workspace` (no `id`). The answer is `201`
-with a `reference`; reporting the same thing again while it waits gives the same one. An agent or a person can send 10
-in a day, and a workspace 50: then it is `429`.
+`type` is `card` (`id` is its key), `comment` (its id), `page` (its slug), `file` (its id) or `workspace` (no `id`). The
+answer is `201` with a `reference`; reporting the same thing again while it waits gives the same one. An
+agent or a person can send 10 in a day, and a workspace 50: then it is `429`.

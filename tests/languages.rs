@@ -330,6 +330,9 @@ fn may_be_shared(text: &str) -> bool {
         "Design system",
         // On the tiles of files.
         "TXT",
+        // What is known of a reported one.
+        "SHA-256",
+        "text/plain",
         // A workspace's columns are its own data.
         "To do",
         "In progress",
@@ -358,10 +361,12 @@ fn may_be_shared(text: &str) -> bool {
         .is_ok();
     // Of a suspension.
     let reference = text.len() == 12 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
+    // Of a file that was reported.
+    let hash = text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
     let known = || text.split(" › ").all(|part| SHARED.contains(&part));
     // The start of a token, by which to recognise it.
     let prefix = text.starts_with("fdm_");
-    text.contains("zz") || prefix || short || duration || reference || known()
+    text.contains("zz") || prefix || short || duration || reference || hash || known()
 }
 
 /// A workspace with something for every part of every page to say.
@@ -558,7 +563,13 @@ fn furnish(w: &World) -> Vec<String> {
         let comment = comments::list(app, root, "zz", &main, &Default::default()).unwrap();
         send(root, What::Page, Some(&top));
         send(&bot, What::Comment, Some(&comment.items[0].id));
-        [closed, send(root, What::Card, Some(&main))]
+        let files = attachments::list(app, root, "zz", None, &Default::default()).unwrap();
+        let file = &files.items[0].file;
+        [
+            closed,
+            send(root, What::Card, Some(&main)),
+            send(root, What::File, Some(&file.id)),
+        ]
     };
     for reference in &reported {
         paths.push(format!("/admin/reports/{reference}"));

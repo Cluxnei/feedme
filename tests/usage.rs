@@ -5,6 +5,7 @@ mod common;
 use axum::body::Body;
 use axum::http::{Request, Response, header};
 use common::{PASSWORD, TestAgent, World, text};
+use feedme::service::attachments::{self, Owner, Upload};
 use feedme::service::board::cards::{self, NewCard};
 use feedme::service::suspensions::{self, NewSuspension};
 use feedme::service::usage::{self, Flag, Kind, Limits, Row, Window};
@@ -373,6 +374,13 @@ fn measures_what_a_workspace_keeps() {
     usage::flush(&w.app).unwrap();
     usage::measure(&w.app).unwrap();
     assert_eq!(size(), 1005);
+    // Files, too.
+    let owner = Owner::Card("CAS-1".into());
+    let upload = Upload::new("a.txt", vec![b'a'; 300]).unwrap();
+    attachments::attach(&w.app, &w.ana, "casa", &owner, &upload).unwrap();
+    usage::flush(&w.app).unwrap();
+    usage::measure(&w.app).unwrap();
+    assert_eq!(size(), 1305);
 }
 
 #[test]

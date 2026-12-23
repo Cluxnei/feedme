@@ -719,21 +719,27 @@ fn comment_on_card(call: &Call, args: CommentOnCard) -> Result<String> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ReportAbuse {
-    /// Key. Neither card nor page: the workspace
+    /// Key. No card, page or file: the workspace
     card: Option<String>,
     /// Words copied from a comment on `card`
     comment: Option<String>,
     page: Option<String>,
+    /// Id
+    file: Option<String>,
     reason: String,
 }
 
 fn report_abuse(call: &Call, args: ReportAbuse) -> Result<String> {
     let &Call { app, actor, ws, .. } = call;
-    let (what, id) = match (args.card, args.comment, args.page) {
-        (None, None, None) => (What::Workspace, None),
-        (None, None, Some(page)) => (What::Page, Some(page)),
-        (Some(card), None, None) => (What::Card, Some(card)),
-        (Some(card), Some(words), None) => {
+    let (what, id) = match (args.card, args.comment, args.page, args.file) {
+        (None, None, None, None) => (What::Workspace, None),
+        (None, None, None, Some(file)) => {
+            let id = file.strip_prefix(attachments::SCHEME).unwrap_or(&file);
+            (What::File, Some(id.to_owned()))
+        }
+        (None, None, Some(page), None) => (What::Page, Some(page)),
+        (Some(card), None, None, None) => (What::Card, Some(card)),
+        (Some(card), Some(words), None, None) => {
             let latest = request(Some(100), 100, None);
             let list = comments::list(app, actor, ws, &card, &latest)?.items;
             let meant = list
@@ -746,7 +752,7 @@ fn report_abuse(call: &Call, args: ReportAbuse) -> Result<String> {
         }
         _ => {
             return Err(bad(
-                "report one thing: a card, a comment on a card, or a page",
+                "report one thing: a card, a comment on a card, a page or a file",
             ));
         }
     };

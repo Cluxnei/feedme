@@ -20,6 +20,7 @@ use crate::service::suspensions::{
 };
 use crate::service::usage::{self, Flag, LISTED, Window};
 use crate::ui::activity::{activity_item, activity_list};
+use crate::ui::files::file_size;
 use crate::ui::form::{Form, field, form, panel, refusal, select, submit, text_input};
 use crate::ui::layout::{Document, document};
 use crate::ui::shell::{language_switch, page_header_with};
@@ -877,6 +878,7 @@ fn what_words(lang: Language, what: &str) -> &'static str {
         "card" => lang.pick("a card", "um card"),
         "comment" => lang.pick("a comment", "um comentário"),
         "page" => lang.pick("a page", "uma página"),
+        "file" => lang.pick("a file", "um arquivo"),
         _ => lang.pick("a whole workspace", "um workspace inteiro"),
     }
 }
@@ -888,6 +890,10 @@ fn parties(lang: Language, report: &Summary) -> Html {
         html! { a href={ "/admin/workspaces/" (report.workspace) } { (report.workspace) } };
     let reporter = link(&report.reporter);
     match &report.author {
+        Some(author) if report.what == "file" => lang.pick(
+            html! { "Reported by " (reporter) ", attached by " (link(author)) ", in " (workspace) },
+            html! { "Denúncia de " (reporter) ", arquivo de " (link(author)) ", em " (workspace) },
+        ),
         Some(author) => lang.pick(
             html! { "Reported by " (reporter) ", written by " (link(author)) ", in " (workspace) },
             html! { "Denúncia de " (reporter) ", texto de " (link(author)) ", em " (workspace) },
@@ -972,13 +978,25 @@ async fn report_page(
         }))
         (panel(
             lang.pick("What was reported", "O que foi denunciado"),
-            Some(lang.pick(
-                "A copy from when it was reported, as plain text: it may have changed since.",
-                "Uma cópia de quando foi denunciado, em texto puro: pode ter mudado depois.",
-            )),
+            Some(match report.file {
+                Some(_) => lang.pick(
+                    "What the file was when it was reported. The file itself is not in the report, and only the workspace can open it.",
+                    "O que o arquivo era quando foi denunciado. O arquivo em si não vem na denúncia, e só o workspace pode abri-lo.",
+                ),
+                None => lang.pick(
+                    "A copy from when it was reported, as plain text: it may have changed since.",
+                    "Uma cópia de quando foi denunciado, em texto puro: pode ter mudado depois.",
+                ),
+            }),
             html! {
                 div.row { (tag(what_words(lang, &summary.what))) strong { (report.title) } }
-                @if !report.body.is_empty() {
+                @if let Some(file) = &report.file {
+                    div.facts {
+                        span.muted { (lang.pick("Type", "Tipo")) } span { (file.kind) }
+                        span.muted { (lang.pick("Size", "Tamanho")) } span { (file_size(lang, file.size)) " (" (file.size) " bytes)" }
+                        span.muted { "SHA-256" } code { (file.sha256) }
+                    }
+                } @else if !report.body.is_empty() {
                     pre.reported tabindex="0" { (report.body) }
                 } @else if report.title.is_empty() {
                     p { (lang.pick("The copy was dropped, 30 days after the report was dealt with.", "A cópia foi descartada, 30 dias depois de a denúncia ser resolvida.")) }
