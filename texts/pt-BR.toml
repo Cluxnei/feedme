@@ -901,6 +901,26 @@ pt-BR = "O antivírus deste servidor encontrou malware em uma imagem. Verifique 
 en = "The antivirus that checks images does not answer. Post the comment without images, or try again later."
 pt-BR = "O antivírus que verifica as imagens não responde. Publique o comentário sem imagens, ou tente mais tarde."
 
+[files.zoom_in]
+en = "Zoom in"
+pt-BR = "Aumentar"
+
+[files.zoom_out]
+en = "Zoom out"
+pt-BR = "Diminuir"
+
+[files.fit]
+en = "Fit"
+pt-BR = "Ajustar"
+
+[files.full_screen]
+en = "Full screen"
+pt-BR = "Tela cheia"
+
+[files.how_to_move]
+en = "Image. Zoom with + and −, move with the arrows, and press 0 to fit it."
+pt-BR = "Imagem. Use + e − para o zoom, as setas para mover e 0 para ajustar."
+
 [files.download]
 en = "Download"
 pt-BR = "Baixar"

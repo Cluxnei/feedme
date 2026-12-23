@@ -159,7 +159,7 @@ fn extension(name: &str) -> String {
     }
 }
 
-/// assets/live.js opens the images in `viewer`. Without it, each is a link to the whole image.
+/// assets/live.js and view.js open the images in `viewer`. Without it, each is a link to the whole image.
 pub fn file_list(lang: Language, files: &[File]) -> Html {
     html! {
         ul.files {
@@ -185,16 +185,29 @@ pub fn file_list(lang: Language, files: &[File]) -> Html {
     }
 }
 
-/// Where images open. One is enough for a page, outside of its live regions.
+/// Where images and diagrams open: assets/view.js asks for it when the first one does.
 pub fn viewer(lang: Language) -> Html {
+    let button = |action: &'static str, says: &str, shows: &str| {
+        html! { button type="button" data-do=(action) aria-label=(says) title=(says) { (shows) } }
+    };
     html! {
         dialog.viewer aria-labelledby="viewer-name" closedby="any" {
             form.row method="dialog" {
                 strong #viewer-name {}
+                span.zoom {
+                    (button("out", say!(lang, files::zoom_out), "−"))
+                    output { "100%" }
+                    (button("in", say!(lang, files::zoom_in), "+"))
+                    button type="button" data-do="fit" { (say!(lang, files::fit)) }
+                    button type="button" data-do="actual" { "100%" }
+                    (button("full", say!(lang, files::full_screen), "⛶"))
+                }
                 a href="" download { (say!(lang, files::download)) }
                 button { (say!(lang, files::close)) }
             }
-            img alt="";
+            div.stage tabindex="0" autofocus role="group" aria-label=(say!(lang, files::how_to_move)) {
+                img alt="" draggable="false";
+            }
         }
     }
 }

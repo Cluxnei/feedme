@@ -158,7 +158,7 @@ fn means(name: &str) -> Option<Means> {
         "theme" => Text("dark"),
         "next" => Address,
         "code" => Key("code"),
-        "language" => Text("en"),
+        "language" | "lang" => Text("en"),
         "password" => Text(crate::common::PASSWORD),
 
         "version" | "restore" | "from" | "to" | "diff_from" | "at" => Number("1", Some("version")),

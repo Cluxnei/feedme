@@ -136,25 +136,18 @@
 
   // ---- Images ----
 
-  // One opens larger in the page's dialog. With a key for another tab, it is a link.
-  const viewer = document.querySelector('.viewer');
-  document.addEventListener('click', (event) => {
+  // One opens larger. What does it comes with the first one opened: without it, or with a key for
+  // another tab, it is a link.
+  const { src } = document.currentScript;
+  document.addEventListener('click', async (event) => {
     const link = event.target.closest('a[data-image]');
-    if (!link || !viewer || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
-    const href = link.getAttribute('href');
-    const line = link.closest('[data-live] [id]')?.id;
-    const image = viewer.querySelector('img');
-    viewer.querySelector('strong').textContent = image.alt = link.dataset.image;
-    viewer.querySelector('a').href = image.src = href;
-    viewer.showModal();
-    viewer.onclose = () => {
-      image.removeAttribute('src');
-      // The browser gives the focus back, unless a live update replaced the link meanwhile.
-      if (!link.isConnected) {
-        (document.getElementById(line) ?? document).querySelector(`a[data-image][href="${CSS.escape(href)}"]`)?.focus();
-      }
-    };
+    try {
+      await (await import(src.replace('live', 'view'))).default(link);
+    } catch {
+      location = link.href;
+    }
   });
 
   // Images pasted or dropped on the comment form join the ones chosen in its field.

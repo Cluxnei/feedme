@@ -884,6 +884,28 @@ fn images_are_pasted_dropped_and_looked_at() {
         "the image",
         "document.querySelector('.viewer[open] img')?.naturalWidth === 1",
     );
+    // Nothing of the window was on the page before.
+    assert!(browser.holds("document.activeElement.matches('.viewer .stage')"));
+    let level = "document.querySelector('.viewer output').textContent";
+    assert_eq!(browser.see(level), "100%");
+    browser.press("+");
+    assert_eq!(browser.see(level), "125%");
+    browser.press("-");
+    browser.press("-");
+    assert_eq!(browser.see(level), "80%");
+    browser.press("0");
+    assert_eq!(browser.see(level), "100%");
+    // One pixel, 8 times as large, is still in the middle, and larger than the window it can be moved.
+    let places = "(() => { const [a, b] = ['.stage', '.stage img'].map((css) =>
+        document.querySelector(`.viewer ${css}`).getBoundingClientRect());
+        return Math.abs(a.left + a.width / 2 - b.left - b.width / 2) < 1; })()";
+    for _ in 0..12 {
+        browser.press("+");
+    }
+    assert_eq!(browser.see(level), "800%");
+    assert!(browser.holds(places));
+    browser.click(".viewer [data-do=fit]");
+    assert_eq!(browser.see(level), "100%");
     // An update meanwhile replaces the link that it came from: the focus goes back to the one in
     // its place, and not to the same image in the list of files, further up.
     browser.run("window.link = document.querySelector('.comment a[data-image]')");
@@ -995,6 +1017,83 @@ fn a_long_line_stays_where_it_was_read_while_an_agent_comments() {
         ),
         json!([0, 300, 200])
     );
+}
+
+/// Pictures of two sizes: one that is moved and zoomed, and a tall one, which opens as wide as it is.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_large_image_is_moved_and_a_tall_one_is_read_from_its_top() {
+    let site = Site::new();
+    let (key, _) = site.card("Large");
+    let browser = Browser::of(&site);
+    browser.follow(&site.url(&format!("/w/casa/cards/{key}")));
+    // The viewer takes any link that says it is an image.
+    browser.run(
+        "window.show = async (width, height) => {
+            const canvas = new OffscreenCanvas(width, height);
+            canvas.getContext('2d').fillRect(0, 0, width, height);
+            const link = document.createElement('a');
+            Object.assign(link, { href: '/assets/favicon.svg', textContent: 'x' });
+            link.dataset.image = 'made.png';
+            document.querySelector('main').append(link);
+            link.click();
+            while (!document.querySelector('.viewer[open]')) await new Promise(requestAnimationFrame);
+            const image = document.querySelector('.viewer img');
+            Object.defineProperties(image, { naturalWidth: { value: width, configurable: true },
+                naturalHeight: { value: height, configurable: true } });
+            await image.onload();
+            window.shown = true;
+        };
+        window.stage = () => document.querySelector('.viewer .stage').getBoundingClientRect();
+        window.picture = () => document.querySelector('.viewer .stage img').getBoundingClientRect();
+        window.turn = (deltaY, more) => document.querySelector('.viewer .stage').dispatchEvent(
+            new WheelEvent('wheel', { deltaY, clientX: innerWidth / 2, clientY: innerHeight / 2,
+                bubbles: true, cancelable: true, ...more }));
+        show(4000, 3000);",
+    );
+    browser.wait("the image", "window.shown");
+    assert!(
+        browser.holds("picture().height <= stage().height && picture().width <= stage().width")
+    );
+    browser.run("window.was = picture().width; turn(-500)");
+    assert!(browser.holds("picture().width > was * 2"));
+    // It follows the pointer, and never leaves a gap at the edge.
+    browser.run(
+        "window.x = picture().left;
+         const box = document.querySelector('.viewer .stage');
+         box.setPointerCapture = () => {};
+         const at = (type, clientX) => box.dispatchEvent(new PointerEvent(type,
+            { pointerId: 1, clientX, clientY: 300, bubbles: true }));
+         at('pointerdown', 300); at('pointermove', 260);
+         window.moved = picture().left - x;
+         at('pointermove', 9000); at('pointerup', 9000);",
+    );
+    assert_eq!(browser.see("Math.round(moved)"), -40);
+    assert!(browser.holds("Math.abs(picture().left - stage().left) < 1"));
+    browser.press("0");
+    browser.press("+");
+    // Two fingers that part.
+    browser.run(
+        "window.was = picture().width;
+         const box = document.querySelector('.viewer .stage');
+         const at = (type, pointerId, clientX) => box.dispatchEvent(new PointerEvent(type,
+            { pointerId, clientX, clientY: 300, bubbles: true }));
+         at('pointerdown', 1, 300); at('pointerdown', 2, 400); at('pointermove', 2, 500);
+         at('pointerup', 1, 300); at('pointerup', 2, 500);",
+    );
+    assert!(browser.holds("Math.abs(picture().width / was - 2) < 0.01"));
+    browser.press(ESCAPE);
+    browser.wait("the end", "!document.querySelector('.viewer[open]')");
+
+    browser.run("window.shown = false; show(800, 9000)");
+    browser.wait("the tall one", "window.shown");
+    assert!(browser.holds("picture().width > 600 && Math.abs(picture().top - stage().top) < 1"));
+    browser.run("window.was = picture().width; turn(300)");
+    assert!(
+        browser.holds("picture().width === was && Math.abs(picture().top - stage().top + 300) < 1")
+    );
+    browser.run("turn(-100, { ctrlKey: true })");
+    assert!(browser.holds("picture().width > was"));
 }
 
 // ---- What is shown once, copied and counted ----

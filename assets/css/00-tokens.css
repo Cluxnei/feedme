@@ -14,6 +14,8 @@
   /* The edge of what is small or can be typed in, where --line is too faint. */
   --edge: color-mix(in srgb, var(--muted) 60%, var(--surface));
   --hover: color-mix(in srgb, var(--text) 5%, transparent);
+  /* Behind a picture that may be transparent: black and white both show on it. */
+  --behind: repeating-conic-gradient(#7d7d7d 0 25%, #949494 0 50%) 0 0 / 16px 16px;
   --radius: 6px;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }

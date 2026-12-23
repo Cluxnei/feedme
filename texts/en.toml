@@ -857,6 +857,26 @@ en = "The antivirus that checks images does not answer. Post the comment without
 [files]
 note = "Files attached to cards and pages."
 
+[files.zoom_in]
+note = "The + button of the window that shows an image."
+en = "Zoom in"
+
+[files.zoom_out]
+note = "The − button of the window that shows an image."
+en = "Zoom out"
+
+[files.fit]
+note = "A button: shows the whole image, as large as fits."
+en = "Fit"
+
+[files.full_screen]
+note = "A button of the window that shows an image."
+en = "Full screen"
+
+[files.how_to_move]
+note = "What a screen reader says of the image shown large. The keys work."
+en = "Image. Zoom with + and −, move with the arrows, and press 0 to fit it."
+
 [files.download]
 note = "A link or a button."
 en = "Download"
