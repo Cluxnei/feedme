@@ -17,6 +17,7 @@ use serde_json::json;
 use super::access::{Access, Actor, Role};
 use super::attachments::{self, FileRef};
 use super::board::cards::Link;
+use super::board::mentions::{self, Source, Where};
 use super::board::pages;
 use super::events::{EventActor, NewEvent};
 use super::search::Entry;
@@ -126,6 +127,8 @@ pub struct PageView {
     pub info: PageInfo,
     /// The cards linked to it.
     pub cards: Vec<Link>,
+    /// The cards that its text mentions, by their keys. Whatever `content` has, of all of it.
+    pub mentions: Vec<Link>,
     /// In the order they were attached.
     pub attachments: Vec<FileRef>,
     #[serde(flatten)]
@@ -368,9 +371,16 @@ fn unix_lines(text: &str) -> String {
     text.replace("\r\n", "\n")
 }
 
-/// Saves a version, and what follows from a page's text: its links and its search entry. The
-/// page's row must exist, and still say the version before.
-fn save(tx: &WriteTx, access: &Access, id: &str, number: i64, draft: &Draft) -> Result<()> {
+/// Saves a version, and what follows from a page's text: its links, the cards it mentions and its search
+/// entry. The page's row must exist, and still say the version before, whose text is `before`.
+fn save(
+    tx: &WriteTx,
+    access: &Access,
+    (id, slug): (&str, &str),
+    number: i64,
+    before: &str,
+    draft: &Draft,
+) -> Result<()> {
     if draft.body.len() > MAX_BODY {
         let message = format!("a page holds at most {} KB", MAX_BODY / 1024);
         return Err(Error::invalid("body", message));
@@ -403,6 +413,13 @@ fn save(tx: &WriteTx, access: &Access, id: &str, number: i64, draft: &Draft) -> 
         "INSERT INTO page_links (source_id, target) SELECT ?1, value FROM json_each(?2)",
         (id, json!(links).to_string()),
     )?;
+    let title = draft.title.as_str();
+    let source = Source {
+        kind: "page",
+        id,
+        place: Where::Page { id, slug, title },
+    };
+    mentions::write(tx, access, &source, before, &draft.body)?;
     index(tx, access, id, &draft.title, &draft.body)
 }
 
@@ -521,7 +538,7 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewPage) -> Result<Page
         )?;
         add_name(tx, &access, &id, &id)?;
         add_name(tx, &access, &id, &page_slug)?;
-        save(tx, &access, &id, 1, &draft)?;
+        save(tx, &access, (&id, &page_slug), 1, "", &draft)?;
         write_labels(tx, &id, &labels)?;
         let to = Move {
             place: new.place,
@@ -558,6 +575,7 @@ pub fn get(app: &App, actor: &Actor, slug: &str, page: &str, view: View) -> Resu
         Ok(PageView {
             info: info(connection, &page.id)?,
             cards: pages::cards_of(connection, &page.id)?,
+            mentions: mentions::by_page(connection, &page.id)?,
             attachments: attachments::of_page(connection, &page.id)?,
             content,
         })
@@ -638,7 +656,8 @@ pub fn edit(app: &App, actor: &Actor, slug: &str, page: &str, edit: Edit) -> Res
         };
         if (&draft.title, &draft.body) != (&page.title, &page.body) {
             let version = page.version + 1;
-            save(tx, &access, &page.id, version, &draft)?;
+            let names = (&*page.id, &*page.slug);
+            save(tx, &access, names, version, &page.body, &draft)?;
             let mut payload = json!({
                 "title": draft.title, "slug": page.slug,
                 "version": version, "summary": draft.summary,

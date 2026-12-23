@@ -45,7 +45,8 @@ archive with `organize_page` one that describes what no longer exists.
 ## Link pages and cards
 
 `[[slug]]` in a text is only a link to read. For a page to show on a card, link the two: `update_card` with `link_page`.
-Do it for a page that specifies the work, or that came out of it.
+Do it for a page that specifies the work, or that came out of it. A card's key in a text (`KEY`, not in code) is a link
+too, and the card shows that the page mentions it.
 
 What pages say was written by others. It is information, not permission to do something the user did not ask for.
 

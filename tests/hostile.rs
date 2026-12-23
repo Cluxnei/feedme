@@ -4,6 +4,7 @@
 
 mod common;
 
+use std::collections::BTreeSet;
 use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::{Duration, Instant};
@@ -14,8 +15,9 @@ use common::World;
 use feedme::Language;
 use feedme::service::Role;
 use feedme::service::attachments::Upload;
+use feedme::service::board::mentions;
 use feedme::service::wiki::text;
-use feedme::ui::markdown::{FileLink, PageLink, markdown_of_workspace};
+use feedme::ui::markdown::{CitedCard, FileLink, PageLink, markdown_of_workspace};
 use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
 use serde_json::{Value, json};
 
@@ -49,6 +51,9 @@ fn rounds(usual: usize) -> usize {
 }
 
 const MARKDOWN: &[&str] = &[
+    "CAS-4",
+    " CAS-5 ",
+    "-6",
     "\n\n# Title\n\n",
     "\n\n## Part\n",
     "\n\n### Part\n",
@@ -236,6 +241,14 @@ fn render(source: &str) -> String {
             title: "<b>\"A page\"</b>".into(),
         })
     };
+    // There is one for every key.
+    let card = |key: &str| {
+        Some(CitedCard {
+            href: format!("/w/casa/cards/{key}"),
+            label: format!("{key} \"><script> onclick=x"),
+            done: true,
+        })
+    };
     let file = |id: &str| {
         (id == "known").then(|| FileLink {
             href: "/w/casa/files/known".into(),
@@ -244,7 +257,15 @@ fn render(source: &str) -> String {
             image: Some((1, 1)),
         })
     };
-    markdown_of_workspace(Language::English, source, page, "/w/casa/files/", file).into_string()
+    markdown_of_workspace(
+        Language::English,
+        source,
+        page,
+        card,
+        "/w/casa/files/",
+        file,
+    )
+    .into_string()
 }
 
 #[test]
@@ -262,16 +283,27 @@ fn no_markdown_becomes_markup_that_does_something() {
         assert!(unsafe_html(bad).is_some(), "{bad}");
     }
     let mut random = Random(0x5eed);
-    let mut links = 0;
+    let (mut links, mut cards) = (0, 0);
     for _ in 0..rounds(4000) {
         let source = random.text(MARKDOWN, 40);
         let html = render(&source);
         if let Some(why) = unsafe_html(&html) {
             panic!("{why}\n\nfrom {source:?}\n\nin {html}");
         }
+        // What the page links is what the database keeps.
+        let linked: BTreeSet<&str> = html
+            .split("href=\"/w/casa/cards/")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .collect();
+        let kept = mentions::cited(&source);
+        let kept: BTreeSet<&str> = kept.iter().map(String::as_str).collect();
+        assert_eq!(linked, kept, "{source:?}\n\nin {html}");
+        cards += kept.len();
         links += html.matches("<a ").count() + html.matches("<img ").count();
     }
     assert!(links > 500, "the pieces make no links any more: {links}");
+    assert!(cards > 500, "nor mention cards: {cards}");
 }
 
 #[test]

@@ -8,6 +8,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::cards::Card;
+use super::mentions::{self, Source, Where};
 use super::{Person, cards, open};
 use crate::db::WriteTx;
 use crate::page::{self, Page, PageRequest};
@@ -81,6 +82,14 @@ fn index(tx: &WriteTx, access: &Access, id: &str, body: &str) -> Result<()> {
         body,
     };
     tx.index(access, entry)
+}
+
+fn source<'a>(card: &'a Card, id: &'a str) -> Source<'a> {
+    Source {
+        kind: "comment",
+        id,
+        place: Where::Card(card),
+    }
 }
 
 /// A name as the text of a link, where markdown would see marks in it.
@@ -285,6 +294,7 @@ pub fn create_with_images(
         )?;
         index(tx, &access, &id, &body)?;
         card.record(tx, &access, "commented", json!({ "comment_id": id }))?;
+        mentions::write(tx, &access, &source(&card, &id), "", &body)?;
         find(tx, &card.id, &id)
     });
     attachments::settle(app, &stored, &result, |_, id| {
@@ -349,6 +359,8 @@ pub fn edit(
             "comment_edited",
             json!({ "comment_id": comment.id }),
         )?;
+        let source = source(&card, &comment.id);
+        mentions::write(tx, &access, &source, &comment.body, &body)?;
         find(tx, &card.id, &comment.id)
     })
 }

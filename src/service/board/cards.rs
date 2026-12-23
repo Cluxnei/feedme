@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 
 use super::boards::{self, Board, Column};
 use super::claims::{self, Claim};
+use super::mentions::{self, Source, Where};
 use super::{Kind, Person, Place, Priority, Siblings, find_person, open};
 use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
@@ -50,7 +51,7 @@ pub struct Card {
     pub ready: bool,
     pub blocked_by: Vec<Link>,
     pub blocks: Vec<Link>,
-    /// The pages linked to it; see `pages`. Not those that its texts mention.
+    /// The pages linked to it; see `pages`. Not those that its texts link to, nor those that mention it.
     pub pages: Vec<PageRef>,
     /// In the order they were attached.
     pub attachments: Vec<FileRef>,
@@ -653,8 +654,18 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewCard) -> Result<Card
             "board": card.board.name, "column": card.column.name, "blocked_by": blocked_by,
         });
         card.record(tx, &access, "created", more)?;
+        mentions::write(tx, &access, &source(&card), "", &card.description)?;
         Ok(card)
     })
+}
+
+/// A card's description, as what may cite others.
+fn source(card: &Card) -> Source<'_> {
+    Source {
+        kind: "description",
+        id: &card.id,
+        place: Where::Card(card),
+    }
 }
 
 /// Whether one more card can wait for this one.
@@ -831,6 +842,10 @@ pub fn update(app: &App, actor: &Actor, slug: &str, card: &str, patch: CardPatch
                 )?;
             }
             next.record(tx, &access, "updated", json!({ "changes": changes }))?;
+            if next.description != card.description {
+                let (before, after) = (&card.description, &next.description);
+                mentions::write(tx, &access, &source(&next), before, after)?;
+            }
         }
         if let Some(archived) = archived {
             if archived {
