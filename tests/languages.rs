@@ -441,8 +441,8 @@ fn is_data(text: &str) -> bool {
         "Done",
         "Board",
         "-label",
-        "-missing]]",
-        "-top]]",
+        "-missing",
+        "-top",
         "TXT",
         "HTML",
         "SHA-256",
@@ -517,8 +517,8 @@ fn may_be_shared(text: &str) -> bool {
         "Done",
         // What follows a `zz` that the search marks.
         "-label",
-        "-missing]]",
-        "-top]]",
+        "-missing",
+        "-top",
         // From World.
         "Casa",
         "casa",

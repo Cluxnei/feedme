@@ -16,6 +16,7 @@ use axum::http::{Request, StatusCode, header};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use common::{PASSWORD, config, text};
 use feedme::service::board::comments;
+use feedme::service::search;
 use feedme::service::usage::Limits;
 use feedme::service::{Actor, Role, agents, auth, members, tokens, users, workspaces};
 use feedme::{App, Config, Error, Language, http};
@@ -110,6 +111,7 @@ type Rows = Vec<Vec<Cell>>;
 fn tables(db: &Connection) -> BTreeMap<String, Vec<String>> {
     let sql = "SELECT m.name, c.name FROM sqlite_master m, pragma_table_info(m.name) c
         WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' AND m.name NOT LIKE 'search_fts%'
+          AND m.name NOT LIKE 'search_words%'
         ORDER BY m.name, c.cid";
     let mut tables = BTreeMap::<String, Vec<String>>::new();
     let mut statement = db.prepare(sql).unwrap();
@@ -136,9 +138,9 @@ fn assert_sound(db: &Connection, name: &str) {
     assert_eq!(problems, "ok", "{name}: integrity_check");
     let mut orphans = db.prepare("PRAGMA foreign_key_check").unwrap();
     assert!(!orphans.exists([]).unwrap(), "{name}: foreign_key_check");
-    // Compares the index with the texts it is of.
+    // The index is whole. That it finds what it did is asked below.
     db.execute(
-        "INSERT INTO search_fts (search_fts, rank) VALUES ('integrity-check', 1)",
+        "INSERT INTO search_words (search_words, rank) VALUES ('integrity-check', 1)",
         [],
     )
     .unwrap_or_else(|e| panic!("{name}: the search index: {e}"));
@@ -152,7 +154,7 @@ const CHANGED_ON_PURPOSE: &[(&str, &str)] = &[
 ];
 
 /// Only a migration fills these, and the server empties them as soon as it runs: no release leaves a row in them.
-const EMPTIED_BY_THE_SERVER: &[&str] = &["card_mentions_pending"];
+const EMPTIED_BY_THE_SERVER: &[&str] = &["card_mentions_pending", "search_pending"];
 
 #[test]
 fn a_database_of_every_release_is_upgraded_with_everything_in_it() {
@@ -176,9 +178,13 @@ fn a_database_of_every_release_is_upgraded_with_everything_in_it() {
             .collect();
         drop(old);
 
-        // Twice: starting again changes nothing.
-        for _ in 0..2 {
-            drop(App::open(config.clone()).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+        // Twice: starting again changes nothing, nor does what the server then does with the index.
+        for start in 0..2 {
+            let app = App::open(config.clone()).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            if start == 1 {
+                search::catch_up(&app).unwrap();
+            }
+            drop(app);
             let new = Connection::open(&config.database).unwrap();
             assert_sound(&new, name);
             for (table, columns, was) in &before {
@@ -397,7 +403,11 @@ fn pattern(entry: &Value) -> String {
 
 #[tokio::test]
 async fn every_release_s_agents_and_people_find_their_work_after_an_upgrade() {
-    for release in releases() {
+    // Right after it, and once the server has indexed every text again.
+    for (release, indexed) in releases()
+        .iter()
+        .flat_map(|release| [(release, false), (release, true)])
+    {
         let name = &release.name;
         let dir = tempfile::tempdir().unwrap();
         let config = release.put(&dir);
@@ -407,6 +417,9 @@ async fn every_release_s_agents_and_people_find_their_work_after_an_upgrade() {
             .execute("UPDATE card_claims SET expires_at = 4102444800000", [])
             .unwrap();
         let app = App::open(config).unwrap();
+        if indexed {
+            search::catch_up(&app).unwrap();
+        }
         let router = http::router(app.clone());
 
         let mut comparison = Comparison::default();

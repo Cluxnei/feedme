@@ -39,7 +39,13 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   a large upload that is refused is not read.
 - **The CLI's agent commands are a client of the API**, not of the service layer: they work from any machine,
   with a token. Only `serve` and `admin` open the database.
-- **Search is one FTS5 index** that modules write to with `tx.index(…)`, in the same transaction too.
+- **Search is one FTS5 index** that modules write to with `tx.index(…)`, in the same transaction too. All of it is in
+  `service/search.rs`. The index (`search_words`) has the words as `fold` writes them, the same for all spellings of a
+  word, and pairs of characters where a script puts no spaces between words; a query is folded the same way. Folding is
+  done before SQLite and not in a tokenizer of ours, so that any SQLite can still check and copy the file. The text
+  itself stays in `search_entries`, and excerpts are made from it for the results that are shown. A change of how words
+  are folded comes with a migration that puts all entries in `search_pending`: a thread of `serve` indexes them again a
+  few at a time, and goes on after a restart.
 - **What cites a card is kept with the text**, in the same transaction (`service/board/mentions.rs`), by the key as it is
   written: SQL does not read markdown, and a text may come before the card. Texts from before that table are read once by a
   thread of `serve`, which writes a few at a time so that others can write too.

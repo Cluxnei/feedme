@@ -14,7 +14,7 @@ use crate::service::attachments::rules::{self, Concern, Policy, Refuse};
 use crate::service::attachments::scanner::{Address, ScannerConfig, WhenDown};
 use crate::service::board::{claims, mentions};
 use crate::service::usage::{self, Limits};
-use crate::service::{database, overview, reports};
+use crate::service::{database, overview, reports, search};
 use crate::{App, Config, http};
 
 #[derive(clap::Args)]
@@ -201,6 +201,13 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
             tracing::warn!(
                 "cannot find the cards that older texts mention, until the next start: {error}"
             );
+        }
+    });
+    let old_entries = app.clone();
+    std::thread::spawn(move || {
+        let index = || search::catch_up(&old_entries);
+        if let Err(error) = operation::during(job("search index of older texts"), index) {
+            tracing::warn!("cannot index the older texts again, until the next start: {error}");
         }
     });
     let counted = app.clone();

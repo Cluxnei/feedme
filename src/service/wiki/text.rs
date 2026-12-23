@@ -51,8 +51,9 @@ pub fn slugify(text: &str) -> String {
     slug
 }
 
-/// The letters of Europe whose accent is not a character of its own, or that become two.
-fn without_accent(c: char) -> Option<&'static str> {
+/// The letters of Europe whose accent is not a character of its own, or that become two. The search folds
+/// them too (`service::search`).
+pub(in crate::service) fn without_accent(c: char) -> Option<&'static str> {
     Some(match c {
         'æ' => "ae",
         'đ' | 'ð' => "d",
