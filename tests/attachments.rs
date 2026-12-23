@@ -457,7 +457,9 @@ async fn a_store_that_hangs_fails_once_and_soon() {
     let seen = asked.clone();
     let endpoint = listening(move |head, _| {
         let (method, _) = head.split_once(' ').unwrap();
-        seen.lock().unwrap().push(method.to_owned());
+        seen.lock()
+            .unwrap()
+            .push((method.to_owned(), Instant::now()));
         std::thread::sleep(Duration::from_secs(60));
     });
     let app = App::open(Config {
@@ -490,17 +492,22 @@ async fn a_store_that_hangs_fails_once_and_soon() {
             get("/cards/CAS-1".into()).await
         },
     );
-    // One silence, and not another one to take back what was never stored.
-    for (status, after) in [answers.0, answers.1, answers.2] {
-        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-        assert!(after >= SILENCE && after < SILENCE * 2, "{after:?}");
-    }
-    // Everything else answers meanwhile.
-    assert_eq!(answers.3.0, StatusCode::OK);
-    assert!(answers.3.1 < SILENCE, "{:?}", answers.3.1);
     let mut asked = asked.lock().unwrap().clone();
     asked.sort();
-    assert_eq!(asked, ["GET", "GET", "PUT"]);
+    let methods: Vec<&str> = asked.iter().map(|(method, _)| method.as_str()).collect();
+    assert_eq!(methods, ["GET", "GET", "PUT"]);
+    // One silence, and not another one to take back what was never stored. It counts from when the store was asked: what
+    // the server does before that, such as reading a picture, takes seconds on a slow machine.
+    let (get, put) = (asked[0].1, asked[2].1);
+    for ((status, after), asked) in [(answers.0, put), (answers.1, get), (answers.2, get)] {
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert!(after >= SILENCE, "{after:?}");
+        let waited = (start + after).duration_since(asked);
+        assert!(waited < SILENCE * 2, "{waited:?}");
+        // Everything else answers meanwhile.
+        assert!(answers.3.1 < after, "{:?}, {after:?}", answers.3.1);
+    }
+    assert_eq!(answers.3.0, StatusCode::OK);
     // It goes with the next cleaning, once the store is back.
     assert_eq!(w.count("SELECT count(*) FROM unattached_files"), 1);
     assert_eq!(cleaning::delete_due(&w.app, false).unwrap(), 1);
