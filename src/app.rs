@@ -7,6 +7,7 @@ use tokio::sync::{Semaphore, broadcast, watch};
 
 use crate::db::{Db, WriteTx};
 use crate::mcp::upload::Addresses;
+use crate::service::overview::Counting;
 use crate::service::throttle::Throttle;
 use crate::service::usage::{Limits, Usage};
 use crate::store::{StorageConfig, Store};
@@ -35,6 +36,8 @@ pub struct Config {
     /// Where who is suspended can appeal: an email address, a link, or a few words.
     pub contact: Option<String>,
     pub limits: Limits,
+    /// Count how agents use the instance, for its admins (`service::overview`). It stays in the database.
+    pub overview: bool,
 }
 
 impl Config {
@@ -51,6 +54,7 @@ impl Config {
             max_files_total: 1024 * 1024 * 1024,
             contact: None,
             limits: Limits::default(),
+            overview: true,
         }
     }
 }
@@ -81,6 +85,7 @@ struct Inner {
     upload_shares: Mutex<HashMap<String, Arc<Semaphore>>>,
     upload_addresses: Addresses,
     usage: Usage,
+    counting: Counting,
     /// Of the tokens that a person asks for, by their id.
     token_throttle: Throttle,
     /// Of the one-time codes that an address tries.
@@ -95,6 +100,7 @@ impl App {
             store: config.storage.open().map_err(Error::internal)?,
             db: Db::open(&config.database)?,
             usage: Usage::new(config.limits),
+            counting: Counting::new(config.overview),
             config,
             changes: broadcast::Sender::new(256),
             shutdown: watch::Sender::new(false),
@@ -199,6 +205,10 @@ impl App {
 
     pub(crate) fn usage(&self) -> &Usage {
         &self.0.usage
+    }
+
+    pub(crate) fn counting(&self) -> &Counting {
+        &self.0.counting
     }
 
     pub(crate) fn login_throttle(&self) -> &Throttle {

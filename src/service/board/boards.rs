@@ -51,6 +51,21 @@ pub enum Refusal {
     BoardArchived,
 }
 
+impl Refusal {
+    /// For `Error::reason`: which one it is, without what it says of the board.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::BoardNameTaken => "board_name_taken",
+            Self::ColumnNameTaken => "column_name_taken",
+            Self::ColumnHasCards { .. } => "column_has_cards",
+            Self::LastOfKind(_) => "last_column_of_kind",
+            Self::OnlyBoard => "only_board",
+            Self::CardsClaimed(_) => "cards_claimed",
+            Self::BoardArchived => "board_archived",
+        }
+    }
+}
+
 /// Whether the actor of `access` may change boards and columns.
 pub fn may_manage(access: &Access) -> bool {
     access.role >= needed(&access.actor)

@@ -2377,6 +2377,420 @@ pt-BR = "workspace"
 en = "Workspaces"
 pt-BR = "Workspaces"
 
+[overview.overview]
+en = "Overview"
+pt-BR = "Visão geral"
+
+[overview.counts_only]
+en = "Counts only, never what was asked for or written. They stay in this instance: {product} sends nothing to anybody."
+pt-BR = "Só contagens, nunca o que foi pedido ou escrito. Elas ficam nesta instância: o {product} não envia nada a ninguém."
+
+[overview.days]
+en.one = "{count} day"
+en.other = "{count} days"
+pt-BR.one = "{count} dia"
+pt-BR.other = "{count} dias"
+
+[overview.how_to_read]
+en = "Below each number is its change against the same time before: in percent, or as it was then if there were few."
+pt-BR = "Embaixo de cada número está a mudança em relação ao mesmo tempo antes: em porcentagem, ou quanto era se eram poucos."
+
+[overview.calls_since]
+en = "Calls are counted since {date}."
+pt-BR = "As chamadas são contadas desde {date}."
+
+[overview.active_since]
+en = "Who is active is counted since {date}."
+pt-BR = "Quem está ativo é contado desde {date}."
+
+[overview.cards_since]
+en = "Cards are counted since {date}."
+pt-BR = "Os cards são contados desde {date}."
+
+[overview.counting_is_off]
+en = "This instance counts nothing any more (`FEEDME_OVERVIEW`). What was counted is deleted as it gets old."
+pt-BR = "Esta instância não conta mais nada (`FEEDME_OVERVIEW`). O que foi contado é apagado conforme envelhece."
+
+[overview.past_still_counted]
+en.one = "Past work is still being counted, in {count} workspace."
+en.other = "Past work is still being counted, in {count} workspaces."
+pt-BR.one = "O trabalho passado ainda está sendo contado, em {count} workspace."
+pt-BR.other = "O trabalho passado ainda está sendo contado, em {count} workspaces."
+
+[overview.percent]
+en = "{number}%"
+pt-BR = "{number}%"
+
+[overview.the_same]
+en = "the same"
+pt-BR = "igual"
+
+[overview.before]
+en.one = "{count} before"
+en.other = "{count} before"
+pt-BR.one = "{count} antes"
+pt-BR.other = "{count} antes"
+
+[overview.needs_attention]
+en = "Needs attention"
+pt-BR = "Precisa de atenção"
+
+[overview.all_is_well]
+en = "All is well"
+pt-BR = "Está tudo bem"
+
+[overview.nothing_needs_attention]
+en = "No errors that grew, no agent stuck on a refusal, no workspace near its limits."
+pt-BR = "Nenhum erro que cresceu, nenhum agente preso em uma recusa, nenhum workspace perto do limite."
+
+[overview.failed_times]
+en.one = "<code>{operation}</code> failed {count} time."
+en.other = "<code>{operation}</code> failed {count} times."
+pt-BR.one = "<code>{operation}</code> falhou {count} vez."
+pt-BR.other = "<code>{operation}</code> falhou {count} vezes."
+
+[overview.error_is_ours]
+en = "The error is of {product} or of its storage: <code>{reason}</code>. The server's log says more."
+pt-BR = "O erro é do {product} ou do armazenamento: <code>{reason}</code>. O log do servidor diz mais."
+
+[overview.times_before]
+en.one = "{count} time in the period before."
+en.other = "{count} times in the period before."
+pt-BR.one = "{count} vez no período anterior."
+pt-BR.other = "{count} vezes no período anterior."
+
+[overview.refused_times]
+en.one = "<code>{operation}</code> was refused {count} time with <code>{reason}</code>."
+en.other = "<code>{operation}</code> was refused {count} times with <code>{reason}</code>."
+pt-BR.one = "<code>{operation}</code> foi recusado {count} vez com <code>{reason}</code>."
+pt-BR.other = "<code>{operation}</code> foi recusado {count} vezes com <code>{reason}</code>."
+
+[overview.refusals_may_not_help]
+en = "More of its calls end like this than before: what it says to agents may not help them."
+pt-BR = "Mais chamadas terminam assim do que antes: o que ele diz aos agentes talvez não ajude."
+
+[overview.agent_repeats]
+en.one = "{agent} was refused <code>{operation}</code> with <code>{reason}</code> {count} time in an hour."
+en.other = "{agent} was refused <code>{operation}</code> with <code>{reason}</code> {count} times in an hour."
+pt-BR.one = "{agent} teve <code>{operation}</code> recusado com <code>{reason}</code> {count} vez em uma hora."
+pt-BR.other = "{agent} teve <code>{operation}</code> recusado com <code>{reason}</code> {count} vezes em uma hora."
+
+[overview.it_repeats_what_fails]
+en = "It repeats what does not work. The hour began at {time}."
+pt-BR = "Ele repete o que não funciona. A hora começou em {time}."
+
+[overview.nearly_full]
+en = "{workspace} uses {percent}% of its room for files."
+pt-BR = "{workspace} usa {percent}% do espaço para arquivos."
+
+[overview.size_of_limit]
+en = "{size} of {limit}."
+pt-BR = "{size} de {limit}."
+
+[overview.told_to_wait]
+en.one = "The agents of {workspace} were told to wait {count} time."
+en.other = "The agents of {workspace} were told to wait {count} times."
+pt-BR.one = "Os agentes de {workspace} tiveram de esperar {count} vez."
+pt-BR.other = "Os agentes de {workspace} tiveram de esperar {count} vezes."
+
+[overview.see_who_asks]
+en = "See who asks that much"
+pt-BR = "Ver quem pede tanto"
+
+[overview.who_uses_it]
+en = "Who uses it"
+pt-BR = "Quem usa"
+
+[overview.active]
+en = "Active"
+pt-BR = "Ativos"
+
+[overview.workspaces]
+en = "Workspaces"
+pt-BR = "Workspaces"
+
+[overview.people]
+en = "People"
+pt-BR = "Pessoas"
+
+[overview.agents]
+en = "Agents"
+pt-BR = "Agentes"
+
+[overview.today]
+en = "Today"
+pt-BR = "Hoje"
+
+[overview.in_seven_days]
+en = "In 7 days"
+pt-BR = "Em 7 dias"
+
+[overview.new_in_period]
+en = "New in the period"
+pt-BR = "Novos no período"
+
+[overview.active_workspaces]
+en = "Active workspaces"
+pt-BR = "Workspaces ativos"
+
+[overview.active_people]
+en = "Active people"
+pt-BR = "Pessoas ativas"
+
+[overview.active_agents]
+en = "Active agents"
+pt-BR = "Agentes ativos"
+
+[overview.calls_of_agents]
+en = "Calls of agents"
+pt-BR = "Chamadas de agentes"
+
+[overview.at_most]
+en = "At most {number}, on {day}"
+pt-BR = "No máximo {number}, em {day}"
+
+[overview.nothing_on_these_days]
+en = "Nothing on these days"
+pt-BR = "Nada nestes dias"
+
+[overview.chart_label]
+en = "{title}. {summary}"
+pt-BR = "{title}. {summary}"
+
+[overview.day_and_number]
+en = "{day}: {number}"
+pt-BR = "{day}: {number}"
+
+[overview.day_by_day]
+en = "The same, day by day"
+pt-BR = "O mesmo, dia por dia"
+
+[overview.day]
+en = "Day (UTC)"
+pt-BR = "Dia (UTC)"
+
+[overview.texts_with_history]
+en = "Texts, with their history"
+pt-BR = "Textos, com o histórico"
+
+[overview.files]
+en = "Files"
+pt-BR = "Arquivos"
+
+[overview.data]
+en = "Data"
+pt-BR = "Dados"
+
+[overview.now]
+en = "Now"
+pt-BR = "Agora"
+
+[overview.grew_in_period]
+en = "Grew in the period"
+pt-BR = "Cresceu no período"
+
+[overview.steps]
+en = "How far new agents got"
+pt-BR = "Até onde foram os agentes novos"
+
+[overview.steps_are_of]
+en = "Of the agents created in the period, within 30 days from then."
+pt-BR = "Dos agentes criados no período, até 30 dias depois."
+
+[overview.step]
+en = "Step"
+pt-BR = "Passo"
+
+[overview.of_those_created]
+en = "Of those created"
+pt-BR = "Dos criados"
+
+[overview.part_of]
+en = "{part} of {all}"
+pt-BR = "{part} de {all}"
+
+[overview.created]
+en = "Created"
+pt-BR = "Criados"
+
+[overview.connected]
+en = "Connected"
+pt-BR = "Conectados"
+
+[overview.claimed_a_card]
+en = "Claimed a card"
+pt-BR = "Pegaram um card"
+
+[overview.completed_a_card]
+en = "Completed a card"
+pt-BR = "Concluíram um card"
+
+[overview.mcp_and_cli]
+en = "MCP and command line"
+pt-BR = "MCP e linha de comando"
+
+[overview.what]
+en = "What"
+pt-BR = "O quê"
+
+[overview.calls]
+en = "Calls"
+pt-BR = "Chamadas"
+
+[overview.refused]
+en = "Refused"
+pt-BR = "Recusadas"
+
+[overview.failed]
+en = "Failed"
+pt-BR = "Falhas"
+
+[overview.half_took]
+en = "Half took"
+pt-BR = "Metade levou"
+
+[overview.most_took]
+en = "95 in 100 took"
+pt-BR = "95 de 100 levaram"
+
+[overview.answer_on_average]
+en = "Answer, on average"
+pt-BR = "Resposta, em média"
+
+[overview.no_calls]
+en = "No calls in this period"
+pt-BR = "Nenhuma chamada neste período"
+
+[overview.more]
+en.one = "{count} more"
+en.other = "{count} more"
+pt-BR.one = "Mais {count}"
+pt-BR.other = "Mais {count}"
+
+[overview.slowest]
+en = "The slowest"
+pt-BR = "Os mais lentos"
+
+[overview.slowest_hint]
+en = "However seldom they are used. Of a stream, only the time until it opens."
+pt-BR = "Por menos que sejam usados. De um stream, só o tempo até abrir."
+
+[overview.refusals_met_most]
+en = "Refusals met most"
+pt-BR = "Recusas mais encontradas"
+
+[overview.refusals_are_texts]
+en = "One that many agents meet again and again is a text of {product}'s to improve. Agents are counted over 30 days at most."
+pt-BR = "Uma que muitos agentes encontram toda hora é um texto do {product} a melhorar. Os agentes são contados em 30 dias, no máximo."
+
+[overview.reason]
+en = "Reason"
+pt-BR = "Motivo"
+
+[overview.times]
+en = "Times"
+pt-BR = "Vezes"
+
+[overview.clients]
+en = "Clients"
+pt-BR = "Clientes"
+
+[overview.clients_name_themselves]
+en = "As they name themselves."
+pt-BR = "Como eles mesmos se chamam."
+
+[overview.client_does_not_say]
+en = "does not say"
+pt-BR = "não diz"
+
+[overview.other_clients]
+en = "others"
+pt-BR = "outros"
+
+[overview.older_command_lines]
+en = "Older command lines"
+pt-BR = "Linhas de comando antigas"
+
+[overview.older_than_server]
+en = "The server is {version}. These agents still ask with an older one."
+pt-BR = "O servidor é {version}. Estes agentes ainda usam uma mais antiga."
+
+[overview.nobody_used]
+en.one = "{count} tool or command that nobody used"
+en.other = "{count} tools and commands that nobody used"
+pt-BR.one = "{count} ferramenta ou comando que ninguém usou"
+pt-BR.other = "{count} ferramentas e comandos que ninguém usou"
+
+[overview.work]
+en = "Work"
+pt-BR = "Trabalho"
+
+[overview.work_hint]
+en = "Days are whole, in UTC, and counted every ten minutes. The time is from a card's last claim until it was done."
+pt-BR = "Os dias são inteiros, em UTC, e contados a cada dez minutos. O tempo é do último claim de um card até ele ficar pronto."
+
+[overview.workspace]
+en = "Workspace"
+pt-BR = "Workspace"
+
+[overview.cards_created]
+en = "Cards created"
+pt-BR = "Cards criados"
+
+[overview.claimed]
+en = "Claimed"
+pt-BR = "Pegos"
+
+[overview.completed]
+en = "Completed"
+pt-BR = "Concluídos"
+
+[overview.claims_expired]
+en = "Claims expired"
+pt-BR = "Claims expirados"
+
+[overview.half_done_in]
+en = "Half done in"
+pt-BR = "Metade pronta em"
+
+[overview.no_work]
+en = "No work in this period"
+pt-BR = "Nenhum trabalho neste período"
+
+[overview.no_work_hint]
+en = "Cards that agents claim and complete are counted here."
+pt-BR = "Os cards que os agentes pegam e concluem são contados aqui."
+
+[overview.under_milliseconds]
+en = "under\u00a0{number}\u00a0ms"
+pt-BR = "até\u00a0{number}\u00a0ms"
+
+[overview.under_seconds]
+en = "under\u00a0{number}\u00a0s"
+pt-BR = "até\u00a0{number}\u00a0s"
+
+[overview.under_minutes]
+en = "under\u00a0{number}\u00a0min"
+pt-BR = "até\u00a0{number}\u00a0min"
+
+[overview.under_hours]
+en = "under\u00a0{number}\u00a0h"
+pt-BR = "até\u00a0{number}\u00a0h"
+
+[overview.under_days]
+en.one = "under\u00a0{count}\u00a0day"
+en.other = "under\u00a0{count}\u00a0days"
+pt-BR.one = "até\u00a0{count}\u00a0dia"
+pt-BR.other = "até\u00a0{count}\u00a0dias"
+
+[overview.over_five_seconds]
+en = "over 5\u00a0s"
+pt-BR = "mais de 5\u00a0s"
+
+[overview.over_seven_days]
+en = "over 7 days"
+pt-BR = "mais de 7 dias"
+
 [design.activity]
 en = "Activity"
 pt-BR = "Atividade"
@@ -2764,3 +3178,11 @@ pt-BR = "comentou em {card}"
 [design.publish_image]
 en = "Publish the Docker image"
 pt-BR = "Publicar a imagem Docker"
+
+[design.numbers_with_change]
+en = "Numbers with their change"
+pt-BR = "Números com a mudança"
+
+[design.chart_of_days]
+en = "Days"
+pt-BR = "Dias"

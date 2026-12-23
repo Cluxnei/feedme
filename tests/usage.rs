@@ -301,7 +301,9 @@ fn what_is_out_of_the_ordinary_is_first() {
         .unwrap();
     add("workspace", &casa, 0, 10, 1);
     for (ago, bytes) in [(48, 1_000_000), (1, 60_000_000)] {
-        let sql = format!("INSERT INTO usage_storage SELECT ?1, {hour} - ?2, ?3");
+        let sql = format!(
+            "INSERT INTO usage_storage (workspace_id, hour, bytes) SELECT ?1, {hour} - ?2, ?3"
+        );
         w.raw().execute(&sql, (&casa, ago, bytes)).unwrap();
     }
     let rows = usage::report(&w.app, &w.root, Window::Day, None).unwrap();
@@ -429,6 +431,20 @@ fn measures_what_a_workspace_keeps() {
     usage::flush(&w.app).unwrap();
     usage::measure(&w.app).unwrap();
     assert_eq!(size(), 1305);
+}
+
+#[test]
+fn a_workspace_measured_before_files_were_told_apart_is_measured_again() {
+    let w = world(Limits::default());
+    usage::measure(&w.app).unwrap();
+    w.raw()
+        .execute("UPDATE usage_storage SET files = NULL", [])
+        .unwrap();
+    let unknown = || w.count("SELECT count(*) FROM usage_storage WHERE files IS NULL");
+    assert!(unknown() > 0);
+    // With nothing written since.
+    usage::measure(&w.app).unwrap();
+    assert_eq!(unknown(), 0);
 }
 
 #[test]

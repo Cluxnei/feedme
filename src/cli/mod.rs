@@ -4,6 +4,7 @@
 mod admin;
 mod mcp;
 mod moderation;
+mod overview;
 mod remote;
 mod serve;
 mod storage;
@@ -20,12 +21,17 @@ use clap_complete::Shell;
 
 use crate::os;
 
+const PRIVACY: &str = "\
+feedme sends nothing about its use to its makers or to anybody else: no telemetry, no check for updates.
+A server counts how it is used in its own database, for its own admins (`feedme admin overview`), and
+`serve --overview false` turns that off.";
+
 #[derive(Parser)]
 #[command(
     name = "feedme",
     version,
     about = "Agent-first board and wiki",
-    after_help = remote::HELP
+    after_help = format!("{}\n\n{PRIVACY}", remote::HELP)
 )]
 struct Cli {
     #[command(subcommand)]

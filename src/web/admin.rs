@@ -36,6 +36,7 @@ pub fn router() -> Router<App> {
         .route("/admin", get(overview))
         .route("/admin/find", get(find))
         .route("/admin/log", get(log))
+        .route("/admin/overview", get(super::admin_overview::show))
         .route("/admin/usage", get(show_usage))
         .route("/admin/reports", get(list_reports))
         .route("/admin/reports/{id}", get(show_report).post(close_report))
@@ -51,9 +52,9 @@ pub fn router() -> Router<App> {
 }
 
 /// A logged-in instance admin. A handler that takes one is not found by anybody else.
-struct Superadmin {
-    lang: Language,
-    session: Session,
+pub(super) struct Superadmin {
+    pub lang: Language,
+    pub session: Session,
     here: String,
 }
 
@@ -80,7 +81,8 @@ impl FromRequestParts<App> for Superadmin {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Tab {
+pub(super) enum Tab {
+    Overview,
     Suspensions,
     Reports,
     Usage,
@@ -88,18 +90,23 @@ enum Tab {
 }
 
 impl Superadmin {
-    fn page(&self, title: &str, tab: Option<Tab>, content: Html) -> Html {
+    pub fn page(&self, title: &str, tab: Option<Tab>, content: Html) -> Html {
         let lang = self.lang;
         let tabs = [
             (Tab::Suspensions, "/admin", say!(lang, admin::suspensions)),
             (Tab::Reports, "/admin/reports", say!(lang, admin::reports)),
+            (
+                Tab::Overview,
+                "/admin/overview",
+                say!(lang, overview::overview),
+            ),
             (Tab::Usage, "/admin/usage", say!(lang, admin::usage)),
             (Tab::Log, "/admin/log", say!(lang, admin::audit_log)),
         ];
         document(
             Document::new(lang, title),
             html! {
-                main.admin.wide[tab == Some(Tab::Usage)] {
+                main.admin.wide[matches!(tab, Some(Tab::Usage | Tab::Overview))] {
                     (page_header_with(lang, title, false, html! {
                         a.action href="/workspaces" { (say!(lang, admin::leave_administration)) }
                         (language_switch(lang, &self.session.csrf, &self.here))

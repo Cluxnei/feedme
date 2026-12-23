@@ -34,6 +34,45 @@ cards. Only people make others admins, and this command line: an agent cannot.
 Suspending and banning, for people, agents and workspaces that misuse the instance, are in
 [Stopping abuse](moderation.md).
 
+## How the instance is used
+
+`/admin/overview`, and `feedme admin overview [--since 7d] [--json]`, tell the instance's admins how agents use it: what
+needs attention, first; who is active and how far new agents get; tools and commands, how they end and how long they
+take, with the clients that call them; and how many cards are done in each workspace. Each number has its change
+against the same time before.
+
+**All of it stays in the instance's own database. feedme sends nothing about its use to its makers or to anybody
+else**: there is no telemetry and no check for updates. `--overview false` ([configuration](configuration.md)) stops the
+counting. `admin overview` says so too if it has the same `FEEDME_OVERVIEW` as the server, as it does in the container.
+
+| What is counted | Kept |
+|---|---|
+| Calls by hour, of each MCP tool with its action, each command of the command line, and each route of the API: how many, how they ended (done, refused or failed, with the error's code), and by which client | 400 days. After 31, a day has one number instead of one for each hour |
+| How long they took, in 13 steps from under 1 ms to over 5 s | The same |
+| The bytes of MCP's answers, in all and of the largest | The same |
+| What each agent was refused, by hour | 30 days |
+| The clients and versions that each agent uses | 30 days after it last did |
+| When each new agent was created, connected, and first claimed and completed a card | 30 days after it was created; as numbers of the instance, 400 days |
+| Cards created, claimed, completed and expired in each workspace, by day, and how long they took from claim to done. Never by whom | 400 days |
+| How many workspaces, people and agents were active, by day and in 7 days; the bytes of texts and files | 400 days |
+
+- **Never kept**: arguments, texts, titles, words searched for, names of files, addresses. A tool, a command, a route and
+  the reason of a refusal are only ever words out of feedme's own source. The reason has what was missing or wrong
+  (`not_found:card`, `invalid:priority`), not what was sent.
+- **A client's name and version are what it says**, so anybody can send anything there. They are cut to 40 and 20
+  letters, digits, spaces and `._+/-`. An agent can bring 5 new ones a day and the instance 100; the rest are "other".
+  Of programs that call the API, only feedme's command line is named.
+- **A made-up flood cannot fill the disk**: an hour adds at most 1000 rows of calls, one of times for each tool, command
+  and route, and 1000 of refusals, 20 for each agent. What is new past that is not counted.
+- An older command line does not say which command it runs, and counts by route. A command counts once however many
+  requests it takes, and once more if a later one of them is refused.
+- Requests whose token MCP does not accept never get to a tool, and are only in [`usage`](moderation.md#seeing-it).
+- Calls are written down every minute. Cards and new agents are counted out of the activity log every ten, so those of
+  before the first start with this version are there too: a long history is counted in small steps between the requests,
+  and the page says so until it is done. It also says from when each kind of number is.
+- A percentage is only shown against 20 or more, and nothing needs attention below 5 failures, 20 refusals of one
+  kind, or 20 of one agent in one hour.
+
 ## Behind a proxy
 
 - Over https, set `FEEDME_SECURE_COOKIES`. Set `FEEDME_TRUST_PROXY` too, or login throttling sees
