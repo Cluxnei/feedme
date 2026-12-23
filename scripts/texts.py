@@ -22,7 +22,11 @@ TEXTS = Path(__file__).resolve().parent.parent / "texts"
 WRITTEN = ("en", "pt-BR")
 # Names that are the same in every language, which a translation has if its English does.
 NAMES = ("feedme", "MCP", "CLI", "SHA-256", "UTC", "Claude Code", "Codex", "Cursor", "Gemini CLI", "PowerShell")
-OWN_TAGS = ("code", "em", "strong")
+# The same, wherever they stand in a sentence: docs/brand.md.
+KEPT = ("wiki", "token")
+# What a language's own [terms] are for. docs/translating.md says what each one is.
+TERMS = ("agent human board card column label comment page workspace claim release lease expire sign_of_life silent code "
+"loose_page to_do in_progress done viewer member admin instance archive restore suspend ban reinstate report").split()
 # Forms for one number alone, which can say it in words: “one page”. Any other needs {count}.
 ONE_NUMBER = {
     **{language: {"one"} for language in "en pt-BR es de it nl pl tr".split()},
@@ -60,7 +64,7 @@ def entries(table):
     return {
         f"{section}.{name}": entry
         for section, names in table.items()
-        if section != "language"
+        if section not in ("language", "terms")
         for name, entry in names.items()
         if isinstance(entry, dict)
     }
@@ -162,6 +166,9 @@ def look(code, plurals, english, said, room):
         for name in NAMES:
             if re.search(rf"\b{name}\b", english["other"]) and name not in text:
                 wrong.append(f"{where}“{name}” is not translated")
+        for name in KEPT:
+            if re.search(rf"\b{name}\b", english["other"], re.I) and name not in text.lower():
+                wrong.append(f"{where}“{name}” is not translated")
         if room and width(text) > int(room):
             wrong.append(f"{where}{width(text)} characters, and there is room for {room}: “{text}”")
     return wrong
@@ -209,7 +216,12 @@ def sync(code, keep=()):
         "[language]",
         "# Who has read all of it as a native speaker, and when. Empty: nobody yet, and it was made by an AI.",
         f"reviewed = {quoted(table.get('language', {}).get('reviewed', ''))}",
+        "",
+        "[terms]",
+        "# The word this language has for each, in every text. Decide them first. Add whatever else needs to be said once.",
     ]
+    terms = dict.fromkeys(TERMS, "") | table.get("terms", {})
+    out += [f"{term} = {quoted(word)}" for term, word in terms.items()]
     section = None
     for key, entry in english.items():
         if not is_theirs(key, code):

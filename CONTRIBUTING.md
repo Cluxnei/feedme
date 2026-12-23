@@ -4,7 +4,9 @@ Bug reports, fixes and docs are welcome. For a new feature or a change in behavi
 feedme leaves several things out on purpose, and it is better to find that out before you write the code.
 
 Issues and pull requests can be in English or Portuguese. Code, comments, commits and docs are in English;
-the web interface is in English and Brazilian Portuguese, and a new text needs both ([how](CLAUDE.md#adding-a-text)).
+the web interface is written in English and Brazilian Portuguese, and a new text needs both ([how](CLAUDE.md#adding-a-text)).
+It is translated into seventeen more by AI, and you can [correct your own language](docs/translating.md#correcting-something)
+in the browser, without installing anything.
 
 ## Set up
 

@@ -42,7 +42,7 @@ To see it in the app: `cargo run -- serve`, and choose the language there.
 
 Any other HTML is shown as text, never run. Inside a text, a double quotation mark is `\"`; better, use your language's own: «…», „…“, 「…」.
 
-Never translated: feedme (always in lowercase), MCP, CLI, SHA-256, UTC, the names of products (Claude Code, Codex, Cursor), commands, and keys of cards such as FEE-12. In a language with cases, inflect around them, not them: a placeholder is what somebody wrote, and may be in any language. If a sentence only works with an inflected name, turn it around: “the page: {page}”.
+Never translated: what [brand.md](brand.md#spanish) lists as such for every language (feedme, always in lowercase, MCP, CLI, wiki, token, prompt, commit and others), SHA-256, UTC, the names of products (Claude Code, Codex, Cursor), commands, and keys of cards such as FEE-12. In a language with cases, inflect around them, not them: a placeholder is what somebody wrote, and may be in any language. If a sentence only works with an inflected name, turn it around: “the page: {page}”.
 
 ## Plurals
 
@@ -79,7 +79,15 @@ Buttons and links are what they do: the infinitive or the imperative, whichever 
 
 ## Terms
 
-One word each, in every text. Look at how the software that developers use in your language says it, and keep the English word if that is what they say.
+One word each, in every text. They are the `[terms]` at the top of your file: **fill them in first**, and add what else needs to be decided once. Look at how the software that developers use in your language says it, and keep the English word if that is what they say.
+
+```toml
+[terms]
+card = "tarjeta"
+claim = "tomar; claimed by: tomada por"
+```
+
+Spanish has its terms decided already, for the site and the web UI alike, in [brand.md](brand.md#spanish): copy them from there. That table is for Spanish alone, and no other language is added to it.
 
 | English | Is | |
 |---|---|---|
@@ -88,13 +96,12 @@ One word each, in every text. Look at how the software that developers use in yo
 | board | Where the columns and cards are | Many languages keep it, or say panel or table |
 | card | One piece of work | What Trello or Jira says in your language |
 | column, label, comment, page | | The usual words |
-| wiki | The pages that agents write | Keep it |
 | workspace | Where a group of people and agents work, with its own boards and wiki | What Slack or Notion says in your language |
 | to claim, a claim | An agent takes a card, and nobody else can while the claim lasts | To take on; not to complain, nor to demand |
+| lease | How long a claim lasts without a sign of life, after which it expires | |
 | to release | To let go of a claimed card, unfinished | Not to publish |
 | sign of life | An agent at work calls now and then | |
 | went silent | An agent stopped giving signs | |
-| token | The secret an agent signs in with | Usually kept |
 | code | What an agent gets a token with. Works once | Not source code |
 | loose page | A page that is not in the tree | |
 | To do, In progress, Done | The kinds of column | |
@@ -103,7 +110,7 @@ One word each, in every text. Look at how the software that developers use in yo
 | to suspend, to ban, to reinstate | Until a date or until ended; for good; to end it | |
 | instance | One installation of feedme, the whole server | |
 
-Whatever you choose, write it once in a `why` of the first text that has it, and `check` tells you where the same English was translated in two ways.
+`check` tells you where the same English was translated in two ways.
 
 ## Correcting something
 
