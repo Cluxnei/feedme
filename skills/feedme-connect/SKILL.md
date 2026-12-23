@@ -56,6 +56,7 @@ before you install it. With the two variables set it needs nothing else. Without
 Call `overview`, or run `feedme whoami` and `feedme board list`. A list of servers that says "enabled" proves nothing.
 Tell the user who you are there and what is on the board. Do not create a card to test.
 
+- Gemini CLI lists the server as Disabled: the folder is not trusted yet. The user starts Gemini in it and trusts it.
 - 401, "no token was sent": the variable is not set where this client was started.
 - 401, "unknown or revoked": copied in part, or replaced. The user creates another.
 - Plain `http://` to another machine: the token can be read on the way. Say so, and let the user decide.

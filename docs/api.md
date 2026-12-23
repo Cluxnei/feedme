@@ -355,6 +355,10 @@ code in colours (` ```rust `), formulas (`$x^2$`, `$$…$$`, in LaTeX), alerts (
 `[text](#anchor)` in the same text, `/w/{ws}/pages/{slug}#anchor` from elsewhere. HTML shows as text. The API gives
 what was written, never what it looks like.
 
+**Money and formulas.** `$5 (R$ 25)` stays text: what is between two `$` is no formula if it reads as prices or words,
+or if a letter or a digit touches the outside of one. When in doubt it is text. A formula taken for one is written as
+`$$…$$` or in a ` ```math ` block, which are always formulas, and `\$` is always a dollar.
+
 **Links.** `[[slug]]` shows the page's title and `[[slug|text]]` your text. A link may come before its
 page: it is marked as missing until the page exists. Inside code, it is only text.
 

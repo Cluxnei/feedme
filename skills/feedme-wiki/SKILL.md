@@ -29,7 +29,7 @@ how the parts fit together, a convention, a trap that cost time.
 4. A new page: a title that says what question it answers, under the `parent` where people would look for it, with its
    first sentence saying what it is for. One subject a page.
 
-People read it rendered, as on GitHub: tables, code with its language, formulas (`$…$`), alerts (`> [!WARNING]`),
+People read it rendered, as on GitHub: tables, code with its language, formulas (`$…$`, or `$$…$$` if that shows as text), alerts (`> [!WARNING]`),
 footnotes, diagrams (a block of code whose language is mermaid), and `[text](#anchor)` to a heading.
 
 Write only what you checked, in the code or by running it. For what you could not check, say so on the page.

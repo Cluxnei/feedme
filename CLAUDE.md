@@ -241,4 +241,5 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - A change of `assets/live.js`, or of what it swaps, needs `tests/browser.rs`: what broke once is a scenario there.
 - An error of the web UI gets its page in `pages` (`web/error.rs`), which knows the reader's language.
 - `[[slug]]` links pages only where `ui::markdown::markdown_with_pages` renders the text, with
-  `wiki::linked_pages` to resolve them. `wiki::text::OPTIONS` is how both sides parse markdown.
+  `wiki::linked_pages` to resolve them. `wiki::text::OPTIONS` is how both sides parse markdown, and what they parse went
+  through `wiki::formulas::escaped`, which says which `$` are money.

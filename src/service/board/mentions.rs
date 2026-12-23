@@ -81,7 +81,8 @@ fn in_word(c: char) -> bool {
 pub fn cited(body: &str) -> Vec<String> {
     let (mut keys, mut seen) = (Vec::new(), HashSet::new());
     let mut inside = 0;
-    for event in TextMergeStream::new(Parser::new_ext(body, OPTIONS)) {
+    let read = crate::service::wiki::formulas::escaped(body, OPTIONS);
+    for event in TextMergeStream::new(Parser::new_ext(&read.text, OPTIONS)) {
         match event {
             Event::Start(Tag::Link { .. } | Tag::Image { .. } | Tag::CodeBlock(_)) => inside += 1,
             Event::End(TagEnd::Link | TagEnd::Image | TagEnd::CodeBlock) => inside -= 1,

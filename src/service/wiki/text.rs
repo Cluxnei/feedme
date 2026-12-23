@@ -8,9 +8,11 @@ use serde::Serialize;
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
+use super::formulas::escaped;
 use crate::{Error, Result};
 
-/// How a page's markdown is parsed, here and when it is rendered: both must see the same links.
+/// How a page's markdown is parsed, here and when it is rendered: both must see the same links. What is parsed
+/// went through `formulas::escaped`.
 pub const OPTIONS: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_STRIKETHROUGH)
     .union(Options::ENABLE_TASKLISTS)
@@ -131,7 +133,7 @@ pub fn links(body: &str) -> BTreeSet<String> {
 
 /// `links`, each with its name as it was written: one of them, if several make the same slug.
 pub fn links_as_written(body: &str) -> BTreeMap<String, String> {
-    Parser::new_ext(body, OPTIONS)
+    Parser::new_ext(&escaped(body, OPTIONS).text, OPTIONS)
         .filter_map(|event| match event {
             Event::Start(
                 Tag::Link {
@@ -173,7 +175,9 @@ pub fn outline(body: &str) -> Vec<Heading> {
     let mut anchors = Anchors::default();
     let mut depth = 0;
     let mut text: Option<String> = None;
-    for (event, range) in Parser::new_ext(body, OPTIONS).into_offset_iter() {
+    let read = escaped(body, OPTIONS);
+    for (event, range) in Parser::new_ext(&read.text, OPTIONS).into_offset_iter() {
+        let range = read.original(range.start)..read.original(range.end);
         match event {
             Event::Start(tag) => {
                 if depth == 0 && matches!(tag, Tag::Heading { .. }) {

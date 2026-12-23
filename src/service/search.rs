@@ -16,6 +16,7 @@ use unicode_normalization::char::is_combining_mark;
 use super::access::{Access, Actor, Role};
 use super::attachments::SCHEME;
 use super::query_all;
+use super::wiki::formulas::escaped;
 use super::wiki::text::{OPTIONS, without_accent};
 use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
@@ -406,6 +407,8 @@ struct Plain {
 impl Plain {
     fn of(markdown: &str) -> Self {
         let mut plain = Self::default();
+        let read = escaped(markdown, OPTIONS);
+        let markdown = read.text.as_ref();
         // Entries of up to 1.2 have `![shot]` where an image was.
         let mut image = |link: BrokenLink| {
             let at = link.span.start;
@@ -431,7 +434,7 @@ impl Plain {
                 | Event::InlineHtml(text) => {
                     plain.shown += &text;
                 }
-                // As it was written: `$5-$10` is one to the parser, and money to the reader.
+                // As it was written.
                 Event::InlineMath(latex) => plain.shown += &format!("${latex}$"),
                 Event::DisplayMath(latex) => plain.shown += &format!("$${latex}$$"),
                 Event::SoftBreak | Event::HardBreak | Event::Rule => plain.line(),

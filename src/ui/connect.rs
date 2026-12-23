@@ -123,7 +123,8 @@ pub fn ways(lang: Language, access: &Access) -> Html {
                 p { (say!(lang, connect::any_client_that_speaks_mcp)) }
                 (copyable(lang, say!(lang, connect::address), &format!("{url}/mcp")))
                 (copyable(lang, say!(lang, connect::header), &format!("Authorization: Bearer {token}")))
-                p.hint { a href="https://github.com/Cluxnei/feedme/blob/main/docs/mcp.md" {
+                // In a tab of its own, or the token would be lost: it is only on this page.
+                p.hint { a href="https://github.com/Cluxnei/feedme/blob/main/docs/mcp.md" target="_blank" rel="noopener" {
                     (say!(lang, connect::gemini_cli_and_clients_that))
                 } }
             },
@@ -204,7 +205,7 @@ pub fn connected(lang: Language, agent: &str, at: Option<Timestamp>, board: &str
             span { (say_html!(lang, connect::connected, agent = agent)) }
             @if let Some(at) = at { (relative_time(lang, at)) }
         }
-        p { a.button href=(board) { (say!(lang, connect::open_board)) } }
+        p { a.button href=(board) target="_blank" rel="noopener" { (say!(lang, connect::open_board)) } }
     }
 }
 
