@@ -15,17 +15,19 @@ CREATE TABLE usage_days (
     writes   INTEGER NOT NULL,
     -- The first hour that is counted in it.
     first    INTEGER NOT NULL,
+    -- How many hours are: with the last one, the day goes.
+    hours    INTEGER NOT NULL,
     PRIMARY KEY (kind, id, day)
 ) STRICT, WITHOUT ROWID;
 
-INSERT INTO usage_days (kind, id, day, requests, writes, first)
-SELECT kind, id, hour / 24, sum(requests), sum(writes), min(hour) FROM usage GROUP BY kind, id, hour / 24;
+INSERT INTO usage_days (kind, id, day, requests, writes, first, hours)
+SELECT kind, id, hour / 24, sum(requests), sum(writes), min(hour), count(*) FROM usage GROUP BY kind, id, hour / 24;
 
 CREATE TRIGGER usage_insert AFTER INSERT ON usage BEGIN
-    INSERT INTO usage_days (kind, id, day, requests, writes, first)
-    VALUES (new.kind, new.id, new.hour / 24, new.requests, new.writes, new.hour)
+    INSERT INTO usage_days (kind, id, day, requests, writes, first, hours)
+    VALUES (new.kind, new.id, new.hour / 24, new.requests, new.writes, new.hour, 1)
     ON CONFLICT DO UPDATE SET requests = requests + excluded.requests, writes = writes + excluded.writes,
-                              first = min(first, excluded.first);
+                              first = min(first, excluded.first), hours = hours + 1;
 END;
 CREATE TRIGGER usage_update AFTER UPDATE OF requests, writes ON usage BEGIN
     UPDATE usage_days SET requests = requests + new.requests - old.requests, writes = writes + new.writes - old.writes
@@ -34,8 +36,8 @@ END;
 -- The oldest hours go first. Those between the one that goes and the next one that counts are quiet ones.
 CREATE TRIGGER usage_delete AFTER DELETE ON usage BEGIN
     UPDATE usage_days SET requests = requests - old.requests, writes = writes - old.writes,
-                          first = max(first, old.hour + 1)
+                          first = max(first, old.hour + 1), hours = hours - 1
     WHERE kind = old.kind AND id = old.id AND day = old.hour / 24;
     DELETE FROM usage_days
-    WHERE kind = old.kind AND id = old.id AND day = old.hour / 24 AND first >= (day + 1) * 24;
+    WHERE kind = old.kind AND id = old.id AND day = old.hour / 24 AND hours = 0;
 END;
