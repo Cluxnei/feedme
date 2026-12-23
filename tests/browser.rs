@@ -531,7 +531,7 @@ fn what_is_being_written_is_never_lost() {
     // Posted: it is a comment, and the box is empty from now on.
     browser.type_in(field, "ht, finished");
     browser.click(".comment-form button.primary");
-    browser.wait("the comment", "location.hash.startsWith('#comment-')");
+    browser.wait("the comment", POSTED);
     browser.wait(
         "the text",
         "document.querySelector(location.hash).innerText.includes('Half a thought, finished')",
@@ -558,12 +558,19 @@ fn assert_box(browser: &Browser, text: &str, unsent: bool) {
     assert_eq!(hidden, !unsent, "the notice");
 }
 
-/// Back to a form's answer that never came, and loads it again, which sends the form.
+/// The card's page, all of it, after a comment was taken.
+const POSTED: &str = "document.readyState === 'complete' && location.hash.startsWith('#comment-')";
+
+/// Back to a form's answer that never came, and loads it again, which sends the form. Chrome may send it by
+/// itself on the way back, now that the server answers: then the comment is there already.
 fn send_again(browser: &Browser) {
     browser.run("history.back()");
-    let failed = "document.readyState === 'complete' && !document.querySelector('.comment-form')";
-    browser.wait("the failure", failed);
-    browser.post("refresh", &json!({}));
+    let failed = "location.protocol === 'chrome-error:'";
+    let settled = format!("{failed} || {POSTED}");
+    browser.wait("the failure, or the comment", &settled);
+    if browser.see(failed) == true {
+        browser.post("refresh", &json!({}));
+    }
 }
 
 #[test]
@@ -586,7 +593,7 @@ fn a_comment_sent_again_is_not_offered_once_more() {
     browser.open(&site.url(&format!("/w/casa/cards/{other}")));
     assert_box(&browser, "", false);
     send_again(&browser);
-    browser.wait("the comment", "location.hash.startsWith('#comment-')");
+    browser.wait("the comment", POSTED);
     assert_eq!(
         browser.see("document.querySelectorAll('.comment').length"),
         1
@@ -606,7 +613,7 @@ fn a_comment_sent_again_is_not_offered_once_more() {
     site.start();
     browser.open(&site.url("/w/casa/board"));
     send_again(&browser);
-    browser.wait("the comment", "location.hash.startsWith('#comment-')");
+    browser.wait("the comment", POSTED);
     browser.open(edit.as_str().unwrap());
     assert_box(&browser, "Only once more", false);
     assert_eq!(browser.see("document.cookie"), "");
@@ -725,7 +732,7 @@ fn images_are_pasted_dropped_and_looked_at() {
     assert_eq!(browser.see("field.validationMessage"), "");
 
     browser.click(".comment-form button.primary");
-    browser.wait("the comment", "location.hash.startsWith('#comment-')");
+    browser.wait("the comment", POSTED);
     browser.wait(
         "the stream",
         "document.documentElement.dataset.stream === 'on'",
