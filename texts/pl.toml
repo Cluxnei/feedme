@@ -1152,6 +1152,31 @@ pl = "Antywirus sprawdzający obrazy nie odpowiada. Opublikuj komentarz bez obra
 # ---- files ----
 # Files attached to cards and pages.
 
+[files.zoom_in]
+# The + button of the window that shows an image.
+en = "Zoom in"
+pl = "Powiększ"
+
+[files.zoom_out]
+# The − button of the window that shows an image.
+en = "Zoom out"
+pl = "Pomniejsz"
+
+[files.fit]
+# A button: shows the whole image, as large as fits.
+en = "Fit"
+pl = "Dopasuj"
+
+[files.full_screen]
+# A button of the window that shows an image.
+en = "Full screen"
+pl = "Pełny ekran"
+
+[files.how_to_move]
+# What a screen reader says of the image shown large. The keys work.
+en = "Image. Zoom with + and −, move with the arrows, and press 0 to fit it."
+pl = "Obraz. Powiększaj i pomniejszaj klawiszami + i −, przesuwaj strzałkami i naciśnij 0, aby dopasować."
+
 [files.download]
 # A link or a button.
 en = "Download"
@@ -1762,6 +1787,74 @@ pl = "strona"
 # On hover, over a link in a text to a page that was never written.
 en = "This page does not exist"
 pl = "Ta strona nie istnieje"
+
+[wiki.link_to_heading]
+# What a screen reader says of the # after a heading.
+en = "Link to this heading"
+pl = "Link do tego nagłówka"
+
+[wiki.back_to_text]
+# What a screen reader says of the arrow after a footnote, which goes back to where it is referred to.
+en = "Back to the text"
+pl = "Wróć do tekstu"
+
+[wiki.alert_note]
+# The title of a highlighted paragraph, as on GitHub: useful information.
+en = "Note"
+pl = "Informacja"
+
+[wiki.alert_tip]
+# The title of a highlighted paragraph, as on GitHub: advice.
+en = "Tip"
+pl = "Wskazówka"
+
+[wiki.alert_important]
+# The title of a highlighted paragraph, as on GitHub: what one must know.
+en = "Important"
+pl = "Ważne"
+
+[wiki.alert_warning]
+# The title of a highlighted paragraph, as on GitHub: needs attention now.
+en = "Warning"
+pl = "Ostrzeżenie"
+
+[wiki.alert_caution]
+# The title of a highlighted paragraph, as on GitHub: what may go wrong.
+en = "Caution"
+pl = "Ostrożnie"
+
+[wiki.show_all_lines]
+# A button under code that shows only its first lines.
+en.one = "Show the only line"
+en.other = "Show all {count} lines"
+pl.one = "Pokaż jedyny wiersz"
+pl.few = "Pokaż wszystkie {count} wiersze"
+pl.many = "Pokaż wszystkie {count} wierszy"
+
+[wiki.diagram]
+# What a screen reader calls a diagram, and the title of the window that shows it large.
+en = "Diagram"
+pl = "Diagram"
+
+[wiki.diagram_text]
+# Opens the text that a diagram is drawn from.
+en = "Text of the diagram"
+pl = "Tekst diagramu"
+
+[wiki.diagram_larger]
+# A button over a diagram.
+en = "Open larger"
+pl = "Otwórz w powiększeniu"
+
+[wiki.diagram_failed]
+# Over the text of a diagram that has a mistake. What is wrong comes after it, in English.
+en = "This diagram could not be drawn"
+pl = "Nie udało się narysować tego diagramu"
+
+[wiki.diagram_too_large]
+# Over the text of a diagram.
+en = "This diagram is too large to be drawn."
+pl = "Ten diagram jest zbyt duży, aby go narysować."
 
 [wiki.old_version]
 # <current> and <since> are links.
@@ -3520,7 +3613,7 @@ pl.few = "Wcześniejsza praca jest jeszcze liczona w {count} przestrzeniach robo
 pl.many = "Wcześniejsza praca jest jeszcze liczona w {count} przestrzeniach roboczych."
 
 [overview.percent]
-# A change against the period before. {number} has its sign: +12, -7.
+# A change against the period before. {number} has no sign: + or - is put before the whole text, as in +12%.
 en = "{number}%"
 pl = "{number}%"
 

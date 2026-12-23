@@ -1129,6 +1129,31 @@ vi = "Phần mềm diệt virus kiểm tra ảnh không phản hồi. Hãy đăn
 # ---- files ----
 # Files attached to cards and pages.
 
+[files.zoom_in]
+# The + button of the window that shows an image.
+en = "Zoom in"
+vi = "Phóng to"
+
+[files.zoom_out]
+# The − button of the window that shows an image.
+en = "Zoom out"
+vi = "Thu nhỏ"
+
+[files.fit]
+# A button: shows the whole image, as large as fits.
+en = "Fit"
+vi = "Vừa khung"
+
+[files.full_screen]
+# A button of the window that shows an image.
+en = "Full screen"
+vi = "Toàn màn hình"
+
+[files.how_to_move]
+# What a screen reader says of the image shown large. The keys work.
+en = "Image. Zoom with + and −, move with the arrows, and press 0 to fit it."
+vi = "Ảnh. Phóng to, thu nhỏ bằng + và −, di chuyển bằng các phím mũi tên và nhấn 0 để vừa khung."
+
 [files.download]
 # A link or a button.
 en = "Download"
@@ -1736,6 +1761,72 @@ vi = "trang"
 # On hover, over a link in a text to a page that was never written.
 en = "This page does not exist"
 vi = "Trang này không tồn tại"
+
+[wiki.link_to_heading]
+# What a screen reader says of the # after a heading.
+en = "Link to this heading"
+vi = "Liên kết đến tiêu đề này"
+
+[wiki.back_to_text]
+# What a screen reader says of the arrow after a footnote, which goes back to where it is referred to.
+en = "Back to the text"
+vi = "Quay lại văn bản"
+
+[wiki.alert_note]
+# The title of a highlighted paragraph, as on GitHub: useful information.
+en = "Note"
+vi = "Ghi chú"
+
+[wiki.alert_tip]
+# The title of a highlighted paragraph, as on GitHub: advice.
+en = "Tip"
+vi = "Mẹo"
+
+[wiki.alert_important]
+# The title of a highlighted paragraph, as on GitHub: what one must know.
+en = "Important"
+vi = "Quan trọng"
+
+[wiki.alert_warning]
+# The title of a highlighted paragraph, as on GitHub: needs attention now.
+en = "Warning"
+vi = "Cảnh báo"
+
+[wiki.alert_caution]
+# The title of a highlighted paragraph, as on GitHub: what may go wrong.
+en = "Caution"
+vi = "Thận trọng"
+
+[wiki.show_all_lines]
+# A button under code that shows only its first lines.
+en.one = "Show the only line"
+en.other = "Show all {count} lines"
+vi = "Hiện tất cả {count} dòng"
+
+[wiki.diagram]
+# What a screen reader calls a diagram, and the title of the window that shows it large.
+en = "Diagram"
+vi = "Sơ đồ"
+
+[wiki.diagram_text]
+# Opens the text that a diagram is drawn from.
+en = "Text of the diagram"
+vi = "Văn bản của sơ đồ"
+
+[wiki.diagram_larger]
+# A button over a diagram.
+en = "Open larger"
+vi = "Mở cỡ lớn"
+
+[wiki.diagram_failed]
+# Over the text of a diagram that has a mistake. What is wrong comes after it, in English.
+en = "This diagram could not be drawn"
+vi = "Không vẽ được sơ đồ này"
+
+[wiki.diagram_too_large]
+# Over the text of a diagram.
+en = "This diagram is too large to be drawn."
+vi = "Sơ đồ này quá lớn nên không vẽ được."
 
 [wiki.old_version]
 # <current> and <since> are links.
@@ -3474,7 +3565,7 @@ en.other = "Past work is still being counted, in {count} workspaces."
 vi = "Công việc trước đây vẫn đang được đếm, ở {count} không gian làm việc."
 
 [overview.percent]
-# A change against the period before. {number} has its sign: +12, -7.
+# A change against the period before. {number} has no sign: + or - is put before the whole text, as in +12%.
 en = "{number}%"
 vi = "{number}%"
 
