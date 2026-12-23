@@ -6,7 +6,6 @@ use axum::response::{IntoResponse, Redirect, Response};
 use maud::{Html, html};
 
 use crate::service::suspensions::{Kind, Notice};
-use crate::ui::empty_state;
 use crate::ui::layout::{Document, document};
 use crate::ui::suspension::{Suspended, suspended};
 use crate::{Error, Language};
@@ -172,6 +171,6 @@ fn page(lang: Language, status: StatusCode) -> Html {
     };
     document(
         Document::new(lang, title),
-        html! { main.single { (empty_state(title, text)) } },
+        html! { main.single { div.empty { h1 { (title) } p { (text) } } } },
     )
 }

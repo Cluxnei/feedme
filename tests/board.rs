@@ -1566,12 +1566,17 @@ async fn admins_manage_boards_and_columns_with_plain_forms() {
     does(&[("action", "column_later"), ("column", &review)]).await;
     does(&[("action", "column_earlier"), ("column", &review)]).await;
     assert_eq!(names(), ["A fazer", "Em andamento", "Revisão", "Feito"]);
-    does(&[
+    let to = does(&[
         ("action", "rename_column"),
         ("column", &review),
         ("name", "QA"),
     ])
     .await;
+    // The focus stays in the name that was saved.
+    let page = root.get(&to).await;
+    assert_eq!(page.matches(" autofocus").count(), 1, "{page}");
+    let focused = page.split("<input").find(|tag| tag.contains(" autofocus"));
+    assert!(focused.unwrap().contains("Nome da coluna QA"), "{page}");
 
     let conflict = StatusCode::CONFLICT;
     let page = refuses(
@@ -1606,7 +1611,10 @@ async fn admins_manage_boards_and_columns_with_plain_forms() {
     update(&w, &w.ana, &card.key, archived).unwrap();
     refuses(&delete, conflict, "esta tem 1 card arquivado.").await;
     update(&w, &w.ana, &card.key, move_to("Feito")).unwrap();
-    does(&delete).await;
+    let to = does(&delete).await;
+    let page = root.get(&to).await;
+    let focused = page.split("<input").find(|tag| tag.contains(" autofocus"));
+    assert!(focused.unwrap().contains("Nome da coluna Feito"), "{page}");
     refuses(&delete, StatusCode::NOT_FOUND, "excluiu essa coluna").await;
     let last = id("Feito");
     // The last of its kind, whether or not it has cards.

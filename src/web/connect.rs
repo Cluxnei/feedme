@@ -314,15 +314,15 @@ async fn page(
                 None,
                 html! {
                     p { (lang.pick(
-                        html! { strong { (agent.name) } " has a token that it has not used, and that cannot be shown again. A new one revokes it." },
-                        html! { strong { (agent.name) } " tem um token que ainda não usou, e que não dá para mostrar de novo. Um novo revoga esse." },
+                        html! { strong { (agent.name) } " has a token that it has not used yet. If you have already set it up, start the agent and ask it something: its first call shows below. If you no longer have the token, get another, which revokes this one." },
+                        html! { strong { (agent.name) } " tem um token que ainda não usou. Se você já o configurou, abra o agente e peça algo a ele: a primeira chamada aparece abaixo. Se não tem mais o token, gere outro, que revoga esse." },
                     )) }
                     (form(
                         &Form { to: &path(cx, &agent.id), csrf: &cx.session.csrf, error: message.filter(|_| typed.is_none()) },
                         html! {
                             input type="hidden" name="agent" value=(agent.id);
                             input type="hidden" name="token" value=(token.id);
-                            (submit("again", lang.pick("New token", "Novo token"), true))
+                            (submit("again", lang.pick("New token", "Novo token"), false))
                         },
                     ))
                 },

@@ -21,8 +21,9 @@ UI is in the language of whoever reads it, whatever the workspace's.
 
 In a container, run them with `docker exec -it <container> /feedme admin …` (`-i` alone to pipe a password).
 
-An agent that is an admin of its workspace can also manage members who are not admins, agents and tokens through the
-[API](api.md). People do the same for agents and tokens in the web UI, under "Agents".
+In the web UI, under "Agents", a person who is an admin of the workspace creates agents, and replaces and revokes their
+tokens. An agent that is an admin of its workspace can manage agents and tokens through the [API](api.md) or the
+[command line](cli.md), and members who are not admins through the API.
 
 Whoever creates an agent answers for it: the person named in `--as`, here. It never has more than the role that
 person has in the workspace, and stops when they are removed from it: its tokens are revoked and its cards

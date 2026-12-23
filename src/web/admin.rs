@@ -189,6 +189,7 @@ async fn overview_page(
                         )))
                     }
                     div.row {
+                        label.unseen for="kind" { (lang.pick("What to find", "O que encontrar")) }
                         (select("kind", kind.as_str(), &[
                             (Kind::User.as_str(), lang.pick("Person", "Pessoa")),
                             (Kind::Agent.as_str(), lang.pick("Agent", "Agente")),
@@ -233,7 +234,7 @@ async fn overview_page(
             ))
         }
     };
-    let title = lang.pick("Administration", "Administração");
+    let title = lang.pick("Suspensions", "Suspensões");
     Ok(admin.page(title, Some(Tab::Suspensions), content))
 }
 
