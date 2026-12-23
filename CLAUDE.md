@@ -42,6 +42,7 @@ docker build -t feedme . && scripts/smoke-test-image.sh feedme
 scripts/check-links.py                                    # links in docs and the built site lead somewhere
 scripts/guard.sh staged                                   # what the hooks and the check `leaks` look for; its tests: scripts/test-guard.py
 python3 site/build.py --check                             # the public site, its own rules in site/README.md
+cargo test --test file_checks                             # what is refused and marked; FEEDME_HOSTILE_ROUNDS=1000000 fuzzes for longer
 cargo test --test parity                                  # each API route has a command and a tool, or a reason
 scripts/test-nginx.sh feedme                              # a new first segment of an address goes in deploy/nginx/feedme.conf
 ```
@@ -60,6 +61,7 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 | `src/cli/` | `serve`, `admin` on the database file, and `mcp`, a stdio bridge to a server's `/mcp` |
 | `src/cli/remote/` | The commands for agents, over the API: `http.rs` is the client. Prints the API's JSON as it is |
 | `src/ui/` | Design system: functions from data to markup, no database |
+| `src/service/attachments/` | Files: what they are (`kinds`), what is refused or marked (`rules`), the antivirus, the background checks |
 | `src/store/` | Where the bytes of attached files are: a directory or S3, behind one trait. Only `service/attachments` uses it |
 | `texts/`, `build/texts.rs`, `src/texts.rs` | What the web UI says, in each language; the build checks and embeds it, `say!` says it |
 | `src/language.rs`, `src/web/language.rs` | Which language a request gets, and the chooser |
@@ -174,7 +176,7 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - What `service/overview` counts takes no text: an `Operation`, a `Reason` and numbers. A table there with the id of a
   workspace or an agent goes in `overview::forget`, and a new kind of row gets a bound and a time to be deleted.
 - `Actor::System` is for `cli::admin` and `cli::moderation` only. Never build it from a request. (`suspensions::suspend`
-  releases claims in its name, once it was allowed.)
+  releases claims in its name, once it was allowed, and `attachments::records::remove` a file.)
 - A request with a credential comes in through `auth::admit`, which counts it and may answer 429; `authenticate` is for
   asking again on a connection that is already open.
 - What an instance admin does about abuse (`service/suspensions.rs`, `web/admin.rs`) has no API endpoint or MCP tool,
@@ -197,6 +199,9 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - A report never has a file's bytes, nor a way to them: name, type, size and hash (`reports::FileFacts`).
 - No call to `app.store()` inside `app.read` or `app.write`: it may be a network away. The object goes in before its
   row and out long after it (`attachments::cleaning`); delete one in no other way.
+- A file comes in only through `attachments::store`, made by `attachments::receive`: that is where it is checked, scanned
+  and refused. A new check goes in `kinds`, with `VERSION` one higher, and its words in `rules` and `ui/files.rs`.
+- No sample of a refused file in the repository: tests make them as they run (`tests/file_checks/samples.rs`).
 - A file's bytes leave only through `files::serve`, which has the headers that keep them from running. Its type
   comes from `attachments::content`, never from who sent it.
 - An `<img>` in a text is only ever one of the workspace's own files (`ui::markdown::markdown_of_workspace`).

@@ -442,7 +442,10 @@ fn known(agents: i64) -> Option<i64> {
 }
 
 fn is_ours(reason: &str) -> bool {
-    matches!(reason, "internal" | "storage_unavailable")
+    matches!(
+        reason,
+        "internal" | "storage_unavailable" | "scanner_unavailable"
+    )
 }
 
 fn failing(refusals: &[Refused]) -> Vec<Attention> {

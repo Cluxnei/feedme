@@ -183,7 +183,7 @@ curl -fsSL https://github.com/Cluxnei/feedme/archive/refs/heads/main.tar.gz |
 | `search` | Cards, with their comments, pages and files by words |
 | `activity` | What happened: everywhere, to a card, to a page (with its versions), or by an agent or a person |
 | `list_cards` | Cards by state, a line each |
-| `get_card` | One in full: description, claim, blockers, linked pages, what mentions it, files, comments |
+| `get_card` | One in full. The description comes right after what the card is, so that a long comment or many files never cut it off; then blockers, linked pages, what mentions it, files, comments |
 | `create_card` | |
 | `update_card` | Its fields, column, place and archiving; or adds or removes a blocker, or links or unlinks a page (`link_page`, `unlink_page`) |
 | `comment_on_card` | With `replaces`, some words of a comment of its own, corrects that one |
@@ -213,6 +213,10 @@ with a `curl` command for the agent's shell, whose address is secret, is good fo
 minutes, and stops working if the agent's token is revoked. It is made from the address the agent uses, so behind a
 proxy that adds a path before `/mcp`, use the CLI instead: `feedme card attach`. Keep `/upload/` out of the logs of a proxy, as
 deploy/nginx/feedme.conf does: until it expires, such an address is as good as a token. `get_card` and `read_page` list the files.
+
+A file that is [not taken](configuration.md#which-files-are-taken), such as a program or an archive that cannot be looked
+into, is answered with why and what to do instead, a command if there is one. `get_card`, `read_page` and `view_file` say
+`marked web_page` and the like of files that people are warned about.
 
 **Answers** are short text, not JSON, of at most 16,000 characters or so, some 4,000 tokens. A longer
 text (a page, a diff, a card) is cut, and its first lines say so and give the `offset` of the rest. A list

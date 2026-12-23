@@ -564,7 +564,7 @@ fn describe(page: &Value) -> String {
             head += &format!("{name}: {value}\n");
         }
     }
-    head + &attachment::lines(page)
+    head + &attachment::lines(page, &format!("--page {}", text(page, "/slug")))
 }
 
 fn line(page: &Value) -> String {

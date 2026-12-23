@@ -121,10 +121,18 @@ pub(super) fn why_refused(
     body: &str,
     images: bool,
 ) -> Option<&'static str> {
-    let Error::Invalid { field, .. } = error else {
-        return None;
+    let field = match error {
+        Error::Invalid { field, .. } => *field,
+        Error::File(refusal) if refusal.code() == "infected" => {
+            return Some(say!(lang, comment::malware_in_image));
+        }
+        Error::File(_) => "images",
+        Error::ScannerDown(_) => {
+            return Some(say!(lang, comment::antivirus_down));
+        }
+        _ => return None,
     };
-    Some(match *field {
+    Some(match field {
         "body" if body.trim().is_empty() && images => {
             say!(lang, comment::write_something_or_choose_image)
         }
@@ -162,6 +170,8 @@ pub(super) struct Posted {
     pub expired: bool,
     /// Images came with a form that is `expired`, and were not kept.
     pub lost_images: bool,
+    /// Why one of the images was not taken, for the page that has the text back.
+    pub refused: Option<Error>,
 }
 
 impl FromRequest<App> for Posted {
@@ -250,6 +260,7 @@ async fn text_alone(
         room: None,
         expired,
         lost_images: false,
+        refused: None,
     })
 }
 
@@ -326,6 +337,7 @@ async fn with_images(
         room: fields.room,
         expired,
         lost_images: fields.lost_images,
+        refused: fields.refused,
     })
 }
 
@@ -384,6 +396,8 @@ struct Fields {
     room: Option<files::Room>,
     /// Images came that were not held.
     lost_images: bool,
+    /// Why one of them was not taken. Those after it were not looked at.
+    refused: Option<Error>,
 }
 
 struct FieldReader {
@@ -423,7 +437,11 @@ impl FieldReader {
                 "author" => fields.author = self.text(&mut field, fields.room.is_some()).await?,
                 "body" => fields.body = Some(self.text(&mut field, fields.room.is_some()).await?),
                 "images" if cx.is_some() && fields.allowed.is_none() => return Err(invalid_token()),
-                "images" if fields.room.is_some() && fields.allowed == Some(true) => {
+                "images"
+                    if fields.room.is_some()
+                        && fields.allowed == Some(true)
+                        && fields.refused.is_none() =>
+                {
                     let file = field.file_name().unwrap_or_default().to_owned();
                     let bytes = self.bytes(&mut field).await?;
                     // What a browser sends when none was chosen.
@@ -437,8 +455,18 @@ impl FieldReader {
                         let message = format!("at most {MOST} in a comment");
                         return Err(Error::invalid("images", message));
                     }
-                    let upload = app.call(move |_| Upload::new(&file, bytes));
-                    fields.images.push(upload.await?);
+                    let cx = cx.ok_or_else(invalid_token)?;
+                    let (actor, ws) = (cx.session.actor.clone(), cx.slug().to_owned());
+                    let upload =
+                        app.call(move |app| attachments::receive(app, &actor, &ws, &file, bytes));
+                    match upload.await {
+                        Ok(image) => fields.images.push(image),
+                        // The text goes back to who wrote it. It may be yet to come.
+                        Err(error @ (Error::File(_) | Error::ScannerDown(_))) => {
+                            fields.refused = Some(error);
+                        }
+                        Err(error) => return Err(error),
+                    }
                 }
                 name => {
                     let image = name == "images";
