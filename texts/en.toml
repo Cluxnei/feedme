@@ -2054,6 +2054,11 @@ en = "Type"
 [admin.file_size]
 en = "Size"
 
+[admin.exact_size]
+note = "Of a file, after the same size rounded: 340 KB (347123 bytes)."
+en.one = "{count} byte"
+en.other = "{count} bytes"
+
 [admin.copy_was_dropped_30_days]
 en = "The copy was dropped, 30 days after the report was dealt with."
 

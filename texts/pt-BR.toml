@@ -2243,6 +2243,12 @@ pt-BR = "Tipo"
 en = "Size"
 pt-BR = "Tamanho"
 
+[admin.exact_size]
+en.one = "{count} byte"
+en.other = "{count} bytes"
+pt-BR.one = "{count} byte"
+pt-BR.other = "{count} bytes"
+
 [admin.copy_was_dropped_30_days]
 en = "The copy was dropped, 30 days after the report was dealt with."
 pt-BR = "A cópia foi descartada, 30 dias depois de a denúncia ser resolvida."

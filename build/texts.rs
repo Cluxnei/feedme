@@ -13,6 +13,8 @@ type Table = Vec<(String, BTreeMap<String, String>)>;
 /// A text's forms, by the name of the plural: `other` alone if it has none.
 type Forms = BTreeMap<String, String>;
 
+/// The product's name, in the place of `{product}`, and `ui::PRODUCT`.
+const PRODUCT: &str = "feedme";
 const WRITTEN: [&str; 2] = ["en", "pt-BR"];
 /// Languages made from the English, to see what was forgotten. Only debug builds have them.
 const PSEUDO: [&str; 2] = ["en-XA", "ar-XB"];
@@ -378,6 +380,10 @@ pub fn generate() -> String {
                 1 => found.values().collect(),
                 _ => plurals.iter().map(|form| &found[form]).collect(),
             };
+            let texts: Vec<String> = texts
+                .iter()
+                .map(|text| text.replace("{product}", PRODUCT))
+                .collect();
             writeln!(said, "        &{texts:?},").unwrap();
         }
         writeln!(said, "    ],").unwrap();
@@ -397,7 +403,8 @@ pub fn generate() -> String {
          /// Those with every text of texts/required.txt.\n\
          static OFFERED: &[Language] = &[{offered}];\n\
          /// By language, then by text, then by form. Without any where the English is said instead.\n\
-         static SAID: &[&[&[&str]]] = &[\n{said}];"
+         static SAID: &[&[&[&str]]] = &[\n{said}];\n\
+         pub const PRODUCT: &str = {PRODUCT:?};"
     )
     .unwrap();
 
@@ -405,7 +412,7 @@ pub fn generate() -> String {
     for (at, (key, forms)) in english.iter().enumerate() {
         let (section, name) = key.split_once('.').unwrap();
         let shape = shape(&forms["other"]).unwrap();
-        // Every text can name the product, without being given it.
+        // The product's is filled in already.
         let names: Vec<&String> = shape
             .names
             .iter()
