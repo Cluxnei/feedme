@@ -45,15 +45,32 @@ pub fn query_all<T>(
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// How SQLite would run a query, for the tests of what must stay fast in a large workspace.
+/// How SQLite would run a query, for the tests of what must stay fast in a large workspace. What its
+/// parameters are given changes nothing.
 #[cfg(test)]
 fn plan(sql: &str, params: impl Params) -> String {
+    plan_in(sql, |statement| statement.query(params))
+}
+
+/// The same for a query with more parameters than are worth giving.
+#[cfg(test)]
+fn plan_of(sql: &str) -> String {
+    plan_in(sql, |statement| Ok(statement.raw_query()))
+}
+
+#[cfg(test)]
+fn plan_in(
+    sql: &str,
+    ask: impl FnOnce(&mut rusqlite::Statement) -> rusqlite::Result<rusqlite::Rows<'_>>,
+) -> String {
     let folder = tempfile::tempdir().unwrap();
     let app = crate::App::open(crate::Config::new(folder.path().join("a.db"))).unwrap();
-    let sql = format!("EXPLAIN QUERY PLAN {sql}");
-    let steps = app.read(|connection| query_all(connection, &sql, params, |row| row.get(3)));
-    let steps: Vec<String> = steps.unwrap();
-    steps.join("\n")
+    let steps = app.read(|connection| {
+        let mut statement = connection.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))?;
+        let steps = ask(&mut statement)?.mapped(|row| row.get(3));
+        Ok(steps.collect::<rusqlite::Result<Vec<String>>>()?)
+    });
+    steps.unwrap().join("\n")
 }
 
 /// A name used in URLs and mentions: lowercase ASCII letters, digits, `-` and `_`. At most 32

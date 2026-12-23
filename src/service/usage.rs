@@ -575,38 +575,41 @@ pub fn report(app: &App, actor: &Actor, window: Window, kind: Option<Kind>) -> R
     Ok(rows)
 }
 
+/// What was used in the window, from its hour on (`?1`), beside what was before it.
+const REPORT: &str = "WITH used AS (
+         SELECT kind, id, sum(requests) AS requests, sum(writes) AS writes, sum(refused) AS refused,
+                sum(limited) AS limited
+         FROM usage WHERE hour >= ?1 AND (?2 IS NULL OR kind = ?2) GROUP BY kind, id
+     ), compared AS (
+         -- All there is, less what is in the window: what was before it.
+         SELECT used.*, sum(d.requests) - used.requests AS requests_before,
+                sum(d.writes) - used.writes AS writes_before, min(d.first) AS first
+         FROM used CROSS JOIN usage_days d ON d.kind = used.kind AND d.id = used.id
+         GROUP BY used.kind, used.id)
+     SELECT used.*,
+            coalesce(w.slug, u.username, aw.slug || '/' || a.name, used.id),
+            (SELECT bytes FROM usage_storage s WHERE s.workspace_id = used.id
+             ORDER BY hour DESC LIMIT 1),
+            coalesce(
+                (SELECT bytes FROM usage_storage s WHERE s.workspace_id = used.id AND s.hour < ?1
+                 ORDER BY hour DESC LIMIT 1),
+                (SELECT bytes FROM usage_storage s WHERE s.workspace_id = used.id
+                 ORDER BY hour LIMIT 1)),
+            EXISTS (SELECT 1 FROM suspensions x
+                    WHERE x.subject_type = used.kind AND x.subject_id = used.id
+                      AND x.lifted_at IS NULL AND (x.until IS NULL OR x.until > ?3))
+     FROM compared used
+     LEFT JOIN workspaces w ON used.kind = 'workspace' AND w.id = used.id
+     LEFT JOIN users u ON used.kind = 'user' AND u.id = used.id
+     LEFT JOIN agents a ON used.kind = 'agent' AND a.id = used.id
+     LEFT JOIN workspaces aw ON aw.id = a.workspace_id";
+
 fn rows(connection: &Connection, window: Window, kind: Option<Kind>, now: i64) -> Result<Vec<Row>> {
     let hours = window.hours();
     let start = now - hours + 1;
     query_all(
         connection,
-        "WITH used AS (
-             SELECT kind, id,
-                    sum(requests) FILTER (WHERE hour >= ?1) AS requests,
-                    sum(writes) FILTER (WHERE hour >= ?1) AS writes,
-                    sum(refused) FILTER (WHERE hour >= ?1) AS refused,
-                    sum(limited) FILTER (WHERE hour >= ?1) AS limited,
-                    coalesce(sum(requests) FILTER (WHERE hour < ?1), 0) AS requests_before,
-                    coalesce(sum(writes) FILTER (WHERE hour < ?1), 0) AS writes_before,
-                    min(hour) AS first
-             FROM usage WHERE ?2 IS NULL OR kind = ?2 GROUP BY kind, id HAVING max(hour) >= ?1)
-         SELECT used.*,
-                coalesce(w.slug, u.username, aw.slug || '/' || a.name, used.id),
-                (SELECT bytes FROM usage_storage s WHERE s.workspace_id = used.id
-                 ORDER BY hour DESC LIMIT 1),
-                coalesce(
-                    (SELECT bytes FROM usage_storage s WHERE s.workspace_id = used.id AND s.hour < ?1
-                     ORDER BY hour DESC LIMIT 1),
-                    (SELECT bytes FROM usage_storage s WHERE s.workspace_id = used.id
-                     ORDER BY hour LIMIT 1)),
-                EXISTS (SELECT 1 FROM suspensions x
-                        WHERE x.subject_type = used.kind AND x.subject_id = used.id
-                          AND x.lifted_at IS NULL AND (x.until IS NULL OR x.until > ?3))
-         FROM used
-         LEFT JOIN workspaces w ON used.kind = 'workspace' AND w.id = used.id
-         LEFT JOIN users u ON used.kind = 'user' AND u.id = used.id
-         LEFT JOIN agents a ON used.kind = 'agent' AND a.id = used.id
-         LEFT JOIN workspaces aw ON aw.id = a.workspace_id",
+        REPORT,
         (start, kind.map(Kind::as_str), Timestamp::now()),
         |row| {
             let (requests, writes): (i64, i64) = (row.get(2)?, row.get(3)?);
@@ -730,6 +733,19 @@ mod tests {
     fn addresses_are_forgotten_without_reading_the_rest() {
         let plan = crate::service::plan(FORGET_ADDRESSES, [1]);
         assert!(plan.contains("INDEX usage_addresses (hour<?)"), "{plan}");
+    }
+
+    #[test]
+    fn a_report_reads_the_hours_of_its_window_and_days_before_it() {
+        let plan = crate::service::plan_of(REPORT);
+        assert!(
+            plan.contains("SEARCH usage USING PRIMARY KEY (hour>?)"),
+            "{plan}"
+        );
+        assert!(
+            plan.contains("SEARCH d USING PRIMARY KEY (kind=? AND id=?)"),
+            "{plan}"
+        );
     }
 
     #[test]

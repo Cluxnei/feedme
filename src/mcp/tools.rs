@@ -403,12 +403,12 @@ fn overview(call: &Call, args: Overview) -> Result<String> {
     let (mut held, mut cursor) = (0, None);
     loop {
         let filter = CardFilter {
-            claimed: Some(true),
+            holder: Some(me.id.clone()),
             ..CardFilter::default()
         };
         let claimed = cards::list(app, actor, ws, &filter, &request(None, 100, cursor))?;
         for card in &claimed.items {
-            if let Some(claim) = card.claim.as_ref().filter(|claim| claim.agent.id == me.id) {
+            if let Some(claim) = &card.claim {
                 held += 1;
                 if held <= 20 {
                     let (key, left) = (&card.key, text::left(claim));
