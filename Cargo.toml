@@ -26,7 +26,7 @@ maud = { version = "0.28", features = ["axum"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 rmcp = { version = "3.16", default-features = false, features = ["server", "transport-streamable-http-server"] }
 rpassword = "7"
-rusqlite = { version = "0.44", features = ["bundled", "trace"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 schemars = "1"
 # With ring, not the default aws-lc, which is a heavier build.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

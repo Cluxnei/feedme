@@ -6,15 +6,17 @@
 //! wrote. SQLite's own trace tells of each run, so that a statement is counted however it was run.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
-use rusqlite::StatementStatus::{FullscanStep, Run, Sort};
-use rusqlite::trace::{TraceEvent, TraceEventCodes};
+use rusqlite::ffi::{
+    SQLITE_STMTSTATUS_FULLSCAN_STEP, SQLITE_STMTSTATUS_RUN, SQLITE_STMTSTATUS_SORT,
+};
 use serde::{Deserialize, Serialize};
 
+use super::trace::{self, Event};
 use crate::operation::{self, Operation};
 use crate::time::Timestamp;
 
@@ -23,6 +25,8 @@ use crate::time::Timestamp;
 const MAX_STATEMENTS: usize = 600;
 const MAX_STATEMENTS_IN_ALL: usize = 4000;
 const MAX_FILES: usize = 100;
+/// Statements that a connection remembers. It keeps 64 prepared.
+const MAX_KNOWN: usize = 200;
 const OTHERS: &str = "all other statements";
 const OTHER_FILES: &str = "all other files";
 
@@ -178,11 +182,8 @@ fn one_line(sql: &str) -> String {
     words.join(" ")
 }
 
-#[derive(Default)]
-struct Statements {
-    by_text: HashMap<Box<str>, Statement>,
-    minute: u64,
-}
+/// Each with a lock of its own, which only those that run the same one at the same moment wait for.
+type Shared = Arc<Mutex<Statement>>;
 
 /// How the one writer is shared.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -196,8 +197,8 @@ pub struct Writer {
 
 /// A statement that has begun and not ended.
 struct Running {
-    /// Where its text is.
-    text: usize,
+    id: usize,
+    counted: Shared,
     began: Instant,
     rows: u64,
 }
@@ -213,7 +214,8 @@ struct Slow {
 pub struct Watch {
     pub file: String,
     slow: Option<Duration>,
-    statements: Mutex<Statements>,
+    statements: Mutex<HashMap<Box<str>, Shared>>,
+    minute: AtomicU64,
     /// Those of every file.
     in_all: Arc<AtomicUsize>,
     writer: Mutex<Writer>,
@@ -244,6 +246,7 @@ impl Watch {
             file: file.to_owned(),
             slow,
             statements: Mutex::default(),
+            minute: AtomicU64::new(0),
             in_all,
             writer: Mutex::default(),
             reading: AtomicUsize::new(0),
@@ -253,77 +256,77 @@ impl Watch {
         }
     }
 
-    /// Counts all that is run on this connection from now on.
-    pub fn attach(self: &Arc<Self>, connection: &mut Connection) -> rusqlite::Result<()> {
+    /// Counts all that is run on this connection from now on. It is called for each row that anybody reads, so what
+    /// it does then has to take a few nanoseconds.
+    pub fn attach(self: &Arc<Self>, connection: &Connection) -> rusqlite::Result<()> {
         let watch = Arc::clone(self);
         // More than one runs when one is asked while the rows of another are read, and when a search reads its own
         // tables.
         let mut running: Vec<Running> = Vec::new();
-        let events = TraceEventCodes::SQLITE_TRACE_STMT
-            | TraceEventCodes::SQLITE_TRACE_ROW
-            | TraceEventCodes::SQLITE_TRACE_PROFILE;
-        connection.trace_v2(
-            events,
-            Some(move |event: TraceEvent| match event {
-                TraceEvent::Stmt(statement, _) => {
-                    let text = statement.sql().as_ptr() as usize;
-                    // A trigger that it runs is told of as the statement itself, once more.
-                    if !running.iter().any(|other| other.text == text) {
-                        let began = Instant::now();
+        // What each prepared statement is counted in, by its id. None: it is not.
+        let mut known: HashMap<usize, Option<Shared>> = HashMap::new();
+        trace::trace(connection, move |event, statement| {
+            let id = statement.id();
+            let at = running.iter().rposition(|other| other.id == id);
+            match (event, at) {
+                (Event::Began, None) => {
+                    // One that never ran is a new one, which may have the id of one that is gone. Its text is read
+                    // then only: it is long, and nobody else needs it in the processor's cache.
+                    let is_new = statement.status(SQLITE_STMTSTATUS_RUN) == 0;
+                    let counted = known.get(&id).filter(|_| !is_new).cloned();
+                    let counted = counted.unwrap_or_else(|| {
+                        if known.len() >= MAX_KNOWN {
+                            known.clear();
+                        }
+                        let counted = watch.counted_in(&String::from_utf8_lossy(statement.text()));
+                        known.insert(id, counted.clone());
+                        counted
+                    });
+                    if let Some(counted) = counted {
                         running.push(Running {
-                            text,
-                            began,
+                            id,
+                            counted,
+                            began: Instant::now(),
                             rows: 0,
                         });
                     }
                 }
-                TraceEvent::Row(statement) => {
-                    let text = statement.sql().as_ptr() as usize;
-                    let of = |other: &&mut Running| other.text == text;
-                    if let Some(running) = running.iter_mut().rev().find(of) {
-                        running.rows += 1;
-                    }
-                }
-                // SQLite's own measure is in whole milliseconds, and most statements take a small part of one.
-                TraceEvent::Profile(statement, in_ms) => {
-                    let sql = statement.sql();
-                    let text = sql.as_ptr() as usize;
-                    let at = running.iter().rposition(|other| other.text == text);
-                    let ran = at.map(|at| running.swap_remove(at));
-                    let (took, rows) =
-                        ran.map_or((in_ms, 0), |ran| (ran.began.elapsed(), ran.rows));
-                    // What a search runs on its own tables, some thousand times: that is in its own time. Only SQLite
-                    // writes the name of the file like this, as in `PRAGMA 'main'.data_version`.
-                    if sql.contains("'main'.") {
-                        return;
-                    }
-                    let runs = u64::try_from(statement.get_status(Run)).unwrap_or(0).max(1);
-                    let scanned = u64::try_from(statement.get_status(FullscanStep)).unwrap_or(0);
-                    let sorts = statement.get_status(Sort) > 0;
-                    watch.ran(&sql, took, rows, scanned / runs, sorts);
+                (Event::Row, Some(at)) => running[at].rows += 1,
+                (Event::Ended, Some(at)) => {
+                    let ran = running.swap_remove(at);
+                    let took = ran.began.elapsed();
+                    let runs = statement.status(SQLITE_STMTSTATUS_RUN).max(1);
+                    let scanned = statement.status(SQLITE_STMTSTATUS_FULLSCAN_STEP) / runs;
+                    let sorts = statement.status(SQLITE_STMTSTATUS_SORT) > 0;
+                    watch.ran(&ran.counted, took, ran.rows, scanned, sorts);
                 }
                 _ => {}
-            }),
-        )
+            }
+        })
     }
 
-    fn ran(&self, sql: &str, took: Duration, rows: u64, scanned: u64, sorts: bool) {
-        let mut statements = lock(&self.statements);
-        let minute = statements.minute;
-        let full = statements.by_text.len() >= MAX_STATEMENTS
-            || self.in_all.load(Relaxed) >= MAX_STATEMENTS_IN_ALL;
-        let sql = if full && !statements.by_text.contains_key(sql) {
-            OTHERS
-        } else {
-            sql
-        };
-        if !statements.by_text.contains_key(sql) {
-            statements.by_text.insert(sql.into(), Statement::new(sql));
-            self.in_all.fetch_add(1, Relaxed);
+    fn counted_in(&self, sql: &str) -> Option<Shared> {
+        // What a search runs on its own tables, some thousand times: that is in its own time. Only SQLite writes the
+        // name of the file like this, as in `PRAGMA 'main'.data_version`.
+        if sql.contains("'main'.") {
+            return None;
         }
-        let Some(statement) = statements.by_text.get_mut(sql) else {
-            return;
-        };
+        let mut statements = lock(&self.statements);
+        if let Some(counted) = statements.get(sql) {
+            return Some(Arc::clone(counted));
+        }
+        let full = statements.len() >= MAX_STATEMENTS
+            || self.in_all.load(Relaxed) >= MAX_STATEMENTS_IN_ALL;
+        let sql = if full { OTHERS } else { sql };
+        let counted = statements.entry(sql.into()).or_insert_with(|| {
+            self.in_all.fetch_add(1, Relaxed);
+            Arc::new(Mutex::new(Statement::new(sql)))
+        });
+        Some(Arc::clone(counted))
+    }
+
+    fn ran(&self, counted: &Shared, took: Duration, rows: u64, scanned: u64, sorts: bool) {
+        let mut statement = lock(counted);
         if statement.time.add(took) {
             statement.time.worst_in = operation::current().map(|operation| operation.to_string());
         }
@@ -335,6 +338,7 @@ impl Watch {
             return;
         }
         // Once a minute: a statement that is slow is slow for everybody.
+        let minute = self.minute.load(Relaxed);
         if statement.told == Some(minute) {
             statement.untold += 1;
             return;
@@ -346,7 +350,7 @@ impl Watch {
             operation: operation::current(),
             more: std::mem::take(&mut statement.untold),
         };
-        drop(statements);
+        drop(statement);
         self.tell_later(slow);
     }
 
@@ -399,10 +403,14 @@ impl Watch {
         Reading(self)
     }
 
+    fn all(&self) -> Vec<Shared> {
+        lock(&self.statements).values().cloned().collect()
+    }
+
     pub fn counted(&self) -> Counted {
         Counted {
             file: self.file.clone(),
-            statements: lock(&self.statements).by_text.values().cloned().collect(),
+            statements: self.all().iter().map(|each| lock(each).clone()).collect(),
             writer: lock(&self.writer).clone(),
             reading: self.reading.load(Relaxed),
             most_reading: self.most_reading.load(Relaxed),
@@ -482,15 +490,13 @@ impl Watches {
     /// The server calls it once a minute. Every tenth, what is recent becomes what was before.
     pub fn a_minute_later(&self) {
         for watch in self.all() {
-            let mut statements = lock(&watch.statements);
-            statements.minute += 1;
-            if !statements.minute.is_multiple_of(10) {
+            let minute = watch.minute.fetch_add(1, Relaxed) + 1;
+            if !minute.is_multiple_of(10) {
                 continue;
             }
-            for statement in statements.by_text.values_mut() {
-                statement.lately.turn();
+            for statement in watch.all() {
+                lock(&statement).lately.turn();
             }
-            drop(statements);
             lock(&watch.writer).waited_lately.turn();
         }
     }
@@ -513,7 +519,8 @@ mod tests {
         for file in 0..MAX_FILES + 5 {
             let watch = watches.file(&format!("file {file}")).unwrap();
             for statement in 0..MAX_STATEMENTS + 5 {
-                watch.ran(&format!("SELECT {statement}"), TOOK, 1, 0, false);
+                let counted = watch.counted_in(&format!("SELECT {statement}")).unwrap();
+                watch.ran(&counted, TOOK, 1, 0, false);
             }
         }
         let counted = watches.counted();
@@ -530,6 +537,29 @@ mod tests {
     }
 
     #[test]
+    fn a_statement_is_not_taken_for_one_that_is_gone() {
+        let watches = Watches::new(Settings::default());
+        let watch = watches.file("database").unwrap();
+        {
+            let connection = Connection::open_in_memory().unwrap();
+            watch.attach(&connection).unwrap();
+            // Each is gone before the next, which often gets its place in memory.
+            for round in 0..50 {
+                for sql in ["SELECT 11", "SELECT 22", "SELECT 33 UNION SELECT 44"] {
+                    let mut statement = connection.prepare(sql).unwrap();
+                    let rows = statement.query_map([], |_| Ok(())).unwrap().count();
+                    assert_eq!(rows, if sql.contains("44") { 2 } else { 1 }, "{round}");
+                }
+            }
+        }
+        let mut counted: Vec<_> = watch.counted().statements;
+        counted.sort_by(|a, b| a.sql.cmp(&b.sql));
+        let counts: Vec<_> = counted.iter().map(|s| (s.time.count, s.rows)).collect();
+        assert_eq!(counts, [(50, 50), (50, 50), (50, 100)]);
+        assert_eq!(Arc::strong_count(&watch), 2, "a closed connection lets go");
+    }
+
+    #[test]
     fn a_slow_statement_is_told_once_a_minute_with_how_many_more() {
         let settings = Settings {
             slow: Some(Duration::from_millis(1)),
@@ -537,12 +567,13 @@ mod tests {
         };
         let watches = Watches::new(settings);
         let watch = watches.file("database").unwrap();
-        let slow = || watch.ran("SELECT 1", Duration::from_millis(2), 1, 0, false);
+        let counted = watch.counted_in("SELECT 1").unwrap();
+        let slow = || watch.ran(&counted, Duration::from_millis(2), 1, 0, false);
         let told = || {
             let told = std::mem::take(&mut *lock(&watch.to_tell));
             told.iter().map(|slow| slow.more).collect::<Vec<_>>()
         };
-        watch.ran("SELECT 1", TOOK, 1, 0, false);
+        watch.ran(&counted, TOOK, 1, 0, false);
         assert_eq!(told(), [0; 0]);
         (0..3).for_each(|_| slow());
         assert_eq!(told(), [0]);

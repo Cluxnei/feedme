@@ -2,6 +2,7 @@
 //!
 //! Everything here blocks. HTTP handlers go through `App::call`, which moves to a blocking thread.
 
+mod trace;
 pub mod watch;
 
 use std::cell::RefCell;
@@ -66,7 +67,7 @@ impl Db {
         migrate(&mut writer)?;
         // Not the migrations: each runs once.
         if let Some(watch) = &watch {
-            watch.attach(&mut writer)?;
+            watch.attach(&writer)?;
         }
         Ok(Self {
             path: path.to_owned(),
@@ -84,10 +85,10 @@ impl Db {
             Some(reader) => reader,
             None => {
                 let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-                let mut reader = Connection::open_with_flags(&self.path, flags)?;
+                let reader = Connection::open_with_flags(&self.path, flags)?;
                 configure(&reader)?;
                 if let Some(watch) = &self.watch {
-                    watch.attach(&mut reader)?;
+                    watch.attach(&reader)?;
                 }
                 reader
             }

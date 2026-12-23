@@ -45,8 +45,8 @@ pub fn show(report: &Report, json: bool) -> anyhow::Result<()> {
             size(facts.bytes),
             size(facts.free_bytes)
         );
-        if let Some(more) = facts.a_day {
-            println!("  grows {} KB a day", more / 1024);
+        if let Some(more) = facts.a_day.and_then(|more| u64::try_from(more).ok()) {
+            println!("  grows {} a day", size(more));
         }
         if let Some(free) = facts.disk_free {
             println!("  left on the disk {}", size(free));
@@ -88,7 +88,7 @@ pub fn show(report: &Report, json: bool) -> anyhow::Result<()> {
             let most = nine_in_ten(time).map_or("-".into(), |us| format!("<{}", us as f64 / 1e3));
             let sql: String = statement.sql.chars().take(WIDTH).collect();
             println!(
-                "{:>8} {:>10.0} {:>8.2} {most:>11} {:>9.1} {:>5}  {sql}",
+                "{:>8} {:>10.1} {:>8.2} {most:>11} {:>9.2} {:>5}  {sql}",
                 time.count,
                 ms(time.total_ns),
                 ms(time.mean_ns()),
