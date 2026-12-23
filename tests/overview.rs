@@ -426,11 +426,14 @@ async fn a_long_history_is_counted_in_steps_and_once() {
             row.get(0)
         })
         .unwrap();
+    // Whom its file knows by now.
+    let known = "INSERT OR IGNORE INTO actors (id, kind, name) VALUES (?1, 'agent', 'bot')";
+    w.raw_of("casa").execute(known, [&bot.id]).unwrap();
     // 700 cards claimed at some hour of the last 40 days, and done two hours later.
-    w.raw()
+    w.raw_of("casa")
         .execute(
             "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 699)
-             INSERT INTO events (workspace_id, actor_kind, actor_id, verb, subject_type, subject_id, payload, created_at)
+             INSERT INTO events (project_id, actor_kind, actor_id, verb, subject_type, subject_id, payload, created_at)
              SELECT ?1, 'agent', ?2, v.verb, 'card', 'card-' || i, '{}',
                     (unixepoch() - 40 * 86400 + i * 4500 + v.later) * 1000
              FROM n, (SELECT 'claimed' AS verb, 0 AS later UNION ALL SELECT 'completed', 7200) v
@@ -563,9 +566,7 @@ async fn whoever_is_deleted_leaves_no_count_behind() {
     }
     report(&w, 7);
     assert!(everything(&w).contains(&as_bytes(&bot.id)));
-    w.app
-        .write(|tx| overview::forget(tx, Whose::Agent(&bot.id)))
-        .unwrap();
+    overview::forget(&w.raw(), Whose::Agent(&bot.id)).unwrap();
     assert!(!everything(&w).contains(&as_bytes(&bot.id)));
     let loja = w
         .raw()
@@ -574,9 +575,7 @@ async fn whoever_is_deleted_leaves_no_count_behind() {
         });
     let loja = loja.unwrap();
     assert!(everything(&w).contains(&as_bytes(&loja)));
-    w.app
-        .write(|tx| overview::forget(tx, Whose::Workspace(&loja)))
-        .unwrap();
+    overview::forget(&w.raw(), Whose::Workspace(&loja)).unwrap();
     let all = everything(&w);
     assert!(!all.contains(&as_bytes(&loja)) && !all.contains(&as_bytes(&other.id)));
 }

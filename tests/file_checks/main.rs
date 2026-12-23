@@ -851,7 +851,7 @@ fn attach_old(w: &World, slug: &str, owner: &Owner, name: &str, bytes: &[u8]) ->
         .id;
     let sql = "UPDATE attachments SET marks = '[]', checked = 0, scan = NULL, type = 'application/octet-stream'
                WHERE id = ?1";
-    w.raw().execute(sql, [&id]).unwrap();
+    assert_eq!(w.execute(sql, [&id]).unwrap(), 1);
     id
 }
 

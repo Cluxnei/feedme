@@ -1,12 +1,16 @@
-use std::io::{BufRead, IsTerminal};
+use std::io::{BufRead, IsTerminal, Write};
+use std::path::PathBuf;
 
 use anyhow::{Context, bail};
 use clap::Subcommand;
 
 use super::storage::{Backend, Storage};
+use crate::db::Home;
 use crate::service::attachments::cleaning;
-use crate::service::{Actor, Role, agents, database, members, tokens, users, workspaces};
-use crate::{App, Config, Language};
+use crate::service::{
+    Actor, Role, agents, database, members, tasks, tokens, upkeep, users, workspaces,
+};
+use crate::{App, Config, Language, backup, split};
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -121,6 +125,35 @@ enum Command {
         #[arg(long = "as", value_name = "USERNAME")]
         acting: String,
     },
+    /// Copy the databases to a new folder while feedme runs, and check each copy
+    ///
+    /// The folder can take the place of the data of an instance, with the attached files, which are not in it. If a
+    /// workspace cannot be copied, the others are, and this exits with 1.
+    Backup {
+        #[arg(long, value_name = "DIR")]
+        to: PathBuf,
+    },
+    /// Put a backup in the place of the databases, with the server stopped
+    ///
+    /// What was there goes to the folder `replaced` beside them. Everything written since the backup is only there from
+    /// then on, and what was revoked since is valid again: look through members, agents and tokens.
+    Restore {
+        /// A folder that `backup` made, or a database of feedme 1, which is converted at the next start
+        #[arg(long, value_name = "PATH")]
+        from: PathBuf,
+    },
+    /// Open every workspace, and list what needs somebody: files that do not open, and changes that wait for one
+    ///
+    /// Exits with 1 if there is any.
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
+    /// The change from the one database of feedme 1 to a file for each workspace, and back
+    ///
+    /// It happens by itself when feedme 2 first starts on the data of a feedme 1.
+    #[command(subcommand)]
+    Split(Split),
     /// What the database is doing: what is wrong first, then sizes, waits and the statements that take longest
     ///
     /// The server saves it every minute, with what it counted since it started. The sizes are those of now.
@@ -136,8 +169,49 @@ enum Command {
     Moderation(super::moderation::Command),
 }
 
+#[derive(Subcommand)]
+enum Split {
+    /// Try the conversion on a database of feedme 1, a backup say, and check all of it. Changes nothing
+    ///
+    /// It needs three times its size free beside it.
+    Check {
+        /// [default: the one that would be converted]
+        file: Option<PathBuf>,
+    },
+    /// Go back to feedme 1, with everything written since. Stop the server first, and start feedme 1 after
+    ///
+    /// Makes one database in the place of the old one. What feedme 2 had is kept in the folder `undone`.
+    Undo,
+    /// Delete the old database of feedme 1 and what the conversion left. Says what, and asks
+    Forget {
+        /// Do not ask
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
 pub fn run(args: Args) -> anyhow::Result<()> {
     let database = args.database.prepared()?;
+    // These come before there is an instance, or end it.
+    match &args.command {
+        Command::Split(Split::Check { file }) => {
+            let report = split::check(file.as_ref().unwrap_or(&database));
+            print_report(&report.map_err(super::explain)?);
+            println!("it can be converted: every row is accounted for. Nothing was changed");
+            return Ok(());
+        }
+        Command::Restore { from } => {
+            let home = Home::new(&database);
+            let restored = backup::restore(&home, from).map_err(super::explain)?;
+            println!("restored {} databases", restored.databases);
+            if let Some(replaced) = restored.replaced {
+                println!("what was there before is in {}", replaced.display());
+            }
+            return Ok(());
+        }
+        Command::Split(Split::Forget { yes }) => return forget(&Home::new(&database), *yes),
+        _ => {}
+    }
     let mut config = Config::new(database.clone());
     if let Command::DeleteRemovedFiles { storage } = &args.command {
         config.storage = storage.config(storage.storage, &database)?;
@@ -271,6 +345,34 @@ pub fn run(args: Args) -> anyhow::Result<()> {
             eprintln!("created agent {name}. Its token, which will not be shown again:");
             println!("{}", created.secret);
         }
+        Command::Backup { to } => {
+            let made = backup::make(&app, &to).map_err(super::explain)?;
+            println!("copied {} databases to {}", made.files.len(), to.display());
+            for failed in &made.failed {
+                eprintln!(
+                    "workspace {} was not copied: {}",
+                    failed.workspace, failed.why
+                );
+            }
+            if !made.failed.is_empty() {
+                bail!("{} workspaces are not in this backup", made.failed.len());
+            }
+        }
+        Command::Status { json } => return status(&app, json),
+        // Done above.
+        Command::Restore { .. } => {}
+        Command::Split(_) => {
+            // What still waits for a file is done first, or refused.
+            tasks::run_due(&app).map_err(super::explain)?;
+            drop(app);
+            let report = split::undo(&Home::new(&database)).map_err(super::explain)?;
+            print_report(&report);
+            println!(
+                "{} is a database of feedme 1 again: start feedme 1 on it. What feedme 2 had is in the folder \
+                 `undone`",
+                database.display()
+            );
+        }
         Command::Database { tables, json } => {
             let report = database::kept(&app, &actor, tables).map_err(super::explain)?;
             super::database::show(&report, json)?;
@@ -278,6 +380,72 @@ pub fn run(args: Args) -> anyhow::Result<()> {
         Command::Moderation(command) => {
             super::moderation::run(&app, command).map_err(super::explain)?;
         }
+    }
+    Ok(())
+}
+
+fn print_report(report: &split::Report) {
+    for (table, rows) in &report.rows {
+        println!("{rows:>9} {table}");
+    }
+    println!("{:>9} files of workspaces", report.workspaces);
+}
+
+fn forget(home: &Home, yes: bool) -> anyhow::Result<()> {
+    let found = split::forgettable(home).map_err(super::explain)?;
+    if found.is_empty() {
+        println!("there is nothing left of feedme 1");
+        return Ok(());
+    }
+    println!("this deletes, for good:");
+    for (path, bytes) in &found {
+        println!("  {} ({} MB)", path.display(), bytes.div_ceil(1024 * 1024));
+    }
+    println!("going back to feedme 1 is still possible after it, with `split undo`");
+    if !yes {
+        if !std::io::stdin().is_terminal() {
+            bail!("nothing was deleted: say --yes to delete them");
+        }
+        print!("Delete them? [y/N] ");
+        std::io::stdout().flush()?;
+        let mut answer = String::new();
+        std::io::stdin().read_line(&mut answer)?;
+        if !answer.trim().eq_ignore_ascii_case("y") {
+            println!("nothing was deleted");
+            return Ok(());
+        }
+    }
+    split::forget(home).map_err(super::explain)?;
+    println!("deleted");
+    Ok(())
+}
+
+fn status(app: &App, json: bool) -> anyhow::Result<()> {
+    let status = upkeep::status(app).map_err(super::explain)?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&status)?);
+    } else {
+        println!("{} workspaces", status.workspaces);
+        for (slug, why) in &status.closed {
+            println!("workspace {slug} does not open: {why}");
+        }
+        for late in &status.late {
+            println!(
+                "{} changes wait for the workspace {}, tried {} times: {}",
+                late.tasks,
+                late.workspace,
+                late.attempts,
+                late.last_error.as_deref().unwrap_or("not tried yet"),
+            );
+        }
+        for name in &status.strangers {
+            println!("workspaces/{name} is no workspace's");
+        }
+    }
+    if !status.closed.is_empty() || !status.late.is_empty() {
+        bail!(
+            "this instance needs somebody: see docs/operations.md, \"A workspace that does not open\""
+        );
     }
     Ok(())
 }

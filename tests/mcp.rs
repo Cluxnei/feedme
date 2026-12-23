@@ -501,8 +501,7 @@ async fn refusals_say_what_to_do_next() {
         .refused("update_card", title, &["claimed by bot", "comment on it"])
         .await;
 
-    s.w.raw()
-        .execute("UPDATE card_claims SET expires_at = 1", [])
+    s.w.execute("UPDATE card_claims SET expires_at = 1", [])
         .unwrap();
     for action in ["heartbeat", "complete", "release"] {
         let late = json!({ "card": "CAS-1", "action": action });

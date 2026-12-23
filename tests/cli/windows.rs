@@ -282,7 +282,7 @@ fn serve_ends_well_with_its_console() {
         running.tell(event);
         assert_eq!(running.code(), 0);
         wait_for(&running.out, "shutting down");
-        let whole: String = rusqlite::Connection::open(&database)
+        let whole: String = rusqlite::Connection::open(database.with_file_name("platform.db"))
             .unwrap()
             .query_row("PRAGMA integrity_check", [], |row| row.get(0))
             .unwrap();

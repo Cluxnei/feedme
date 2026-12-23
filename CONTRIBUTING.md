@@ -19,7 +19,7 @@ cargo run -- admin init --username ana --workspace home   # once; asks for a pas
 cargo run -- serve                                        # http://localhost:3000
 ```
 
-The database is `data/feedme.db`. Delete `data/` to start again. Every component of the interface is at
+The databases are in `data/`: `platform.db`, and one for each workspace. Delete `data/` to start again. Every component of the interface is at
 <http://localhost:3000/design>.
 
 Then turn on the check that keeps secrets and internal data out of the repository. Everything here is public, and a

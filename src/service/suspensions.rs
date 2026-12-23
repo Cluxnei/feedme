@@ -16,10 +16,9 @@ use serde_json::json;
 use super::access::{Access, Actor, Role, require_instance_admin, role_of_user};
 use super::agents::Agent;
 use super::audit::{self, NewEntry, Via};
-use super::board::claims;
 use super::codes;
 use super::{check_text, new_id, query_all};
-use crate::db::WriteTx;
+use crate::db::PlatformTx;
 use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -319,6 +318,7 @@ pub struct NewSuspension {
 #[derive(Debug, Clone, Serialize)]
 pub struct Outcome {
     pub suspension: Suspension,
+    /// Without those in a workspace whose file could not be written to: they are released once it can.
     pub claims_released: usize,
     /// The workspaces that it left without an active human admin. They go on for their members, with
     /// nobody to manage them until the operator names another (`feedme admin set-member`).
@@ -387,7 +387,7 @@ pub fn suspend(
     name: &str,
     new: NewSuspension,
 ) -> Result<Outcome> {
-    app.write(|tx| {
+    let ((suspension, without_admin), released) = app.platform_write_told(|tx| {
         require_instance_admin(tx, actor)?;
         let subject = find(tx, kind, name)?;
         let now = Timestamp::now();
@@ -450,7 +450,6 @@ pub fn suspend(
             Kind::Workspace => Vec::new(),
         };
         codes::end_of(tx, kind, &subject.id, None)?;
-        let mut claims_released = 0;
         for agent in &agents {
             // The log has it that feedme did it.
             let home: String = tx.query_row(
@@ -459,7 +458,7 @@ pub fn suspend(
                 |row| row.get(0),
             )?;
             let access = Access::require(tx, &Actor::System, &home, Role::Admin)?;
-            claims_released += claims::release_all(tx, &access, agent)?.len();
+            tx.release_all(&access, agent);
         }
         audit::append(
             tx,
@@ -486,11 +485,12 @@ pub fn suspend(
             Kind::User => without_admin_in(tx, Some(&subject.id))?,
             _ => Vec::new(),
         };
-        Ok(Outcome {
-            suspension,
-            claims_released,
-            without_admin,
-        })
+        Ok((suspension, without_admin))
+    })?;
+    Ok(Outcome {
+        suspension,
+        claims_released: released.values().map(Vec::len).sum(),
+        without_admin,
     })
 }
 
@@ -503,7 +503,7 @@ pub fn reinstate(
     name: &str,
     reason: &str,
 ) -> Result<Subject> {
-    app.write(|tx| {
+    app.platform_write(|tx| {
         require_instance_admin(tx, actor)?;
         let subject = find(tx, kind, name)?;
         let reason = check_text("reason", reason, REASON_MAX)?;
@@ -525,7 +525,7 @@ pub fn reinstate(
     })
 }
 
-fn lift(tx: &WriteTx, subject: &Subject) -> Result<()> {
+fn lift(tx: &PlatformTx, subject: &Subject) -> Result<()> {
     tx.execute(
         "UPDATE suspensions SET lifted_at = ?1
          WHERE subject_type = ?2 AND subject_id = ?3 AND lifted_at IS NULL",
@@ -535,7 +535,7 @@ fn lift(tx: &WriteTx, subject: &Subject) -> Result<()> {
 }
 
 /// The instance keeps somebody who can undo all this.
-fn check_not_needed(tx: &WriteTx, actor: &Actor, subject: &Subject) -> Result<()> {
+fn check_not_needed(tx: &PlatformTx, actor: &Actor, subject: &Subject) -> Result<()> {
     if actor.id() == Some(&subject.id) {
         return Err(Refusal::Yourself.into());
     }
@@ -553,7 +553,7 @@ fn check_not_needed(tx: &WriteTx, actor: &Actor, subject: &Subject) -> Result<()
     }
 }
 
-fn check_not_deactivated(tx: &WriteTx, subject: &Subject) -> Result<()> {
+fn check_not_deactivated(tx: &PlatformTx, subject: &Subject) -> Result<()> {
     let deactivated: bool = tx.query_row(
         "SELECT deactivated_at IS NOT NULL FROM agents WHERE id = ?1",
         [&subject.id],
@@ -568,7 +568,7 @@ fn check_not_deactivated(tx: &WriteTx, subject: &Subject) -> Result<()> {
 
 /// Has the event streams that this may reach check their credential again, now rather than at their
 /// next heartbeat.
-fn wake_streams(tx: &WriteTx, subject: &Subject) -> Result<()> {
+fn wake_streams(tx: &PlatformTx, subject: &Subject) -> Result<()> {
     let sql = match subject.kind {
         Kind::User => {
             "SELECT workspace_id FROM memberships WHERE user_id = ?1
@@ -577,8 +577,9 @@ fn wake_streams(tx: &WriteTx, subject: &Subject) -> Result<()> {
         Kind::Agent => "SELECT workspace_id FROM agents WHERE id = ?1",
         Kind::Workspace => "SELECT ?1",
     };
-    let workspaces = query_all(tx, sql, [&subject.id], |row| row.get::<_, String>(0))?;
-    tx.touched.borrow_mut().extend(workspaces);
+    for workspace in query_all(tx, sql, [&subject.id], |row| row.get::<_, String>(0))? {
+        tx.touch(&workspace);
+    }
     Ok(())
 }
 
@@ -586,7 +587,7 @@ fn wake_streams(tx: &WriteTx, subject: &Subject) -> Result<()> {
 
 /// The suspensions that hold now, newest first.
 pub fn list(app: &App, actor: &Actor, page: &PageRequest) -> Result<Page<Suspension>> {
-    app.read(|connection| {
+    app.platform_read(|connection| {
         require_instance_admin(connection, actor)?;
         let rows = query_all(
             connection,
@@ -603,7 +604,7 @@ pub fn list(app: &App, actor: &Actor, page: &PageRequest) -> Result<Page<Suspens
 
 /// The slugs of the workspaces that have no human admin who can act, 100 at most.
 pub fn without_admin(app: &App, actor: &Actor) -> Result<Vec<String>> {
-    app.read(|connection| {
+    app.platform_read(|connection| {
         require_instance_admin(connection, actor)?;
         without_admin_in(connection, None)
     })
@@ -658,7 +659,7 @@ pub fn about(app: &App, actor: &Actor, kind: Kind, name: &str) -> Result<About> 
         JOIN workspaces w ON w.id = a.workspace_id
         WHERE ?1 IN (a.created_by, a.workspace_id) AND a.deactivated_at IS NULL
         ORDER BY w.slug, a.name LIMIT 200";
-    app.read(|connection| {
+    app.platform_read(|connection| {
         require_instance_admin(connection, actor)?;
         let subject = find(connection, kind, name)?;
         let related = |kind: Kind, sql: &str| {

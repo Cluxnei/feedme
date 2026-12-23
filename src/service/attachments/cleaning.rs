@@ -14,6 +14,7 @@ use rusqlite::Connection;
 use super::{checking, content, key, kinds, store_error, thumbnail_key};
 use crate::db::WriteTx;
 use crate::service::query_all;
+use crate::service::upkeep::{self, What};
 use crate::store::{Store, StoreError};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -27,9 +28,19 @@ const SETTLED: i64 = 24 * HOUR;
 
 /// Has the bytes under this id deleted when it is time, unless they are attached by then.
 pub(super) fn queue(tx: &WriteTx, app: &App, workspace: &str, id: &str, size: i64) -> Result<()> {
-    let wait = i64::from(app.config().keep_removed_days) * 24 * HOUR;
+    queue_for(tx, app.config().keep_removed_days, workspace, id, size)
+}
+
+pub(super) fn queue_for(
+    tx: &WriteTx,
+    keep_days: u32,
+    workspace: &str,
+    id: &str,
+    size: i64,
+) -> Result<()> {
+    let wait = i64::from(keep_days) * 24 * HOUR;
     tx.execute(
-        "INSERT OR IGNORE INTO unattached_files (id, workspace_id, size, delete_after)
+        "INSERT OR IGNORE INTO unattached_files (id, project_id, size, delete_after)
          VALUES (?1, ?2, ?3, ?4)",
         (id, workspace, size, Timestamp::now().plus_seconds(wait)),
     )?;
@@ -62,8 +73,8 @@ pub(super) fn end(tx: &WriteTx, id: &str) -> Result<()> {
 }
 
 /// The opposite of `end`, for an upload that will not be attached: its bytes, or what arrived of them, are due now.
-pub(super) fn give_up(app: &App, id: &str) {
-    let marked = app.write(|tx| {
+pub(super) fn give_up(app: &App, workspace: &str, id: &str) {
+    let marked = app.upkeep_write(workspace, |tx| {
         let sql = "UPDATE unattached_files SET uploading = NULL, delete_after = ?2 WHERE id = ?1";
         tx.execute(sql, (id, Timestamp::now()))?;
         Ok(())
@@ -73,17 +84,50 @@ pub(super) fn give_up(app: &App, id: &str) {
     }
 }
 
-/// Deletes the bytes whose time has come, or of every removed file if `now`. Never of an upload under way. One that the store does not
-/// delete is tried again in an hour. Returns how many files it deleted.
+/// Deletes the bytes whose time has come, or of every removed file if `now`. Never of an upload under way. One that the
+/// store does not delete is tried again in an hour. Returns how many files it deleted.
 pub fn delete_due(app: &App, now: bool) -> Result<usize> {
+    let workspaces = match now {
+        true => upkeep::active(app)?,
+        false => upkeep::due(app, What::Files)?,
+    };
     let mut deleted = 0;
+    let mut failed = None;
+    for workspace in workspaces {
+        // What is wrong with one does not keep the others' files.
+        if let Err(error) = delete_due_in(app, &workspace, now, &mut deleted) {
+            failed = Some((workspace, error));
+        }
+    }
+    match failed {
+        None => Ok(deleted),
+        Some((workspace, error)) => {
+            let done =
+                format!("{deleted} files were deleted, and not all of the workspace {workspace}");
+            Err(left_out(&done, error))
+        }
+    }
+}
+
+/// What was done, in an error about one workspace whose file does not open: the others are done by then.
+fn left_out(done: &str, error: Error) -> Error {
+    match error {
+        Error::WorkspaceUnavailable(cause) => {
+            Error::WorkspaceUnavailable(cause.context(done.to_owned()))
+        }
+        Error::Internal(cause) => Error::Internal(cause.context(done.to_owned())),
+        other => other,
+    }
+}
+
+fn delete_due_in(app: &App, workspace: &str, now: bool, deleted: &mut usize) -> Result<()> {
     let mut failed = None;
     let mut last = String::new();
     loop {
-        let due = app.read(|connection| {
+        let due: Vec<String> = app.upkeep_read(workspace, |connection| {
             query_all(
                 connection,
-                "SELECT id, workspace_id FROM unattached_files
+                "SELECT id FROM unattached_files
                  WHERE id > ?1 AND (?2 OR delete_after <= ?3) AND (uploading IS NULL OR uploading <= ?4)
                  ORDER BY id LIMIT 100",
                 (
@@ -92,28 +136,28 @@ pub fn delete_due(app: &App, now: bool) -> Result<usize> {
                     Timestamp::now(),
                     Timestamp::now().plus_seconds(-UPLOADING),
                 ),
-                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+                |row| row.get(0),
             )
         })?;
         if due.is_empty() {
             break;
         }
-        for (id, workspace) in due {
-            match delete_now(app, &workspace, &id) {
-                Ok(()) => deleted += 1,
+        for id in due {
+            match delete_now(app, workspace, &id) {
+                Ok(()) => *deleted += 1,
                 Err(error) => failed = Some(error),
             }
             last = id;
         }
     }
-    failed.map_or(Ok(deleted), Err)
+    failed.map_or(Ok(()), Err)
 }
 
 /// Deletes the bytes under an id that is not attached, or has it tried again in an hour.
 pub(super) fn delete_now(app: &App, workspace: &str, id: &str) -> Result<()> {
     // From here on `end` refuses it, and ids are not used again: it cannot be attached while, or after, its
     // bytes are deleted.
-    let attached = app.write(|tx| {
+    let attached = app.upkeep_write(workspace, |tx| {
         let sql = "UPDATE unattached_files SET uploading = NULL WHERE id = ?1";
         tx.execute(sql, [id])?;
         is_attached(tx, id)
@@ -124,7 +168,7 @@ pub(super) fn delete_now(app: &App, workspace: &str, id: &str) -> Result<()> {
         let small = app.store().delete(&thumbnail_key(workspace, id));
         small.and_then(|()| app.store().delete(&key(workspace, id)))
     };
-    app.write(|tx| {
+    app.upkeep_write(workspace, |tx| {
         match gone {
             Ok(()) => tx.execute("DELETE FROM unattached_files WHERE id = ?1", [id])?,
             Err(_) => {
@@ -137,47 +181,56 @@ pub(super) fn delete_now(app: &App, workspace: &str, id: &str) -> Result<()> {
     gone.map_err(store_error)
 }
 
-/// Finds what is in the store but in no table, and has it deleted when a removed file would be: what
-/// a restored database never knew. Only looks
-/// under the workspaces that are here, so what else is in a bucket is safe. Returns how many it found.
+/// Finds what is in the store but in no workspace's file, and has it deleted when a removed file would be: what
+/// a restored database never knew. Only looks under the workspaces that are here, so what else is in a bucket is safe,
+/// and so are the files of one that does not open. Returns how many it found.
 pub fn find_orphans(app: &App) -> Result<usize> {
-    let workspaces = app.read(|connection| {
-        let sql = "SELECT id FROM workspaces";
-        query_all(connection, sql, [], |row| row.get::<_, String>(0))
-    })?;
-    let settled = Timestamp::now().plus_seconds(-SETTLED);
     let mut found = 0;
-    for workspace in workspaces {
-        let mut sizes: HashMap<String, u64> = HashMap::new();
-        for object in app.store().list(&workspace).map_err(store_error)? {
-            let name = object.key.rsplit('/').next().unwrap_or_default();
-            let id = name.strip_suffix("-thumbnail").unwrap_or(name);
-            if object.modified < settled {
-                *sizes.entry(id.to_owned()).or_default() += object.size;
-            }
-        }
-        let orphans = app.read(|connection| {
-            let mut orphans = Vec::new();
-            for (id, size) in sizes {
-                if !is_known(connection, &id)? {
-                    orphans.push((id, size));
-                }
-            }
-            Ok(orphans)
-        })?;
-        found += orphans.len();
-        if !orphans.is_empty() {
-            app.write(|tx| {
-                for (id, size) in &orphans {
-                    if !is_known(tx, id)? {
-                        queue(tx, app, &workspace, id, *size as i64)?;
-                    }
-                }
-                Ok(())
-            })?;
+    let mut failed = None;
+    for workspace in upkeep::active(app)? {
+        match find_orphans_of(app, &workspace) {
+            Ok(count) => found += count,
+            // The store is everybody's: there is no use in asking it for the next.
+            Err(error @ Error::StorageDown(_)) => return Err(error),
+            Err(error) => failed = Some(error),
         }
     }
-    Ok(found)
+    failed.map_or(Ok(found), Err)
+}
+
+fn find_orphans_of(app: &App, workspace: &str) -> Result<usize> {
+    let settled = Timestamp::now().plus_seconds(-SETTLED);
+    let mut sizes: HashMap<String, u64> = HashMap::new();
+    for object in app.store().list(workspace).map_err(store_error)? {
+        let name = object.key.rsplit('/').next().unwrap_or_default();
+        let id = name.strip_suffix("-thumbnail").unwrap_or(name);
+        if object.modified < settled {
+            *sizes.entry(id.to_owned()).or_default() += object.size;
+        }
+    }
+    if sizes.is_empty() {
+        return Ok(0);
+    }
+    let orphans = app.upkeep_read(workspace, |connection| {
+        let mut orphans = Vec::new();
+        for (id, size) in sizes {
+            if !is_known(connection, &id)? {
+                orphans.push((id, size));
+            }
+        }
+        Ok(orphans)
+    })?;
+    if !orphans.is_empty() {
+        app.upkeep_write(workspace, |tx| {
+            for (id, size) in &orphans {
+                if !is_known(tx, id)? {
+                    queue(tx, app, workspace, id, *size as i64)?;
+                }
+            }
+            Ok(())
+        })?;
+    }
+    Ok(orphans.len())
 }
 
 /// Whether a file with this id is attached, or waits to be deleted.
@@ -197,11 +250,11 @@ pub struct Copied {
     pub bad: Vec<String>,
 }
 
-/// Copies every file that the database knows from one store to another, removed ones that are still
+/// Copies every file that the workspaces know from one store to another, removed ones that are still
 /// kept included, and reads each back to check it. One that was attached before there were checks is looked
 /// at on the way, and marked: it is read anyway. What is there already is checked and not copied
 /// again, so it can be stopped and run again, and run once more after feedme is stopped, for what
-/// came meanwhile. Deletes nothing.
+/// came meanwhile. Deletes nothing. If the file of a workspace does not open, it says so after the others are done.
 pub fn copy(
     app: &App,
     from: &dyn Store,
@@ -209,48 +262,69 @@ pub fn copy(
     mut progress: impl FnMut(&Copied),
 ) -> Result<Copied> {
     let mut done = Copied::default();
+    let mut failed = None;
+    for workspace in upkeep::active(app)? {
+        match copy_of(app, &workspace, (from, to), &mut done, &mut progress) {
+            Err(error @ Error::WorkspaceUnavailable(_)) => {
+                let others = format!(
+                    "the files of the others are copied, and not those of the workspace {workspace}"
+                );
+                failed = Some(left_out(&others, error));
+            }
+            copied => copied?,
+        }
+    }
+    failed.map_or(Ok(done), Err)
+}
+
+fn copy_of(
+    app: &App,
+    workspace: &str,
+    (from, to): (&dyn Store, &dyn Store),
+    done: &mut Copied,
+    progress: &mut impl FnMut(&Copied),
+) -> Result<()> {
     let mut last = String::new();
     loop {
         // Thumbnails have no hash of their own, nor do removed files: those are compared.
-        let files = app.read(|connection| {
+        let files = app.upkeep_read(workspace, |connection| {
             query_all(
                 connection,
-                "SELECT id, workspace_id, sha256, thumbnail IS NOT NULL, name, type, width IS NOT NULL, checked
+                "SELECT id, sha256, thumbnail IS NOT NULL, name, type, width IS NOT NULL, checked
                  FROM attachments WHERE id > ?1
                  UNION ALL
-                 SELECT id, workspace_id, NULL, 1, '', '', 0, 0 FROM unattached_files WHERE id > ?1
+                 SELECT id, NULL, 1, '', '', 0, 0 FROM unattached_files WHERE id > ?1
                  ORDER BY id LIMIT 100",
                 [&last],
                 |row| {
                     Ok((
                         row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, Option<String>>(2)?,
-                        row.get::<_, bool>(3)?,
+                        row.get::<_, Option<String>>(1)?,
+                        row.get::<_, bool>(2)?,
                         (
+                            row.get::<_, String>(3)?,
                             row.get::<_, String>(4)?,
-                            row.get::<_, String>(5)?,
-                            row.get::<_, bool>(6)?,
-                            row.get::<_, i64>(7)?,
+                            row.get::<_, bool>(5)?,
+                            row.get::<_, i64>(6)?,
                         ),
                     ))
                 },
             )
         })?;
         if files.is_empty() {
-            return Ok(done);
+            return Ok(());
         }
-        for (id, workspace, sha256, small, (name, kind, shown, checked)) in files {
+        for (id, sha256, small, (name, kind, shown, checked)) in files {
             let removed = sha256.is_none();
             if !removed
                 && checked < kinds::VERSION
-                && let Ok(bytes) = from.get(&key(&workspace, &id), None)
+                && let Ok(bytes) = from.get(&key(workspace, &id), None)
             {
                 let examined = checking::look_again(&name, &kind, shown, &bytes);
-                checking::keep(app, &id, &examined)?;
+                app.upkeep_write(workspace, |tx| checking::keep(tx, &id, &examined))?;
             }
-            let mut keys = vec![(key(&workspace, &id), sha256)];
-            keys.extend(small.then(|| (thumbnail_key(&workspace, &id), None)));
+            let mut keys = vec![(key(workspace, &id), sha256)];
+            keys.extend(small.then(|| (thumbnail_key(workspace, &id), None)));
             for (key, sha256) in keys {
                 match copy_one(from, to, &key, sha256.as_deref()) {
                     Ok(true) => done.copied += 1,
@@ -262,7 +336,7 @@ pub fn copy(
                 }
             }
             last = id;
-            progress(&done);
+            progress(done);
         }
     }
 }

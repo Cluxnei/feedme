@@ -9,7 +9,7 @@ use similar::TextDiff;
 
 use super::{Current, Draft, PageInfo, author_from_row, check_summary, find, info, record, save};
 use crate::page::{Page, PageRequest};
-use crate::service::access::{Access, Actor, Role};
+use crate::service::access::{Actor, Role};
 use crate::service::events::EventActor;
 use crate::service::query_all;
 use crate::time::Timestamp;
@@ -81,9 +81,8 @@ pub fn versions(
     page: &str,
     request: &PageRequest,
 ) -> Result<Page<VersionInfo>> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        let page = find(connection, &access, page)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        let page = find(connection, access, page)?;
         let rows = query_all(
             connection,
             &format!(
@@ -98,9 +97,8 @@ pub fn versions(
 }
 
 pub fn version(app: &App, actor: &Actor, slug: &str, page: &str, number: i64) -> Result<Version> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        let page = find(connection, &access, page)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        let page = find(connection, access, page)?;
         load(connection, &page, number)
     })
 }
@@ -140,9 +138,8 @@ pub fn compare(
     from: Option<i64>,
     to: Option<i64>,
 ) -> Result<Comparison> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        let page = find(connection, &access, page)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        let page = find(connection, access, page)?;
         let to = load(connection, &page, to.unwrap_or(page.version))?;
         let from = match from.unwrap_or(to.info.version - 1) {
             0 => None,
@@ -165,9 +162,8 @@ pub fn restore(
     number: i64,
     how: Restore,
 ) -> Result<PageInfo> {
-    app.write(|tx| {
-        let access = Access::require(tx, actor, slug, Role::Member)?;
-        let page = find(tx, &access, page)?;
+    app.write(actor, slug, Role::Member, |tx, access| {
+        let page = find(tx, access, page)?;
         page.must_be_at(how.base_version)?;
         let old = load(tx, &page, number)?;
         if (&old.info.title, &old.body) != (&page.title, &page.body) {
@@ -179,12 +175,12 @@ pub fn restore(
             };
             let version = page.version + 1;
             let names = (&*page.id, &*page.slug);
-            save(tx, &access, names, version, &page.body, &draft)?;
+            save(tx, access, names, version, &page.body, &draft)?;
             let payload = json!({
                 "title": draft.title, "slug": page.slug, "version": version,
                 "restored_from": number, "summary": draft.summary,
             });
-            record(tx, &access, &page.id, "restored", payload)?;
+            record(tx, access, &page.id, "restored", payload)?;
         }
         info(tx, &page.id)
     })

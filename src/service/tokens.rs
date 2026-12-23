@@ -4,11 +4,11 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use serde::Serialize;
 use serde_json::json;
 
-use super::access::{Access, Actor, Role};
+use super::access::{Access, Actor, Named, Role};
 use super::agents::Agent;
 use super::events::NewEvent;
-use super::{agents, auth, check_text, events, new_id, query_all};
-use crate::db::WriteTx;
+use super::{agents, auth, check_text, new_id, query_all};
+use crate::db::PlatformTx;
 use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -57,7 +57,7 @@ pub fn create(
     agent: &str,
     label: &str,
 ) -> Result<CreatedToken> {
-    app.write(|tx| {
+    app.platform_write(|tx| {
         let access = Access::require(tx, actor, slug, Role::Admin)?;
         let agent = agents::find_active(tx, &access, agent)?;
         insert(tx, &access, &agent, label)
@@ -72,7 +72,7 @@ pub fn replace(
     agent: &str,
     token_id: &str,
 ) -> Result<CreatedToken> {
-    app.write(|tx| {
+    app.platform_write(|tx| {
         let access = Access::require(tx, actor, slug, Role::Admin)?;
         let agent = agents::find_active(tx, &access, agent)?;
         let old = find(tx, &agent, token_id)?;
@@ -84,7 +84,7 @@ pub fn replace(
 /// `create`, for who has checked that the actor is an admin. Every way to a new token comes through here,
 /// so here is where an agent whose person left gets another.
 pub(super) fn insert(
-    tx: &WriteTx,
+    tx: &PlatformTx,
     access: &Access,
     agent: &Agent,
     label: &str,
@@ -122,12 +122,12 @@ pub(super) fn insert(
                 "agent_id": token.agent_id, "agent": agent.name, "label": token.label,
             }),
         },
-    )?;
+    );
     Ok(CreatedToken { token, secret })
 }
 
 /// Revokes every token of an agent, for a change that says so in its own event.
-pub(super) fn revoke_all(tx: &WriteTx, agent_id: &str) -> Result<()> {
+pub(super) fn revoke_all(tx: &PlatformTx, agent_id: &str) -> Result<()> {
     tx.execute(
         "UPDATE agent_tokens SET revoked_at = ?1 WHERE agent_id = ?2 AND revoked_at IS NULL",
         (Timestamp::now(), agent_id),
@@ -169,7 +169,7 @@ pub fn list(
     agent: &str,
     page: &PageRequest,
 ) -> Result<Page<Token>> {
-    app.read(|connection| {
+    app.platform_read(|connection| {
         let access = Access::require(connection, actor, slug, Role::Admin)?;
         let agent = agents::find(connection, &access, agent)?;
         let rows = query_all(
@@ -187,7 +187,7 @@ pub fn list(
 
 /// One token of an agent, revoked or not.
 pub fn get(app: &App, actor: &Actor, slug: &str, agent: &str, token_id: &str) -> Result<Token> {
-    app.read(|connection| {
+    app.platform_read(|connection| {
         let access = Access::require(connection, actor, slug, Role::Admin)?;
         let agent = agents::find(connection, &access, agent)?;
         find(connection, &agent, token_id)
@@ -196,7 +196,7 @@ pub fn get(app: &App, actor: &Actor, slug: &str, agent: &str, token_id: &str) ->
 
 /// Every token that works in the workspace, newest first.
 pub fn list_working(app: &App, actor: &Actor, slug: &str) -> Result<Vec<Token>> {
-    app.read(|connection| {
+    app.platform_read(|connection| {
         let access = Access::require(connection, actor, slug, Role::Admin)?;
         working(connection, &access, None)
     })
@@ -204,7 +204,7 @@ pub fn list_working(app: &App, actor: &Actor, slug: &str) -> Result<Vec<Token>> 
 
 /// Revokes a token at once, open event streams included. Revoking it again changes nothing.
 pub fn revoke(app: &App, actor: &Actor, slug: &str, agent: &str, token_id: &str) -> Result<()> {
-    app.write(|tx| {
+    app.platform_write(|tx| {
         let access = Access::require(tx, actor, slug, Role::Admin)?;
         let agent = agents::find(tx, &access, agent)?;
         let token = find(tx, &agent, token_id)?;
@@ -225,7 +225,7 @@ pub(super) enum Ended {
 
 /// `revoke`, for who has checked that the actor is an admin.
 pub(super) fn end(
-    tx: &WriteTx,
+    tx: &PlatformTx,
     access: &Access,
     agent: &Agent,
     token: &Token,
@@ -257,14 +257,20 @@ pub(super) fn end(
     };
     if ended == Ended::ByCode {
         // Whoever gave the code out did nothing now.
-        events::append(
-            tx,
-            &Actor::agent(&agent.id),
-            Some(&access.workspace.id),
-            event,
-        )?;
+        let by_agent = Access {
+            actor: Actor::agent(&agent.id),
+            workspace: access.workspace.clone(),
+            role: access.role,
+            who: Named {
+                kind: "agent".into(),
+                id: Some(agent.id.clone()),
+                name: agent.name.clone(),
+                username: None,
+            },
+        };
+        tx.tell(&by_agent, event);
     } else {
-        tx.record(access, event)?;
+        tx.record(access, event);
     }
     Ok(())
 }

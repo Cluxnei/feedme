@@ -2707,6 +2707,15 @@ ko = "잘못된 요청"
 en = "Check the address, or go back and try again."
 ko = "주소를 확인하거나, 뒤로 돌아가 다시 시도하세요."
 
+[error.workspace_not_available]
+# Title of a page: this one workspace does not open now. The others do.
+en = "This workspace is not available now"
+ko = "지금은 이 워크스페이스를 사용할 수 없습니다"
+
+[error.what_is_in_it_is_not_lost]
+en = "What is in it is not lost. Try again in a minute. If it goes on, tell whoever runs this server."
+ko = "안의 내용은 사라지지 않았습니다. 1분 후에 다시 시도하세요. 문제가 계속되면 서버 운영 측에 알려 주세요."
+
 [error.go_to_start_page]
 en = "Go to the start page"
 ko = "시작 페이지로 이동"
@@ -4019,7 +4028,8 @@ ko = "7일 초과"
 # What the database is doing: for whoever runs the server, who may know SQL. Few people see it.
 
 [database.database]
-# The page “Database” of the administration, and the tab that leads to it. The database is SQLite: one file.
+# The page “Database” of the administration, and the tab that leads to it. The database is SQLite: a file for the
+# instance and one for each workspace.
 en = "Database"
 ko = "데이터베이스"
 
@@ -4115,8 +4125,8 @@ en = "{size} are kept for what comes next. A VACUUM gives them back to the disk.
 ko = "{size}의 공간이 다음 쓰기를 위해 남아 있습니다. VACUUM을 실행하면 디스크에 반환됩니다."
 
 [database.the_file]
-# Heading: the file of the database.
-en = "The file"
+# Heading: the files of the database. One is of the whole instance, and each workspace has its own.
+en = "The files"
 ko = "파일"
 
 [database.size]

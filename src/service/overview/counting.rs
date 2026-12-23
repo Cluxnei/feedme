@@ -8,7 +8,7 @@ use std::time::Duration;
 use rusqlite::{Connection, OptionalExtension};
 
 use super::super::usage::hour_now;
-use crate::db::WriteTx;
+use crate::db::PlatformTx;
 use crate::operation::{Operation, Surface};
 use crate::{App, Error, Reason, Result};
 
@@ -307,7 +307,7 @@ pub(crate) fn mcp_client(app: &App, asker: &Asker) -> Result<Option<Client>> {
     if let Some(known) = lock(&counting.mcp).get(&asker.agent) {
         return Ok(known.clone());
     }
-    let client = app.read(|connection| {
+    let client = app.platform_read(|connection| {
         let found = connection
             .prepare_cached(
                 "SELECT client, version FROM overview_agent_clients
@@ -351,7 +351,7 @@ pub(super) fn flush_at(app: &App, hour: i64) -> Result<()> {
     // Held to the end: two at once would each let as many in.
     let mut named = lock(&counting.named);
     let day = hour.div_euclid(24);
-    let written = app.write(|tx| {
+    let written = app.platform_write(|tx| {
         if named.0 != day {
             *named = (day, clients_of(tx, day)?);
         }
@@ -391,7 +391,7 @@ fn clients_of(connection: &Connection, day: i64) -> Result<HashSet<Client>> {
 
 /// Notes a client of an agent, and gives it a name of its own among the `names` of the day if there is room.
 fn keep_client(
-    tx: &WriteTx,
+    tx: &PlatformTx,
     hour: i64,
     asker: &Asker,
     surface: Surface,
@@ -440,7 +440,7 @@ fn keep_client(
 }
 
 fn keep_calls(
-    tx: &WriteTx,
+    tx: &PlatformTx,
     hour: i64,
     calls: &HashMap<CallKey, Calls>,
     names: &HashSet<Client>,
@@ -499,7 +499,7 @@ fn keep_calls(
 }
 
 /// One row for each operation, of which there is a fixed number.
-fn keep_times(tx: &WriteTx, hour: i64, times: &HashMap<Operation, Times>) -> Result<()> {
+fn keep_times(tx: &PlatformTx, hour: i64, times: &HashMap<Operation, Times>) -> Result<()> {
     for (operation, times) in times {
         add_times(
             tx,
@@ -513,7 +513,7 @@ fn keep_times(tx: &WriteTx, hour: i64, times: &HashMap<Operation, Times>) -> Res
 }
 
 pub(super) fn add_times(
-    tx: &WriteTx,
+    tx: &PlatformTx,
     hour: i64,
     surface: &str,
     operation: &str,
@@ -537,7 +537,7 @@ pub(super) fn add_times(
 }
 
 fn keep_refusals(
-    tx: &WriteTx,
+    tx: &PlatformTx,
     hour: i64,
     refusals: &HashMap<(Asker, Operation, Reason), i64>,
 ) -> Result<()> {

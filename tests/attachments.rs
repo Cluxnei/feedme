@@ -235,7 +235,7 @@ fn objects(app: &App, workspace: &str) -> Vec<String> {
 fn age_removed_files(w: &World, days: i64) {
     let sql = "UPDATE unattached_files
                SET delete_after = delete_after - ?1, uploading = uploading - ?1";
-    w.raw().execute(sql, [days * 24 * 60 * 60 * 1000]).unwrap();
+    w.execute(sql, [days * 24 * 60 * 60 * 1000]).unwrap();
 }
 
 #[test]
@@ -286,11 +286,11 @@ fn what_nothing_refers_to_is_deleted_only_after_as_long() {
     .unwrap();
     // As a restored database would be: it does not know of a file, or has it again.
     let unknown = attach(app, &w.ana, &owner, "b.txt", b"b").unwrap().file.id;
-    let raw = w.raw();
+    let raw = w.raw_of("casa");
     raw.execute("DELETE FROM attachments WHERE id = ?1", [&unknown])
         .unwrap();
     raw.execute(
-        "INSERT INTO unattached_files SELECT id, workspace_id, size, 1, NULL FROM attachments WHERE id = ?1",
+        "INSERT INTO unattached_files SELECT id, project_id, size, 1, NULL FROM attachments WHERE id = ?1",
         [&kept.file.id],
     )
     .unwrap();
@@ -383,7 +383,7 @@ fn an_upload_is_known_before_its_bytes_are_stored() {
     let w = World::new();
     let app = &w.app;
     // The row cannot be written, as if feedme had been killed there.
-    w.raw()
+    w.raw_of("casa")
         .execute_batch(
             "CREATE TRIGGER cut BEFORE INSERT ON attachments BEGIN SELECT RAISE(ABORT, 'cut'); END",
         )
@@ -396,7 +396,10 @@ fn an_upload_is_known_before_its_bytes_are_stored() {
     let stored = objects(app, "casa");
     assert_eq!(stored.len(), 1);
     let sql = "SELECT id FROM unattached_files WHERE size = 3 AND delete_after > unixepoch() * 1000 + 29 * 86400000";
-    let known: String = w.raw().query_row(sql, [], |row| row.get(0)).unwrap();
+    let known: String = w
+        .raw_of("casa")
+        .query_row(sql, [], |row| row.get(0))
+        .unwrap();
     assert_eq!(stored, [known]);
     age_removed_files(&w, 30);
     assert_eq!(cleaning::delete_due(app, false).unwrap(), 1);
@@ -660,18 +663,17 @@ fn files_count_in_what_is_archived_at_once() {
     let mut add = |more: i64| {
         // Rows are what it is about, and there can be 100 on a page.
         let sql = "WITH RECURSIVE n (n) AS (SELECT ?1 UNION ALL SELECT n + 1 FROM n WHERE n < ?2)
-             INSERT INTO attachments (id, workspace_id, page_id, name, type, size, sha256, author_kind,
+             INSERT INTO attachments (id, project_id, page_id, name, type, size, sha256, author_kind,
                                       author_id, created_at)
-             SELECT 'f' || n, workspace_id, id, 'f', 'text/plain', 1, 'x', 'user', 'x', 1
-             FROM pages, n WHERE slug = 'below'";
-        w.raw().execute(sql, (files + 1, files + more)).unwrap();
+             SELECT 'f' || n, project_id, pages.id, 'f', 'text/plain', 1, 'x', 'user', actors.id, 1
+             FROM pages, actors, n WHERE slug = 'below'";
+        w.execute(sql, (files + 1, files + more)).unwrap();
         files += more;
     };
     let archive = || code(wiki::archive(&w.app, &w.root, "casa", &top));
     add(499);
     assert_eq!(archive(), "conflict");
-    w.raw()
-        .execute("DELETE FROM attachments WHERE id = 'f1'", [])
+    w.execute("DELETE FROM attachments WHERE id = 'f1'", [])
         .unwrap();
     assert_eq!(archive(), "ok");
 }
@@ -1426,7 +1428,7 @@ async fn a_comment_sent_twice_is_posted_once() {
     let form = [("csrf", &*token), ("author", &author), ("body", "Olha")];
     urlencoded(&w, "/w/casa/cards/CAS-2", &ana, &form).await;
     assert_eq!(commented(), 5);
-    w.raw()
+    w.raw_of("casa")
         .execute(
             "UPDATE card_comments SET created_at = created_at - 60000",
             [],
@@ -1589,22 +1591,28 @@ fn sqlite_tool(data: &std::path::Path, arguments: &[&str], input: &[u8]) -> Vec<
 #[cfg(unix)]
 #[test]
 fn a_restored_database_finds_the_files_of_its_time() {
+    use feedme::{backup, db::Home};
+
     let w = World::new();
     let owner = card(&w, "casa");
-    // Under the name that the tool knows, in a folder like the volume, with feedme running on it.
+    // In a folder like the volume, with feedme running on it.
     let data = w.dir.path().join("data");
+    let made = backup::make(&w.app, &w.dir.path().join("made")).unwrap();
+    assert!(made.failed.is_empty());
     std::fs::create_dir(&data).unwrap();
-    let live = data.join("feedme.db");
-    w.raw()
-        .execute("VACUUM INTO ?1", [live.to_str().unwrap()])
-        .unwrap();
-    let app = App::open(Config::new(&live)).unwrap();
+    let live = Home::new(&data.join("feedme.db"));
+    backup::restore(&live, &w.dir.path().join("made")).unwrap();
+    let app = App::open(Config::new(&live.first)).unwrap();
     let photo = picture(900, 600, ImageFormat::Jpeg);
     let kept = attach(&app, &w.ana, &owner, "a.jpg", &photo).unwrap();
     let removed = attach(&app, &w.ana, &owner, "b.bin", &[7; 1_600_000]).unwrap();
     let ids = [&kept.file.id, &removed.file.id];
-    let backup = sqlite_tool(&data, &["backup", "feedme.db"], b"");
-    assert!(backup.len() < 100_000, "{}", backup.len());
+    let backup = w.dir.path().join("backup");
+    let made = backup::make(&app, &backup).unwrap();
+    // The databases, and not the files.
+    assert_eq!(made.files.len(), 3);
+    let bytes: u64 = made.files.iter().map(|file| file.bytes).sum();
+    assert!(bytes < 1_500_000, "{bytes}");
     let listed = String::from_utf8(sqlite_tool(&data, &["files"], b"")).unwrap();
     assert_eq!(listed.lines().count(), 3, "{listed}");
     let copy = sqlite_tool(&data, &["send"], listed.as_bytes());
@@ -1627,26 +1635,32 @@ fn a_restored_database_finds_the_files_of_its_time() {
         assert!(attachments::thumbnail(app, &w.ana, "casa", &kept.file.id).is_ok());
         assert_eq!(code(content(app, &later)), "not_found");
     };
-    sqlite_tool(&data, &["receive"], &backup);
-    sqlite_tool(&data, &["swap", "incoming.db"], b"");
-    let app = App::open(Config::new(&live)).unwrap();
+    let replaced = backup::restore(&live, &backup).unwrap().replaced.unwrap();
+    let app = App::open(Config::new(&live.first)).unwrap();
     check(&app);
     cleaning::find_orphans(&app).unwrap();
     cleaning::delete_due(&app, false).unwrap();
     drop(app);
     // And if the restore is undone, so is the file that came after the backup.
-    sqlite_tool(&data, &["unswap"], b"");
-    let app = App::open(Config::new(&live)).unwrap();
+    for name in ["platform.db", "workspaces"] {
+        std::fs::rename(
+            data.join(name),
+            w.dir.path().join(name.to_owned() + ".away"),
+        )
+        .unwrap();
+        std::fs::rename(replaced.join(name), data.join(name)).unwrap();
+    }
+    let app = App::open(Config::new(&live.first)).unwrap();
     assert_eq!(content(&app, &later).unwrap(), b"later");
     drop(app);
 
     // The volume is lost: the files come from their own copy.
-    std::fs::remove_dir_all(data.join("files")).unwrap();
-    sqlite_tool(&data, &["receive"], &backup);
-    sqlite_tool(&data, &["swap", "incoming.db"], b"");
+    std::fs::remove_dir_all(&data).unwrap();
+    std::fs::create_dir(&data).unwrap();
+    backup::restore(&live, &backup).unwrap();
     assert_eq!(sqlite_tool(&data, &["files"], b""), b"");
     sqlite_tool(&data, &["receive-files"], &copy);
-    check(&App::open(Config::new(&live)).unwrap());
+    check(&App::open(Config::new(&live.first)).unwrap());
 }
 
 // ---- A comment whose session ended ----
@@ -1717,7 +1731,7 @@ async fn comes_back_through_the_login(body: &str) {
     let w = World::new();
     card(&w, "casa");
     let (token, author) = comment_fields(&w, &session(&w, "ana")).await;
-    w.raw().execute("DELETE FROM sessions", []).unwrap();
+    w.execute("DELETE FROM sessions", []).unwrap();
 
     let sent = written(&token, &author, body);
     let answer = multipart(&w, "same-origin", "", &sent).await;
@@ -1894,7 +1908,7 @@ fn files_attached_in_a_row_are_one_line_of_the_activity() {
     give(&w.root, &page, 201);
     give(&w.root, &page, 202);
     assert_eq!(counts(&lines(3, None)), [Some(2), None, Some(99)]);
-    let raw = w.raw();
+    let raw = w.raw_of("casa");
     raw.execute_batch(
         "DROP TRIGGER events_no_update;
          UPDATE events SET created_at = created_at - 7200000 WHERE id < (SELECT max(id) FROM events)",

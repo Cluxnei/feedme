@@ -76,7 +76,7 @@ fn get(w: &World, card: &str) -> Card {
 
 /// Makes the lease of every claim end a minute ago, as if time had passed.
 fn run_out(w: &World) {
-    let changed = w.raw().execute(
+    let changed = w.execute(
         "UPDATE card_claims SET expires_at = unixepoch() * 1000 - 60000",
         [],
     );
@@ -311,7 +311,7 @@ fn new_boards_speak_the_language_of_the_workspace() {
             let kinds = [Kind::Todo, Kind::Doing, Kind::Done];
             assert!(
                 found.eq(columns.iter().map(String::as_str).zip(kinds)),
-                "{slug}: if its texts changed, a new migration changes default_columns: {:?}",
+                "{slug}: if its texts changed, service/board/defaults.rs does too: {:?}",
                 board.columns
             );
         }
@@ -339,7 +339,8 @@ fn workspaces_that_existed_get_a_board_in_portuguese() {
     old.execute_batch(
         "CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL) STRICT;
          INSERT INTO schema_migrations VALUES ('0001_foundation', 0);
-         INSERT INTO workspaces VALUES ('w1', 'casa', 'Casa', 0), ('w2', '7-a', 'Sete', 0);",
+         INSERT INTO workspaces VALUES ('01970000-0000-7000-8000-000000000001', 'casa', 'Casa', 0),
+                                       ('01970000-0000-7000-8000-000000000002', '7-a', 'Sete', 0);",
     )
     .unwrap();
     drop(old);
@@ -685,12 +686,11 @@ fn cards_are_ordered_filtered_and_paged() {
     ] {
         assert_eq!(keys(&w, filter.clone()), expected, "{filter:?}");
     }
-    w.raw()
-        .execute(
-            "UPDATE users SET display_name = 'Ana Lima' WHERE username = 'ana'",
-            [],
-        )
-        .unwrap();
+    w.execute(
+        "UPDATE users SET display_name = 'Ana Lima' WHERE username = 'ana'",
+        [],
+    )
+    .unwrap();
     for name in ["ana", "Ana Lima"] {
         let patch = CardPatch {
             assignee: Some(Some(name.into())),
@@ -2174,7 +2174,7 @@ async fn the_last_sign_of_life_survives_another_lease() {
     // As if claimed ten minutes ago.
     let past =
         "UPDATE card_claims SET claimed_at = claimed_at - 600000, expires_at = expires_at - 600000";
-    w.raw().execute(past, []).unwrap();
+    w.execute(past, []).unwrap();
     let board = ana.get("/w/casa/board").await;
     let shown = on_the_board(&board, &card);
     assert!(
@@ -2185,8 +2185,7 @@ async fn the_last_sign_of_life_survives_another_lease() {
     assert_eq!(page.matches(">há 10\u{a0}min<").count(), 2, "{page}");
 
     for lease in [Some(4 * 60 * 60), Some(60), None] {
-        w.raw()
-            .execute("UPDATE card_claims SET expires_at = expires_at - 1000", [])
+        w.execute("UPDATE card_claims SET expires_at = expires_at - 1000", [])
             .unwrap();
         let before = feedme::time::Timestamp::now();
         let sign = claims::heartbeat(&w.app, &bot, "casa", "CAS-1", lease)

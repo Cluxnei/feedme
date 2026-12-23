@@ -128,7 +128,7 @@ struct Identified {
 
 /// Only reads: what a call that gets in leaves behind is `keep_use`.
 fn identify(app: &App, credential: &Credential) -> Result<Identified> {
-    app.read(|connection| match credential {
+    app.platform_read(|connection| match credential {
         Credential::Token(token) => {
             let (agent, token, workspace_id, last_used): (
                 String,
@@ -193,7 +193,7 @@ fn keep_use(app: &App, identified: &Identified) {
 
 /// Keeps when a token was used. The first time is an event: its agent has connected.
 fn record_use(app: &App, agent: &Actor, token: &str) -> Result<()> {
-    app.write(|tx| {
+    app.platform_write(|tx| {
         let now = Timestamp::now();
         let first = tx.execute(
             "UPDATE agent_tokens SET last_used_at = ?1 WHERE id = ?2 AND last_used_at IS NULL",
@@ -222,7 +222,7 @@ fn record_use(app: &App, agent: &Actor, token: &str) -> Result<()> {
                 subject_id: &id,
                 payload: json!({ "name": name, "label": label }),
             },
-        )?;
+        );
         Ok(())
     })
 }
@@ -242,7 +242,7 @@ fn was_here_before(app: &App, device: Option<&str>, username: Option<&str>) -> R
     let Some(device) = device else {
         return Ok(false);
     };
-    app.read(|connection| {
+    app.platform_read(|connection| {
         Ok(connection.query_row(
             "SELECT EXISTS (SELECT 1 FROM login_devices d JOIN users u ON u.id = d.user_id
                  WHERE d.token_hash = ?1 AND (?2 IS NULL OR u.username = ?2))",
@@ -283,7 +283,7 @@ pub fn log_in_from(
             .attempt_as_stranger(&username)
             .inspect_err(|_| app.usage().failed_login(None, client, true))?;
     }
-    let found: Option<(String, String)> = app.read(|connection| {
+    let found: Option<(String, String)> = app.platform_read(|connection| {
         Ok(connection
             .query_row(
                 "SELECT id, password_hash FROM users WHERE username = ?1",
@@ -307,7 +307,7 @@ pub fn log_in_from(
     let secret = new_secret()?;
     let device = known.map_or_else(new_secret, Ok)?;
     let now = Timestamp::now();
-    app.write(|tx| {
+    app.platform_write(|tx| {
         // Only who has the password is told of a suspension.
         suspensions::refuse_actor(tx, &Actor::user(&user_id))?;
         tx.execute("DELETE FROM sessions WHERE expires_at <= ?1", [now])?;
@@ -348,7 +348,7 @@ pub fn log_in_from(
 /// Asks a logged-in person for their password again, before something that a session left open on a
 /// shared screen must not be enough for. Wrong ones count as failed logins do.
 pub fn confirm_password(app: &App, actor: &Actor, password: &str, client: &str) -> Result<()> {
-    let (username, hash): (String, String) = app.read(|connection| {
+    let (username, hash): (String, String) = app.platform_read(|connection| {
         connection
             .query_row(
                 "SELECT username, password_hash FROM users WHERE id = ?1",
@@ -368,7 +368,7 @@ pub fn confirm_password(app: &App, actor: &Actor, password: &str, client: &str) 
 }
 
 pub fn log_out(app: &App, session: &str) -> Result<()> {
-    app.write(|tx| {
+    app.platform_write(|tx| {
         tx.execute(
             "DELETE FROM sessions WHERE token_hash = ?1",
             [hash_secret(session)],

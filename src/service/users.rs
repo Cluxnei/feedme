@@ -7,9 +7,9 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::access::{Actor, require_instance_admin};
-use super::events::{NewEvent, append};
-use super::{check_handle, check_text, new_id, suspensions};
-use crate::db::WriteTx;
+use super::events::{NewEvent, append_of_account};
+use super::{check_handle, check_text, new_id, suspensions, workspaces};
+use crate::db::PlatformTx;
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 
@@ -54,7 +54,7 @@ pub fn current(app: &App, actor: &Actor) -> Result<Option<User>> {
     let Actor::User { id } = actor else {
         return Ok(None);
     };
-    app.read(|connection| {
+    app.platform_read(|connection| {
         let sql = format!("SELECT {COLUMNS} FROM users WHERE id = ?1");
         Ok(connection.query_row(&sql, [id], from_row).optional()?)
     })
@@ -62,7 +62,7 @@ pub fn current(app: &App, actor: &Actor) -> Result<Option<User>> {
 
 /// Finds a user by name, for the operator's commands that act as somebody.
 pub fn by_username(app: &App, actor: &Actor, username: &str) -> Result<User> {
-    app.read(|connection| {
+    app.platform_read(|connection| {
         require_instance_admin(connection, actor)?;
         find_by_username(connection, username)?.ok_or(Error::NotFound("user"))
     })
@@ -71,7 +71,7 @@ pub fn by_username(app: &App, actor: &Actor, username: &str) -> Result<User> {
 /// Creates a user who belongs to no workspace yet.
 pub fn create(app: &App, actor: &Actor, new: NewUser) -> Result<User> {
     let hash = hash_password(&new.password)?;
-    app.write(|tx| {
+    app.platform_write(|tx| {
         require_instance_admin(tx, actor)?;
         insert(tx, actor, &new, &hash)
     })
@@ -80,7 +80,7 @@ pub fn create(app: &App, actor: &Actor, new: NewUser) -> Result<User> {
 /// Creates the very first user, an instance admin. Refused once any user exists.
 pub fn create_first_admin(app: &App, actor: &Actor, new: NewUser) -> Result<User> {
     let hash = hash_password(&new.password)?;
-    app.write(|tx| {
+    app.platform_write(|tx| {
         require_instance_admin(tx, actor)?;
         let started: bool =
             tx.query_row("SELECT EXISTS (SELECT 1 FROM users)", [], |row| row.get(0))?;
@@ -107,7 +107,7 @@ pub(super) fn check_username(connection: &Connection, username: &str) -> Result<
 
 const TAKEN: &str = "this username is taken";
 
-fn insert(tx: &WriteTx, actor: &Actor, new: &NewUser, hash: &str) -> Result<User> {
+fn insert(tx: &PlatformTx, actor: &Actor, new: &NewUser, hash: &str) -> Result<User> {
     check_username(tx, &new.username)?;
     let display_name = new.display_name.as_ref().unwrap_or(&new.username);
     let user = User {
@@ -136,20 +136,23 @@ fn insert(tx: &WriteTx, actor: &Actor, new: &NewUser, hash: &str) -> Result<User
         subject_id: &user.id,
         payload: json!({ "username": user.username, "is_admin": user.is_admin }),
     };
-    append(tx, actor, None, event)?;
+    append_of_account(tx, actor, event)?;
     Ok(user)
 }
 
 /// Sets a new password and signs the user out everywhere.
 pub fn reset_password(app: &App, actor: &Actor, username: &str, password: &str) -> Result<()> {
     let hash = hash_password(password)?;
-    app.write(|tx| {
+    app.platform_write(|tx| {
         require_instance_admin(tx, actor)?;
         let user = find_by_username(tx, username)?.ok_or(Error::NotFound("user"))?;
         tx.execute(
             "UPDATE users SET password_hash = ?1 WHERE id = ?2",
             (&hash, &user.id),
         )?;
+        for workspace in workspaces::of_user(tx, &user.id)? {
+            tx.touch(&workspace);
+        }
         tx.execute("DELETE FROM sessions WHERE user_id = ?1", [&user.id])?;
         tx.execute("DELETE FROM login_devices WHERE user_id = ?1", [&user.id])?;
         let event = NewEvent {
@@ -158,7 +161,7 @@ pub fn reset_password(app: &App, actor: &Actor, username: &str, password: &str) 
             subject_id: &user.id,
             payload: json!({ "username": user.username }),
         };
-        append(tx, actor, None, event)?;
+        append_of_account(tx, actor, event)?;
         Ok(())
     })
 }

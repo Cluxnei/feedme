@@ -13,7 +13,7 @@ use std::ops::Range;
 use std::time::Duration;
 
 use pulldown_cmark::{Event, Parser, Tag, TagEnd, TextMergeStream};
-use rusqlite::{Connection, OptionalExtension, Row};
+use rusqlite::{Connection, Row};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -23,7 +23,9 @@ use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
 use crate::service::events::{self, NewEvent};
 use crate::service::query_all;
+use crate::service::upkeep;
 use crate::service::wiki::{PageRef, text::OPTIONS};
+use crate::time::Timestamp;
 use crate::{App, Result};
 
 /// The most different keys that count in one text. The ones after them stay text.
@@ -119,7 +121,7 @@ pub struct Cited {
 const CITED: &str = "
     SELECT c.key, c.title, col.name, col.kind = 'done', c.archived_at IS NOT NULL
     FROM json_each(?2) wanted
-    CROSS JOIN cards c ON c.workspace_id = ?1 AND c.key = wanted.value
+    CROSS JOIN cards c ON c.project_id = ?1 AND c.key = wanted.value
     JOIN board_columns col ON col.id = c.column_id";
 
 /// The cards that a text cites, by key. A key without a card is not there.
@@ -130,12 +132,11 @@ pub fn cited_cards(
     body: &str,
 ) -> Result<HashMap<String, Cited>> {
     let keys = cited(body);
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
         if keys.is_empty() {
             return Ok(HashMap::new());
         }
-        let params = (&access.workspace.id, json!(keys).to_string());
+        let params = (access.project_id(), json!(keys).to_string());
         let cards = query_all(connection, CITED, params, |row| {
             Ok(Cited {
                 key: row.get(0)?,
@@ -196,8 +197,8 @@ impl Where<'_> {
 
 const NEWS: &str = "
     SELECT c.id, c.key, c.title FROM json_each(?2) wanted
-    CROSS JOIN cards c ON c.workspace_id = ?1 AND c.key = wanted.value
-    WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.workspace_id = ?1 AND e.subject_id = c.id
+    CROSS JOIN cards c ON c.project_id = ?1 AND c.key = wanted.value
+    WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.project_id = ?1 AND e.subject_id = c.id
                       AND e.verb = 'mentioned' AND json_extract(e.payload, '$.source_id') = ?3)";
 
 /// Keeps what a text cites, now that it changed from `before`, empty for a new one. The cards that it did not
@@ -209,7 +210,7 @@ pub(in crate::service) fn write(
     before: &str,
     after: &str,
 ) -> Result<()> {
-    let workspace = &access.workspace.id;
+    let project = access.project_id();
     let cites = |text| {
         let mut keys = cited(text);
         if let Where::Card(card) = source.place {
@@ -226,11 +227,11 @@ pub(in crate::service) fn write(
         return Ok(());
     }
     tx.prepare_cached(
-        "INSERT INTO card_mentions (workspace_id, card_key, place_id, source_kind, source_id)
+        "INSERT INTO card_mentions (project_id, card_key, place_id, source_kind, source_id)
          SELECT ?1, value, ?3, ?4, ?5 FROM json_each(?2)",
     )?
     .execute((
-        workspace,
+        project,
         json!(after).to_string(),
         source.place.id(),
         source.kind,
@@ -244,15 +245,15 @@ pub(in crate::service) fn write(
     let news = query_all(
         tx,
         NEWS,
-        (workspace, json!(new).to_string(), source.id),
+        (project, json!(new).to_string(), source.id),
         |row| Ok([row.get::<_, String>(0)?, row.get(1)?, row.get(2)?]),
     )?;
     for [id, key, title] in &news {
         // Not `tx.record`: who writes made one change, however many cards it cites.
         events::append(
             tx,
+            project,
             &access.actor,
-            Some(workspace),
             NewEvent {
                 verb: "mentioned",
                 subject_type: "card",
@@ -261,6 +262,7 @@ pub(in crate::service) fn write(
                     "key": key, "title": title, "in": source.place.payload(), "source_id": source.id,
                 }),
             },
+            Timestamp::now(),
         )?;
     }
     Ok(())
@@ -299,7 +301,7 @@ const OF_CARD: &str = "
     LEFT JOIN board_columns col ON col.id = c.column_id
     LEFT JOIN pages p ON p.id = m.place_id AND p.archived_at IS NULL
     LEFT JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
-    WHERE m.workspace_id = ?1 AND m.card_key = ?2 AND m.place_id < ?3
+    WHERE m.project_id = ?1 AND m.card_key = ?2 AND m.place_id < ?3
       AND (c.id IS NOT NULL OR p.id IS NOT NULL)
     GROUP BY m.place_id ORDER BY m.place_id DESC LIMIT ?4";
 
@@ -338,14 +340,13 @@ pub fn of_card(
     card: &str,
     page: &PageRequest,
 ) -> Result<Page<Mention>> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        let card = cards::find(connection, &access, card)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        let card = cards::find(connection, access, card)?;
         let before = page.after::<String>()?.unwrap_or("~".into());
         let rows = query_all(
             connection,
             OF_CARD,
-            (&access.workspace.id, &card.key, before, page.fetch()),
+            (access.project_id(), &card.key, before, page.fetch()),
             mention_from_row,
         )?;
         Ok(Page::build(rows, page, |mention| mention.id().to_owned()))
@@ -355,7 +356,7 @@ pub fn of_card(
 const OF_PAGE: &str = "
     SELECT c.id, c.key, c.title, col.kind = 'done', c.archived_at IS NOT NULL
     FROM card_mentions m
-    JOIN cards c ON c.workspace_id = m.workspace_id AND c.key = m.card_key
+    JOIN cards c ON c.project_id = m.project_id AND c.key = m.card_key
     JOIN board_columns col ON col.id = c.column_id
     WHERE m.source_id = ?1 ORDER BY c.id";
 
@@ -390,26 +391,32 @@ struct Old {
 
 /// Finds what the texts from before the table cite, without events. It reads them without keeping anyone from
 /// writing, then writes little by little, and leaves a text that changed meanwhile to `write`. What a stopped
-/// server left undone is done again.
+/// server left undone is done again. One workspace after the other, and one that does not open is left for next time.
 pub fn catch_up(app: &App) -> Result<()> {
-    loop {
-        let next = app.read(|connection| {
-            let sql = "SELECT workspace_id FROM card_mentions_pending LIMIT 1";
-            let id = connection.query_row(sql, [], |row| row.get::<_, String>(0));
-            Ok(id.optional()?)
-        })?;
-        let Some(workspace) = next else {
-            return Ok(());
-        };
-        for batch in old_texts(app, &workspace)?.chunks(BATCH) {
-            app.write(|tx| keep(tx, &workspace, batch))?;
-            std::thread::sleep(PAUSE);
+    for workspace in upkeep::active(app)? {
+        if let Err(error) = catch_up_in(app, &workspace) {
+            tracing::warn!("the mentions in workspace {workspace} are found later: {error}");
         }
-        app.write(|tx| {
-            let sql = "DELETE FROM card_mentions_pending WHERE workspace_id = ?1";
-            Ok(tx.execute(sql, [&workspace])?)
-        })?;
     }
+    Ok(())
+}
+
+fn catch_up_in(app: &App, workspace: &str) -> Result<()> {
+    let pending = app.upkeep_read(workspace, |connection| {
+        let sql = "SELECT EXISTS (SELECT 1 FROM card_mentions_pending)";
+        Ok(connection.query_row(sql, [], |row| row.get::<_, bool>(0))?)
+    })?;
+    if !pending {
+        return Ok(());
+    }
+    for batch in old_texts(app, workspace)?.chunks(BATCH) {
+        app.upkeep_write(workspace, |tx| keep(tx, workspace, batch))?;
+        std::thread::sleep(PAUSE);
+    }
+    app.upkeep_write(workspace, |tx| {
+        tx.execute("DELETE FROM card_mentions_pending", [])?;
+        Ok(())
+    })
 }
 
 /// The texts of a workspace that cite something.
@@ -419,22 +426,22 @@ fn old_texts(app: &App, workspace: &str) -> Result<Vec<Old>> {
         (
             "description",
             "SELECT id, id, description_at, key, description FROM cards
-             WHERE workspace_id = ?1 AND description GLOB '*[A-Z0-9]-[1-9]*'",
+             WHERE project_id = ?1 AND description GLOB '*[A-Z0-9]-[1-9]*'",
         ),
         (
             "comment",
             "SELECT cc.id, c.id, cc.edited_at, c.key, cc.body
              FROM cards c JOIN card_comments cc ON cc.card_id = c.id
-             WHERE c.workspace_id = ?1 AND cc.body GLOB '*[A-Z0-9]-[1-9]*'",
+             WHERE c.project_id = ?1 AND cc.body GLOB '*[A-Z0-9]-[1-9]*'",
         ),
         (
             "page",
             "SELECT p.id, p.id, p.version, NULL, v.body
              FROM pages p JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
-             WHERE p.workspace_id = ?1 AND v.body GLOB '*[A-Z0-9]-[1-9]*'",
+             WHERE p.project_id = ?1 AND v.body GLOB '*[A-Z0-9]-[1-9]*'",
         ),
     ];
-    app.read(|connection| {
+    app.upkeep_read(workspace, |connection| {
         let mut all = Vec::new();
         for (kind, sql) in TEXTS {
             let texts = query_all(connection, sql, [workspace], |row| {
@@ -464,7 +471,7 @@ fn keep(tx: &WriteTx, workspace: &str, texts: &[Old]) -> Result<()> {
         };
         tx.prepare_cached(&format!(
             "INSERT OR IGNORE INTO card_mentions
-                 (workspace_id, card_key, place_id, source_kind, source_id)
+                 (project_id, card_key, place_id, source_kind, source_id)
              SELECT ?1, value, ?3, ?4, ?5 FROM json_each(?2) WHERE EXISTS ({unchanged})"
         ))?
         .execute((
@@ -540,15 +547,15 @@ mod tests {
         let of_card = plan(OF_CARD, ("w", "A-1", "~", 21));
         let of_page = plan(OF_PAGE, ["p"]);
         for (plan, wanted) in [
-            (&cited, "(workspace_id=? AND key=?)"),
-            (&news, "(workspace_id=? AND key=?)"),
+            (&cited, "(project_id=? AND key=?)"),
+            (&news, "(project_id=? AND key=?)"),
             (
                 &news,
-                "events_of_mentions (workspace_id=? AND subject_id=? AND <expr>=?)",
+                "events_of_mentions (project_id=? AND subject_id=? AND <expr>=?)",
             ),
-            (&of_card, "(workspace_id=? AND card_key=? AND place_id<?)"),
+            (&of_card, "(project_id=? AND card_key=? AND place_id<?)"),
             (&of_page, "card_mentions_by_source (source_id=?)"),
-            (&of_page, "(workspace_id=? AND key=?)"),
+            (&of_page, "(project_id=? AND key=?)"),
         ] {
             assert!(plan.contains(wanted), "{wanted} in\n{plan}");
         }

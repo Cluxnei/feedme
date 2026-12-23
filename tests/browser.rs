@@ -670,7 +670,7 @@ fn a_page_whose_session_ended_says_so() {
     browser.follow(&site.url("/w/casa/board"));
     browser.run("fetch('/w/casa/board').then(() => { window.ready = true; })");
     browser.wait("an answer", "window.ready");
-    site.w.raw().execute("DELETE FROM sessions", []).unwrap();
+    site.w.execute("DELETE FROM sessions", []).unwrap();
     // The stream is refused from then on, so no event says that there is something to ask for.
     site.card("Not for you");
     browser.wait("the login page", "location.pathname === '/login'");
@@ -872,11 +872,13 @@ fn a_form_on_its_way_is_not_sent_again() {
     let (key, _) = site.card("Discuss");
     let browser = Browser::signed_in(&site, "root");
     let boards = || {
-        site.w.count("SELECT count(*) FROM boards b JOIN workspaces w ON w.id = b.workspace_id WHERE slug = 'casa'")
+        let casa = site.w.raw_of("casa");
+        let count = casa.query_row("SELECT count(*) FROM boards", [], |row| row.get(0));
+        count.map(|n: i64| n).unwrap()
     };
-    let sql =
-        "SELECT b.id FROM boards b JOIN workspaces w ON w.id = b.workspace_id WHERE slug = 'casa'";
-    let board: String = site.w.raw().query_row(sql, [], |row| row.get(0)).unwrap();
+    let casa = site.w.raw_of("casa");
+    let board = casa.query_row("SELECT id FROM boards", [], |row| row.get::<_, String>(0));
+    let board = board.unwrap();
     let before = boards();
 
     // What the button says goes along: without it there is nothing to do.
@@ -1755,7 +1757,7 @@ fn times_are_counted_as_the_server_counts_them() {
     for age in minutes {
         let (_, id) = site.card(&format!("Of {age}"));
         let sql = "UPDATE cards SET updated_at = (unixepoch() - ?1 * 60 - 10) * 1000 WHERE id = ?2";
-        site.w.raw().execute(sql, (age, id)).unwrap();
+        site.w.execute(sql, (age, id)).unwrap();
     }
     let browser = Browser::of(&site);
     // The page counts every 30 seconds. Here, when it is told to.

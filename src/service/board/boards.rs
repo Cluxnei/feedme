@@ -7,14 +7,15 @@ use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Kind, Place, Siblings, open};
+use super::{Kind, Place, Siblings, change_as, defaults};
 use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
 use crate::service::events::NewEvent;
+use crate::service::workspaces::Workspace;
 use crate::service::{check_text, new_id, query_all};
 use crate::time::Timestamp;
-use crate::{App, Error, Result};
+use crate::{App, Error, Language, Result};
 
 pub const NAME_MAX: usize = 60;
 
@@ -78,10 +79,14 @@ fn needed(actor: &Actor) -> Role {
     }
 }
 
-/// `open`, for the changes to boards and columns.
-fn open_layout(tx: &WriteTx, actor: &Actor, slug: &str) -> Result<Access> {
-    Access::require(tx, actor, slug, needed(actor))?;
-    open(tx, actor, slug)
+/// `change`, for boards and columns.
+fn change_layout<T>(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    f: impl FnOnce(&WriteTx, &Access) -> Result<T>,
+) -> Result<T> {
+    change_as(app, actor, slug, needed(actor), f)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -123,11 +128,11 @@ fn load(
         connection,
         &format!(
             "SELECT id, name, position, created_at, archived_at FROM boards
-             WHERE workspace_id = ?1 AND {condition}
+             WHERE project_id = ?1 AND {condition}
                AND (?3 IS NULL OR position > ?3)
              ORDER BY id = ?2 DESC, position LIMIT ?4"
         ),
-        (&access.workspace.id, params.0, params.1, params.2),
+        (access.project_id(), params.0, params.1, params.2),
         |row| {
             Ok(Board {
                 id: row.get(0)?,
@@ -186,11 +191,11 @@ pub(super) fn find_column(
     connection
         .query_row(
             &format!(
-                "{COLUMN} WHERE bo.workspace_id = ?1
+                "{COLUMN} WHERE bo.project_id = ?1
                      AND (col.id = ?3 OR (col.board_id = ?2 AND col.name = ?3))
                  ORDER BY col.id = ?3 DESC LIMIT 1"
             ),
-            (&access.workspace.id, board_id, reference),
+            (access.project_id(), board_id, reference),
             column_from_row,
         )
         .optional()?
@@ -217,11 +222,10 @@ pub fn list(
     archived: bool,
     page: &PageRequest,
 ) -> Result<Page<Board>> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
         let rows = load(
             connection,
-            &access,
+            access,
             if archived {
                 "archived_at IS NOT NULL"
             } else {
@@ -234,40 +238,26 @@ pub fn list(
 }
 
 pub fn get(app: &App, actor: &Actor, slug: &str, board: Option<&str>) -> Result<Board> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        find(connection, &access, board)
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        find(connection, access, board)
     })
 }
 
 /// Creates a board with the three columns that a workspace's first one has, in its language.
 pub fn create(app: &App, actor: &Actor, slug: &str, name: &str) -> Result<Board> {
-    app.write(|tx| {
-        let access = open_layout(tx, actor, slug)?;
+    change_layout(app, actor, slug, |tx, access| {
         let name = check_text("name", name, NAME_MAX)?;
         let (id, now) = (new_id(), Timestamp::now());
         tx.execute(
-            "INSERT INTO boards (id, workspace_id, name, position, created_at)
+            "INSERT INTO boards (id, project_id, name, position, created_at)
              SELECT ?1, ?2, ?3, coalesce(max(position), 0) + 1, ?4
-             FROM boards WHERE workspace_id = ?2",
-            (&id, &access.workspace.id, &name, now),
+             FROM boards WHERE project_id = ?2",
+            (&id, access.project_id(), &name, now),
         )
         .map_err(|error| taken(error, Refusal::BoardNameTaken))?;
-        let columns: Vec<(i64, String, Kind)> = query_all(
-            tx,
-            "SELECT position, name, kind FROM default_columns WHERE language = ?1",
-            [access.workspace.language],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-        )?;
-        for (position, name, kind) in columns {
-            tx.execute(
-                "INSERT INTO board_columns (id, board_id, name, kind, position, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                (new_id(), &id, name, kind, position, now),
-            )?;
-        }
+        add_columns(tx, &id, access.workspace.language, now)?;
         tx.record(
-            &access,
+            access,
             NewEvent {
                 verb: "created",
                 subject_type: "board",
@@ -275,8 +265,47 @@ pub fn create(app: &App, actor: &Actor, slug: &str, name: &str) -> Result<Board>
                 payload: json!({ "name": name }),
             },
         )?;
-        find(tx, &access, Some(&id))
+        find(tx, access, Some(&id))
     })
+}
+
+fn add_columns(tx: &Connection, board: &str, language: Language, now: Timestamp) -> Result<()> {
+    for (position, (name, kind)) in (1i64..).zip(defaults::columns(language)) {
+        tx.execute(
+            "INSERT INTO board_columns (id, board_id, name, kind, position, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            (new_id(), board, name, kind, position, now),
+        )?;
+    }
+    Ok(())
+}
+
+/// What a new workspace starts with: a prefix for its cards, and one board.
+pub(in crate::service) fn begin(tx: &Connection, workspace: &Workspace) -> Result<()> {
+    tx.execute(
+        "INSERT INTO board_settings (project_id, card_prefix) VALUES (?1, ?2)",
+        (&workspace.id, first_prefix(&workspace.slug)),
+    )?;
+    let id = new_id();
+    tx.execute(
+        "INSERT INTO boards (id, project_id, name, position, created_at)
+         VALUES (?1, ?2, ?3, 1, ?4)",
+        (
+            &id,
+            &workspace.id,
+            defaults::board(workspace.language),
+            workspace.created_at,
+        ),
+    )?;
+    add_columns(tx, &id, workspace.language, workspace.created_at)
+}
+
+/// The first three letters or digits of the slug, starting with a letter: CAS for casa.
+fn first_prefix(slug: &str) -> String {
+    let digit = slug.starts_with(|c: char| c.is_ascii_digit());
+    let letters = slug.chars().filter(|c| c.is_ascii_alphanumeric());
+    let all = digit.then_some('C').into_iter().chain(letters);
+    all.take(3).collect::<String>().to_ascii_uppercase()
 }
 
 /// Turns a UNIQUE violation into `refusal`; leaves other errors alone.
@@ -298,9 +327,8 @@ pub fn set_archived(
     board: &str,
     archived: bool,
 ) -> Result<Board> {
-    app.write(|tx| {
-        let access = open_layout(tx, actor, slug)?;
-        let board = find(tx, &access, Some(board))?;
+    change_layout(app, actor, slug, |tx, access| {
+        let board = find(tx, access, Some(board))?;
         if archived == board.archived_at.is_some() {
             return Ok(board);
         }
@@ -308,8 +336,8 @@ pub fn set_archived(
         if archived {
             let others: bool = tx.query_row(
                 "SELECT EXISTS (SELECT 1 FROM boards
-                 WHERE workspace_id = ?1 AND id <> ?2 AND archived_at IS NULL)",
-                (&access.workspace.id, &board.id),
+                 WHERE project_id = ?1 AND id <> ?2 AND archived_at IS NULL)",
+                (access.project_id(), &board.id),
                 |row| row.get(0),
             )?;
             if !others {
@@ -333,7 +361,7 @@ pub fn set_archived(
             (archived_at, &board.id),
         )?;
         tx.record(
-            &access,
+            access,
             NewEvent {
                 verb: if archived { "archived" } else { "restored" },
                 subject_type: "board",
@@ -349,9 +377,8 @@ pub fn set_archived(
 }
 
 pub fn rename(app: &App, actor: &Actor, slug: &str, board: &str, name: &str) -> Result<Board> {
-    app.write(|tx| {
-        let access = open_layout(tx, actor, slug)?;
-        let board = find_open(tx, &access, Some(board))?;
+    change_layout(app, actor, slug, |tx, access| {
+        let board = find_open(tx, access, Some(board))?;
         let name = check_text("name", name, NAME_MAX)?;
         if name == board.name {
             return Ok(board);
@@ -362,7 +389,7 @@ pub fn rename(app: &App, actor: &Actor, slug: &str, board: &str, name: &str) -> 
         )
         .map_err(|error| taken(error, Refusal::BoardNameTaken))?;
         tx.record(
-            &access,
+            access,
             NewEvent {
                 verb: "renamed",
                 subject_type: "board",
@@ -414,11 +441,10 @@ pub fn create_column(
     board: &str,
     new: NewColumn,
 ) -> Result<Column> {
-    app.write(|tx| {
-        let access = open_layout(tx, actor, slug)?;
-        let board = find_open(tx, &access, Some(board))?;
+    change_layout(app, actor, slug, |tx, access| {
+        let board = find_open(tx, access, Some(board))?;
         let place = new.place.unwrap_or(Place::Bottom);
-        let anchor = anchor(tx, &access, &board, &place)?;
+        let anchor = anchor(tx, access, &board, &place)?;
         let column = Column {
             id: new_id(),
             name: check_text("name", &new.name, NAME_MAX)?,
@@ -443,7 +469,7 @@ pub fn create_column(
         )
         .map_err(|error| taken(error, Refusal::ColumnNameTaken))?;
         let payload = json!({ "name": column.name, "kind": column.kind, "board": board.name });
-        tx.record(&access, column_event("created", &column, payload))?;
+        tx.record(access, column_event("created", &column, payload))?;
         Ok(column)
     })
 }
@@ -464,10 +490,9 @@ pub fn update_column(
     column: &str,
     patch: ColumnPatch,
 ) -> Result<Column> {
-    app.write(|tx| {
-        let access = open_layout(tx, actor, slug)?;
-        let board = find_open(tx, &access, Some(board))?;
-        let mut column = column_of(tx, &access, &board, column)?;
+    change_layout(app, actor, slug, |tx, access| {
+        let board = find_open(tx, access, Some(board))?;
+        let mut column = column_of(tx, access, &board, column)?;
         if let Some(name) = patch.name {
             let name = check_text("name", &name, NAME_MAX)?;
             if name != column.name {
@@ -477,12 +502,12 @@ pub fn update_column(
                 )
                 .map_err(|error| taken(error, Refusal::ColumnNameTaken))?;
                 let payload = json!({ "from": column.name, "name": name, "board": board.name });
-                tx.record(&access, column_event("renamed", &column, payload))?;
+                tx.record(access, column_event("renamed", &column, payload))?;
                 column.name = name;
             }
         }
         if let Some(place) = patch.place {
-            let anchor = anchor(tx, &access, &board, &place)?;
+            let anchor = anchor(tx, access, &board, &place)?;
             let room = Siblings::Columns(&board.id).make_room(
                 tx,
                 &place,
@@ -495,7 +520,7 @@ pub fn update_column(
                     (position, &column.id),
                 )?;
                 let payload = json!({ "name": column.name, "board": board.name });
-                tx.record(&access, column_event("reordered", &column, payload))?;
+                tx.record(access, column_event("reordered", &column, payload))?;
                 column.position = position;
             }
         }
@@ -525,10 +550,9 @@ pub fn delete_column(
     board: &str,
     column: &str,
 ) -> Result<()> {
-    app.write(|tx| {
-        let access = open_layout(tx, actor, slug)?;
-        let board = find_open(tx, &access, Some(board))?;
-        let column = column_of(tx, &access, &board, column)?;
+    change_layout(app, actor, slug, |tx, access| {
+        let board = find_open(tx, access, Some(board))?;
+        let column = column_of(tx, access, &board, column)?;
         let all: i64 = tx.query_row(
             "SELECT count(*) FROM cards WHERE column_id = ?1",
             [&column.id],
@@ -550,23 +574,22 @@ pub fn delete_column(
         }
         tx.execute("DELETE FROM board_columns WHERE id = ?1", [&column.id])?;
         let payload = json!({ "name": column.name, "board": board.name });
-        tx.record(&access, column_event("deleted", &column, payload))?;
+        tx.record(access, column_event("deleted", &column, payload))?;
         Ok(())
     })
 }
 
 /// The prefix that new cards get.
 pub fn card_prefix(app: &App, actor: &Actor, slug: &str) -> Result<String> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        read_prefix(connection, &access)
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        read_prefix(connection, access)
     })
 }
 
 fn read_prefix(connection: &Connection, access: &Access) -> Result<String> {
     Ok(connection.query_row(
-        "SELECT card_prefix FROM board_settings WHERE workspace_id = ?1",
-        [&access.workspace.id],
+        "SELECT card_prefix FROM board_settings WHERE project_id = ?1",
+        [access.project_id()],
         |row| row.get(0),
     )?)
 }
@@ -574,8 +597,7 @@ fn read_prefix(connection: &Connection, access: &Access) -> Result<String> {
 /// Changes the prefix of the cards created from now on. Numbering goes on, and existing cards keep
 /// their keys, since commits and messages refer to them.
 pub fn set_card_prefix(app: &App, actor: &Actor, slug: &str, prefix: &str) -> Result<String> {
-    app.write(|tx| {
-        let access = Access::require(tx, actor, slug, Role::Admin)?;
+    app.write(actor, slug, Role::Admin, |tx, access| {
         let prefix = prefix.trim().to_ascii_uppercase();
         let valid = prefix.starts_with(|c: char| c.is_ascii_uppercase())
             && prefix
@@ -588,18 +610,18 @@ pub fn set_card_prefix(app: &App, actor: &Actor, slug: &str, prefix: &str) -> Re
                 "use 1 to 6 letters or digits, starting with a letter",
             ));
         }
-        let from = read_prefix(tx, &access)?;
+        let from = read_prefix(tx, access)?;
         if prefix != from {
             tx.execute(
-                "UPDATE board_settings SET card_prefix = ?1 WHERE workspace_id = ?2",
-                (&prefix, &access.workspace.id),
+                "UPDATE board_settings SET card_prefix = ?1 WHERE project_id = ?2",
+                (&prefix, access.project_id()),
             )?;
             tx.record(
-                &access,
+                access,
                 NewEvent {
                     verb: "card_prefix_changed",
                     subject_type: "workspace",
-                    subject_id: &access.workspace.id,
+                    subject_id: access.project_id(),
                     payload: json!({ "from": from, "prefix": prefix }),
                 },
             )?;
@@ -610,8 +632,21 @@ pub fn set_card_prefix(app: &App, actor: &Actor, slug: &str, prefix: &str) -> Re
 
 #[cfg(test)]
 mod tests {
-    use super::COLUMN;
+    use super::{COLUMN, first_prefix};
     use crate::service::plan;
+
+    #[test]
+    fn a_new_workspace_gets_a_prefix_from_its_slug() {
+        for (slug, prefix) in [
+            ("casa", "CAS"),
+            ("7-a", "C7A"),
+            ("a_b-c", "ABC"),
+            ("x", "X"),
+            ("1", "C1"),
+        ] {
+            assert_eq!(first_prefix(slug), prefix);
+        }
+    }
 
     #[test]
     fn cards_are_counted_without_reading_them() {

@@ -271,13 +271,27 @@ pub fn report(app: &App, actor: &Actor, days: i64, max_files: u64) -> Result<Rep
         now,
         days,
     };
-    app.read(|connection| {
-        require_instance_admin(connection, actor)?;
-        build(connection, &period, app.counting().is_on(), max_files)
+    app.platform_read(|connection| require_instance_admin(connection, actor))?;
+    // Out of the workspaces' files, so before the rest is read.
+    let to_count = far_behind(app)?;
+    app.platform_read(|connection| {
+        build(
+            connection,
+            &period,
+            app.counting().is_on(),
+            max_files,
+            to_count,
+        )
     })
 }
 
-fn build(c: &Connection, period: &Period, counting: bool, max_files: u64) -> Result<Report> {
+fn build(
+    c: &Connection,
+    period: &Period,
+    counting: bool,
+    max_files: u64,
+    to_count: i64,
+) -> Result<Report> {
     let one = |sql: &str| -> Result<Option<i64>> { Ok(c.query_row(sql, [], |row| row.get(0))?) };
     let calls_since = one("SELECT min(hour) FROM overview_times")?;
     let active_since = one("SELECT min(day) FROM overview_days WHERE name = 'active_agents'")?;
@@ -321,7 +335,7 @@ fn build(c: &Connection, period: &Period, counting: bool, max_files: u64) -> Res
         calls_since: calls_since.map(hour_at),
         active_since: active_since.map(day_at),
         work_since: work_since.map(day_at),
-        to_count: one(&far_behind())?.unwrap_or(0),
+        to_count,
         attention,
         active: active(c, period, active_since)?,
         by_day: by_day(c, period)?,

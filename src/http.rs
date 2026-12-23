@@ -4,7 +4,6 @@ mod unread;
 
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -21,6 +20,7 @@ use tracing::Span;
 
 use crate::operation::{AGAIN_HEADER, Operation, Surface};
 use crate::service::overview::{Call, Client, Found, Outcome};
+use crate::service::upkeep::{self, Health};
 use crate::service::{auth, auth::Credential, events, workspaces};
 use crate::{App, Error, Reason, Result, api, mcp, operation, web};
 
@@ -102,13 +102,18 @@ fn logged(path: &str) -> &str {
     }
 }
 
-/// 200 once the database answers.
+/// 200 once `platform.db` answers and the workspaces open with this version (`upkeep::start`). One that does not, among
+/// others that do, is that workspace's trouble and does not show here.
 async fn healthz(State(app): State<App>) -> Response {
-    let check = app.call(|app| app.read(|db| Ok(db.query_row("SELECT 1", [], |_| Ok(()))?)));
-    match check.await {
-        Ok(()) => "ok".into_response(),
-        Err(_) => (axum::http::StatusCode::SERVICE_UNAVAILABLE, "database").into_response(),
-    }
+    let check =
+        app.call(|app| app.platform_read(|db| Ok(db.query_row("SELECT 1", [], |_| Ok(()))?)));
+    let what = match (check.await, upkeep::health(&app)) {
+        (Err(_), _) => "database",
+        (Ok(()), Health::Starting) => "starting",
+        (Ok(()), Health::Bad) => "workspaces",
+        (Ok(()), Health::Good | Health::Unknown) => return "ok".into_response(),
+    };
+    (axum::http::StatusCode::SERVICE_UNAVAILABLE, what).into_response()
 }
 
 /// No inline script or style anywhere, and no third-party request: content written by agents is
@@ -205,9 +210,11 @@ pub fn own_address(app: &App, headers: &HeaderMap, uri: &Uri) -> Option<String> 
     Some(format!("{}://{host}", if https { "https" } else { "http" }))
 }
 
-/// Between two keep-alives. Each also re-checks the credential, and picks up what another process
-/// (the admin commands) wrote to the database.
+/// Between two keep-alives. Each also re-checks the credential, and looks whether another process (the admin commands)
+/// wrote to the workspace's file, which is not opened for that.
 const HEARTBEAT: Duration = Duration::from_secs(15);
+/// Until a stream looks again in a workspace that is busy or does not open now.
+const AGAIN: Duration = Duration::from_secs(2);
 const BATCH: usize = 200;
 
 /// The workspace's events as they happen, each with its id. Starts after `Last-Event-ID`, else
@@ -229,21 +236,21 @@ pub async fn event_stream(
                 .ok_or_else(|| Error::BadRequest("invalid Last-Event-ID".into()))?,
         ),
     };
-    // Listen before reading: whatever commits in between is announced to us.
-    let mut changes = app.changes();
     let mut shutdown = app.shutdown_signal();
-    let (workspace_id, mut last, who, actor) = {
+    let (mut changes, mut last, who, actor) = {
         let (credential, slug) = (credential.clone(), slug.clone());
         app.call(move |app| {
             let actor = auth::authenticate(app, &credential)?;
+            let access = workspaces::get(app, &actor, &slug)?;
+            // Listen before reading: whatever commits in between is announced to us.
+            let changes = app.changes(&access.workspace.id);
             let last = match resume {
                 Some(id) => id,
                 None => events::latest_id(app, &actor, &slug)?,
             };
-            let access = workspaces::get(app, &actor, &slug)?;
             // Who it is, not the secret: an agent's tokens and a person's sessions share one place.
             let who = format!("{}:{}", actor.kind(), actor.id().unwrap_or_default());
-            Ok((Arc::<str>::from(access.workspace.id), last, who, actor))
+            Ok((changes, last, who, actor))
         })
         .await?
     };
@@ -258,17 +265,31 @@ pub async fn event_stream(
     Ok(Sse::new(async_stream::stream! {
         // Kept here so the identity's place is held until the stream itself ends.
         let _stream = _stream;
+        let mut seen = None;
         let mut heartbeat = tokio::time::interval(HEARTBEAT);
         // The first tick is immediate, and sends the client its headers.
         while !*shutdown.borrow() {
             loop {
                 let (credential, slug) = (credential.clone(), slug.clone());
+                let mut look = seen.take();
                 let batch = app.call(move |app| {
                     let actor = auth::authenticate(app, &credential)?;
-                    events::since(app, &actor, &slug, last, BATCH)
+                    let batch = events::news(app, &actor, &slug, last, BATCH, &mut look)?;
+                    Ok((batch, look))
                 });
                 let batch = match operation::scope(operation, batch).await {
-                    Ok(batch) => batch,
+                    Ok((batch, look)) => {
+                        seen = look;
+                        batch
+                    }
+                    // Whoever listens keeps their place meanwhile.
+                    Err(Error::WorkspaceBusy | Error::WorkspaceUnavailable(_)) => {
+                        tokio::time::sleep(AGAIN).await;
+                        if *shutdown.borrow() {
+                            return;
+                        }
+                        continue;
+                    }
                     Err(error) => {
                         tracing::debug!(%error, "event stream closed");
                         return;
@@ -284,16 +305,13 @@ pub async fn event_stream(
                     break;
                 }
             }
-            let beat = loop {
-                tokio::select! {
-                    _ = heartbeat.tick() => break true,
-                    _ = shutdown.changed() => break false,
-                    change = changes.recv() => match change {
-                        Ok(changed) if changed != workspace_id => {}
-                        Ok(_) | Err(RecvError::Lagged(_)) => break false,
-                        Err(RecvError::Closed) => return,
-                    },
-                }
+            let beat = tokio::select! {
+                _ = heartbeat.tick() => true,
+                _ = shutdown.changed() => false,
+                change = changes.recv() => match change {
+                    Ok(()) | Err(RecvError::Lagged(_)) => false,
+                    Err(RecvError::Closed) => return,
+                },
             };
             if beat {
                 yield Ok(Event::default().comment("ping"));

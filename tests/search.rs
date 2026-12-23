@@ -4,10 +4,11 @@
 mod common;
 
 use common::World;
+use feedme::db::Home;
+use feedme::service::Role;
 use feedme::service::board::cards::{self, CardFilter, NewCard};
 use feedme::service::search::{self, Entry, Snippet};
-use feedme::service::{Access, Role};
-use feedme::{App, Config, page::PageRequest};
+use feedme::{App, Config, page::PageRequest, split};
 
 fn put(app: &App, w: &World, id: &str, title: &str, body: &str) {
     let entry = Entry {
@@ -16,9 +17,8 @@ fn put(app: &App, w: &World, id: &str, title: &str, body: &str) {
         title,
         body,
     };
-    app.write(|tx| {
-        let access = Access::require(tx, &w.ana, "casa", Role::Member)?;
-        tx.index(&access, entry)
+    app.write(&w.ana, "casa", Role::Member, |tx, access| {
+        tx.index(access, entry)
     })
     .unwrap();
 }
@@ -342,81 +342,50 @@ fn a_list_of_cards_finds_the_same() {
 
 // ---- Entries from before ----
 
-/// Puts the index in the state in which the migration leaves that of an older version.
-fn as_before(w: &World) {
-    w.raw()
-        .execute_batch(
-            "INSERT INTO search_words (search_words) VALUES ('delete-all');
-             INSERT INTO search_fts (search_fts) VALUES ('rebuild');
-             INSERT INTO search_pending SELECT id FROM search_entries;",
-        )
-        .unwrap();
-}
+/// 1.x had another index, which knows less. The conversion makes the new one of all its entries.
+#[test]
+fn entries_from_1x_are_found_in_every_spelling() {
+    let mut w = World::new();
+    for n in 0..250 {
+        let title = format!("Page {n}");
+        put(&w.app, &w, &format!("p{n}"), &title, "Uma ação e a ёлка");
+    }
+    put(&w.app, &w, "p1", "Page 1", "Outra ёлка");
+    let gone = |tx: &feedme::db::WriteTx, access: &_| tx.unindex(access, "page", "p2");
+    w.app.write(&w.ana, "casa", Role::Member, gone).unwrap();
 
-fn assert_done(w: &World) {
-    assert_eq!(w.count("SELECT count(*) FROM search_pending"), 0);
-    assert_eq!(w.count("SELECT count(*) FROM search_fts_docsize"), 0);
-    let raw = w.raw();
+    // Each file numbers its entries for itself, and 1.x has one sequence for all. This one has more than the other.
+    for n in 0..300 {
+        let title = format!("Card {n}");
+        let new = NewCard {
+            title,
+            ..NewCard::default()
+        };
+        cards::create(&w.app, &w.root, "loja", new).unwrap();
+    }
+
+    // Back to a database of 1.x, with nobody else there, and to this version again.
+    let first = w.dir.path().join("test.db");
+    let elsewhere = tempfile::tempdir().unwrap();
+    let away = Config::new(elsewhere.path().join("test.db"));
+    drop(std::mem::replace(&mut w.app, App::open(away).unwrap()));
+    split::undo(&Home::new(&first)).unwrap();
+    let old = rusqlite::Connection::open(&first).unwrap();
+    let sql = "SELECT count(*) FROM search_fts WHERE search_fts MATCH 'acao'";
+    let known: i64 = old.query_row(sql, [], |row| row.get(0)).unwrap();
+    assert_eq!(known, 248, "1.x finds them too");
+    drop(old);
+    w.app = App::open(Config::new(&first)).unwrap();
+
+    assert_eq!(find(&w.app, &w, "acao page 249"), ["Uma [ação] e a ёлка"]);
+    assert_eq!(find(&w.app, &w, "елка page 249"), ["Uma ação e a [ёлка]"]);
+    assert_eq!(find(&w.app, &w, "outra елка"), ["[Outra] [ёлка]"]);
+    assert_eq!(find(&w.app, &w, "uma").len(), 100);
+    assert!(find(&w.app, &w, "page 2 zzz").is_empty());
+    let raw = w.raw_of("casa");
     let check = "INSERT INTO search_words (search_words, rank) VALUES ('integrity-check', 1)";
     raw.execute(check, []).unwrap();
-    let sound: String = raw
-        .query_row("PRAGMA integrity_check", [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(sound, "ok");
-}
-
-#[test]
-fn entries_from_before_are_found_while_they_are_indexed_again() {
-    let w = World::new();
-    for n in 0..250 {
-        put(
-            &w.app,
-            &w,
-            &format!("p{n}"),
-            &format!("Page {n}"),
-            "Uma ação e a ёлка",
-        );
-    }
-    as_before(&w);
-    // As before, until its turn comes.
-    assert_eq!(find(&w.app, &w, "acao page 249"), ["Uma [ação] e a ёлка"]);
-    assert!(find(&w.app, &w, "елка page 249").is_empty());
-
-    // What changes meanwhile is found as it is now, once, and what goes is gone.
-    put(&w.app, &w, "p1", "Page 1", "Outra ёлка");
-    let gone = |tx: &feedme::db::WriteTx| {
-        let access = Access::require(tx, &w.ana, "casa", Role::Member)?;
-        tx.unindex(&access, "page", "p2")
-    };
-    w.app.write(gone).unwrap();
-    assert_eq!(find(&w.app, &w, "елка"), ["Outra [ёлка]"]);
-    assert_eq!(find(&w.app, &w, "uma").len(), 100);
-    let count = |sql: &str| w.count(sql);
-    assert_eq!(count("SELECT count(*) FROM search_pending"), 248);
-
-    // Stopped after some of them: the rest is still pending, and all are found.
-    w.raw()
-        .execute_batch(
-            "CREATE TRIGGER stop BEFORE DELETE ON search_pending WHEN old.id = 150
-             BEGIN SELECT raise(ABORT, 'killed'); END",
-        )
-        .unwrap();
-    assert!(search::catch_up(&w.app).is_err());
-    let left = count("SELECT count(*) FROM search_pending");
-    assert!(left > 0 && left < 248, "{left}");
-    for n in [0, 3, 149, 150, 249] {
-        assert_eq!(find(&w.app, &w, &format!("page {n} a")).len(), 1, "{n}");
-    }
-    w.raw().execute_batch("DROP TRIGGER stop").unwrap();
-
-    // It goes on with a new start.
-    let again = App::open(Config::new(w.dir.path().join("test.db"))).unwrap();
-    search::catch_up(&again).unwrap();
-    assert_done(&w);
-    assert_eq!(find(&w.app, &w, "елка page 249"), ["Uma ação e a [ёлка]"]);
-    assert_eq!(find(&w.app, &w, "outra елка").len(), 1);
-    assert!(find(&w.app, &w, "page 2 zzz").is_empty());
-    // Nothing is left to do.
-    search::catch_up(&w.app).unwrap();
-    assert_done(&w);
+    let words = "SELECT count(*) FROM search_words_docsize";
+    let entries = "SELECT count(*) FROM search_entries";
+    assert_eq!(w.count(words), w.count(entries));
 }

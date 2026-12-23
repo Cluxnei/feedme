@@ -1,17 +1,17 @@
 //! What came of it: cards and agents, counted out of the events, and the numbers of each day.
 //!
-//! One workspace at a time, from its own events and into tables of the instance: it would work as it is with
-//! a database for each workspace.
+//! One workspace at a time, from the events in its file and into the platform's tables.
 
 use std::collections::{BTreeMap, HashMap};
 
-use rusqlite::OptionalExtension;
+use rusqlite::{Connection, OptionalExtension};
+use serde_json::json;
 
-use super::super::query_all;
 use super::super::usage::hour_now;
+use super::super::{query_all, upkeep};
 use super::counting::{OTHER, ROWS_WITH_CLIENT, Times, UNDER};
 use super::{AGENT_DAYS_KEPT, DAYS_KEPT, HOURS_KEPT_FOR_DAYS};
-use crate::db::WriteTx;
+use crate::db::PlatformTx;
 use crate::time::Timestamp;
 use crate::{App, Result};
 
@@ -35,18 +35,40 @@ fn took(from: Timestamp, to: Timestamp) -> &'static str {
     bucket.map_or(TOOK_LONGER, |(_, name)| name)
 }
 
-/// The workspaces with events that are not counted yet.
-pub(super) const PENDING: &str = "
-    SELECT w.id FROM workspaces w LEFT JOIN overview_read r ON r.workspace_id = w.id
-    WHERE (SELECT max(e.id) FROM events e WHERE e.workspace_id = w.id) > coalesce(r.event_id, 0)";
+/// The last event of each workspace that is counted.
+fn counted_to(connection: &Connection) -> Result<HashMap<String, i64>> {
+    let sql = "SELECT workspace_id, event_id FROM overview_read";
+    let rows = query_all(connection, sql, [], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.into_iter().collect())
+}
 
-/// Those with more than the few that come between two times: a past that is still being counted.
-pub(super) fn far_behind() -> String {
-    format!(
-        "SELECT count(*) FROM workspaces w LEFT JOIN overview_read r ON r.workspace_id = w.id
-         WHERE EXISTS (SELECT 1 FROM events e WHERE e.workspace_id = w.id AND e.id > coalesce(r.event_id, 0)
-                       LIMIT 1 OFFSET {BATCH})"
-    )
+/// The workspaces with events that are not counted yet, and the last one that is. One whose file does not open is not
+/// among them.
+fn pending(app: &App) -> Result<Vec<(String, i64)>> {
+    let counted = app.platform_read(counted_to)?;
+    let to = |id: &str| counted.get(id).copied().unwrap_or(0);
+    let mut pending = Vec::new();
+    for id in upkeep::active(app)? {
+        match upkeep::look(app, &id) {
+            Ok(waits) if waits.last_event > to(&id) => pending.push((id.clone(), to(&id))),
+            Ok(_) => {}
+            Err(error) => tracing::debug!("the events of workspace {id} are not counted: {error}"),
+        }
+    }
+    Ok(pending)
+}
+
+/// How many have more than the few that come between two times: a past that is still being counted.
+pub(super) fn far_behind(app: &App) -> Result<i64> {
+    let mut found = 0;
+    for (id, counted) in pending(app)? {
+        let more = app.upkeep_read(&id, |connection| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM events WHERE id > ?1 LIMIT 1 OFFSET ?2)";
+            Ok(connection.query_row(sql, (counted, BATCH as i64), |row| row.get::<_, bool>(0))?)
+        });
+        found += i64::from(more.unwrap_or(false));
+    }
+    Ok(found)
 }
 
 struct Seen {
@@ -72,9 +94,7 @@ pub fn tally(app: &App, mut rest: impl FnMut() -> bool) -> Result<()> {
     if !app.counting().is_on() {
         return Ok(());
     }
-    let pending: Vec<String> =
-        app.read(|connection| query_all(connection, PENDING, [], |row| row.get(0)))?;
-    for workspace in &pending {
+    for (workspace, _) in &pending(app)? {
         while count_some(app, workspace)? {
             if !rest() {
                 return Ok(());
@@ -89,20 +109,13 @@ fn count_some(app: &App, workspace: &str) -> Result<bool> {
     let oldest = Timestamp::now().0 / 86_400_000 - DAYS_KEPT;
     let mut cards: BTreeMap<(i64, &str), i64> = BTreeMap::new();
     let mut steps: Vec<(String, Step, i64)> = Vec::new();
-    let (from, last, many) = app.read(|connection| {
-        let from: i64 = connection
-            .query_row(
-                "SELECT event_id FROM overview_read WHERE workspace_id = ?1",
-                [workspace],
-                |row| row.get(0),
-            )
-            .optional()?
-            .unwrap_or(0);
+    let from = app.platform_read(|connection| read_to(connection, workspace))?;
+    let (last, many) = app.upkeep_read(workspace, |connection| {
         let events = query_all(
             connection,
             "SELECT id, verb, subject_type, subject_id, iif(actor_kind = 'agent', actor_id, NULL), created_at
-             FROM events WHERE workspace_id = ?1 AND id > ?2 ORDER BY id LIMIT ?3",
-            (workspace, from, BATCH as i64),
+             FROM events WHERE id > ?1 ORDER BY id LIMIT ?2",
+            (from, BATCH as i64),
             |row| {
                 Ok(Seen {
                     id: row.get(0)?,
@@ -116,7 +129,7 @@ fn count_some(app: &App, workspace: &str) -> Result<bool> {
         )?;
         let mut claimed = connection.prepare_cached(
             "SELECT created_at FROM events
-             WHERE workspace_id = ?1 AND subject_id = ?2 AND id < ?3 AND verb = 'claimed'
+             WHERE project_id = ?1 AND subject_id = ?2 AND id < ?3 AND verb = 'claimed'
              ORDER BY id DESC LIMIT 1",
         )?;
         for event in &events {
@@ -158,21 +171,14 @@ fn count_some(app: &App, workspace: &str) -> Result<bool> {
             }
         }
         let last = events.last().map_or(from, |event| event.id);
-        Ok((from, last, events.len() == BATCH))
+        Ok((last, events.len() == BATCH))
     })?;
     if last == from {
         return Ok(false);
     }
-    app.write(|tx| {
+    app.platform_write(|tx| {
         // Another process may have counted the same meanwhile.
-        let there: i64 = tx
-            .query_row(
-                "SELECT event_id FROM overview_read WHERE workspace_id = ?1",
-                [workspace],
-                |row| row.get(0),
-            )
-            .optional()?
-            .unwrap_or(0);
+        let there = read_to(tx, workspace)?;
         if there != from {
             return Ok(());
         }
@@ -196,8 +202,14 @@ fn count_some(app: &App, workspace: &str) -> Result<bool> {
     Ok(many)
 }
 
+fn read_to(connection: &Connection, workspace: &str) -> Result<i64> {
+    let sql = "SELECT event_id FROM overview_read WHERE workspace_id = ?1";
+    let found = connection.query_row(sql, [workspace], |row| row.get(0));
+    Ok(found.optional()?.unwrap_or(0))
+}
+
 /// What an agent does long after it was created is not a step of its start.
-fn keep_step(tx: &WriteTx, workspace: &str, agent: &str, step: Step, hour: i64) -> Result<()> {
+fn keep_step(tx: &PlatformTx, workspace: &str, agent: &str, step: Step, hour: i64) -> Result<()> {
     let sql = match step {
         Step::Created => {
             tx.prepare_cached(
@@ -240,7 +252,8 @@ pub(super) fn tidy_at(app: &App, hour: i64) -> Result<()> {
         write_days(app, hour)?;
     }
     add_up_hours(app, hour)?;
-    app.write(|tx| {
+    let still: Vec<String> = pending(app)?.into_iter().map(|(id, _)| id).collect();
+    app.platform_write(|tx| {
         let day = hour.div_euclid(24);
         let (oldest, oldest_of_agents) = (day - DAYS_KEPT, day - AGENT_DAYS_KEPT);
         tx.execute("DELETE FROM overview_calls WHERE hour < ?1", [oldest * 24])?;
@@ -258,11 +271,9 @@ pub(super) fn tidy_at(app: &App, hour: i64) -> Result<()> {
         )?;
         // Whole days, whose numbers are written down. Not while a first count of the events goes on.
         tx.execute(
-            &format!(
-                "DELETE FROM overview_agent_steps
-                 WHERE created < ?1 AND workspace_id NOT IN ({PENDING})"
-            ),
-            [oldest_of_agents * 24],
+            "DELETE FROM overview_agent_steps
+             WHERE created < ?1 AND workspace_id NOT IN (SELECT value FROM json_each(?2))",
+            (oldest_of_agents * 24, json!(still).to_string()),
         )?;
         Ok(())
     })
@@ -279,7 +290,7 @@ pub fn today(app: &App) -> Result<()> {
 /// Read beside the writer, and written in one go.
 fn write_days(app: &App, hour: i64) -> Result<()> {
     let today = hour.div_euclid(24);
-    let days: Vec<(i64, String, i64)> = app.read(|connection| {
+    let days: Vec<(i64, String, i64)> = app.platform_read(|connection| {
         let mut days = Vec::new();
         let last: Option<i64> = connection.query_row(
             "SELECT max(day) FROM overview_days WHERE name = 'active_agents'",
@@ -332,7 +343,7 @@ fn write_days(app: &App, hour: i64) -> Result<()> {
         days.push((today, "bytes_files".into(), files));
         Ok(days)
     })?;
-    app.write(|tx| {
+    app.platform_write(|tx| {
         let mut set = tx.prepare_cached(
             "INSERT INTO overview_days (day, name, value) VALUES (?1, ?2, ?3)
              ON CONFLICT DO UPDATE SET value = excluded.value WHERE value <> excluded.value",
@@ -350,7 +361,7 @@ fn add_up_hours(app: &App, hour: i64) -> Result<()> {
     if !app.counting().first_today(hour.div_euclid(24)) {
         return Ok(());
     }
-    let days: Vec<i64> = app.read(|connection| {
+    let days: Vec<i64> = app.platform_read(|connection| {
         query_all(
             connection,
             "SELECT DISTINCT hour / 24 FROM overview_times WHERE hour < ?1 AND hour % 24 > 0",
@@ -359,7 +370,7 @@ fn add_up_hours(app: &App, hour: i64) -> Result<()> {
         )
     })?;
     for day in days {
-        app.write(|tx| {
+        app.platform_write(|tx| {
             add_up_calls(tx, day * 24)?;
             add_up_times(tx, day * 24)
         })?;
@@ -367,7 +378,7 @@ fn add_up_hours(app: &App, hour: i64) -> Result<()> {
     Ok(())
 }
 
-fn add_up_calls(tx: &WriteTx, first: i64) -> Result<()> {
+fn add_up_calls(tx: &PlatformTx, first: i64) -> Result<()> {
     type Row = ([String; 6], [i64; 3]);
     let mut rows: Vec<Row> = query_all(
         tx,
@@ -423,7 +434,7 @@ pub(super) fn times_from(row: &rusqlite::Row, first: usize) -> rusqlite::Result<
     Ok(times)
 }
 
-fn add_up_times(tx: &WriteTx, first: i64) -> Result<()> {
+fn add_up_times(tx: &PlatformTx, first: i64) -> Result<()> {
     let sums = sums_of_times();
     let rows: Vec<(String, String, Times)> = query_all(
         tx,

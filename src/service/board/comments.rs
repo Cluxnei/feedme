@@ -9,7 +9,7 @@ use serde_json::json;
 
 use super::cards::Card;
 use super::mentions::{self, Source, Where};
-use super::{Person, cards, open};
+use super::{Person, cards, change};
 use crate::db::WriteTx;
 use crate::page::{self, Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
@@ -35,11 +35,9 @@ pub struct Comment {
 }
 
 const SELECT: &str = "
-    SELECT cc.id, cc.author_kind, cc.author_id, coalesce(u.display_name, a.name),
+    SELECT cc.id, cc.author_kind, cc.author_id, a.name,
            cc.body, cc.created_at, cc.edited_at
-    FROM card_comments cc
-    LEFT JOIN users u ON cc.author_kind = 'user' AND u.id = cc.author_id
-    LEFT JOIN agents a ON cc.author_kind = 'agent' AND a.id = cc.author_id";
+    FROM card_comments cc JOIN actors a ON a.id = cc.author_id";
 
 fn from_row(row: &Row) -> rusqlite::Result<Comment> {
     Ok(Comment {
@@ -115,9 +113,8 @@ pub fn list(
     card: &str,
     page: &PageRequest,
 ) -> Result<Page<Comment>> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        let card = cards::find(connection, &access, card)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        let card = cards::find(connection, access, card)?;
         let rows = query_all(
             connection,
             &format!(
@@ -141,9 +138,8 @@ pub fn cursor_to(
     comment: &str,
     limit: usize,
 ) -> Result<Option<String>> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        let card = cards::find(connection, &access, card)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        let card = cards::find(connection, access, card)?;
         let comment = find(connection, &card.id, comment)?;
         let newer: i64 = connection.query_row(
             "SELECT count(*) FROM card_comments WHERE card_id = ?1 AND id > ?2",
@@ -172,8 +168,7 @@ pub fn openings(
     slug: &str,
     ids: &[&str],
 ) -> Result<HashMap<String, String>> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
         if ids.is_empty() {
             return Ok(HashMap::new());
         }
@@ -181,8 +176,8 @@ pub fn openings(
             connection,
             "SELECT cc.id, substr(cc.body, 1, 2000)
              FROM card_comments cc JOIN cards c ON c.id = cc.card_id
-             WHERE c.workspace_id = ?1 AND cc.id IN (SELECT value FROM json_each(?2))",
-            (&access.workspace.id, json!(ids).to_string()),
+             WHERE c.project_id = ?1 AND cc.id IN (SELECT value FROM json_each(?2))",
+            (access.project_id(), json!(ids).to_string()),
             |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
         )?;
         let openings = rows
@@ -290,15 +285,14 @@ fn write(
         }
     }
     let mut used = Vec::new();
-    let result = app.write(|tx| {
-        let access = open(tx, actor, slug)?;
+    let result = change(app, actor, slug, |tx, access| {
         let author = actor
             .id()
             .ok_or_else(|| Error::Forbidden("a comment has an author".into()))?;
-        let card = cards::find(tx, &access, card)?;
+        let card = cards::find(tx, access, card)?;
         for image in &stored {
             let FileRef { id, name, .. } =
-                attachments::attach_to_card(tx, app, &access, &card, image)?.file;
+                attachments::attach_to_card(tx, app, access, &card, image)?.file;
             used.push(id.clone());
             let break_ = if body.trim().is_empty() { "" } else { "\n\n" };
             body += &format!("{break_}![{}]({SCHEME}{id})", text_of_link(&name));
@@ -325,9 +319,9 @@ fn write(
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             (&id, &card.id, actor.kind(), author, &body, now),
         )?;
-        index(tx, &access, &id, &body)?;
-        card.record(tx, &access, "commented", json!({ "comment_id": id }))?;
-        mentions::write(tx, &access, &source(&card, &id), "", &body)?;
+        index(tx, access, &id, &body)?;
+        card.record(tx, access, "commented", json!({ "comment_id": id }))?;
+        mentions::write(tx, access, &source(&card, &id), "", &body)?;
         find(tx, &card.id, &id)
     });
     attachments::settle(app, &stored, &result, |_, id| {
@@ -360,9 +354,8 @@ pub fn get_own(
     card: &str,
     comment: &str,
 ) -> Result<(Card, Comment)> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Member)?;
-        find_own(connection, &access, actor, card, comment)
+    app.read(actor, slug, Role::Member, |connection, access| {
+        find_own(connection, access, actor, card, comment)
     })
 }
 
@@ -374,9 +367,8 @@ pub fn edit(
     comment: &str,
     body: String,
 ) -> Result<Comment> {
-    app.write(|tx| {
-        let access = open(tx, actor, slug)?;
-        let (card, comment) = find_own(tx, &access, actor, card, comment)?;
+    change(app, actor, slug, |tx, access| {
+        let (card, comment) = find_own(tx, access, actor, card, comment)?;
         let body = check_body(body)?;
         if body == comment.body {
             return Ok(comment);
@@ -385,15 +377,15 @@ pub fn edit(
             "UPDATE card_comments SET body = ?1, edited_at = ?2 WHERE id = ?3",
             (&body, Timestamp::now(), &comment.id),
         )?;
-        index(tx, &access, &comment.id, &body)?;
+        index(tx, access, &comment.id, &body)?;
         card.record(
             tx,
-            &access,
+            access,
             "comment_edited",
             json!({ "comment_id": comment.id }),
         )?;
         let source = source(&card, &comment.id);
-        mentions::write(tx, &access, &source, &comment.body, &body)?;
+        mentions::write(tx, access, &source, &comment.body, &body)?;
         find(tx, &card.id, &comment.id)
     })
 }

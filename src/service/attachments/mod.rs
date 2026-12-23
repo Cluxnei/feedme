@@ -167,13 +167,11 @@ pub(super) fn of_page(connection: &Connection, page_id: &str) -> Result<Vec<File
 
 const SELECT: &str = "
     SELECT f.id, f.name, f.type, f.size, f.width, f.height, f.thumbnail IS NOT NULL, f.sha256,
-           c.key, p.slug, f.author_kind, f.author_id, coalesce(u.display_name, a.name), f.created_at,
+           c.key, p.slug, f.author_kind, f.author_id, a.name, f.created_at,
            f.marks, f.scan
-    FROM attachments f
+    FROM attachments f JOIN actors a ON a.id = f.author_id
     LEFT JOIN cards c ON c.id = f.card_id
-    LEFT JOIN pages p ON p.id = f.page_id
-    LEFT JOIN users u ON f.author_kind = 'user' AND u.id = f.author_id
-    LEFT JOIN agents a ON f.author_kind = 'agent' AND a.id = f.author_id";
+    LEFT JOIN pages p ON p.id = f.page_id";
 
 fn from_row(row: &Row) -> rusqlite::Result<Attachment> {
     Ok(Attachment {
@@ -203,16 +201,15 @@ fn from_row(row: &Row) -> rusqlite::Result<Attachment> {
 /// The workspace's file with this id. Every way to a file goes through here.
 fn find(connection: &Connection, access: &Access, id: &str) -> Result<Attachment> {
     connection
-        .prepare_cached(&format!("{SELECT} WHERE f.workspace_id = ?1 AND f.id = ?2"))?
-        .query_row((&access.workspace.id, id), from_row)
+        .prepare_cached(&format!("{SELECT} WHERE f.project_id = ?1 AND f.id = ?2"))?
+        .query_row((access.project_id(), id), from_row)
         .optional()?
         .ok_or(Error::NotFound("attachment"))
 }
 
 pub fn get(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<Attachment> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        find(connection, &access, id)
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        find(connection, access, id)
     })
 }
 
@@ -241,22 +238,21 @@ pub fn list(
     owner: Option<&Owner>,
     page: &PageRequest,
 ) -> Result<Page<Attachment>> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
         let (card, wiki_page) = match owner {
             None => (None, None),
-            Some(Owner::Card(card)) => (Some(cards::find(connection, &access, card)?.id), None),
-            Some(Owner::Page(page)) => (None, Some(wiki::find_ref(connection, &access, page)?.id)),
+            Some(Owner::Card(card)) => (Some(cards::find(connection, access, card)?.id), None),
+            Some(Owner::Page(page)) => (None, Some(wiki::find_ref(connection, access, page)?.id)),
         };
         let rows = query_all(
             connection,
             &format!(
-                "{SELECT} WHERE f.workspace_id = ?1 AND (?2 IS NULL OR f.card_id = ?2)
+                "{SELECT} WHERE f.project_id = ?1 AND (?2 IS NULL OR f.card_id = ?2)
                    AND (?3 IS NULL OR f.page_id = ?3) AND (?4 IS NULL OR f.id < ?4)
                  ORDER BY f.id DESC LIMIT ?5"
             ),
             (
-                &access.workspace.id,
+                access.project_id(),
                 card,
                 wiki_page,
                 page.after::<String>()?,
@@ -316,14 +312,19 @@ impl Target {
     }
 }
 
-/// Starts a change, as the board's own do.
-fn open(tx: &WriteTx, actor: &Actor, slug: &str, owner: &Owner) -> Result<(Access, Target)> {
-    let access = match owner {
-        Owner::Card(_) => board::open(tx, actor, slug)?,
-        Owner::Page(_) => Access::require(tx, actor, slug, Role::Member)?,
-    };
-    let target = Target::find(tx, &access, owner)?;
-    Ok((access, target))
+/// Every change starts here, as the board's own do.
+fn change<T>(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    owner: &Owner,
+    f: impl FnOnce(&WriteTx, &Access, &Target) -> Result<T>,
+) -> Result<T> {
+    let change = |tx: &WriteTx, access: &Access| f(tx, access, &Target::find(tx, access, owner)?);
+    match owner {
+        Owner::Card(_) => board::change(app, actor, slug, change),
+        Owner::Page(_) => app.write(actor, slug, Role::Member, change),
+    }
 }
 
 /// In MB, as text for agents: to the tenth above, so that little is not nothing and half is not all.
@@ -355,8 +356,8 @@ pub struct Room {
 
 pub(super) fn room(connection: &Connection, app: &App, access: &Access) -> Result<Room> {
     let sum = |table: &str| -> Result<u64> {
-        let sql = format!("SELECT coalesce(sum(size), 0) FROM {table} WHERE workspace_id = ?1");
-        let sum: i64 = connection.query_row(&sql, [&access.workspace.id], |row| row.get(0))?;
+        let sql = format!("SELECT coalesce(sum(size), 0) FROM {table} WHERE project_id = ?1");
+        let sum: i64 = connection.query_row(&sql, [access.project_id()], |row| row.get(0))?;
         Ok(sum as u64)
     };
     Ok(Room {
@@ -399,10 +400,9 @@ fn check_room(connection: &Connection, app: &App, access: &Access, size: u64) ->
 
 /// Whether a file could be attached now, to say so before it is sent. `size` is 0 if not known.
 pub fn check(app: &App, actor: &Actor, slug: &str, owner: &Owner, size: u64) -> Result<()> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Member)?;
-        Target::find(connection, &access, owner)?;
-        check_room(connection, app, &access, size)
+    app.read(actor, slug, Role::Member, |connection, access| {
+        Target::find(connection, access, owner)?;
+        check_room(connection, app, access, size)
     })
 }
 
@@ -427,7 +427,7 @@ fn store_error(error: StoreError) -> Error {
 
 /// Counts a file that is not taken, and says why. Only for who may attach.
 fn refuse(app: &App, refusal: Refusal, find: Option<&records::Find>) -> Error {
-    let counted = app.write(|tx| {
+    let counted = app.platform_write(|tx| {
         records::refused(tx, &refusal)?;
         find.map_or(Ok(()), |find| records::found(tx, find))
     });
@@ -455,7 +455,7 @@ fn scan(app: &App, actor: &Actor, slug: &str, kind: &str, bytes: &[u8]) -> Resul
         Err(_) if scanner.when_down() == WhenDown::Hold => return Ok(false),
         Err(error) => return Err(Error::ScannerDown(error.into())),
     };
-    let access = app.read(|connection| Access::require(connection, actor, slug, Role::Member))?;
+    let access = app.platform_read(|db| Access::require(db, actor, slug, Role::Member))?;
     let find = records::Find {
         workspace_id: &access.workspace.id,
         attachment_id: None,
@@ -504,7 +504,7 @@ pub(super) fn store<'a>(
     slug: &str,
     upload: &'a Upload,
 ) -> Result<Stored<'a>> {
-    app.read(|connection| Access::require(connection, actor, slug, Role::Member))?;
+    app.platform_read(|db| Access::require(db, actor, slug, Role::Member))?;
     check_kind(app, upload)?;
     let clean = scan(app, actor, slug, upload.kind, &upload.bytes)?;
     let scan = app
@@ -515,12 +515,11 @@ pub(super) fn store<'a>(
         return Err(Error::internal(error));
     }
     let id = new_id();
-    let workspace_id = app.write(|tx| {
-        let access = Access::require(tx, actor, slug, Role::Member)?;
+    let workspace_id = app.write(actor, slug, Role::Member, |tx, access| {
         let size = upload.bytes.len();
-        check_room(tx, app, &access, size as u64)?;
-        cleaning::begin(tx, app, &access.workspace.id, &id, size as i64)?;
-        Ok(access.workspace.id)
+        check_room(tx, app, access, size as u64)?;
+        cleaning::begin(tx, app, access.project_id(), &id, size as i64)?;
+        Ok(access.workspace.id.clone())
     })?;
     let stored = Stored {
         id,
@@ -539,7 +538,7 @@ pub(super) fn store<'a>(
     };
     if let Err(error) = put() {
         // Not deleted here: somebody waits, and the store is what failed.
-        cleaning::give_up(app, &stored.id);
+        cleaning::give_up(app, &stored.workspace_id, &stored.id);
         return Err(store_error(error));
     }
     Ok(stored)
@@ -568,7 +567,7 @@ pub(super) fn settle<T>(
 pub(super) fn take_back<'a>(app: &App, files: impl Iterator<Item = &'a Stored<'a>>) {
     let mut unused = Vec::new();
     for file in files {
-        cleaning::give_up(app, &file.id);
+        cleaning::give_up(app, &file.workspace_id, &file.id);
         unused.push((file.workspace_id.clone(), file.id.clone()));
     }
     if unused.is_empty() {
@@ -609,22 +608,20 @@ pub fn attach(
     owner: &Owner,
     upload: &Upload,
 ) -> Result<Attachment> {
-    let there = app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Member)?;
-        let target = Target::find(connection, &access, owner)?;
+    let there = app.read(actor, slug, Role::Member, |connection, access| {
+        let target = Target::find(connection, access, owner)?;
         if let Some(id) = same(connection, &target, upload)? {
-            return find(connection, &access, &id).map(Some);
+            return find(connection, access, &id).map(Some);
         }
-        check_room(connection, app, &access, upload.bytes.len() as u64)?;
+        check_room(connection, app, access, upload.bytes.len() as u64)?;
         Ok(None)
     })?;
     if let Some(there) = there {
         return Ok(there);
     }
     let stored = store(app, actor, slug, upload)?;
-    let result = app.write(|tx| {
-        let (access, target) = open(tx, actor, slug, owner)?;
-        attach_in(tx, app, &access, &target, &stored)
+    let result = change(app, actor, slug, owner, |tx, access, target| {
+        attach_in(tx, app, access, target, &stored)
     });
     settle(app, &[stored], &result, |attached, id| {
         attached.file.id == id
@@ -678,13 +675,13 @@ fn attach_in(
     let image = upload.image.as_ref();
     let thumbnail = image.and_then(|image| image.thumbnail.as_ref());
     tx.execute(
-        "INSERT INTO attachments (id, workspace_id, card_id, page_id, name, type, size, sha256, width,
+        "INSERT INTO attachments (id, project_id, card_id, page_id, name, type, size, sha256, width,
                                   height, thumbnail, author_kind, author_id, created_at,
                                   marks, checked, scan)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
         rusqlite::params![
             &stored.id,
-            &access.workspace.id,
+            access.project_id(),
             card,
             page,
             &upload.name,
@@ -710,18 +707,20 @@ fn attach_in(
 
 /// Removes the file. Its bytes are deleted later, by `cleaning`.
 pub fn remove(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<()> {
-    app.write(|tx| {
-        let access = Access::require(tx, actor, slug, Role::Member)?;
-        let found = find(tx, &access, id)?;
+    app.write(actor, slug, Role::Member, |tx, access| {
+        let found = find(tx, access, id)?;
         let owner = match (found.card, found.page) {
-            (Some(card), _) => Owner::Card(card),
+            (Some(card), _) => {
+                board::claims::log_expired_in(tx, access.project_id())?;
+                Owner::Card(card)
+            }
             (None, page) => Owner::Page(page.unwrap_or_default()),
         };
-        let (access, target) = open(tx, actor, slug, &owner)?;
+        let target = Target::find(tx, access, &owner)?;
         tx.execute("DELETE FROM attachments WHERE id = ?1", [id])?;
-        cleaning::queue(tx, app, &access.workspace.id, id, found.file.size)?;
-        tx.unindex(&access, "attachment", id)?;
-        target.record(tx, &access, "file_removed", &found.file)
+        cleaning::queue(tx, app, access.project_id(), id, found.file.size)?;
+        tx.unindex(access, "attachment", id)?;
+        target.record(tx, access, "file_removed", &found.file)
     })
 }
 
@@ -755,23 +754,21 @@ pub fn content(
     id: &str,
     range: Option<(u64, u64)>,
 ) -> Result<Vec<u8>> {
-    let key = app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        check_readable(app, &find(connection, &access, id)?.file)?;
-        Ok(key(&access.workspace.id, id))
+    let key = app.read(actor, slug, Role::Viewer, |connection, access| {
+        check_readable(app, &find(connection, access, id)?.file)?;
+        Ok(key(access.project_id(), id))
     })?;
     app.store().get(&key, range).map_err(store_error)
 }
 
 /// The type of the small copy of an image, and where it is.
 fn find_thumbnail(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<(String, String)> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        check_readable(app, &find(connection, &access, id)?.file)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        check_readable(app, &find(connection, access, id)?.file)?;
         let sql = "SELECT thumbnail FROM attachments WHERE id = ?1";
         let kind: Option<String> = connection.query_row(sql, [id], |row| row.get(0))?;
         let kind = kind.ok_or(Error::NotFound("thumbnail"))?;
-        Ok((kind, thumbnail_key(&access.workspace.id, id)))
+        Ok((kind, thumbnail_key(access.project_id(), id)))
     })
 }
 
@@ -808,14 +805,13 @@ pub fn mentioned(
             _ => None,
         })
         .collect();
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
         let rows = query_all(
             connection,
             &format!(
-                "{SELECT} WHERE f.workspace_id = ?1 AND f.id IN (SELECT value FROM json_each(?2))"
+                "{SELECT} WHERE f.project_id = ?1 AND f.id IN (SELECT value FROM json_each(?2))"
             ),
-            (&access.workspace.id, json!(ids).to_string()),
+            (access.project_id(), json!(ids).to_string()),
             from_row,
         )?;
         let files = rows.into_iter().map(|found| found.file);
@@ -854,9 +850,8 @@ mod tests {
         let owner = Owner::Card(cards::create(&app, &ana, "casa", card).unwrap().key);
         let upload = Upload::new("a.txt", b"abc".to_vec()).unwrap();
         let attach = |stored: &Stored| {
-            app.write(|tx| {
-                let (access, target) = open(tx, &ana, "casa", &owner)?;
-                attach_in(tx, &app, &access, &target, stored)
+            change(&app, &ana, "casa", &owner, |tx, access, target| {
+                attach_in(tx, &app, access, target, stored)
             })
         };
 
@@ -872,7 +867,8 @@ mod tests {
         let upload = Upload::new("b.txt", b"abc".to_vec()).unwrap();
         let stored = store(&app, &ana, "casa", &upload).unwrap();
         let sql = "UPDATE unattached_files SET uploading = uploading - 2 * 60 * 60 * 1000";
-        app.write(|tx| Ok(tx.execute(sql, [])?)).unwrap();
+        app.upkeep_write(&stored.workspace_id, |tx| Ok(tx.execute(sql, [])?))
+            .unwrap();
         assert_eq!(cleaning::delete_due(&app, false).unwrap(), 1);
         assert_eq!(attach(&stored).unwrap_err().code(), "conflict");
         assert_eq!(app.store().list(&stored.workspace_id).unwrap().len(), 1);

@@ -5,11 +5,10 @@ mod common;
 use common::{PASSWORD, World};
 use feedme::page::PageRequest;
 use feedme::service::auth::{Credential, authenticate, log_in};
+use feedme::service::board::cards;
 use feedme::service::events::{Filter, NewEvent};
 use feedme::service::search::Entry;
-use feedme::service::{
-    Access, Actor, Role, agents, events, members, search, tokens, users, workspaces,
-};
+use feedme::service::{Actor, Role, agents, events, members, search, tokens, users, workspaces};
 use feedme::{Error, Language, Result};
 use serde_json::json;
 
@@ -247,10 +246,7 @@ fn secrets_are_not_stored() {
     let w = World::new();
     let agent = w.agent("casa", "bot", Role::Member);
     let session = log_in(&w.app, "ana", PASSWORD, "test").unwrap();
-    w.raw()
-        .execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
-        .unwrap();
-    let file = std::fs::read(w.dir.path().join("test.db")).unwrap();
+    let file = common::all_bytes(w.dir.path());
     let stored = |text: &str| file.windows(text.len()).any(|part| part == text.as_bytes());
     // What is meant to be there is, so this looks in the right place.
     assert!(stored(&agent.token[..10]));
@@ -277,9 +273,7 @@ fn resetting_a_password_signs_out() {
 fn expired_sessions_end() {
     let w = World::new();
     let session = Credential::Session(log_in(&w.app, "ana", PASSWORD, "test").unwrap());
-    w.raw()
-        .execute("UPDATE sessions SET expires_at = 1", [])
-        .unwrap();
+    w.execute("UPDATE sessions SET expires_at = 1", []).unwrap();
     assert_eq!(code(authenticate(&w.app, &session)), "unauthenticated");
 }
 
@@ -299,27 +293,41 @@ fn a_workspace_keeps_an_admin() {
 #[test]
 fn a_change_whose_event_fails_is_undone() {
     let w = World::new();
+    w.raw_of("casa")
+        .execute_batch(
+            "CREATE TRIGGER broken BEFORE INSERT ON events WHEN new.subject_type = 'card'
+             BEGIN SELECT RAISE(ABORT, 'broken'); END",
+        )
+        .unwrap();
+    let new = cards::NewCard {
+        title: "Card".into(),
+        ..cards::NewCard::default()
+    };
+    let created = cards::create(&w.app, &w.ana, "casa", new);
+    assert_eq!(code(created), "internal");
+    assert_eq!(w.count("SELECT count(*) FROM cards"), 0);
+    assert_eq!(w.count("SELECT count(*) FROM search_entries"), 0);
+
+    // What the platform decides has its event in a task, which is one with the decision.
     w.raw()
         .execute_batch(
-            "CREATE TRIGGER broken BEFORE INSERT ON events WHEN new.subject_type = 'agent'
-             BEGIN SELECT RAISE(ABORT, 'broken'); END",
+            "CREATE TRIGGER broken BEFORE INSERT ON tasks BEGIN SELECT RAISE(ABORT, 'broken'); END",
         )
         .unwrap();
     let created = agents::create(&w.app, &w.root, "casa", "bot", Role::Member);
     assert_eq!(code(created), "internal");
     assert_eq!(w.count("SELECT count(*) FROM agents"), 0);
-    assert_eq!(w.count("SELECT count(*) FROM search_entries"), 0);
 }
 
 #[test]
 fn an_event_whose_change_fails_is_undone_and_not_announced() {
     let w = World::new();
     let before = w.count("SELECT count(*) FROM events");
-    let mut changes = w.app.changes();
-    let failed: Result<()> = w.app.write(|tx| {
-        let access = Access::require(tx, &w.ana, "casa", Role::Member)?;
+    let casa = workspaces::get(&w.app, &w.ana, "casa").unwrap();
+    let mut changes = w.app.changes(&casa.workspace.id);
+    let failed: Result<()> = w.app.write(&w.ana, "casa", Role::Member, |tx, access| {
         tx.record(
-            &access,
+            access,
             NewEvent {
                 verb: "created",
                 subject_type: "card",
@@ -367,8 +375,8 @@ fn a_change_that_changes_nothing_records_nothing() {
 #[test]
 fn the_log_is_append_only() {
     let w = World::new();
-    assert!(w.raw().execute("UPDATE events SET verb = 'x'", []).is_err());
-    assert!(w.raw().execute("DELETE FROM events", []).is_err());
+    assert!(w.execute("UPDATE events SET verb = 'x'", []).is_err());
+    assert!(w.execute("DELETE FROM events", []).is_err());
 }
 
 #[test]
@@ -376,15 +384,14 @@ fn search_indexes_replaces_and_forgets() {
     let w = World::new();
     let put = |title: &str, body: &str| {
         w.app
-            .write(|tx| {
-                let access = Access::require(tx, &w.ana, "casa", Role::Member)?;
+            .write(&w.ana, "casa", Role::Member, |tx, access| {
                 let entry = Entry {
                     kind: "page",
                     subject_id: "p1",
                     title,
                     body,
                 };
-                tx.index(&access, entry)
+                tx.index(access, entry)
             })
             .unwrap();
     };
@@ -407,9 +414,8 @@ fn search_indexes_replaces_and_forgets() {
     assert_eq!(find("log", None).len(), 1);
 
     w.app
-        .write(|tx| {
-            let access = Access::require(tx, &w.ana, "casa", Role::Member)?;
-            tx.unindex(&access, "page", "p1")
+        .write(&w.ana, "casa", Role::Member, |tx, access| {
+            tx.unindex(access, "page", "p1")
         })
         .unwrap();
     assert!(find("log", None).is_empty());

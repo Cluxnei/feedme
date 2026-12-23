@@ -2,7 +2,7 @@
 
 ## Administering
 
-These work directly on the database, with or without the server running. Passwords are prompted for, or
+These work directly on the databases, with or without the server running. Passwords are prompted for, or
 read from stdin when it is not a terminal; they are never arguments.
 
 ```sh
@@ -43,24 +43,24 @@ process: it shows the sizes as they are now, and the counts that the server save
 those are. The page says when its numbers are from too, for when it stays open. `--json` gives a script all of it.
 
 The counts are kept in memory, and begin again when the server starts. Only the last saved report and one size a day are
-in the database. Statements are shown as the code has them, with `?1` or `:name` where a value goes: what people wrote is
+in `platform.db`. Statements are shown as the code has them, with `?1` or `:name` where a value goes: what people wrote is
 never in the page, the command, the saved report or the log.
 
 What takes the database 200 ms or more (`FEEDME_SLOW_QUERY_MS`) is a warning in the server's log, with the route, MCP
 tool, command or job that ran it. The same statement is logged at most once a minute, with how many more there were:
 
 ```
-WARN slow: SELECT … ms=412 operation="list_cards" file="database" more_since_last_told=3
+WARN slow: SELECT … ms=412 operation="list_cards" file="workspaces/<id>.db" more_since_last_told=3
 ```
 
 | It says | It means | What to do |
 |---|---|---|
 | The disk will be full in *n* days | At the pace of the last weeks, 30 days or fewer are left. It takes three days of sizes to tell | Give it more room, or [delete what else is there](#backups-and-restoring), such as old backups. Attached files may be what grows: `feedme admin usage` has the size of each workspace |
 | The disk is almost full | Less than 500 MB is left. With none, nothing can be saved | The same, today |
-| The write-ahead log does not shrink | Changes go to `feedme.db-wal` first, which starts over at about 4 MB, once nobody reads an older state. At 64 MB, something has been reading all along | Look for another program with the file open: a copy being made, a database viewer. If there is none, restart feedme, which empties it |
+| The write-ahead log does not shrink | Changes to a database go to the `-wal` file beside it first, which starts over at about 4 MB, once nobody reads an older state. At 64 MB, something has been reading all along | Look for another program with the file open: a copy being made, a database viewer. If there is none, restart feedme, which empties it |
 | Changes wait for each other | One is written at a time. One waited a second or more in the last minutes | See "Time to write", and which operation had the worst: that is what the others waited for. An import is slow only while it lasts |
 | A statement became slow | In the last 10 to 20 minutes it took five times its average since the server started, and 20 ms or more | If all did, it is the machine: its disk or processor is busy. If one did, [open an issue](https://github.com/Cluxnei/feedme/issues) with the statement, its numbers and how many cards or pages there are |
-| Much of the file is empty | A quarter or more, over 100 MB. It is used again before the file grows | Nothing, unless the disk needs it. With feedme stopped and as much room free as the file has: `sqlite3 feedme.db VACUUM` |
+| Much of the file is empty | A quarter or more, over 100 MB. It is used again before the file grows | Nothing, unless the disk needs it. With feedme stopped and as much room free as the file has: `sqlite3 <the file> VACUUM`, on `data/platform.db` or the workspace's own |
 
 Of the numbers:
 
@@ -87,7 +87,7 @@ needs attention, first; who is active and how far new agents get; tools and comm
 take, with the clients that call them; and how many cards are done in each workspace. Each number has its change
 against the same time before.
 
-**All of it stays in the instance's own database. feedme sends nothing about its use to its makers or to anybody
+**All of it stays in the instance's own `platform.db`. feedme sends nothing about its use to its makers or to anybody
 else**: there is no telemetry and no check for updates. `--overview false` ([configuration](configuration.md)) stops the
 counting. `admin overview` says so too if it has the same `FEEDME_OVERVIEW` as the server, as it does in the container.
 
@@ -129,7 +129,8 @@ counting. `admin overview` says so too if it has the same `FEEDME_OVERVIEW` as t
 - feedme gives up on a body slower than 64 KB a second. Buffering request bodies in front of it, as nginx does unless
   told not to, spares slow senders of images in comments that.
 - Let bodies of 41 MB in, for the images of a comment: four times `FEEDME_MAX_FILE_MB`, and 1 MB more.
-- `/healthz` answers 200 while the database does.
+- `/healthz` answers 200 while `platform.db` does, once the workspaces used last were opened
+  ([architecture](architecture.md#migrations)). One workspace that does not open does not show there.
 - Every answer says `X-Robots-Tag: noindex`, so search engines leave an instance out. Do not add a `robots.txt` that
   keeps them away: they would never read that, and could still list an address they saw linked.
 
@@ -143,23 +144,113 @@ counting. `admin overview` says so too if it has the same `FEEDME_OVERVIEW` as t
   force, what was saved stays saved: every change is in SQLite's log before it is answered.
 - It is not a Windows service: it lasts as long as its window or the session it runs in. To have it always on, use the
   image on a server, or a task in Task Scheduler that starts it, which stops it by force.
-- Only the user who runs it can read the database's files, on NTFS or ReFS. `feedme admin` has to run as that same user.
-  A database that was copied there has the permissions of its folder instead.
+- Only the user who runs it can read the databases, on NTFS or ReFS. `feedme admin` has to run as that same user.
+  One that was copied there has the permissions of its folder instead.
 - The deploy below is for Linux.
 
 ## Upgrades
 
 A new version applies its migrations when it starts. They only go forward, so back up first; the deploy
-below does. Run one server per database: throttling and live updates live in its memory.
+below does. Run one server per data directory: throttling and live updates live in its memory.
 
-The first start of 1.3 also indexes all texts again for the search, in the background: seconds for thousands of cards.
-Until it is done, what was written before is found as in 1.2. The database file grows by about a third meanwhile, and
-that room is used again by what is written later.
+The data is `platform.db` and a file for each workspace in `workspaces/`, in one directory: that of `FEEDME_DB`, `/data` in
+the image ([what is in which](architecture.md#where-the-data-is)).
 
-Without the deploy below, back up the database first and then the directory `files` beside it. For the database,
-use `sqlite3 feedme.db ".backup copy.db"`, never by copying the file
-while the server runs. If `cp` says that a file in `files` is not there any more, it was an upload on its way, and the
-backup is whole.
+### Backing up by hand
+
+Without the deploy below, back up the databases first and then the directory `files` beside them:
+
+```sh
+feedme admin backup --to /backups/2027-01-31     # a new directory, while the server runs
+cp -r data/files /backups/2027-01-31/            # not needed with files in S3
+```
+
+Never copy the databases while the server runs: a change may still be in the `-wal` beside a file. `backup` takes each
+as it is at one moment, `platform.db` first, and checks it. One workspace whose file is damaged does not stop the
+others: the command names it and exits with 1. If `cp` says that a file in `files` is not there any more, it was an upload on
+its way, and the backup is whole.
+
+To go back to it, stop the server, and:
+
+```sh
+feedme admin restore --from /backups/2027-01-31
+cp -rn /backups/2027-01-31/files data/
+```
+
+`restore` checks the whole backup first, and that nobody has the data open. What was there goes to `data/replaced`. If it is
+killed, run it again: no server starts on half a backup. It takes a database of 1.x too. Everything written since the backup
+is only in `replaced` then, and what was revoked since is valid again: check members, agents and tokens. Delete
+`data/replaced` when you are sure.
+
+To look into a database with `sqlite3`, open the workspace's own. Its name is its id:
+
+```sh
+sqlite3 -readonly data/platform.db "SELECT id, slug, name FROM workspaces"
+sqlite3 -readonly data/workspaces/<id>.db "SELECT key, title FROM cards LIMIT 10"
+```
+
+### From 1.x to 2
+
+2.0.0 keeps each workspace in a file of its own, where 1.x had one database for everything. The first start converts it:
+there is nothing to run and nothing changes for people and agents, whose addresses, sessions, tokens and ids stay.
+
+1. **Try it on a backup**, some day before: `feedme admin split check backup.db`, with the binary of 2.0.0. It makes the whole
+   conversion beside that file, compares every row, prints how many there are, and deletes what it made.
+2. **See that there is room**: three times the size of `feedme.db` free where it is. Otherwise 2.0.0 does not start, and says
+   how much it wants.
+3. **Stop 1.x and start 2.0.0.** It does not convert a database that something else has open. A large one takes a while,
+   some seconds for each 100 MB, and the server listens only afterwards. It also makes the new search index of all texts.
+4. **Look**: `feedme admin status` opens every workspace.
+
+`feedme.db` is then `feedme.v1.db`, as 1.x left it, and a text file has its name. If the conversion is refused or killed, nothing has
+changed: 1.x still starts, and 2.0.0 starts over. What it says:
+
+| | |
+|---|---|
+| *is open in another process* | A server of 1.x still runs, or a `sqlite3` |
+| *it does not know the table …* | Somebody added it, or it is from a later 1.x than this 2.x knows. Move your own table elsewhere, or take a later 2.x |
+| *is there, and feedme did not make it* | A folder of yours has a name that feedme needs beside the database: move it, or give `feedme.db` a folder of its own |
+| *needs … MB free* | On the volume of the database |
+| *the rows of … are not the same* | It was going to lose something, and stopped. Please [report it](https://github.com/Cluxnei/feedme/issues) |
+
+**The way back** to 1.x keeps what was written since. It is to 1.2.0, the last one, whichever 1.x was there before. Stop the
+server, then:
+
+```sh
+feedme admin split undo          # with 2.x, and then start 1.2.0
+```
+
+It writes one database of 1.x as `feedme.db`, compares every row again, and moves what 2.x had to `undone/`. If it is cut short, run it
+again. It refuses if a workspace's file does not open or a server runs. Agents that follow a workspace's events are sent
+the ones since the conversion once more, because 1.x numbers them again. Going back only to what 1.x had, without what was
+written since, is putting `feedme.v1.db` back under its name, with `platform.db` and `workspaces/` moved away.
+
+**With `feedme-ctl`** ([below](#deploying-to-a-server)), install the `bin/` of 2.0.0 first: the one of 1.x copies one database only.
+A 2.0.0 that does not come up is rolled back by itself, with the database from before. The conversion
+has to fit in `FEEDME_HEALTH_TIMEOUT` (60 seconds): that is plenty for a few workspaces, and with many hundreds set it higher in `.env` for this
+deploy. To go back later, in `~/apps/feedme`:
+
+```sh
+docker compose stop feedme
+docker compose run --rm feedme admin split undo
+bin/feedme-ctl deploy --allow-downgrade 1.2.0 <image>@sha256:<digest>
+```
+
+**When you are sure**, `feedme admin split forget` deletes `feedme.v1.db` and `split.tmp`, a copy that the conversion worked on.
+It says what it deletes, and asks. Until then they take twice the size of the old database.
+
+### A workspace that does not open
+
+Its people see that it is not available, its agents get `503 workspace_unavailable`, and everyone else goes on.
+`feedme admin status` says which it is and why, and lists changes that wait for a file: what was decided about members,
+agents or tokens holds already, and only its event, or cards to be released, are late.
+
+- **It is damaged, or gone**: put its file from a backup in its place, `workspaces/<id>.db`, with the server stopped, and delete
+  the `-wal` and `-shm` beside it. Who is in the workspace, and which tokens work, is as it is today: that is in `platform.db`.
+  While a file is gone, `feedme-ctl` makes no backup and deploys nothing: a copy without it would pass for a whole one. One that is
+  damaged is copied as it is.
+- **It is from a later version**: the server is older than one that ran before.
+- **Another process keeps writing to it**: end it. What waits is done by itself.
 
 ## Releasing
 
@@ -649,7 +740,8 @@ when going on could start the previous version on a database it does not know:
   `docker run --rm busybox:1.37 true`.
 - *could not go back to …*: `.env` could not be written. Check `df -h ~` and who owns `~/apps/feedme/.env`.
 
-Both databases are kept, and the next deploy stops too. When the cause is gone, `~/apps/feedme/bin/feedme-ctl
+Whatever moves databases in the volume writes down first what it does, in `moving.json`, and the next command ends it: nothing is
+left between two places. Both databases are kept, and the next deploy stops too. When the cause is gone, `~/apps/feedme/bin/feedme-ctl
 resolve back` finishes the rollback. After a failed *first* deploy there is nothing to go back to: use
 `resolve keep`, which says that the version is not healthy, and deploy a fixed one.
 
@@ -662,10 +754,10 @@ disk if that is why. If the database is damaged, take it out as it is:
 
 ```sh
 cd ~/apps/feedme
-docker compose cp feedme:/data/replaced.db backups/damaged.db
-docker compose cp feedme:/data/replaced.db-wal backups/damaged.db-wal   # "not found" is fine: it may not have one
-ls -l backups/damaged.db*                                               # before removing the original
-docker run --rm --volume feedme_data:/data busybox:1.37 sh -c 'rm -f /data/replaced.db*'
+docker compose cp feedme:/data/replaced.db backups/damaged.db           # a folder, or one database of feedme 1
+docker compose cp feedme:/data/replaced.db-wal backups/damaged.db-wal   # "not found" is fine: a folder has its own
+ls -lR backups/damaged.db*                                              # before removing the original
+docker run --rm --volume feedme_data:/data busybox:1.37 sh -c 'rm -rf /data/replaced.db*'
 ```
 
 ### Backups and restoring
@@ -673,7 +765,9 @@ docker run --rm --volume feedme_data:/data busybox:1.37 sh -c 'rm -f /data/repla
 `~/apps/feedme/backups` keeps the last 7 (`FEEDME_KEEP_BACKUPS`) of each kind: `daily-…`; `deploy-…`, from
 before each deploy; `replaced-…`, a database that a restore or a rollback took out; and `undo-…`, from
 `resolve keep`. Each name has the time in
-UTC and the version that wrote it. Each is a whole SQLite database, gzipped, whose integrity was checked. They
+UTC and the version that wrote it. Each is a `.tar.gz` with all databases, `platform.db` and `workspaces/`, whose integrity was
+checked; one of feedme 1 is a `.db.gz`, a single database, and is restored in the same way: feedme converts it as it starts. If
+the file of a workspace is damaged, the backup has it as it is and says so, and the others are whole. They
 hold password hashes and everything people wrote, but not the [files](#files) that are attached, and they are **on the same disk as the database**: copy them to
 another machine, too.
 
@@ -681,7 +775,7 @@ another machine, too.
 cd ~/apps/feedme
 systemctl list-timers 'feedme-backup@*'      # when it last ran, and when it will
 bin/feedme-ctl backup                         # one now
-bin/feedme-ctl restore backups/daily-20270131T041500Z-1.2.3.db.gz
+bin/feedme-ctl restore backups/daily-20270131T041500Z-2.0.0.tar.gz
 ```
 
 A restore checks the file before it touches anything, stops feedme, swaps the database, and waits for

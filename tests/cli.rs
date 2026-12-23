@@ -74,7 +74,7 @@ impl Server {
     }
 
     fn sql(&self, sql: &str) {
-        self.w.raw().execute(sql, []).unwrap();
+        self.w.execute(sql, []).unwrap();
     }
 
     fn expire_claims(&self) {
@@ -320,9 +320,23 @@ fn the_database_is_its_owners_alone() {
     stdin.write_all(b"a long enough password\n").unwrap();
     assert!(init.wait().unwrap().success());
     let (mut server, _) = serve_file(&database, "127.0.0.1:0");
-    for name in ["feedme.db", "feedme.db-wal", "feedme.db-shm"] {
-        os::assert_private(&database.with_file_name(name));
+    let data = database.parent().unwrap();
+    for name in [
+        "platform.db",
+        "platform.db-wal",
+        "platform.db-shm",
+        "workspaces",
+    ] {
+        // It listens before it writes anything, and SQLite makes these two when it does.
+        eventually(name, || data.join(name).exists());
+        os::assert_private(&data.join(name));
     }
+    let of_workspaces = std::fs::read_dir(data.join("workspaces")).unwrap();
+    let of_workspaces: Vec<_> = of_workspaces.map(|file| file.unwrap().path()).collect();
+    // Those beside it come and go as the server opens and closes it.
+    let databases = of_workspaces.iter();
+    let databases = databases.filter(|file| file.extension().is_some_and(|kind| kind == "db"));
+    assert_eq!(databases.map(|file| os::assert_private(file)).count(), 1);
     server.kill().unwrap();
     server.wait().unwrap();
 }

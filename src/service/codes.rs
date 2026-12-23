@@ -9,7 +9,7 @@ use super::agents::{self, Agent};
 use super::tokens::{self, CreatedToken, Ended};
 use super::workspaces::Workspace;
 use super::{auth, connect, suspensions, throttle};
-use crate::db::WriteTx;
+use crate::db::PlatformTx;
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 
@@ -28,7 +28,7 @@ pub struct Code {
 }
 
 pub fn create(app: &App, actor: &Actor, slug: &str, agent: &str) -> Result<Code> {
-    app.write(|tx| {
+    app.platform_write(|tx| {
         let access = Access::require(tx, actor, slug, Role::Admin)?;
         let agent = agents::find_active(tx, &access, agent)?;
         // Here, to an admin, and not to whoever has a code: a suspension ends the codes there are, and
@@ -39,7 +39,7 @@ pub fn create(app: &App, actor: &Actor, slug: &str, agent: &str) -> Result<Code>
 }
 
 /// `create`, for who has checked that the actor is an admin.
-pub(super) fn insert(tx: &WriteTx, access: &Access, agent: &Agent) -> Result<Code> {
+pub(super) fn insert(tx: &PlatformTx, access: &Access, agent: &Agent) -> Result<Code> {
     let now = Timestamp::now();
     tx.execute("DELETE FROM agent_codes WHERE expires_at <= ?1", [now])?;
     let code = Code {
@@ -69,7 +69,7 @@ pub(super) fn insert(tx: &WriteTx, access: &Access, agent: &Agent) -> Result<Cod
 /// those that they or their agents made, and those for them. In one workspace, or in all of them. Coming
 /// back, or being reinstated, does not bring them back.
 pub(super) fn end_of(
-    tx: &WriteTx,
+    tx: &PlatformTx,
     kind: suspensions::Kind,
     id: &str,
     workspace: Option<&Workspace>,
@@ -97,7 +97,7 @@ pub fn exchange(app: &App, code: &str, client: &str) -> Result<CreatedToken> {
     app.code_throttle()
         .count(&network, ATTEMPTS)
         .inspect_err(|_| app.usage().failed_login(None, client, true))?;
-    let token = app.write(|tx| {
+    let token = app.platform_write(|tx| {
         let found: Option<(String, String, String, String)> = tx
             .query_row(
                 "DELETE FROM agent_codes WHERE code_hash = ?1 AND expires_at > ?2

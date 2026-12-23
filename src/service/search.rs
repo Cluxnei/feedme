@@ -5,7 +5,6 @@
 //! too, from the text as it was written.
 
 use std::ops::Range;
-use std::time::Duration;
 
 use pulldown_cmark::{BrokenLink, CodeBlockKind, Event, LinkType, Parser, Tag, TagEnd};
 use rusqlite::{Connection, named_params};
@@ -38,15 +37,15 @@ impl WriteTx<'_> {
     pub fn index(&self, access: &Access, entry: Entry) -> Result<()> {
         let id: i64 = self
             .prepare_cached(
-                "INSERT INTO search_entries (workspace_id, kind, subject_id, title, body, updated_at)
+                "INSERT INTO search_entries (project_id, kind, subject_id, title, body, updated_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                 ON CONFLICT (workspace_id, kind, subject_id) DO UPDATE
+                 ON CONFLICT (project_id, kind, subject_id) DO UPDATE
                  SET title = excluded.title, body = excluded.body, updated_at = excluded.updated_at
                  RETURNING id",
             )?
             .query_row(
                 (
-                    &access.workspace.id,
+                    access.project_id(),
                     entry.kind,
                     entry.subject_id,
                     entry.title,
@@ -55,16 +54,14 @@ impl WriteTx<'_> {
                 ),
                 |row| row.get(0),
             )?;
-        self.prepare_cached("DELETE FROM search_pending WHERE id = ?1")?
-            .execute([id])?;
         Words::of(entry.title, entry.body).keep(self, id)
     }
 
     pub fn unindex(&self, access: &Access, kind: &str, subject_id: &str) -> Result<()> {
         // A trigger takes its words out.
         self.execute(
-            "DELETE FROM search_entries WHERE workspace_id = ?1 AND kind = ?2 AND subject_id = ?3",
-            (&access.workspace.id, kind, subject_id),
+            "DELETE FROM search_entries WHERE project_id = ?1 AND kind = ?2 AND subject_id = ?3",
+            (access.project_id(), kind, subject_id),
         )?;
         Ok(())
     }
@@ -96,65 +93,19 @@ impl Words {
     }
 }
 
-// ---- The entries from before search_words ----
+// ---- A whole file ----
 
-/// How much is indexed at a time, in entries and in bytes of text, and how long others then have to write.
-const BATCH: usize = 100;
-const BATCH_BYTES: usize = 32 * 1024;
-const PAUSE: Duration = Duration::from_millis(10);
-
-/// Indexes the entries of `search_pending`, then empties the index of before. It makes their words without keeping
-/// anyone from writing, writes little by little, and leaves an entry that changed meanwhile to `index`. What a stopped
-/// server left undone is still pending.
-pub fn catch_up(app: &App) -> Result<()> {
-    loop {
-        let batch = app.read(next_pending)?;
-        if batch.is_empty() {
-            break;
-        }
-        app.write(|tx| {
-            let mut done = tx.prepare_cached("DELETE FROM search_pending WHERE id = ?1")?;
-            for (id, words) in &batch {
-                if done.execute([id])? == 1 {
-                    words.keep(tx, *id)?;
-                }
-            }
-            Ok(())
-        })?;
-        std::thread::sleep(PAUSE);
-    }
-    let emptied = app.read(|connection| {
-        let sql = "SELECT NOT EXISTS (SELECT 1 FROM search_fts_docsize)";
-        Ok(connection.query_row(sql, [], |row| row.get(0))?)
-    })?;
-    if emptied {
-        return Ok(());
-    }
-    app.write(|tx| {
-        tx.execute(
-            "INSERT INTO search_fts (search_fts) VALUES ('delete-all')",
-            [],
-        )?;
-        Ok(())
-    })
-}
-
-fn next_pending(connection: &Connection) -> Result<Vec<(i64, Words)>> {
-    let mut statement = connection.prepare_cached(
-        "SELECT s.id, s.title, s.body FROM search_pending p JOIN search_entries s ON s.id = p.id
-         ORDER BY p.id",
-    )?;
+/// Puts the words of every entry in `search_words`: for a workspace's file that is being made from a database of 1.x.
+pub(crate) fn index_all(connection: &Connection) -> Result<()> {
+    // Row by row, so that not all texts are in memory at once.
+    let mut statement =
+        connection.prepare("SELECT id, title, body FROM search_entries ORDER BY id")?;
     let mut rows = statement.query([])?;
-    let (mut batch, mut bytes) = (Vec::new(), 0);
-    while batch.len() < BATCH
-        && bytes < BATCH_BYTES
-        && let Some(row) = rows.next()?
-    {
+    while let Some(row) = rows.next()? {
         let (title, body): (String, String) = (row.get(1)?, row.get(2)?);
-        bytes += title.len() + body.len();
-        batch.push((row.get(0)?, Words::of(&title, &body)));
+        Words::of(&title, &body).keep(connection, row.get(0)?)?;
     }
-    Ok(batch)
+    Ok(())
 }
 
 // ---- Words ----
@@ -670,8 +621,6 @@ pub(super) struct Query {
     phrases: Vec<Phrase>,
     /// What `search_words` is asked.
     pub words: String,
-    /// What the index of before is asked for the entries that are still pending.
-    pub former: String,
 }
 
 /// Where a phrase is in a text.
@@ -731,7 +680,6 @@ impl Query {
         let words: Vec<String> = phrases.iter().map(phrase).collect();
         Some(Self {
             words: words.join(" "),
-            former: former(query),
             phrases,
             folded,
         })
@@ -777,39 +725,18 @@ impl Query {
     }
 }
 
-/// The query for `search_fts`, which splits and folds words itself.
-fn former(query: &str) -> String {
-    let words: Vec<String> = query
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .take(MAX_PHRASES)
-        .map(|word| format!("\"{word}\""))
-        .collect();
-    match words.is_empty() {
-        true => "\"\"".into(),
-        false => words.join(" ") + "*",
-    }
-}
-
-/// The entries of all workspaces where every phrase is, by `Query::words` and `Query::former`. The unary + keeps SQLite
-/// from asking the index of before once for each pending entry, which takes seconds.
-pub(super) const MATCHING: &str = "
-    SELECT rowid AS id FROM search_words WHERE search_words MATCH :words
-    UNION ALL
-    SELECT rowid FROM search_fts
-    WHERE search_fts MATCH :former AND +rowid IN (SELECT id FROM search_pending)";
+/// The entries where every phrase is, by `Query::words`.
+pub(super) const MATCHING: &str =
+    "SELECT rowid AS id FROM search_words WHERE search_words MATCH :words";
 
 const SEARCH: &str = "WITH matches (id, rank) AS MATERIALIZED (
          SELECT rowid, bm25(search_words, 8.0, 1.0, 1.0) FROM search_words WHERE search_words MATCH :words
-         UNION ALL
-         SELECT rowid, bm25(search_fts, 8.0, 1.0) FROM search_fts
-         WHERE search_fts MATCH :former AND +rowid IN (SELECT id FROM search_pending)
      ), found AS (
          SELECT m.id, m.rank, s.updated_at, iif(cc.id IS NULL, s.kind, 'card') AS kind,
                 coalesce(cc.card_id, s.subject_id) AS subject_id
          FROM matches m JOIN search_entries s ON s.id = m.id
          LEFT JOIN card_comments cc ON s.kind = 'comment' AND cc.id = s.subject_id
-         WHERE s.workspace_id = :workspace
+         WHERE s.project_id = :project
      ), best AS (
          SELECT *, row_number() OVER (PARTITION BY kind, subject_id ORDER BY rank, id) AS n
          FROM found WHERE :kind IS NULL OR kind = :kind
@@ -823,7 +750,7 @@ const SEARCH: &str = "WITH matches (id, rank) AS MATERIALIZED (
             max(p.updated_at, s.updated_at),
             (SELECT slug FROM pages WHERE p.kind = 'page' AND id = p.subject_id)
      FROM page p JOIN search_entries s
-       ON s.workspace_id = :workspace AND s.kind = p.kind AND s.subject_id = p.subject_id
+       ON s.project_id = :project AND s.kind = p.kind AND s.subject_id = p.subject_id
      ORDER BY p.rank, p.id";
 
 /// Best match first. A query with no words finds nothing. Of a card and its comments, only the one that
@@ -836,8 +763,7 @@ pub fn search(
     kind: Option<&str>,
     page: &PageRequest,
 ) -> Result<Page<Hit>> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
         // Ranks are not stable keys, so this cursor is an offset.
         let offset = page.after::<u32>()?.unwrap_or(0);
         let rows = match Query::new(query) {
@@ -847,8 +773,7 @@ pub fn search(
                 SEARCH,
                 named_params! {
                     ":words": asked.words,
-                    ":former": asked.former,
-                    ":workspace": access.workspace.id,
+                    ":project": access.project_id(),
                     ":kind": kind,
                     ":limit": page.fetch(),
                     ":offset": offset,
@@ -883,16 +808,6 @@ mod tests {
         assert!(page < text, "{plan}");
     }
 
-    #[test]
-    fn the_index_of_before_is_asked_once() {
-        for sql in [SEARCH, MATCHING] {
-            let plan = plan_of(sql);
-            // With `:=M` it is asked again for each rowid.
-            let once = "SCAN search_fts VIRTUAL TABLE INDEX 0:M";
-            assert!(plan.contains(once), "{plan}");
-        }
-    }
-
     fn words(query: &str) -> Option<String> {
         Query::new(query).map(|query| query.words)
     }
@@ -913,7 +828,6 @@ mod tests {
         ] {
             assert_eq!(words(query).as_deref(), asked, "{query}");
         }
-        assert_eq!(former("a-b"), r#""a" "b"*"#);
         // However much somebody pastes.
         assert!(words(&"京都".repeat(10_000)).unwrap().len() < 1_100);
         assert_eq!(words(&"a ".repeat(10_000)).unwrap(), r#""a"*"#);

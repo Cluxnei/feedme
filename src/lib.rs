@@ -6,6 +6,7 @@
 
 pub mod api;
 pub mod app;
+pub mod backup;
 pub mod cli;
 pub mod db;
 pub mod error;
@@ -17,6 +18,7 @@ pub mod operation;
 mod os;
 pub mod page;
 pub mod service;
+pub mod split;
 pub mod store;
 mod texts;
 pub mod time;

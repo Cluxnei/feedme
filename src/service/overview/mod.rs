@@ -1,5 +1,5 @@
 //! How agents use the instance, for its admins: which tools and commands, how they end and how long they
-//! take, from which clients, and what comes of it on the boards. Counts only, and only in this database:
+//! take, from which clients, and what comes of it on the boards. Counts only, and only in platform.db:
 //! nothing of it is ever sent to anybody.
 //!
 //! - `Counting` keeps the calls of the last minute in memory, as `usage` does, and `flush` adds them to the
@@ -23,7 +23,7 @@ pub use report::{
 pub use work::{BATCH, tally, tidy, today};
 
 use crate::Result;
-use crate::db::WriteTx;
+use rusqlite::Connection;
 
 /// How long what has an agent's id is kept, as in `usage`.
 pub const AGENT_DAYS_KEPT: i64 = super::usage::DAYS_KEPT;
@@ -41,7 +41,7 @@ pub enum Whose<'a> {
 
 /// Deletes whatever here has the id of a workspace, its agents' included, or of an agent. For whoever
 /// deletes one: call it in the same transaction. What is left names nobody.
-pub fn forget(tx: &WriteTx, whose: Whose) -> Result<()> {
+pub fn forget(tx: &Connection, whose: Whose) -> Result<()> {
     let (column, id, tables): (_, _, &[&str]) = match whose {
         Whose::Agent(id) => ("agent_id", id, &OF_AGENTS),
         Whose::Workspace(id) => ("workspace_id", id, &OF_WORKSPACES),
@@ -78,7 +78,7 @@ mod tests {
             let sql = "SELECT m.name FROM sqlite_schema m JOIN pragma_table_info(m.name) c
                        WHERE m.type = 'table' AND m.name LIKE 'overview\\_%' ESCAPE '\\' AND c.name = ?1
                        ORDER BY 1";
-            app.read(|db| query_all(db, sql, [column], |row| row.get(0)))
+            app.platform_read(|db| query_all(db, sql, [column], |row| row.get(0)))
                 .unwrap()
         };
         let sorted = |tables: &[&str]| {
@@ -89,7 +89,7 @@ mod tests {
         assert_eq!(with("agent_id"), sorted(&OF_AGENTS));
         assert_eq!(with("workspace_id"), sorted(&OF_WORKSPACES));
         for whose in [Whose::Agent("a"), Whose::Workspace("w")] {
-            app.write(|tx| forget(tx, whose)).unwrap();
+            app.platform_write(|tx| forget(tx, whose)).unwrap();
         }
     }
 }

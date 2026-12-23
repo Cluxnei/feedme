@@ -18,7 +18,9 @@ pub fn config_file(home: &Path) -> PathBuf {
 }
 
 fn mode(path: &Path) -> u32 {
-    path.metadata().unwrap().permissions().mode() & 0o777
+    let about = path.metadata();
+    let about = about.unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    about.permissions().mode() & 0o777
 }
 
 #[track_caller]

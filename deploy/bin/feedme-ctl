@@ -70,13 +70,20 @@ older() {
 
 # --- Docker ------------------------------------------------------------------------------------------
 
-compose() { docker compose --project-directory "$PWD" --env-file .env -f compose.yaml "$@"; }
+# No command of ours reads the standard input but where it says so: it may be the script that called.
+compose() { docker compose --project-directory "$PWD" --env-file .env -f compose.yaml "$@" </dev/null; }
 
 has_data() { docker volume inspect "${FEEDME_PROJECT}_data" >/dev/null 2>&1; }
 
 # sqlite-tool.py on the data volume. No log driver: a backup goes through stdout, and Docker would
 # write it to the disk a second time.
 tool() {
+    case $1 in
+        receive | send | receive-files) run_tool "$@" ;;
+        *) run_tool "$@" </dev/null ;;
+    esac
+}
+run_tool() {
     docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
         --memory 256m --pids-limit 32 --log-driver none --user 65532:65532 \
         --env "MIN_FREE_MB=$FEEDME_MIN_FREE_MB" --volume "${FEEDME_PROJECT}_data:/data" \
@@ -168,13 +175,15 @@ remove_old_images() {
 
 # --- Backups -----------------------------------------------------------------------------------------
 
-# backup_database <kind> [database]: into backups/, keeping the newest of each kind.
+# backup_database <kind> [database]: into backups/, keeping the newest of each kind. One file for all databases:
+# a .tar.gz, or a .db.gz of feedme 1.
 backup_database() {
-    local kind=$1 file
+    local kind=$1 file form
+    form=$(tool kind "${2:-feedme.db}") || return 1
     mkdir -p backups
     rm -f backups/*.part
     # The names are in seconds: one taken within the same second waits for its own, and replaces nothing.
-    while file=backups/$kind-$(date -u +%Y%m%dT%H%M%SZ)-${FEEDME_VERSION:-unknown}.db.gz && [ -e "$file" ]; do
+    while file=backups/$kind-$(date -u +%Y%m%dT%H%M%SZ)-${FEEDME_VERSION:-unknown}.$form.gz && [ -e "$file" ]; do
         sleep 0.2
     done
     # The tool checks the copy's integrity; gzip's checksum, that all of it arrived.
@@ -184,7 +193,7 @@ backup_database() {
     fi
     mv -- "$file.part" "$file" || return 1
     say "backup: $file"
-    find backups -maxdepth 1 -name "$kind-*.db.gz" | sort -r | tail -n "+$((FEEDME_KEEP_BACKUPS + 1))" |
+    find backups -maxdepth 1 -name "$kind-*.gz" | sort -r | tail -n "+$((FEEDME_KEEP_BACKUPS + 1))" |
         while read -r file; do rm -f -- "$file"; done
 }
 
@@ -322,7 +331,7 @@ roll_back() {
         after=$(tool migrations feedme.db) || after=unreadable
         if [ "$before" = "$after" ]; then
             tool remove undo.db || true
-        elif tool swap undo.db; then
+        elif tool swap undo.db || tool finish; then
             say "it had migrated the database: put back the copy from before"
             archive_replaced
         else
@@ -464,14 +473,13 @@ deploy() {
 # --- Restore -----------------------------------------------------------------------------------------
 
 restore() {
-    local file=$1 current unknown
+    local file=$1 unknown
     finish_interrupted
     [ -n "$FEEDME_IMAGE" ] || die "deploy a version first: the one in the backup's name, or a later one"
     clear_replaced
     tool receive <"$file" || die "this backup is not usable: nothing was changed"
     # A version does not know what a later one did to the database. An unreadable database cannot say.
-    if current=$(tool migrations feedme.db); then
-        unknown=$(comm -13 <(sort <<<"$current") <(tool migrations incoming.db | sort))
+    if unknown=$(tool unknown incoming.db); then
         if [ -n "$unknown" ]; then
             tool remove incoming.db
             die "this backup is from a later version than the one running: deploy that one first"
@@ -480,7 +488,10 @@ restore() {
     # Before feedme stops: they are only added, and the running database does not know of them.
     restore_files incoming.db || die "the files of this backup could not be put back: the database is as it was"
     compose stop feedme || die "feedme does not stop: nothing was changed"
-    if ! tool swap incoming.db; then
+    # What is stopped half way is ended by whatever asks next. If it is not to be done at all, it was undone.
+    if ! tool swap incoming.db && ! tool finish; then
+        # Never on nothing: feedme would begin anew there.
+        database_exists feedme.db || die "the backup could not be put in place, and feedme is stopped: it needs a person"
         start || true
         die "the backup could not be put in place: the database is as it was"
     fi
@@ -493,7 +504,7 @@ restore() {
     say "feedme is not healthy on this backup: putting the database back"
     compose logs --no-color --tail 100 feedme 2>&1 | sed 's/^/  | /' || true
     compose stop feedme || true
-    tool unswap || say "THE DATABASE COULD NOT BE PUT BACK: it is replaced.db in the volume"
+    tool unswap || tool finish || say "THE DATABASE COULD NOT BE PUT BACK: it is replaced.db in the volume"
     start || true
     wait_healthy "$FEEDME_IMAGE" || say "FEEDME IS NOT HEALTHY EITHER WAY: it needs a person"
     return 1

@@ -15,8 +15,8 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use common::{PASSWORD, config, text};
+use feedme::db::Home;
 use feedme::service::board::comments;
-use feedme::service::search;
 use feedme::service::usage::Limits;
 use feedme::service::{Actor, Role, agents, auth, members, tokens, users, workspaces};
 use feedme::{App, Config, Error, Language, http};
@@ -131,16 +131,20 @@ fn rows(db: &Connection, table: &str, columns: &[String]) -> Rows {
     rows.unwrap().map(Result::unwrap).collect()
 }
 
-fn assert_sound(db: &Connection, name: &str) {
+/// `index` is its search index, if it has one: `search_fts` of 1.x, or `search_words`.
+fn assert_sound(db: &Connection, name: &str, index: Option<&str>) {
     let problems: String = db
         .query_row("PRAGMA integrity_check", [], |row| row.get(0))
         .unwrap();
     assert_eq!(problems, "ok", "{name}: integrity_check");
     let mut orphans = db.prepare("PRAGMA foreign_key_check").unwrap();
     assert!(!orphans.exists([]).unwrap(), "{name}: foreign_key_check");
+    let Some(index) = index else {
+        return;
+    };
     // The index is whole. That it finds what it did is asked below.
     db.execute(
-        "INSERT INTO search_words (search_words, rank) VALUES ('integrity-check', 1)",
+        &format!("INSERT INTO {index} ({index}, rank) VALUES ('integrity-check', 1)"),
         [],
     )
     .unwrap_or_else(|e| panic!("{name}: the search index: {e}"));
@@ -152,6 +156,36 @@ const CHANGED_ON_PURPOSE: &[(&str, &str)] = &[
     // before are made again below, and find the same.
     ("search_entries", "body"),
 ];
+
+/// The rows of a table of 1.x wherever 2.x has them, as 1.x had them. Not by asking src/split, which says so itself.
+fn rows_now(folder: &Path, table: &str, columns: &[String]) -> Rows {
+    let mut found = Rows::new();
+    for file in common::databases(folder) {
+        let db = Connection::open(file).unwrap();
+        let there = tables(&db);
+        let of_accounts = table == "events" && there.contains_key("account_events");
+        let name = if of_accounts { "account_events" } else { table };
+        let Some(now) = there.get(name) else {
+            continue;
+        };
+        let renamed = |column: &String| match column.as_str() {
+            "workspace_id" if of_accounts => "NULL".to_owned(),
+            "workspace_id" if !now.contains(column) => "project_id".to_owned(),
+            _ => column.clone(),
+        };
+        let columns: Vec<String> = columns.iter().map(renamed).collect();
+        found.extend(rows(&db, name, &columns));
+    }
+    found
+}
+
+/// Whether two lists have the same rows as often, whatever their order.
+fn assert_same_rows(mut is: Rows, was: &Rows, what: &str) {
+    let mut was = was.clone();
+    is.sort_by_cached_key(|row| format!("{row:?}"));
+    was.sort_by_cached_key(|row| format!("{row:?}"));
+    assert_eq!(is, was, "{what}");
+}
 
 /// Only a migration fills these, and the server empties them as soon as it runs: no release leaves a row in them.
 const EMPTIED_BY_THE_SERVER: &[&str] = &["card_mentions_pending", "search_pending"];
@@ -178,23 +212,41 @@ fn a_database_of_every_release_is_upgraded_with_everything_in_it() {
             .collect();
         drop(old);
 
-        // Twice: starting again changes nothing, nor does what the server then does with the index.
-        for start in 0..2 {
-            let app = App::open(config.clone()).unwrap_or_else(|e| panic!("{name}: {e:?}"));
-            if start == 1 {
-                search::catch_up(&app).unwrap();
+        // Twice: starting again changes nothing.
+        for _ in 0..2 {
+            drop(App::open(config.clone()).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+            for (n, file) in common::databases(dir.path()).iter().enumerate() {
+                assert_sound(
+                    &Connection::open(file).unwrap(),
+                    name,
+                    (n > 0).then_some("search_words"),
+                );
             }
-            drop(app);
-            let new = Connection::open(&config.database).unwrap();
-            assert_sound(&new, name);
             for (table, columns, was) in &before {
-                let is = rows(&new, table, columns);
-                // A migration adds its own name, and may add entries to the index.
-                if matches!(table.as_str(), "schema_migrations" | "search_entries") {
-                    assert!(was.iter().all(|row| is.contains(row)), "{name}: {table}");
-                } else {
-                    assert_eq!(&is, was, "{name}: {table}");
+                let is = rows_now(dir.path(), table, columns);
+                match table.as_str() {
+                    // Of the database of 1.x, which is looked at below.
+                    "schema_migrations" => {}
+                    // A migration may add entries to the index.
+                    "search_entries" => {
+                        assert!(was.iter().all(|row| is.contains(row)), "{name}: {table}");
+                    }
+                    _ => assert_same_rows(is, was, &format!("{name}: {table}")),
                 }
+            }
+        }
+
+        // And back: the last 1.x has all of it again.
+        feedme::split::undo(&Home::new(&config.database)).unwrap();
+        let back = Connection::open(&config.database).unwrap();
+        assert_sound(&back, name, Some("search_fts"));
+        for (table, columns, was) in &before {
+            let is = rows(&back, table, columns);
+            // A migration adds its own name, and may add entries to the index.
+            if matches!(table.as_str(), "schema_migrations" | "search_entries") {
+                assert!(was.iter().all(|row| is.contains(row)), "{name}: {table}");
+            } else {
+                assert_eq!(&is, was, "{name}: {table}");
             }
         }
     }
@@ -403,11 +455,7 @@ fn pattern(entry: &Value) -> String {
 
 #[tokio::test]
 async fn every_release_s_agents_and_people_find_their_work_after_an_upgrade() {
-    // Right after it, and once the server has indexed every text again.
-    for (release, indexed) in releases()
-        .iter()
-        .flat_map(|release| [(release, false), (release, true)])
-    {
+    for release in releases() {
         let name = &release.name;
         let dir = tempfile::tempdir().unwrap();
         let config = release.put(&dir);
@@ -417,9 +465,6 @@ async fn every_release_s_agents_and_people_find_their_work_after_an_upgrade() {
             .execute("UPDATE card_claims SET expires_at = 4102444800000", [])
             .unwrap();
         let app = App::open(config).unwrap();
-        if indexed {
-            search::catch_up(&app).unwrap();
-        }
         let router = http::router(app.clone());
 
         let mut comparison = Comparison::default();

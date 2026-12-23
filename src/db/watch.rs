@@ -22,7 +22,7 @@ use crate::operation::{self, Operation};
 use crate::time::Timestamp;
 
 /// Memory bounds, of a file and of all of them. Our code has some three hundred statements, each about 1.5 KB
-/// here, and a file for each workspace is to come: what is past these is counted together.
+/// here, and there is a file for each workspace: what is past these is counted together.
 const MAX_STATEMENTS: usize = 600;
 const MAX_STATEMENTS_IN_ALL: usize = 4000;
 const MAX_FILES: usize = 100;
@@ -523,6 +523,15 @@ impl Watches {
             Arc::new(Watch::new(name, self.settings.slow, in_all))
         });
         Some(Arc::clone(watch))
+    }
+
+    /// Lets go of the numbers of a file that is gone.
+    pub fn forget(&self, name: &str) {
+        let gone = lock(&self.files).remove(name);
+        if let Some(gone) = gone {
+            self.statements
+                .fetch_sub(lock(&gone.statements).len(), Relaxed);
+        }
     }
 
     fn all(&self) -> Vec<Arc<Watch>> {

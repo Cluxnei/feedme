@@ -95,14 +95,14 @@ impl IntoResponse for ApiError {
         let mut response = error_response(status, error.code(), &error.to_string(), details);
         response.extensions_mut().insert(error.reason());
         let headers = response.headers_mut();
-        match error {
-            Error::Unauthenticated | Error::NoToken | Error::TokenRefused => {
-                headers.insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
-            }
-            Error::RateLimited { retry_after } => {
-                headers.insert(header::RETRY_AFTER, retry_after.into());
-            }
-            _ => {}
+        if matches!(
+            error,
+            Error::Unauthenticated | Error::NoToken | Error::TokenRefused
+        ) {
+            headers.insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        }
+        if let Some(seconds) = error.retry_after() {
+            headers.insert(header::RETRY_AFTER, seconds.into());
         }
         response
     }

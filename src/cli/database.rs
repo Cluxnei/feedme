@@ -35,11 +35,18 @@ pub fn show(report: &Report, json: bool) -> anyhow::Result<()> {
         println!("  nothing that asks for anything");
     }
     for warning in &report.warnings {
-        println!("  - {}", words(warning));
+        let file = warning
+            .file()
+            .map_or(String::new(), |file| format!(" ({file})"));
+        println!("  - {}{file}", words(warning));
     }
     for file in &report.files {
         let facts = &file.facts;
-        println!("\n{}:", file.name);
+        let of = file
+            .workspace
+            .as_ref()
+            .map(|slug| format!(", of the workspace {slug}"));
+        println!("\n{}{}:", file.name, of.unwrap_or_default());
         println!(
             "  size {}, of which {} empty",
             size(facts.bytes),

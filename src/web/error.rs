@@ -44,19 +44,14 @@ impl IntoResponse for WebError {
             tracing::error!("{cause:#}");
         }
         let status = StatusCode::from_u16(error.status()).expect("a valid status");
-        let retry_after = match error {
-            Error::RateLimited { retry_after } => Some(retry_after),
-            _ => None,
+        let retry_after = error.retry_after();
+        let failure = match error {
+            Error::Suspended(notice) => Failure::Suspended(notice),
+            Error::Withheld(why) => Failure::Withheld(why),
+            Error::WorkspaceBusy | Error::WorkspaceUnavailable(_) => Failure::Workspace,
+            _ => Failure::Other,
         };
-        let withheld = match &error {
-            Error::Withheld(why) => Some(*why),
-            _ => None,
-        };
-        let notice = match error {
-            Error::Suspended(notice) => Some(notice),
-            _ => None,
-        };
-        let mut response = (status, Extension(Failure(notice, withheld))).into_response();
+        let mut response = (status, Extension(failure)).into_response();
         if let Some(seconds) = retry_after {
             let headers = response.headers_mut();
             headers.insert(header::RETRY_AFTER, seconds.into());
@@ -65,10 +60,16 @@ impl IntoResponse for WebError {
     }
 }
 
-/// Marks an answer that `pages` has yet to give a body. With the notice for who is suspended, or why a file
-/// cannot be had.
+/// Marks an answer that `pages` has yet to give a body, where its status does not say it all.
 #[derive(Clone)]
-struct Failure(Option<Box<Notice>>, Option<Withheld>);
+enum Failure {
+    Suspended(Box<Notice>),
+    /// Why a file cannot be had.
+    Withheld(Withheld),
+    /// This workspace is busy or does not open, and the others do.
+    Workspace,
+    Other,
+}
 
 /// Writes the error pages: only here is the reader's language known. The refusals of axum itself,
 /// such as a query that does not parse, come as plain text or as nothing, and get a page too.
@@ -86,8 +87,9 @@ pub async fn pages(lang: Language, request: Request, next: Next) -> Response {
     parts.headers.remove(header::CONTENT_LENGTH);
     parts.headers.remove(header::CONTENT_TYPE);
     let page = match failure {
-        Some(Failure(Some(notice), _)) => suspended_page(lang, &notice),
-        Some(Failure(None, Some(why))) => withheld_page(lang, why),
+        Some(Failure::Suspended(notice)) => suspended_page(lang, &notice),
+        Some(Failure::Withheld(why)) => withheld_page(lang, why),
+        Some(Failure::Workspace) => workspace_page(lang),
         _ => page(lang, parts.status),
     };
     (parts, page).into_response()
@@ -106,6 +108,12 @@ fn suspended_page(lang: Language, notice: &Notice) -> Html {
         Document::new(lang, say!(lang, error::suspended)),
         html! { main.single { (suspended(lang, &shown)) } },
     )
+}
+
+fn workspace_page(lang: Language) -> Html {
+    let title = say!(lang, error::workspace_not_available);
+    let text = say!(lang, error::what_is_in_it_is_not_lost);
+    message_page(lang, title, text)
 }
 
 fn withheld_page(lang: Language, why: Withheld) -> Html {

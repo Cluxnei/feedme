@@ -82,7 +82,10 @@ async fn board(w: &World, token: &str) -> StatusCode {
 #[tokio::test]
 async fn an_instance_is_set_up_from_nothing() {
     let w = World::new();
-    let database = w.dir.path().join("new.db");
+    // An instance is a folder.
+    let folder = w.dir.path().join("new");
+    std::fs::create_dir(&folder).unwrap();
+    let database = folder.join("feedme.db");
     let database = database.to_str().unwrap();
     let init = [
         "--db",
@@ -347,7 +350,7 @@ async fn a_report_is_read_and_closed() {
         .await;
     // No text comes in with these. If one ever did, this is where it would do harm.
     let sql = "UPDATE cards SET description = 'a' || char(7) || char(27) || '[31mb'";
-    w.raw().execute(sql, []).unwrap();
+    w.execute(sql, []).unwrap();
     let report = json!({"type": "card", "id": card["key"], "reason": "It is an advertisement"});
     let (status, answer) = w
         .api(&agent, "POST", "/workspaces/casa/reports", Some(report))

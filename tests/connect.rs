@@ -158,10 +158,7 @@ async fn secrets_are_shown_once_and_kept_nowhere() {
         let (_, page) = root.get(&format!("/w/casa/{path}")).await;
         assert!(!page.contains(&token) && !page.contains(&code), "{path}");
     }
-    w.raw()
-        .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
-        .unwrap();
-    let file = std::fs::read(w.dir.path().join("test.db")).unwrap();
+    let file = common::all_bytes(w.dir.path());
     for secret in [&token, &code] {
         let secret = secret.as_bytes();
         assert!(!file.windows(secret.len()).any(|bytes| bytes == secret));
@@ -820,7 +817,8 @@ async fn a_code_is_worth_one_token() {
 /// The last event about a token that ended, with the kind of its author, and the page of the activity.
 async fn last_ending(w: &World, root: &Person<'_>) -> [String; 2] {
     let last = "SELECT actor_kind || ' ' || payload FROM events WHERE verb = 'revoked' ORDER BY id DESC LIMIT 1";
-    let event = w.raw().query_row(last, [], |row| row.get(0)).unwrap();
+    let event = w.raw_of("casa").query_row(last, [], |row| row.get(0));
+    let event = event.unwrap();
     [event, root.get("/w/casa/activity").await.1]
 }
 
@@ -888,8 +886,7 @@ async fn wrong_used_and_expired_codes_get_one_answer() {
     let used = make(&w.root);
     assert_eq!(exchange(&w, &used).await.0, StatusCode::CREATED);
     let expired = make(&w.root);
-    w.raw()
-        .execute("UPDATE agent_codes SET expires_at = 1", [])
+    w.execute("UPDATE agent_codes SET expires_at = 1", [])
         .unwrap();
     let mut answers = Vec::new();
     for code in [&used, &expired, "fdc_wrong", ""] {
@@ -1020,7 +1017,7 @@ async fn use_is_written_once_a_minute() {
     let recent = last() - 30_000;
     let set = |at: i64| {
         let sql = "UPDATE agent_tokens SET last_used_at = ?1";
-        w.raw().execute(sql, [at]).unwrap();
+        w.execute(sql, [at]).unwrap();
     };
     set(recent);
     w.api(&bot.token, "GET", "/me", None).await;
@@ -1042,19 +1039,20 @@ fn agents_that_worked_before_have_connected() {
         ..Default::default()
     };
     feedme::service::board::cards::create(&w.app, &bot.actor, "casa", new).unwrap();
-    let raw = w.raw();
-    raw.execute_batch(
-        "ALTER TABLE agent_tokens DROP COLUMN last_used_at; DROP TABLE agent_codes;
-         DELETE FROM schema_migrations WHERE name LIKE '%agent_connections%';",
-    )
-    .unwrap();
-    let again = feedme::Config::new(w.dir.path().join("test.db"));
-    let app = feedme::App::open(again).unwrap();
-    let seen = |name| {
-        agents::get(&app, &w.root, "casa", name)
-            .unwrap()
-            .last_seen_at
-    };
+    // As an instance of 1.0.0, which did not keep it.
+    let common::World { app, dir, root, .. } = w;
+    drop(app);
+    let first = dir.path().join("test.db");
+    feedme::split::undo(&feedme::db::Home::new(&first)).unwrap();
+    rusqlite::Connection::open(&first)
+        .unwrap()
+        .execute_batch(
+            "ALTER TABLE agent_tokens DROP COLUMN last_used_at; DROP TABLE agent_codes;
+             DELETE FROM schema_migrations WHERE name LIKE '%agent_connections%';",
+        )
+        .unwrap();
+    let app = feedme::App::open(feedme::Config::new(first)).unwrap();
+    let seen = |name| agents::get(&app, &root, "casa", name).unwrap().last_seen_at;
     assert!(seen("bot").is_some() && seen("idle").is_none());
 }
 

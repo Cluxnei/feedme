@@ -2187,6 +2187,14 @@ pt-BR = "Pedido inválido"
 en = "Check the address, or go back and try again."
 pt-BR = "Confira o endereço ou volte e tente de novo."
 
+[error.workspace_not_available]
+en = "This workspace is not available now"
+pt-BR = "Este workspace está fora do ar"
+
+[error.what_is_in_it_is_not_lost]
+en = "What is in it is not lost. Try again in a minute. If it goes on, tell whoever runs this server."
+pt-BR = "O que está nele não se perdeu. Tente de novo em um minuto. Se continuar, avise quem cuida deste servidor."
+
 [error.go_to_start_page]
 en = "Go to the start page"
 pt-BR = "Ir para o início"
@@ -3805,8 +3813,8 @@ en = "{size} are kept for what comes next. A VACUUM gives them back to the disk.
 pt-BR = "{size} ficam guardados para o que vier. Um VACUUM os devolve ao disco."
 
 [database.the_file]
-en = "The file"
-pt-BR = "O arquivo"
+en = "The files"
+pt-BR = "Os arquivos"
 
 [database.size]
 en = "Size"

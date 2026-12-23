@@ -38,7 +38,6 @@ fn ours(what: &str) -> Html {
     html! { code lang="zxx" { (what) } }
 }
 
-/// The one file there is needs no name.
 fn warning(lang: Language, warning: &Warning) -> Html {
     let (what, then) = match warning {
         Warning::DiskFull { days, free, .. } => (
@@ -74,6 +73,7 @@ fn warning(lang: Language, warning: &Warning) -> Html {
     html! { li {
         strong { (what) } " " (then)
         @if let Warning::BecameSlow { sql, .. } = warning { " " (ours(sql)) }
+        @if let Some(file) = warning.file() { " " (ours(file)) }
     } }
 }
 
@@ -176,7 +176,10 @@ fn files(lang: Language, files: &[File], counting: bool) -> Html {
         div.usage.one-file[files.len() == 1] tabindex="0" role="region" aria-label=(say!(lang, database::the_file)) {
             table {
                 @if files.len() > 1 {
-                    thead { tr { th {} @for file in files { th.number scope="col" { (ours(&file.name)) } } } }
+                    thead { tr { th {} @for file in files { th.number scope="col" {
+                        (ours(&file.name))
+                        @if let Some(slug) = &file.workspace { p.hint { (ours(slug)) } }
+                    } } } }
                 }
                 tbody {
                     @for (title, cell) in rows.into_iter().take(known) {

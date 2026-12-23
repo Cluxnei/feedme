@@ -61,7 +61,7 @@ impl Language {
     }
 }
 
-/// In the options of the command line, for the language of a workspace: `default_columns` has them all, but the made-up.
+/// In the options of the command line, for the language of a workspace: `board::defaults` has them all, but the made-up.
 impl ValueEnum for Language {
     fn value_variants<'a>() -> &'a [Self] {
         static REAL: LazyLock<Vec<Language>> = LazyLock::new(|| {

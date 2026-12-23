@@ -74,11 +74,13 @@ fn statements_are_counted_by_their_text_and_no_value_is_kept() {
     // SQLite's own clock has whole milliseconds, which most take a small part of.
     let short = report.statements.iter().map(|s| s.time.worst_ns);
     assert!(short.filter(|ns| (1..1_000_000).contains(ns)).count() > 5);
-    let file = &report.files[0];
+    let file = report.files.iter();
+    let mut file = file.filter(|file| file.workspace.as_deref() == Some("casa"));
+    let file = file.next().expect("a file of its own");
     assert_eq!((file.writer.held.count, file.writer.waited.count), (2, 2));
     assert!(file.most_reading >= 1 && file.reading <= 1);
     assert!(file.facts.bytes > 0 && file.facts.disk_free.is_some());
-    assert!(file.facts.log_waiting_bytes.is_some());
+    assert!(report.files[0].facts.log_waiting_bytes.is_some());
 
     database::keep(&w.app).unwrap();
     database::size_tables(&w.app).unwrap();
@@ -161,7 +163,7 @@ fn a_disk_that_fills_up_is_the_first_thing_said() {
     // Ten days ago it had so much less that as much again fills the disk in five.
     w.raw()
         .execute(
-            "INSERT INTO database_sizes VALUES ('database', unixepoch() / 86400 - 10, ?1)",
+            "INSERT INTO database_sizes VALUES ('platform.db', unixepoch() / 86400 - 10, ?1)",
             [-(free / 5 * 10)],
         )
         .unwrap();

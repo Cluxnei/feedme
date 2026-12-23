@@ -10,14 +10,17 @@ pub mod board;
 pub mod codes;
 pub mod connect;
 pub mod database;
+mod directory;
 pub mod events;
 pub mod members;
 pub mod overview;
 pub mod reports;
 pub mod search;
 pub mod suspensions;
+pub mod tasks;
 pub mod throttle;
 pub mod tokens;
+pub mod upkeep;
 pub mod usage;
 pub mod users;
 pub mod wiki;
@@ -47,32 +50,42 @@ pub fn query_all<T>(
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// How SQLite would run a query, for the tests of what must stay fast in a large workspace. What its
-/// parameters are given changes nothing.
+/// How SQLite would run a query on a workspace's file, for the tests of what must stay fast in a large one. What
+/// its parameters are given changes nothing.
 #[cfg(test)]
 fn plan(sql: &str, params: impl Params) -> String {
-    plan_in(sql, |statement| statement.query(params))
+    plan_with(&crate::db::WORKSPACE, sql, params)
 }
 
 /// The same for a query with more parameters than are worth giving.
 #[cfg(test)]
 fn plan_of(sql: &str) -> String {
-    plan_in(sql, |statement| Ok(statement.raw_query()))
+    plan_in(&crate::db::WORKSPACE, sql, |statement| {
+        Ok(statement.raw_query())
+    })
+}
+
+#[cfg(test)]
+fn plan_with(schema: &crate::db::Schema, sql: &str, params: impl Params) -> String {
+    plan_in(schema, sql, |statement| statement.query(params))
 }
 
 #[cfg(test)]
 fn plan_in(
+    schema: &crate::db::Schema,
     sql: &str,
     ask: impl for<'s> FnOnce(&'s mut rusqlite::Statement<'_>) -> rusqlite::Result<rusqlite::Rows<'s>>,
 ) -> String {
-    let folder = tempfile::tempdir().unwrap();
-    let app = crate::App::open(crate::Config::new(folder.path().join("a.db"))).unwrap();
-    let steps = app.read(|connection| {
-        let mut statement = connection.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))?;
-        let steps = ask(&mut statement)?.mapped(|row| row.get(3));
-        Ok(steps.collect::<rusqlite::Result<Vec<String>>>()?)
-    });
-    steps.unwrap().join("\n")
+    let mut connection = Connection::open_in_memory().unwrap();
+    schema.apply(&mut connection, None).unwrap();
+    let mut statement = connection
+        .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+        .unwrap();
+    let steps = ask(&mut statement).unwrap().mapped(|row| row.get(3));
+    steps
+        .collect::<rusqlite::Result<Vec<String>>>()
+        .unwrap()
+        .join("\n")
 }
 
 /// A name used in URLs and mentions: lowercase ASCII letters, digits, `-` and `_`. At most 32
