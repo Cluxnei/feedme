@@ -349,9 +349,6 @@ pub struct CardFilter {
     pub ready: Option<bool>,
     /// Whether an agent holds it now.
     pub claimed: Option<bool>,
-    /// The agent that holds it now, by id.
-    #[serde(skip)]
-    pub holder: Option<String>,
     /// The words of a search, in the title, key, labels, description and comments.
     pub q: Option<String>,
     /// Archived cards instead of the others.
@@ -413,7 +410,6 @@ pub fn list(
                     ":label": label,
                     ":ready": filter.ready,
                     ":claimed": filter.claimed,
-                    ":holder": filter.holder,
                     ":words": words,
                     ":now": now,
                     ":after_board": after_board,
@@ -428,7 +424,7 @@ pub fn list(
         let mut found: Vec<(String, (i64, i64, i64))> = Vec::new();
         if words.is_some() {
             found = find(From::Words, None, page.fetch())?;
-        } else if filter.holder.is_some() || filter.claimed == Some(true) {
+        } else if filter.claimed == Some(true) {
             found = find(From::Claims, None, page.fetch())?;
         } else {
             // One column after the other, up to the last card of the page and no further.
@@ -449,21 +445,45 @@ pub fn list(
             }
         }
         let found = Page::build(found, page, |(_, place)| *place);
-        let ids: Vec<&str> = found.items.iter().map(|(id, _)| id.as_str()).collect();
-        let mut cards = HashMap::new();
-        let load = format!(
-            "{} WHERE c.id IN (SELECT value FROM json_each(?1))",
-            select()
-        );
-        for card in query_all(connection, &load, [json!(ids).to_string()], |row| {
-            from_row(row, now)
-        })? {
-            cards.insert(card.id.clone(), card);
-        }
+        let ids = found.items.iter().map(|(id, _)| id.as_str());
         Ok(Page {
-            items: ids.iter().filter_map(|id| cards.remove(*id)).collect(),
+            items: load(connection, &ids.collect::<Vec<_>>())?,
             next_cursor: found.next_cursor,
         })
+    })
+}
+
+/// The cards with these ids, in their order.
+fn load(connection: &Connection, ids: &[&str]) -> Result<Vec<Card>> {
+    let now = Timestamp::now();
+    let sql = format!(
+        "{} WHERE c.id IN (SELECT value FROM json_each(?1))",
+        select()
+    );
+    let cards = query_all(connection, &sql, [json!(ids).to_string()], |row| {
+        from_row(row, now)
+    })?;
+    let cards = cards.into_iter().map(|card| (card.id.clone(), card));
+    let mut cards: HashMap<String, Card> = cards.collect();
+    Ok(ids.iter().filter_map(|id| cards.remove(*id)).collect())
+}
+
+const HELD: &str = "SELECT c.id FROM card_claims cl
+     CROSS JOIN cards c ON c.id = cl.card_id
+     JOIN board_columns col ON col.id = c.column_id JOIN boards bo ON bo.id = col.board_id
+     WHERE cl.expiry_logged = 0 AND cl.expires_at > ?1 AND cl.agent_id = ?2 AND c.workspace_id = ?3
+     ORDER BY bo.position, col.position, c.position";
+
+/// The cards that the caller has claimed and still holds.
+pub fn held(app: &App, actor: &Actor, slug: &str) -> Result<Vec<Card>> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        let of = (Timestamp::now(), actor.id(), &access.workspace.id);
+        let ids: Vec<String> = query_all(connection, HELD, of, |row| row.get(0))?;
+        load(
+            connection,
+            &ids.iter().map(String::as_str).collect::<Vec<_>>(),
+        )
     })
 }
 
@@ -494,8 +514,7 @@ fn finding(from: From, archived: bool) -> String {
         From::Claims => (
             FROM,
             "c.id IN (SELECT card_id FROM card_claims
-                      WHERE expiry_logged = 0 AND expires_at > :now
-                        AND (:holder IS NULL OR agent_id = :holder))",
+                      WHERE expiry_logged = 0 AND expires_at > :now)",
         ),
     };
     // The unary + keeps SQLite from going through the workspace's cards instead. The last line is for all three
@@ -515,7 +534,7 @@ fn finding(from: From, archived: bool) -> String {
                 OR (cl.expires_at IS NOT NULL AND cl.expires_at > :now) = :claimed)
            AND (:after_board IS NULL OR (bo.position, col.position, c.position)
                 > (:after_board, :after_column, :after_card))
-           AND :in_column IS :in_column AND :words IS :words AND :holder IS :holder
+           AND :in_column IS :in_column AND :words IS :words
          ORDER BY bo.position, col.position, c.position LIMIT :limit"
     )
 }
@@ -1177,12 +1196,13 @@ mod tests {
             words.find("SEARCH s USING INTEGER PRIMARY KEY"),
         );
         assert!(index.is_some() && index < entry, "{words}");
+        let held = plan_of(HELD);
         let claims = plan_of(&finding(From::Claims, false));
         assert!(
             claims.contains("card_claims USING INDEX card_claims_to_expire"),
             "{claims}"
         );
-        for plan in [words, claims] {
+        for plan in [words, claims, held] {
             assert!(
                 plan.contains("SEARCH c USING INDEX sqlite_autoindex_cards_1 (id=?)"),
                 "{plan}"

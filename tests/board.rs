@@ -756,13 +756,6 @@ fn pages_of_any_listing_add_up_to_the_whole() {
         ),
         (
             CardFilter {
-                holder: bot.actor.id().map(Into::into),
-                ..any()
-            },
-            5,
-        ),
-        (
-            CardFilter {
                 q: Some("arroz".into()),
                 ..any()
             },
@@ -784,6 +777,19 @@ fn pages_of_any_listing_add_up_to_the_whole() {
             0,
         ),
     ];
+    let held = cards::held(&w.app, &bot.actor, "casa").unwrap();
+    let claimed = CardFilter {
+        claimed: Some(true),
+        ..any()
+    };
+    let held: Vec<_> = held.into_iter().map(|card| card.key).collect();
+    assert_eq!(held, keys(&w, claimed));
+    let other = w.agent("casa", "other", Role::Member);
+    assert!(
+        cards::held(&w.app, &other.actor, "casa")
+            .unwrap()
+            .is_empty()
+    );
     for (filter, count) in filters {
         let whole = keys(&w, filter.clone());
         assert_eq!(whole.len(), count, "{filter:?}");

@@ -400,31 +400,17 @@ fn overview(call: &Call, args: Overview) -> Result<String> {
     let available = cards::count_available(app, actor, ws)?;
     writeln!(out, "ready to claim: {available}").unwrap();
     out.push_str("you hold:");
-    let (mut held, mut cursor) = (0, None);
-    loop {
-        let filter = CardFilter {
-            holder: Some(me.id.clone()),
-            ..CardFilter::default()
-        };
-        let claimed = cards::list(app, actor, ws, &filter, &request(None, 100, cursor))?;
-        for card in &claimed.items {
-            if let Some(claim) = &card.claim {
-                held += 1;
-                if held <= 20 {
-                    let (key, left) = (&card.key, text::left(claim));
-                    write!(out, "\n  {key}, {left} — {}", card.title).unwrap();
-                }
-            }
-        }
-        cursor = claimed.next_cursor;
-        if cursor.is_none() {
-            break;
+    let held = cards::held(app, actor, ws)?;
+    for card in held.iter().take(20) {
+        if let Some(claim) = &card.claim {
+            let (key, left) = (&card.key, text::left(claim));
+            write!(out, "\n  {key}, {left} — {}", card.title).unwrap();
         }
     }
-    match held {
+    match held.len() {
         0 => out.push_str(" no card\n"),
         1..=20 => out.push('\n'),
-        _ => writeln!(out, "\n  and {} more: list_cards claimed=true", held - 20).unwrap(),
+        more => writeln!(out, "\n  and {} more: list_cards claimed=true", more - 20).unwrap(),
     }
 
     let tree = wiki::tree(app, actor, ws)?;
@@ -575,7 +561,6 @@ fn list_cards(call: &Call, args: ListCards) -> Result<String> {
         assignee: args.assignee,
         ready: args.ready,
         claimed: args.claimed,
-        holder: None,
         q: None,
         archived: args.archived.unwrap_or(false),
     };
