@@ -2099,7 +2099,7 @@ en = "Open the board"
 ko = "보드 열기"
 
 [connect.use_up_to_32_lowercase]
-en = "Use up to 32 lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
+en = "Use up to 32\u00a0lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
 ko = "영문 소문자, 숫자, “-”, “_”를 32자까지 사용하며, 영문 소문자나 숫자로 시작해야 합니다."
 
 [connect.there_agent_with_this_name]

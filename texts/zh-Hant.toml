@@ -2099,8 +2099,8 @@ en = "Open the board"
 zh-Hant = "開啟看板"
 
 [connect.use_up_to_32_lowercase]
-en = "Use up to 32 lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
-zh-Hant = "最多 32 個字元，可使用小寫英文字母、數字、「-」或「_」，且須以字母或數字開頭。"
+en = "Use up to 32\u00a0lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
+zh-Hant = "最多 32\u00a0個字元，可使用小寫英文字母、數字、「-」或「_」，且須以字母或數字開頭。"
 
 [connect.there_agent_with_this_name]
 en = "There is an agent with this name, or there was. Choose another name, or give that one a new token under Agents."
@@ -3038,15 +3038,15 @@ zh-Hant = "網路位址"
 
 [admin.last_hour]
 en = "Last hour"
-zh-Hant = "過去 1 小時"
+zh-Hant = "過去 1\u00a0小時"
 
 [admin.last_day]
 en = "Last day"
-zh-Hant = "過去 1 天"
+zh-Hant = "過去 1\u00a0天"
 
 [admin.last_week]
 en = "Last week"
-zh-Hant = "過去 1 週"
+zh-Hant = "過去 1\u00a0週"
 
 [admin.counts_only_never_what_was]
 en = "Counts only, never what was asked for or written. They are kept for 30\u00a0days, and those of addresses for 7. The worst come first. Whoever is far over a limit is slowed down until it stops."

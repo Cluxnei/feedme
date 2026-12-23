@@ -2098,8 +2098,8 @@ en = "Open the board"
 vi = "Mở bảng"
 
 [connect.use_up_to_32_lowercase]
-en = "Use up to 32 lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
-vi = "Dùng tối đa 32 chữ cái thường, chữ số, “-” hoặc “_”, bắt đầu bằng chữ cái hoặc chữ số."
+en = "Use up to 32\u00a0lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
+vi = "Dùng tối đa 32\u00a0chữ cái thường, chữ số, “-” hoặc “_”, bắt đầu bằng chữ cái hoặc chữ số."
 
 [connect.there_agent_with_this_name]
 en = "There is an agent with this name, or there was. Choose another name, or give that one a new token under Agents."
@@ -3037,15 +3037,15 @@ vi = "Địa chỉ"
 
 [admin.last_hour]
 en = "Last hour"
-vi = "1 giờ qua"
+vi = "1\u00a0giờ qua"
 
 [admin.last_day]
 en = "Last day"
-vi = "24 giờ qua"
+vi = "24\u00a0giờ qua"
 
 [admin.last_week]
 en = "Last week"
-vi = "7 ngày qua"
+vi = "7\u00a0ngày qua"
 
 [admin.counts_only_never_what_was]
 en = "Counts only, never what was asked for or written. They are kept for 30\u00a0days, and those of addresses for 7. The worst come first. Whoever is far over a limit is slowed down until it stops."

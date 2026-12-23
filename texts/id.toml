@@ -2100,8 +2100,8 @@ en = "Open the board"
 id = "Buka papan"
 
 [connect.use_up_to_32_lowercase]
-en = "Use up to 32 lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
-id = "Gunakan maksimal 32 huruf kecil, angka, “-”, atau “_”, diawali huruf atau angka."
+en = "Use up to 32\u00a0lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
+id = "Gunakan maksimal 32\u00a0huruf kecil, angka, “-”, atau “_”, diawali huruf atau angka."
 
 [connect.there_agent_with_this_name]
 en = "There is an agent with this name, or there was. Choose another name, or give that one a new token under Agents."
@@ -3039,15 +3039,15 @@ id = "Alamat"
 
 [admin.last_hour]
 en = "Last hour"
-id = "1 jam terakhir"
+id = "1\u00a0jam terakhir"
 
 [admin.last_day]
 en = "Last day"
-id = "24 jam terakhir"
+id = "24\u00a0jam terakhir"
 
 [admin.last_week]
 en = "Last week"
-id = "7 hari terakhir"
+id = "7\u00a0hari terakhir"
 
 [admin.counts_only_never_what_was]
 en = "Counts only, never what was asked for or written. They are kept for 30\u00a0days, and those of addresses for 7. The worst come first. Whoever is far over a limit is slowed down until it stops."

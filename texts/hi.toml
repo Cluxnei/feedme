@@ -2114,8 +2114,8 @@ en = "Open the board"
 hi = "बोर्ड खोलें"
 
 [connect.use_up_to_32_lowercase]
-en = "Use up to 32 lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
-hi = "ज़्यादा से ज़्यादा 32 छोटे अक्षर, अंक, “-” या “_” इस्तेमाल करें, और शुरुआत किसी अक्षर या अंक से करें।"
+en = "Use up to 32\u00a0lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
+hi = "ज़्यादा से ज़्यादा 32\u00a0छोटे अक्षर, अंक, “-” या “_” इस्तेमाल करें, और शुरुआत किसी अक्षर या अंक से करें।"
 
 [connect.there_agent_with_this_name]
 en = "There is an agent with this name, or there was. Choose another name, or give that one a new token under Agents."

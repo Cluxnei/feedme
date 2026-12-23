@@ -2126,8 +2126,8 @@ en = "Open the board"
 pl = "Otwórz tablicę"
 
 [connect.use_up_to_32_lowercase]
-en = "Use up to 32 lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
-pl = "Użyj do 32 małych liter, cyfr, znaków „-” lub „_”, zaczynając od litery lub cyfry."
+en = "Use up to 32\u00a0lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
+pl = "Użyj do 32\u00a0małych liter, cyfr, znaków „-” lub „_”, zaczynając od litery lub cyfry."
 
 [connect.there_agent_with_this_name]
 en = "There is an agent with this name, or there was. Choose another name, or give that one a new token under Agents."

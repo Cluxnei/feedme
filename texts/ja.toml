@@ -2105,7 +2105,7 @@ en = "Open the board"
 ja = "ボードを開く"
 
 [connect.use_up_to_32_lowercase]
-en = "Use up to 32 lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
+en = "Use up to 32\u00a0lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
 ja = "英小文字、数字、「-」「_」を32文字以内で使用し、先頭は英小文字か数字にしてください。"
 
 [connect.there_agent_with_this_name]

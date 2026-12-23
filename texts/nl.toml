@@ -2110,8 +2110,8 @@ en = "Open the board"
 nl = "Bord openen"
 
 [connect.use_up_to_32_lowercase]
-en = "Use up to 32 lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
-nl = "Gebruik maximaal 32 kleine letters, cijfers, “-” of “_”, te beginnen met een letter of cijfer."
+en = "Use up to 32\u00a0lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
+nl = "Gebruik maximaal 32\u00a0kleine letters, cijfers, “-” of “_”, te beginnen met een letter of cijfer."
 
 [connect.there_agent_with_this_name]
 en = "There is an agent with this name, or there was. Choose another name, or give that one a new token under Agents."

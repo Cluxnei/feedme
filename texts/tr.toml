@@ -2110,8 +2110,8 @@ en = "Open the board"
 tr = "Panoyu aç"
 
 [connect.use_up_to_32_lowercase]
-en = "Use up to 32 lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
-tr = "En fazla 32 küçük harf, rakam, “-” veya “_” kullanın; ilk karakter harf veya rakam olmalı."
+en = "Use up to 32\u00a0lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
+tr = "En fazla 32\u00a0küçük harf, rakam, “-” veya “_” kullanın; ilk karakter harf veya rakam olmalı."
 
 [connect.there_agent_with_this_name]
 en = "There is an agent with this name, or there was. Choose another name, or give that one a new token under Agents."

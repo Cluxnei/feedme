@@ -2125,8 +2125,8 @@ en = "Open the board"
 uk = "Відкрити дошку"
 
 [connect.use_up_to_32_lowercase]
-en = "Use up to 32 lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
-uk = "До 32 малих латинських літер, цифр, «-» або «_»; перший символ — літера або цифра."
+en = "Use up to 32\u00a0lowercase letters, digits, “-” or “_”, starting with a letter or a digit."
+uk = "До 32\u00a0малих латинських літер, цифр, «-» або «_»; перший символ — літера або цифра."
 
 [connect.there_agent_with_this_name]
 en = "There is an agent with this name, or there was. Choose another name, or give that one a new token under Agents."
