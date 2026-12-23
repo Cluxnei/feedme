@@ -381,12 +381,12 @@ de = "hat das Token {label} von {agent} widerrufen"
 [activity.connected_with_code_ending_token]
 # After the agent's name: it connected with the other way that the page offered. {label} is the name of a token
 en = "connected with a code, which ended its token {label}, never used"
-de = "hat sich mit einem Code verbunden, womit das nie benutzte Token {label} endete"
+de = "hat sich mit einem Code verbunden, wodurch das nie benutzte Token {label} ungültig wurde"
 
 [activity.made_new_way_ending_token]
 # After a person's name. {label} is the name of a token
 en = "made a new way to connect {agent}, which ended the token {label}, never used"
-de = "hat einen neuen Verbindungsweg für {agent} erstellt, womit das nie benutzte Token {label} endete"
+de = "hat einen neuen Verbindungsweg für {agent} erstellt, wodurch das nie benutzte Token {label} ungültig wurde"
 
 [activity.suspended_without_end]
 en = "suspended {subject}"
@@ -608,14 +608,14 @@ de = "hat die Karte freigegeben"
 # agent that had claimed it, did it. {from} and {to} are names of columns that people chose: the card goes from {from}
 # back to {to}.
 en = "released {card}, which was claimed by {agent}, and moved it back from {from} to {to}"
-de = "hat {card} freigegeben, übernommen von {agent}, und von {from} nach {to} zurückverschoben"
+de = "hat {card} (übernommen von {agent}) freigegeben und von {from} nach {to} zurückverschoben"
 
 [activity.this_card_released_from_and_moved_back]
 # In the history of a card, on its own page, after the name of who did it. Somebody other than {agent}, the agent that
 # had claimed it, did it. {from} and {to} are names of columns that people chose: the card goes from {from} back to
 # {to}.
 en = "released the card, which was claimed by {agent}, and moved it back from {from} to {to}"
-de = "hat die Karte freigegeben, übernommen von {agent}, und von {from} nach {to} zurückverschoben"
+de = "hat die Karte (übernommen von {agent}) freigegeben und von {from} nach {to} zurückverschoben"
 
 [activity.card_released_and_moved_back]
 # In the activity feed, after the name of who did it. {card} is the link to the card. Whoever had claimed it did it.
@@ -1345,7 +1345,7 @@ de = "enthält Makros"
 # A tag under a file, a warning in a word or two. The name says one type, and the content is another.
 # At most 30 characters.
 en = "not what it says"
-de = "nicht, was sie vorgibt"
+de = "falscher Dateityp"
 
 [files.mark_hidden_extension]
 # A tag under a file, a warning in a word or two. invoice.pdf.js looks like a PDF and is not one.
@@ -1426,7 +1426,7 @@ de = "Die Datei ist ein Programm oder enthält eines. Wenn du sie öffnest, kann
 [files.about_installer]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
 en = "It installs programs, or carries them. Opening it lets them do anything that you can do on your computer."
-de = "Die Datei installiert Programme oder enthält welche. Wenn du sie öffnest, können sie alles tun, was du auf deinem Computer tun kannst."
+de = "Die Datei installiert Programme oder enthält welche. Wenn du sie öffnest, können diese Programme alles tun, was du auf deinem Computer tun kannst."
 
 [files.about_shortcut]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
@@ -1466,7 +1466,7 @@ de = "Niemand konnte den Inhalt prüfen."
 [files.about_pdf_scripts]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
 en = "This PDF has scripts. Open it in the browser, which keeps them in, and not in another program."
-de = "Dieses PDF enthält Skripte. Öffne es im Browser, der sie einsperrt, und nicht in einem anderen Programm."
+de = "Dieses PDF enthält Skripte. Öffne es im Browser, der sie abschottet, und nicht in einem anderen Programm."
 
 [files.about_files_inside]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
@@ -1481,7 +1481,7 @@ de = "Eine Office-Datei im alten Format kann Makros enthalten, die eine Prüfung
 [files.about_scripts]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
 en = "It has scripts inside that a double click runs."
-de = "Die Datei enthält Skripte, die ein Doppelklick ausführt."
+de = "Die Datei enthält Skripte, die bei einem Doppelklick ausgeführt werden."
 
 [files.about_web_page]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
@@ -1531,7 +1531,7 @@ de = "Angehängt an"
 
 [files.only_if_expected]
 en = "Only open it if you expected it from who attached it: no check finds everything."
-de = "Öffne die Datei nur, wenn du sie von der Person oder dem Agenten erwartet hast, die sie angehängt haben: Keine Prüfung findet alles."
+de = "Öffne die Datei nur, wenn du sie erwartet hast und weißt, von wem sie kommt: Keine Prüfung findet alles."
 
 [files.saved_as]
 # {name} is the name of a file.
@@ -2024,7 +2024,7 @@ de = "Es enthält das Token, das sonst in der Unterhaltung bliebe."
 [connect.code_first_ends_this_token]
 # Beside the token. “Give it to your agent” is connect.give_to_your_agent
 en = "If your agent uses the code of “Give it to your agent” before this token is first used, this token ends."
-de = "Wenn dein Agent den Code aus „Deinem Agenten geben“ benutzt, bevor dieses Token zum ersten Mal benutzt wird, endet das Token."
+de = "Wenn dein Agent den Code aus „Deinem Agenten geben“ benutzt, bevor dieses Token zum ersten Mal benutzt wird, wird das Token ungültig."
 
 [connect.your_agent]
 # Heading of the choice between Claude Code, Codex, Cursor and another.
@@ -2048,7 +2048,7 @@ de = "Es enthält statt des Tokens einen Code. Der Code gilt einmal, 10 Minuten 
 [connect.using_it_ends_unused_token]
 # Beside the text with the code. “Set up MCP yourself” is connect.set_up_mcp_yourself
 en = "Using it ends the token of “Set up MCP yourself”, if nothing used that yet."
-de = "Ihn zu benutzen, beendet das Token aus „MCP selbst einrichten“, falls es noch nie benutzt wurde."
+de = "Wird der Code benutzt, wird das Token aus „MCP selbst einrichten“ ungültig, falls es noch nie benutzt wurde."
 
 [connect.this_address_plain_http_anyone]
 en = "This address is plain http: anyone on the way can read the token. Use it only on a network you trust."
@@ -3355,7 +3355,7 @@ de = "Eine Datei entfernen"
 
 [admin.remove_a_file_hint]
 en = "By its id, as a report or a workspace's admin gives it. You see its type and size, never its name or what is in it."
-de = "Über ihre ID, wie sie in einer Meldung steht oder von Workspace-Admins kommt. Du siehst Typ und Größe, nie Name oder Inhalt."
+de = "Gib die ID an, die in einer Meldung steht oder von Workspace-Admins kommt. Du siehst Typ und Größe, nie Name oder Inhalt."
 
 [admin.no_file_with_id]
 en = "There is no file with this id."
@@ -3379,7 +3379,7 @@ de = "Nenn den Grund, in einer Zeile."
 [admin.more_copies_by_now]
 # Somebody attached the same file again while the admin was reading.
 en = "There are more files like this one than a moment ago. Check how many, and send it again."
-de = "Es gibt jetzt mehr solche Dateien als eben. Prüf die Anzahl und sende noch einmal."
+de = "Es gibt jetzt mehr solche Dateien als eben. Prüf die Anzahl und sende das Formular noch einmal ab."
 
 [admin.the_file]
 # Heading.
@@ -3543,19 +3543,19 @@ de.other = "<code>{operation}</code> wurde {count}-mal mit <code>{reason}</code>
 [overview.refusals_may_not_help]
 # About the message that an agent gets when a tool refuses.
 en = "More of its calls end like this than before: what it says to agents may not help them."
-de = "Mehr seiner Aufrufe enden so als zuvor: Vielleicht hilft den Agenten nicht, was es ihnen antwortet."
+de = "Aufrufe enden häufiger so als zuvor: Vielleicht hilft die Antwort den Agenten nicht weiter."
 
 [overview.agent_repeats]
 # {agent} is a link to an agent, {operation} and {reason} as in refused_times.
 en.one = "{agent} was refused <code>{operation}</code> with <code>{reason}</code> {count} time in an hour."
 en.other = "{agent} was refused <code>{operation}</code> with <code>{reason}</code> {count} times in an hour."
-de.one = "{agent} wurde bei <code>{operation}</code> mit <code>{reason}</code> {count}-mal in einer Stunde abgelehnt."
-de.other = "{agent} wurde bei <code>{operation}</code> mit <code>{reason}</code> {count}-mal in einer Stunde abgelehnt."
+de.one = "{agent}: <code>{operation}</code> wurde in einer Stunde {count}-mal mit <code>{reason}</code> abgelehnt."
+de.other = "{agent}: <code>{operation}</code> wurde in einer Stunde {count}-mal mit <code>{reason}</code> abgelehnt."
 
 [overview.it_repeats_what_fails]
 # {time} is a date with its time.
 en = "It repeats what does not work. The hour began at {time}."
-de = "Hier wird wiederholt, was nicht klappt. Die Stunde begann um {time}."
+de = "Derselbe fehlschlagende Aufruf wird immer wiederholt. Die Stunde begann um {time}."
 
 [overview.nearly_full]
 # {workspace} is a link.
@@ -3711,7 +3711,7 @@ de = "Schritt"
 [overview.of_those_created]
 # Heading of a column.
 en = "Of those created"
-de = "Von den erstellten"
+de = "Anteil"
 
 [overview.part_of]
 # A part of all: 5 of 6.
@@ -3766,12 +3766,12 @@ de = "Fehler"
 [overview.half_took]
 # Heading of a column of times: half of the calls took less than this.
 en = "Half took"
-de = "Hälfte dauerte"
+de = "Hälfte unter"
 
 [overview.most_took]
 # Heading of a column of times: 95 of 100 calls took less than this.
 en = "95 in 100 took"
-de = "95 von 100 dauerten"
+de = "95\\u00a0% unter"
 
 [overview.answer_on_average]
 # Heading of a column of sizes.
@@ -3787,8 +3787,8 @@ de = "Keine Aufrufe in diesem Zeitraum"
 # Opens the rest of a table.
 en.one = "{count} more"
 en.other = "{count} more"
-de.one = "{count} weiterer"
-de.other = "{count} weitere"
+de.one = "{count} weitere Zeile"
+de.other = "{count} weitere Zeilen"
 
 [overview.slowest]
 # Heading of a table.
@@ -3807,7 +3807,7 @@ de = "Häufigste Ablehnungen"
 
 [overview.refusals_are_texts]
 en = "One that many agents meet again and again is a text of {product}'s to improve. Agents are counted over 30 days at most."
-de = "Was viele Agenten immer wieder bekommen, ist ein Text von {product}, der besser werden sollte. Agenten werden über höchstens 30 Tage gezählt."
+de = "Bekommen viele Agenten immer wieder dieselbe Ablehnung, sollte ihr Text in {product} besser werden. Agenten werden über höchstens 30 Tage gezählt."
 
 [overview.reason]
 # Heading of a column of error codes.
@@ -3963,12 +3963,12 @@ de = "{number}\\u00a0s"
 [database.numbers_of]
 # {time} is when the numbers are from, as “now” or “3 min ago”. {since} is when the server started, as “2 h ago”.
 en = "Numbers from {time}. The server counts in memory since it started, {since}: a restart begins again. Statements are those of the code, with ? for each value, never what people wrote."
-de = "Zahlen von {time}. Der Server zählt im Arbeitsspeicher seit seinem Start, {since}: Ein Neustart beginnt von vorn. Die Statements sind die aus dem Code, mit ? für jeden Wert, nie das, was Leute geschrieben haben."
+de = "Stand der Zahlen: {time}. Der Server zählt im Arbeitsspeicher seit seinem Start, {since}: Ein Neustart beginnt von vorn. Die Statements sind die aus dem Code, mit ? für jeden Wert, nie das, was Leute geschrieben haben."
 
 [database.counting_is_off]
 # {time} is when the numbers are from, as “now”. FEEDME_WATCH_DATABASE is the name of a setting.
 en = "Sizes from {time}. Nothing else is known: counting is off (FEEDME_WATCH_DATABASE)."
-de = "Größen von {time}. Mehr ist nicht bekannt: Das Zählen ist aus (FEEDME_WATCH_DATABASE)."
+de = "Stand der Größen: {time}. Mehr ist nicht bekannt: Das Zählen ist aus (FEEDME_WATCH_DATABASE)."
 
 [database.what_is_wrong]
 # Heading of a list of problems, which may be empty.
@@ -4040,7 +4040,7 @@ de = "Ein großer Teil der Datei ist leer."
 [database.vacuum_gives_back]
 # {size} is how much of the file is empty. VACUUM is a command of SQLite.
 en = "{size} are kept for what comes next. A VACUUM gives them back to the disk."
-de = "Für Künftiges reserviert: {size}. Ein VACUUM gibt den Platz an die Festplatte zurück."
+de = "Leer und für neue Daten reserviert: {size}. Ein VACUUM gibt den Platz an die Festplatte zurück."
 
 [database.the_file]
 # Heading: the file of the database.
@@ -4059,7 +4059,7 @@ de = "Zuwachs pro Tag"
 [database.empty_pages]
 # “It” is the file. Pages are how SQLite divides a file, not those of the wiki.
 en = "Empty pages in it"
-de = "Leere Pages darin"
+de = "Davon leere Pages"
 
 [database.left_on_disk]
 en = "Left on the disk"
@@ -4098,7 +4098,7 @@ de = "Schreibdauer"
 [database.reading_now]
 # Two numbers are beside it, as “1 / 6”.
 en = "Reading now, and at most"
-de = "Lesen gerade, höchstens"
+de = "Leser jetzt, maximal"
 
 [database.mean_and_worst]
 # {mean} and {worst} are times, as “35 ms”.
