@@ -37,6 +37,7 @@ uv run scripts/video/record.py                            # the demo videos and 
 scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 10 KB, gzipped
 scripts/test-s3.sh                                        # the tests of files again, on a real S3 service
 docker build -t feedme . && scripts/smoke-test-image.sh feedme
+scripts/check-links.py                                    # links in docs and the built site lead somewhere
 scripts/guard.sh staged                                   # what the hooks and the check `leaks` look for; its tests: scripts/test-guard.py
 python3 site/build.py --check                             # the public site, its own rules in site/README.md
 cargo test --test parity                                  # each API route has a command and a tool, or a reason
