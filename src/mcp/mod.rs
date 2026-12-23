@@ -13,6 +13,7 @@ mod text;
 mod tools;
 pub mod upload;
 
+use std::collections::BTreeSet;
 use std::sync::{Arc, LazyLock};
 
 use axum::Router;
@@ -30,8 +31,10 @@ use rmcp::model::{
 use rmcp::service::{RequestContext, RoleServer};
 use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
+use serde_json::Value;
 
 use crate::api::{ApiError, Caller};
+use crate::operation::{self, Called, Operation};
 use crate::service::agents;
 use crate::service::suspensions::Notice;
 use crate::{App, Error, files};
@@ -61,6 +64,20 @@ pub fn router() -> Router<App> {
     Router::new()
         .route("/mcp", post(endpoint))
         .merge(upload::router())
+}
+
+/// Every tool, and with each of its actions: `update_claim` and `update_claim:release`.
+pub(crate) fn operations() -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    for tool in tools::ALL.iter() {
+        let name = &tool.definition.name;
+        let properties = tool.definition.input_schema.get("properties");
+        let actions = properties.and_then(|properties| properties["action"]["enum"].as_array());
+        let actions = actions.into_iter().flatten().filter_map(Value::as_str);
+        names.extend(actions.map(|action| format!("{name}:{action}")));
+        names.insert(name.to_string());
+    }
+    names
 }
 
 type Service = StreamableHttpService<Server, NeverSessionManager>;
@@ -190,6 +207,11 @@ impl ServerHandler for Server {
             }
             _ => None,
         };
+        let operation = Operation::tool(&request.name, &arguments);
+        let called = context.extensions.get::<Parts>();
+        if let Some(called) = called.and_then(|parts| parts.extensions.get::<Called>()) {
+            called.is(operation);
+        }
         let answer = app.call(move |app| {
             let caller = caller.map_err(Error::Suspended)?;
             let actor = &caller.actor;
@@ -204,7 +226,7 @@ impl ServerHandler for Server {
             };
             (tool.run)(&call, arguments)
         });
-        let result = match answer.await {
+        let result = match operation::scope(operation, answer).await {
             Ok(Answer::Text(text)) => CallToolResult::success(vec![ContentBlock::text(text)]),
             Ok(Answer::Image { text, kind, bytes }) => CallToolResult::success(vec![
                 ContentBlock::text(text),
