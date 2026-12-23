@@ -2,7 +2,8 @@
 # Builds feedme for macOS, on Linux: Zig is the linker and the C compiler, and carries what it needs of macOS
 # (libSystem and the C headers). Nothing comes from Apple's SDK. Needs rustup and Python's venv.
 #
-# Usage: scripts/build-macos.sh <directory>, where it puts feedme-{aarch64,x86_64}-apple-darwin.tar.gz
+# Usage: scripts/build-macos.sh <directory> [aarch64|x86_64], where it puts
+# feedme-{aarch64,x86_64}-apple-darwin.tar.gz, or only one of them
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p "$1"
@@ -13,7 +14,11 @@ trap 'rm -rf "$work"' EXIT
 scripts/install-zig.sh "$work/venv"
 PATH=$work/venv/bin:$PATH
 
-targets=(aarch64-apple-darwin x86_64-apple-darwin)
+case ${2:-} in
+    '') targets=(aarch64-apple-darwin x86_64-apple-darwin) ;;
+    aarch64 | x86_64) targets=("$2-apple-darwin") ;;
+    *) echo "no such architecture: $2" >&2; exit 2 ;;
+esac
 rustup target add "${targets[@]}"
 for target in "${targets[@]}"; do
     # The oldest macOS that rustc supports, as in a build on a Mac. By itself, Zig asks for a much later one.
