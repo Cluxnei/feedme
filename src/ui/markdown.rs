@@ -1,9 +1,10 @@
 use maud::{Html, html};
-use pulldown_cmark::{CowStr, Event, LinkType, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CowStr, Event, LinkType, Options, Parser, Tag, TagEnd, TextMergeStream};
 
 use super::Sample;
 use crate::Language;
 use crate::service::attachments::SCHEME;
+use crate::service::board::mentions::keys_in;
 use crate::service::wiki::text::OPTIONS;
 use crate::texts::say;
 
@@ -17,6 +18,7 @@ pub fn markdown(source: &str) -> Html {
         source,
         OPTIONS - Options::ENABLE_WIKILINKS,
         "",
+        |_| None,
         |_| None,
         None,
     )
@@ -42,7 +44,7 @@ pub fn markdown_with_pages(
     page: impl Fn(&str) -> Option<PageLink>,
 ) -> Html {
     let missing = &missing_link(lang);
-    render(source, OPTIONS, missing, page, None)
+    render(source, OPTIONS, missing, page, |_| None, None)
 }
 
 /// Where an `attachment:ID` leads.
@@ -54,13 +56,22 @@ pub struct FileLink {
     pub image: Option<(u32, u32)>,
 }
 
-/// `markdown_with_pages`, with the attached files that `file` finds by id. `![text](attachment:ID)`
+/// Where a card's key leads.
+pub struct CitedCard {
+    pub href: String,
+    /// The key, the title and the state, on hover and for screen readers.
+    pub label: String,
+    pub done: bool,
+}
+
+/// `markdown_with_pages`, with the keys of the cards that `card` finds as links to them, and the attached files that `file` finds by id. `![text](attachment:ID)`
 /// shows an image, which opens larger; any other link to a file says its name and size. All of them
 /// are under `base`, and an image from anywhere else is never shown.
 pub fn markdown_of_workspace(
     lang: Language,
     source: &str,
     page: impl Fn(&str) -> Option<PageLink>,
+    card: impl Fn(&str) -> Option<CitedCard>,
     base: &str,
     file: impl Fn(&str) -> Option<FileLink>,
 ) -> Html {
@@ -71,7 +82,7 @@ pub fn markdown_of_workspace(
         missing,
         find: &file,
     };
-    render(source, OPTIONS, missing_page, page, Some(files))
+    render(source, OPTIONS, missing_page, page, card, Some(files))
 }
 
 struct Files<'a> {
@@ -113,12 +124,15 @@ fn render(
     options: Options,
     missing: &str,
     page: impl Fn(&str) -> Option<PageLink>,
+    card: impl Fn(&str) -> Option<CitedCard>,
     files: Option<Files>,
 ) -> Html {
     let mut events = Vec::new();
     // The open links and images.
     let mut open: Vec<Open> = Vec::new();
-    let mut parser = Parser::new_ext(source, options);
+    let mut in_code = false;
+    // Whole pieces of text, or a key could be in two.
+    let mut parser = TextMergeStream::new(Parser::new_ext(source, options));
     while let Some(event) = parser.next() {
         if let Some(files) = &files
             && let Event::Start(tag @ (Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. })) =
@@ -203,6 +217,12 @@ fn render(
                 }
                 events.push(end);
             }
+            // The same texts as in `mentions::cited`.
+            Event::Text(text) if open.is_empty() && !in_code => cite(text, &card, &mut events),
+            Event::Start(Tag::CodeBlock(_)) | Event::End(TagEnd::CodeBlock) => {
+                in_code = !in_code;
+                events.push(event);
+            }
             other => events.push(other),
         }
     }
@@ -226,7 +246,8 @@ fn render(
         .add_tag_attribute_values("input", "type", ["checkbox"])
         .add_allowed_classes("span", ["missing"])
         .add_tag_attributes("img", ["loading"])
-        .add_tag_attributes("a", ["data-image"])
+        .add_tag_attributes("a", ["data-image", "aria-label"])
+        .add_allowed_classes("a", ["cited", "done"])
         .add_tag_attributes("ul", ["dir"])
         .add_tag_attributes("ol", ["dir"])
         .add_tag_attributes("blockquote", ["dir"])
@@ -240,6 +261,30 @@ fn render(
         .clean(&html)
         .to_string();
     html! { div.markdown dir="auto" { (Html::from_already_escaped(clean)) } }
+}
+
+/// A piece of text with the keys that `card` finds as links.
+fn cite<'a>(
+    text: CowStr<'a>,
+    card: &impl Fn(&str) -> Option<CitedCard>,
+    events: &mut Vec<Event<'a>>,
+) {
+    let mut told = 0;
+    for at in keys_in(&text) {
+        let key = &text[at.clone()];
+        if let Some(CitedCard { href, label, done }) = card(key) {
+            let link = html! {
+                a class={ "cited" @if done { " done" } } href=(href) title=(label) aria-label=(label) { (key) }
+            };
+            events.push(Event::Text(text[told..at.start].to_owned().into()));
+            events.push(Event::InlineHtml(link.into_string().into()));
+            told = at.end;
+        }
+    }
+    events.push(match told {
+        0 => Event::Text(text),
+        told => Event::Text(text[told..].to_owned().into()),
+    });
 }
 
 /// A link or an image that was opened.
@@ -332,7 +377,7 @@ fn first_address(text: &str) -> Option<(usize, &str)> {
 }
 
 /// The plain text of a link or an image that was just opened, up to its end.
-fn text_until_closed(parser: &mut Parser) -> String {
+fn text_until_closed<'a>(parser: &mut impl Iterator<Item = Event<'a>>) -> String {
     let (mut text, mut depth) = (String::new(), 1);
     for event in parser {
         match event {
@@ -406,6 +451,20 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         })
     };
     let links = say!(lang, design::see_auth_auth_how_to);
+    let card = |key: &str| {
+        let (done, state) = match key {
+            "FM-12" => (false, say!(lang, design::in_progress)),
+            "FM-9" => (true, say!(lang, design::done)),
+            _ => return None,
+        };
+        let title = say!(lang, design::limit_login);
+        Some(CitedCard {
+            href: "#".into(),
+            label: format!("{key} {title} — {state}"),
+            done,
+        })
+    };
+    let cards = say!(lang, design::goes_on_from_waits_for);
     vec![
         (
             "Markdown",
@@ -418,13 +477,20 @@ pub fn samples(lang: Language) -> Vec<Sample> {
             say!(lang, design::links_between_pages),
             markdown_with_pages(lang, links, page),
         ),
+        (
+            say!(lang, design::cards_in_a_text),
+            markdown_of_workspace(lang, cards, page, card, "", |_| None),
+        ),
     ]
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{FileLink, PageLink, markdown, markdown_of_workspace, markdown_with_pages};
+    use super::{
+        CitedCard, FileLink, PageLink, markdown, markdown_of_workspace, markdown_with_pages,
+    };
     use crate::Language::English;
+    use crate::service::board::mentions::cited;
 
     #[test]
     fn is_sanitized() {
@@ -582,7 +648,42 @@ mod tests {
                 image,
             })
         };
-        markdown_of_workspace(English, source, |_| None, "/w/casa/files/", file).into_string()
+        let card = |key: &str| {
+            ["CAS-4", "CAS-5"].contains(&key).then(|| CitedCard {
+                href: format!("/w/casa/cards/{key}"),
+                label: format!("{key} \"<b>x"),
+                done: key == "CAS-5",
+            })
+        };
+        markdown_of_workspace(English, source, |_| None, card, "/w/casa/files/", file).into_string()
+    }
+
+    #[test]
+    fn links_the_keys_of_cards() {
+        let html = with_files("**CAS-4**, CAS-5 and CAS-6: CAS\\-4");
+        let link = |class, key| {
+            format!(
+                r#"<a class="{class}" href="/w/casa/cards/{key}" title="{key} &quot;&lt;b&gt;x" aria-label="{key} &quot;&lt;b&gt;x" rel="noopener noreferrer nofollow">{key}</a>"#
+            )
+        };
+        let (open, done) = (link("cited", "CAS-4"), link("cited done", "CAS-5"));
+        let expected = format!("<p><strong>{open}</strong>, {done} and CAS-6: {open}</p>");
+        assert!(html.contains(&expected), "{html}");
+        // What `mentions::cited` does not find is no link either.
+        for source in [
+            "`CAS-4` xCAS-4 https://x.y/CAS-4",
+            "```\nCAS-4\n```\n\n    CAS-4",
+            "[CAS-4](https://x.y) [**CAS-4**][a] ![CAS-4](https://x.y)\n\n[a]: https://x.y",
+            "[[b|CAS-4]] [CAS-4](attachment:log) ![CAS-4](attachment:shot)",
+            "<i title=\"CAS-4\">\n\n<div>\nCAS-4\n</div>",
+        ] {
+            assert_eq!(cited(source), [""; 0], "{source}");
+            let html = with_files(source);
+            assert!(!html.contains("/cards/"), "{html}");
+        }
+        assert!(!markdown("CAS-4").into_string().contains("<a"));
+        // Nobody else gives a link its look.
+        assert!(!with_files("<a class=\"cited\" href=\"/x\">x</a>").contains("<a"));
     }
 
     #[test]

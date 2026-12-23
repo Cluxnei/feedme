@@ -180,6 +180,7 @@ The commands and their exit codes are the same. In PowerShell, a variable is set
 | `card create TITLE` | `--body --labels a,b --priority --assignee --board --column --blocked-by`, and a place |
 | `card edit CARD` | `--title --body --labels --add-labels --remove-labels --priority --assignee --unassign --base-version` |
 | `card move CARD [COLUMN]` | A place: `--top`, `--bottom`, `--before CARD` or `--after CARD` |
+| `card mentions CARD` | The cards and pages whose texts [mention it](api.md#mentions-of-a-card); `card show` has the first ones on a line |
 | `card comments CARD`, `card comment CARD` | `--body`; `--edit ID` changes one of yours |
 | `card block CARD --by CARD`, `card unblock …` | |
 | `card link CARD --page PAGE`, `card unlink …` | A page [about the card](api.md#pages-of-a-card), which `card show` and `page show` list |

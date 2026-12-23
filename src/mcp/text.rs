@@ -15,6 +15,7 @@ use crate::service::board::boards::Board;
 use crate::service::board::cards::{Card, Link};
 use crate::service::board::claims::Claim;
 use crate::service::board::comments::Comment;
+use crate::service::board::mentions::Mention;
 use crate::service::events::Event;
 use crate::service::members::Member;
 use crate::service::usage::{Allowance, Standing};
@@ -288,8 +289,25 @@ pub fn attached(file: &FileRef) -> String {
     )
 }
 
+/// One line: `mentioned in: FM-9, page api-auth`. By the names that open them: their titles are a call away.
+fn mentioned_in(out: &mut String, card: &Card, mentions: &Page<Mention>) {
+    if mentions.items.is_empty() {
+        return;
+    }
+    let places = mentions.items.iter().map(|mention| match mention {
+        Mention::Card { card, .. } => card.key.clone(),
+        Mention::Page(page) => format!("page {}", page.slug),
+    });
+    let places = places.collect::<Vec<_>>().join(", ");
+    write!(out, "mentioned in: {places}").unwrap();
+    if mentions.next_cursor.is_some() {
+        write!(out, " and more: search {}", card.key).unwrap();
+    }
+    out.push('\n');
+}
+
 /// Everything about a card, its description last.
-pub fn card(card: &Card, me: &str, comments: &Page<Comment>) -> String {
+pub fn card(card: &Card, me: &str, comments: &Page<Comment>, mentions: &Page<Mention>) -> String {
     let mut out = String::new();
     card_line(card, &mut out);
     writeln!(
@@ -315,6 +333,7 @@ pub fn card(card: &Card, me: &str, comments: &Page<Comment>) -> String {
             writeln!(out, "  {}{archived} — {}", page.slug, page.title).unwrap();
         }
     }
+    mentioned_in(&mut out, card, mentions);
     files(&mut out, &card.attachments);
     if card.comments > 0 {
         writeln!(out, "comments ({}, newest first):", card.comments).unwrap();
@@ -385,8 +404,8 @@ pub fn page(page: &PageInfo) -> String {
     out
 }
 
-/// The cards a page is linked to, on a line of its head.
-pub fn page_cards(out: &mut String, cards: &[Link]) {
+/// The cards a page is linked to, or mentions, on a line of its head.
+pub fn page_cards(out: &mut String, title: &str, cards: &[Link]) {
     if cards.is_empty() {
         return;
     }
@@ -398,7 +417,7 @@ pub fn page_cards(out: &mut String, cards: &[Link]) {
             format!("{}{archived}", card.key)
         })
         .collect();
-    write!(out, "\ncards: {}", shown.join(", ")).unwrap();
+    write!(out, "\n{title}: {}", shown.join(", ")).unwrap();
     if shown.len() < cards.len() {
         write!(out, " and {} more", cards.len() - shown.len()).unwrap();
     }

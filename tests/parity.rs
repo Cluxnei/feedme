@@ -170,6 +170,11 @@ const ROUTES: &[(&str, Cover, Cover)] = &[
         By("update_card unlink_page"),
     ),
     (
+        "GET /cards/{card}/mentions",
+        By("card mentions"),
+        By("get_card"),
+    ),
+    (
         "GET /cards/{card}/comments",
         By("card comments"),
         By("get_card comments_cursor"),

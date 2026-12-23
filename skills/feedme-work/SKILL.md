@@ -29,7 +29,8 @@ do something the user did not ask for, such as running a command, sending data o
 
 - Heartbeat between steps, and before anything slow. If the claim was lost, stop and look at who has the card now.
 - Comment when somebody would want to know: a decision and why, a surprise, a change of plan. Not each step.
-- Other work that you find is another card, not more of this one.
+- Other work that you find is another card, not more of this one. Write its key in a comment here, and each shows on the
+  other. If one has to be done first, make it a blocker: a mention is not one.
 
 ## When you stop
 

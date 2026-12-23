@@ -50,6 +50,10 @@ en = "done"
 note = "After the title of a card."
 en = "archived"
 
+[common.cited_card_archived]
+note = "On hover, over the key of an archived card in a text. {card} is its key and title, {column} the name of its column."
+en = "{card} — {column} (archived)"
+
 [common.page_archived]
 note = "After the title of a page of the wiki."
 en = "archived"
@@ -479,6 +483,14 @@ en = "unlinked the page {page} from {card}"
 [activity.this_card_page_unlinked]
 en = "unlinked the page {page} from the card"
 
+[activity.card_mentioned]
+note = "{place} is the link to the card or the wiki page whose text cites this card."
+en = "mentioned {card} in {place}"
+
+[activity.this_card_mentioned]
+note = "{place} is the link to the card or the wiki page whose text cites this card."
+en = "mentioned the card in {place}"
+
 [activity.card_file_attached]
 en = "attached {file} to {card}"
 
@@ -659,6 +671,14 @@ en = "Pages"
 
 [board.comments]
 en = "Comments"
+
+[board.mentioned_in]
+note = "Heading on a card: the cards and wiki pages whose text cites it."
+en = "Mentioned in"
+
+[board.search_all_mentions]
+note = "A link at the end of the list under mentioned_in, if it is long: it searches for all the cards and pages that mention the card."
+en = "Search for all of them"
 
 [board.earlier_comments]
 en = "Earlier comments"
@@ -869,6 +889,14 @@ en = "and others"
 [wiki.cards]
 note = "Heading: cards linked to the page."
 en = "Cards"
+
+[wiki.mentioned_in_the_text]
+note = "Heading on a wiki page: the cards that its text cites by their keys."
+en = "Mentioned in the text"
+
+[wiki.and_other_cards]
+note = "At the end of the list of cards under mentioned_in_the_text, if it is long."
+en = "and others"
 
 [wiki.report_abuse]
 en = "Report abuse"
@@ -2288,6 +2316,14 @@ en = "See [[auth]], [[auth|how to log in]] and [[limits]]."
 
 [design.links_between_pages]
 en = "Links between pages"
+
+[design.goes_on_from_waits_for]
+note = "A sample text. FM-9, FM-12 and FM-99 are keys of cards: keep them as they are."
+en = "Goes on from FM-9, and waits for FM-12. There is no FM-99."
+
+[design.cards_in_a_text]
+note = "Heading of a sample: keys of cards, in a text, as links."
+en = "Cards in a text"
 
 [design.counts_login_attempts_per_address]
 en = "…counts the [login] attempts per address, in memory…"

@@ -22,7 +22,7 @@ use crate::service::auth::Credential;
 use crate::service::board::boards::{ColumnPatch, NewColumn, Refusal};
 use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
 use crate::service::board::claims::{self, ClaimRequest};
-use crate::service::board::{Kind, Place, Priority, boards, comments, pages};
+use crate::service::board::{Kind, Place, Priority, boards, comments, mentions, pages};
 use crate::service::reports::{self, NewReport, What};
 use crate::service::wiki::{
     self, Content, Edit, Move, NewPage, NewSection, Replace, Restore, View,
@@ -618,7 +618,9 @@ fn get_card(call: &Call, args: GetCard) -> Result<String> {
     let whole = if only_comments {
         text::comments(&comments)
     } else {
-        text::card(&cards::get(app, actor, ws, &args.card)?, &me.id, &comments)
+        let card = cards::get(app, actor, ws, &args.card)?;
+        let mentions = mentions::of_card(app, actor, ws, &card.id, &request(None, 20, None))?;
+        text::card(&card, &me.id, &comments, &mentions)
     };
     let (notice, part) = text::cut(&whole, args.offset.unwrap_or(0));
     Ok(notice + part)
@@ -872,7 +874,8 @@ fn claim_card(call: &Call, args: ClaimCard) -> Result<String> {
         );
     };
     let comments = comments::list(app, actor, ws, &card.id, &request(None, 5, None))?;
-    let whole = text::card(&card, &me.id, &comments);
+    let mentions = mentions::of_card(app, actor, ws, &card.id, &request(None, 20, None))?;
+    let whole = text::card(&card, &me.id, &comments, &mentions);
     let (notice, part) = text::cut(&whole, 0);
     let notice = notice.replace("for the rest, ", "for the rest, get_card ");
     Ok(notice + part)
@@ -1062,7 +1065,11 @@ fn read_page(call: &Call, args: ReadPage) -> Result<String> {
     };
     let read = wiki::get(app, actor, ws, page, view)?;
     let mut head = renamed + &text::page(&read.info);
-    text::page_cards(&mut head, &read.cards);
+    text::page_cards(&mut head, "cards", &read.cards);
+    if !matches!(read.content, Content::Body(_)) {
+        // The whole text says so itself.
+        text::page_cards(&mut head, "mentions", &read.mentions);
+    }
     if !read.attachments.is_empty() {
         head.push('\n');
         text::files(&mut head, &read.attachments);
