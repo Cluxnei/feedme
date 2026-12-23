@@ -275,7 +275,8 @@ fn nobody_waits_for_each_other() {
     let (ended, wait) = mpsc::channel();
     std::thread::scope(|scope| {
         let w = &w;
-        let mut works: Vec<(&str, Box<dyn Fn(usize) + Send>)> = Vec::new();
+        type Work<'a> = Box<dyn Fn(usize) + Send + 'a>;
+        let mut works: Vec<(&str, Work)> = Vec::new();
         for slug in ["casa", "loja"] {
             works.push((
                 "cards",

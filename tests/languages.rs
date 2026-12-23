@@ -780,7 +780,7 @@ fn furnish(w: &World) -> Vec<String> {
     let codes: Vec<&str> = Concern::ALL.into_iter().map(Concern::code).collect();
     let set = |id: &str, column: &str, value: &str| {
         let sql = format!("UPDATE attachments SET {column} = ?2 WHERE id = ?1");
-        w.raw().execute(&sql, [id, value]).unwrap();
+        assert_eq!(w.execute(&sql, [id, value]).unwrap(), 1);
     };
     set(&id(0), "marks", &json!(codes).to_string());
     set(&id(1), "scan", "infected");

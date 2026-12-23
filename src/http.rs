@@ -304,15 +304,13 @@ pub async fn event_stream(
                     break;
                 }
             }
-            let beat = loop {
-                tokio::select! {
-                    _ = heartbeat.tick() => break true,
-                    _ = shutdown.changed() => break false,
-                    change = changes.recv() => match change {
-                        Ok(()) | Err(RecvError::Lagged(_)) => break false,
-                        Err(RecvError::Closed) => return,
-                    },
-                }
+            let beat = tokio::select! {
+                _ = heartbeat.tick() => true,
+                _ = shutdown.changed() => false,
+                change = changes.recv() => match change {
+                    Ok(()) | Err(RecvError::Lagged(_)) => false,
+                    Err(RecvError::Closed) => return,
+                },
             };
             if beat {
                 yield Ok(Event::default().comment("ping"));

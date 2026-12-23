@@ -12,6 +12,7 @@ use std::time::{Duration, Instant, SystemTime};
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode, header};
 use common::{PASSWORD, TestAgent, World, text};
+use feedme::db::Home;
 use feedme::page::PageRequest;
 use feedme::service::attachments::cleaning::{self, Copied};
 use feedme::service::attachments::{self, Attachment, Owner, Upload};
@@ -21,7 +22,7 @@ use feedme::service::board::comments;
 use feedme::service::events::{self, Filter};
 use feedme::service::{Actor, Role, agents, auth, members, search, tokens, wiki, workspaces};
 use feedme::store::{S3, StorageConfig};
-use feedme::{App, Config, Result};
+use feedme::{App, Config, Result, backup};
 use http_body_util::BodyExt;
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
 use serde_json::{Value, json};
@@ -1428,7 +1429,7 @@ async fn a_comment_sent_twice_is_posted_once() {
     let form = [("csrf", &*token), ("author", &author), ("body", "Olha")];
     urlencoded(&w, "/w/casa/cards/CAS-2", &ana, &form).await;
     assert_eq!(commented(), 5);
-    w.raw()
+    w.raw_of("casa")
         .execute(
             "UPDATE card_comments SET created_at = created_at - 60000",
             [],
@@ -1589,19 +1590,24 @@ fn sqlite_tool(data: &std::path::Path, arguments: &[&str], input: &[u8]) -> Vec<
 fn a_restored_database_finds_the_files_of_its_time() {
     let w = World::new();
     let owner = card(&w, "casa");
-    // Under the name that the tool knows, in a folder like the volume, with feedme running on it.
+    // In a folder like the volume, with feedme running on it.
     let data = w.dir.path().join("data");
+    let made = backup::make(&w.app, &w.dir.path().join("made")).unwrap();
+    assert!(made.failed.is_empty());
     std::fs::create_dir(&data).unwrap();
-    let live = data.join("feedme.db");
-    w.execute("VACUUM INTO ?1", [live.to_str().unwrap()])
-        .unwrap();
-    let app = App::open(Config::new(&live)).unwrap();
+    let live = Home::new(&data.join("feedme.db"));
+    backup::restore(&live, &w.dir.path().join("made")).unwrap();
+    let app = App::open(Config::new(&live.first)).unwrap();
     let photo = picture(900, 600, ImageFormat::Jpeg);
     let kept = attach(&app, &w.ana, &owner, "a.jpg", &photo).unwrap();
     let removed = attach(&app, &w.ana, &owner, "b.bin", &[7; 1_600_000]).unwrap();
     let ids = [&kept.file.id, &removed.file.id];
-    let backup = sqlite_tool(&data, &["backup", "feedme.db"], b"");
-    assert!(backup.len() < 100_000, "{}", backup.len());
+    let backup = w.dir.path().join("backup");
+    let made = backup::make(&app, &backup).unwrap();
+    // The databases, and not the files.
+    assert_eq!(made.files.len(), 3);
+    let bytes: u64 = made.files.iter().map(|file| file.bytes).sum();
+    assert!(bytes < 1_500_000, "{bytes}");
     let listed = String::from_utf8(sqlite_tool(&data, &["files"], b"")).unwrap();
     assert_eq!(listed.lines().count(), 3, "{listed}");
     let copy = sqlite_tool(&data, &["send"], listed.as_bytes());
@@ -1624,26 +1630,32 @@ fn a_restored_database_finds_the_files_of_its_time() {
         assert!(attachments::thumbnail(app, &w.ana, "casa", &kept.file.id).is_ok());
         assert_eq!(code(content(app, &later)), "not_found");
     };
-    sqlite_tool(&data, &["receive"], &backup);
-    sqlite_tool(&data, &["swap", "incoming.db"], b"");
-    let app = App::open(Config::new(&live)).unwrap();
+    let replaced = backup::restore(&live, &backup).unwrap().replaced.unwrap();
+    let app = App::open(Config::new(&live.first)).unwrap();
     check(&app);
     cleaning::find_orphans(&app).unwrap();
     cleaning::delete_due(&app, false).unwrap();
     drop(app);
     // And if the restore is undone, so is the file that came after the backup.
-    sqlite_tool(&data, &["unswap"], b"");
-    let app = App::open(Config::new(&live)).unwrap();
+    for name in ["platform.db", "workspaces"] {
+        std::fs::rename(
+            data.join(name),
+            w.dir.path().join(name.to_owned() + ".away"),
+        )
+        .unwrap();
+        std::fs::rename(replaced.join(name), data.join(name)).unwrap();
+    }
+    let app = App::open(Config::new(&live.first)).unwrap();
     assert_eq!(content(&app, &later).unwrap(), b"later");
     drop(app);
 
     // The volume is lost: the files come from their own copy.
-    std::fs::remove_dir_all(data.join("files")).unwrap();
-    sqlite_tool(&data, &["receive"], &backup);
-    sqlite_tool(&data, &["swap", "incoming.db"], b"");
+    std::fs::remove_dir_all(&data).unwrap();
+    std::fs::create_dir(&data).unwrap();
+    backup::restore(&live, &backup).unwrap();
     assert_eq!(sqlite_tool(&data, &["files"], b""), b"");
     sqlite_tool(&data, &["receive-files"], &copy);
-    check(&App::open(Config::new(&live)).unwrap());
+    check(&App::open(Config::new(&live.first)).unwrap());
 }
 
 // ---- A comment whose session ended ----
@@ -1891,7 +1903,7 @@ fn files_attached_in_a_row_are_one_line_of_the_activity() {
     give(&w.root, &page, 201);
     give(&w.root, &page, 202);
     assert_eq!(counts(&lines(3, None)), [Some(2), None, Some(99)]);
-    let raw = w.raw();
+    let raw = w.raw_of("casa");
     raw.execute_batch(
         "DROP TRIGGER events_no_update;
          UPDATE events SET created_at = created_at - 7200000 WHERE id < (SELECT max(id) FROM events)",

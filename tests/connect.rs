@@ -817,7 +817,8 @@ async fn a_code_is_worth_one_token() {
 /// The last event about a token that ended, with the kind of its author, and the page of the activity.
 async fn last_ending(w: &World, root: &Person<'_>) -> [String; 2] {
     let last = "SELECT actor_kind || ' ' || payload FROM events WHERE verb = 'revoked' ORDER BY id DESC LIMIT 1";
-    let event = w.raw().query_row(last, [], |row| row.get(0)).unwrap();
+    let event = w.raw_of("casa").query_row(last, [], |row| row.get(0));
+    let event = event.unwrap();
     [event, root.get("/w/casa/activity").await.1]
 }
 

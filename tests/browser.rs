@@ -859,11 +859,13 @@ fn a_form_on_its_way_is_not_sent_again() {
     let (key, _) = site.card("Discuss");
     let browser = Browser::signed_in(&site, "root");
     let boards = || {
-        site.w.count("SELECT count(*) FROM boards b JOIN workspaces w ON w.id = b.workspace_id WHERE slug = 'casa'")
+        let casa = site.w.raw_of("casa");
+        let count = casa.query_row("SELECT count(*) FROM boards", [], |row| row.get(0));
+        count.map(|n: i64| n).unwrap()
     };
-    let sql =
-        "SELECT b.id FROM boards b JOIN workspaces w ON w.id = b.workspace_id WHERE slug = 'casa'";
-    let board: String = site.w.raw().query_row(sql, [], |row| row.get(0)).unwrap();
+    let casa = site.w.raw_of("casa");
+    let board = casa.query_row("SELECT id FROM boards", [], |row| row.get::<_, String>(0));
+    let board = board.unwrap();
     let before = boards();
 
     // What the button says goes along: without it there is nothing to do.

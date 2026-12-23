@@ -82,7 +82,10 @@ async fn board(w: &World, token: &str) -> StatusCode {
 #[tokio::test]
 async fn an_instance_is_set_up_from_nothing() {
     let w = World::new();
-    let database = w.dir.path().join("new.db");
+    // An instance is a folder.
+    let folder = w.dir.path().join("new");
+    std::fs::create_dir(&folder).unwrap();
+    let database = folder.join("feedme.db");
     let database = database.to_str().unwrap();
     let init = [
         "--db",

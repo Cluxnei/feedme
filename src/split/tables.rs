@@ -229,9 +229,8 @@ impl Tally {
             hash.update(bytes);
         }
         let hash = hash.finalize();
-        for (sum, part) in self.sum.iter_mut().zip(hash.chunks_exact(8)) {
-            let part: [u8; 8] = part.try_into().expect("eight bytes");
-            *sum = sum.wrapping_add(u64::from_le_bytes(part));
+        for (sum, part) in self.sum.iter_mut().zip(hash.as_chunks::<8>().0) {
+            *sum = sum.wrapping_add(u64::from_le_bytes(*part));
         }
         self.rows += 1;
         Ok(())

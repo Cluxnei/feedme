@@ -911,7 +911,8 @@ mod tests {
     #[test]
     fn a_conversion_that_goes_wrong_is_noticed() {
         let (_, bytes) = released().pop().unwrap();
-        let sabotages: [&dyn Fn(&WriteTx, &str) -> Result<()>; 3] = [
+        type Sabotage<'a> = &'a dyn Fn(&WriteTx, &str) -> Result<()>;
+        let sabotages: [Sabotage; 3] = [
             &|tx, _| {
                 Ok(tx.execute_batch(
                     "DELETE FROM card_comments WHERE id = (SELECT min(id) FROM card_comments)",
