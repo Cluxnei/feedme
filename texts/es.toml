@@ -1374,7 +1374,7 @@ es = "dañado"
 # A tag under a file, a warning in a word or two.
 # At most 30 characters.
 en = "too large to check"
-es = "muy grande para revisarlo"
+es = "demasiado grande para revisarlo"
 
 [files.mark_cannot_be_checked]
 # A tag under a file, a warning in a word or two. An archive of a format that the server does not read.
@@ -3413,7 +3413,7 @@ es = "Quitar"
 
 [admin.remove_file_hint]
 en = "It is gone from its card or page at once, and its people see that the administration of the server removed it. They are not told why."
-es = "Desaparece de inmediato de su tarjeta o página, y su gente ve que la administración del servidor lo quitó. No se le dice el motivo."
+es = "Desaparece de inmediato de su tarjeta o página, y quienes entren ahí verán que la administración del servidor lo quitó. No se les dice el motivo."
 
 [admin.remove_copies]
 # A button. {count} is 2 or more.
@@ -3453,7 +3453,7 @@ es.other = "{count} días"
 [overview.how_to_read]
 # Explains the small text under each number: “+12%”, or “3 before”.
 en = "Below each number is its change against the same time before: in percent, or as it was then if there were few."
-es = "Debajo de cada número está su cambio respecto del mismo tiempo anterior: en porcentaje, o el valor de entonces si había pocos."
+es = "Debajo de cada número está su cambio respecto del período anterior de igual duración: en porcentaje, o el valor de entonces si había pocos."
 
 [overview.calls_since]
 # {date} is a day.
@@ -4057,7 +4057,7 @@ es = "Crecimiento por día"
 [database.empty_pages]
 # “It” is the file. Pages are how SQLite divides a file, not those of the wiki.
 en = "Empty pages in it"
-es = "Páginas vacías que tiene"
+es = "Páginas vacías en el archivo"
 
 [database.left_on_disk]
 en = "Left on the disk"
@@ -4071,7 +4071,7 @@ es = "Write-ahead log"
 [database.log_not_in_file]
 # “It” is the write-ahead log.
 en = "Of it, not in the file yet"
-es = "De él, aún no en el archivo"
+es = "Parte que aún no está en el archivo"
 
 [database.log_started_over]
 # A number is beside it.
@@ -4096,7 +4096,7 @@ es = "Tiempo de escritura"
 [database.reading_now]
 # Two numbers are beside it, as “1 / 6”.
 en = "Reading now, and at most"
-es = "Lecturas ahora, y máximo"
+es = "Lecturas en curso y máximo"
 
 [database.mean_and_worst]
 # {mean} and {worst} are times, as “35 ms”.
@@ -4156,7 +4156,7 @@ es = "Filas cada vez"
 [database.slowest_in]
 # About a statement of SQL. {operation} is what the server was doing, as “GET /w/ws/board” or the name of a job.
 en = "Slowest in {operation}"
-es = "Lo más lento, en {operation}"
+es = "La ejecución más lenta fue en {operation}"
 
 [database.goes_through]
 # About a statement of SQL: it reads this many rows of a table to find what it wants.
