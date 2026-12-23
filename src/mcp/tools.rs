@@ -413,14 +413,12 @@ fn overview(call: &Call, args: Overview) -> Result<String> {
         more => writeln!(out, "\n  and {} more: list_cards claimed=true", more - 20).unwrap(),
     }
 
-    let tree = wiki::tree(app, actor, ws)?;
-    let mut lines = Vec::new();
-    text::tree(&tree, 0, &mut lines);
-    write!(out, "wiki: {} pages", lines.len()).unwrap();
-    for page in tree.iter().take(20) {
+    let (pages, top) = wiki::top(app, actor, ws, 21)?;
+    write!(out, "wiki: {pages} pages").unwrap();
+    for page in top.iter().take(20) {
         write!(out, "\n  {} — {}", page.slug, page.title).unwrap();
     }
-    if tree.len() > 20 {
+    if top.len() > 20 {
         out.push_str("\n  and more: list_pages");
     }
     Ok(out)

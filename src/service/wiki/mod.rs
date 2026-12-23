@@ -26,7 +26,7 @@ use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 use text::{Heading, slugify};
-pub use tree::{Move, TreeNode, ancestors, archive, move_to, tree, unarchive};
+pub use tree::{Move, TreeNode, ancestors, archive, move_to, top, tree, unarchive};
 pub use versions::{
     Comparison, Restore, Version, VersionInfo, compare, restore, version, versions,
 };
@@ -220,6 +220,32 @@ const INFO: &str = "
     JOIN page_history now ON now.page_id = p.id AND now.number = p.version
     JOIN page_history first ON first.page_id = p.id AND first.number = 1
     LEFT JOIN pages parent ON parent.id = p.parent_id";
+
+/// Which pages a listing shows, before all there is to say of them.
+const LATEST: &str = "
+    SELECT p.id FROM pages p JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
+    WHERE p.workspace_id = ?1
+      AND (?2 IS NULL OR (v.created_at, p.id) < (?2, ?3))
+      AND (?4 IS NULL OR p.place = ?4)
+      AND (?5 IS NULL OR EXISTS (SELECT 1 FROM page_labels WHERE page_id = p.id AND label = ?5))
+      AND (p.archived_at IS NOT NULL) = ?6
+    ORDER BY v.created_at DESC, p.id DESC LIMIT ?7";
+
+/// Starts from the links, and not from the pages of the workspace.
+const BACKLINKS: &str = "SELECT p.id, p.slug, v.title, p.archived_at IS NOT NULL FROM pages p
+     JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
+     WHERE +p.workspace_id = ?1 AND p.archived_at IS NULL AND p.id <> ?2
+       AND p.id IN (SELECT l.source_id FROM page_names n JOIN page_links l ON l.target = n.name
+                    WHERE n.page_id = ?2)
+       AND (?3 IS NULL OR (v.title, p.id) > (?3, ?4))
+     ORDER BY v.title, p.id LIMIT ?5";
+
+/// Each name by itself: without the CROSS, SQLite goes through all the names there are for each.
+const LINKED: &str = "SELECT p.id, p.slug, v.title, p.archived_at IS NOT NULL, n.name
+     FROM json_each(?2) wanted
+     CROSS JOIN page_names n ON n.workspace_id = ?1 AND n.name = wanted.value
+     JOIN pages p ON p.id = n.page_id
+     JOIN page_versions v ON v.page_id = p.id AND v.number = p.version";
 
 fn info_from_row(row: &Row) -> rusqlite::Result<PageInfo> {
     let labels: String = row.get(17)?;
@@ -577,16 +603,7 @@ pub fn list(
         let (after, after_id) = page.after::<(i64, String)>()?.unzip();
         let rows = query_all(
             connection,
-            &format!(
-                "{INFO}
-                 WHERE p.workspace_id = ?1
-                   AND (?2 IS NULL OR (now.created_at, p.id) < (?2, ?3))
-                   AND (?4 IS NULL OR p.place = ?4)
-                   AND (?5 IS NULL OR EXISTS
-                       (SELECT 1 FROM page_labels WHERE page_id = p.id AND label = ?5))
-                   AND (p.archived_at IS NOT NULL) = ?6
-                 ORDER BY now.created_at DESC, p.id DESC LIMIT ?7"
-            ),
+            &format!("{INFO} WHERE p.id IN ({LATEST}) ORDER BY now.created_at DESC, p.id DESC"),
             (
                 &access.workspace.id,
                 after,
@@ -712,13 +729,7 @@ pub fn backlinks(
         let (after, after_id) = request.after::<(String, String)>()?.unzip();
         let rows = query_all(
             connection,
-            "SELECT p.id, p.slug, v.title, p.archived_at IS NOT NULL FROM pages p
-             JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
-             WHERE p.workspace_id = ?1 AND p.archived_at IS NULL AND p.id <> ?2
-               AND p.id IN (SELECT l.source_id FROM page_names n JOIN page_links l ON l.target = n.name
-                            WHERE n.page_id = ?2)
-               AND (?3 IS NULL OR (v.title, p.id) > (?3, ?4))
-             ORDER BY v.title, p.id LIMIT ?5",
+            BACKLINKS,
             (
                 &access.workspace.id,
                 &page.id,
@@ -742,18 +753,49 @@ pub fn linked_pages(
     slug: &str,
     body: &str,
 ) -> Result<HashMap<String, PageRef>> {
-    let names = json!(text::links(body)).to_string();
+    let names = text::links(body);
+    // Most texts have none, and a page has as many texts as comments.
+    if names.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let names = json!(names).to_string();
     app.read(|connection| {
         let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        let rows = query_all(
-            connection,
-            "SELECT p.id, p.slug, v.title, p.archived_at IS NOT NULL, n.name FROM json_each(?2) wanted
-             JOIN page_names n ON n.workspace_id = ?1 AND n.name = wanted.value
-             JOIN pages p ON p.id = n.page_id
-             JOIN page_versions v ON v.page_id = p.id AND v.number = p.version",
-            (&access.workspace.id, names),
-            |row| Ok((row.get(4)?, ref_from_row(row)?)),
-        )?;
+        let rows = query_all(connection, LINKED, (&access.workspace.id, names), |row| {
+            Ok((row.get(4)?, ref_from_row(row)?))
+        })?;
         Ok(rows.into_iter().collect())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::service::plan_of;
+
+    #[test]
+    fn links_are_followed_from_their_names() {
+        let linked = plan_of(LINKED);
+        assert!(
+            linked.contains("SEARCH n USING PRIMARY KEY (workspace_id=? AND name=?)"),
+            "{linked}"
+        );
+        let back = plan_of(BACKLINKS);
+        assert!(
+            back.contains("SEARCH p USING INDEX sqlite_autoindex_pages_1 (id=?)"),
+            "{back}"
+        );
+        assert!(back.contains("page_links_by_target (target=?)"), "{back}");
+    }
+
+    #[test]
+    fn a_listing_finds_its_pages_before_it_describes_them() {
+        let plan = plan_of(&format!(
+            "{INFO} WHERE p.id IN ({LATEST}) ORDER BY now.created_at DESC, p.id DESC"
+        ));
+        assert!(
+            plan.contains("SEARCH p USING INDEX sqlite_autoindex_pages_1 (id=?)"),
+            "{plan}"
+        );
+    }
 }

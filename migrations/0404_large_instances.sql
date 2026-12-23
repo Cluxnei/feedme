@@ -15,22 +15,28 @@ CREATE TABLE usage_days (
     writes   INTEGER NOT NULL,
     -- The first hour that is counted in it.
     first    INTEGER NOT NULL,
+    -- The last hour with changes, if there was one.
+    written  INTEGER,
     -- How many hours are: with the last one, the day goes.
     hours    INTEGER NOT NULL,
     PRIMARY KEY (kind, id, day)
 ) STRICT, WITHOUT ROWID;
 
-INSERT INTO usage_days (kind, id, day, requests, writes, first, hours)
-SELECT kind, id, hour / 24, sum(requests), sum(writes), min(hour), count(*) FROM usage GROUP BY kind, id, hour / 24;
+INSERT INTO usage_days (kind, id, day, requests, writes, first, written, hours)
+SELECT kind, id, hour / 24, sum(requests), sum(writes), min(hour), max(iif(writes > 0, hour, NULL)), count(*)
+FROM usage GROUP BY kind, id, hour / 24;
 
 CREATE TRIGGER usage_insert AFTER INSERT ON usage BEGIN
-    INSERT INTO usage_days (kind, id, day, requests, writes, first, hours)
-    VALUES (new.kind, new.id, new.hour / 24, new.requests, new.writes, new.hour, 1)
+    INSERT INTO usage_days (kind, id, day, requests, writes, first, written, hours)
+    VALUES (new.kind, new.id, new.hour / 24, new.requests, new.writes, new.hour, iif(new.writes > 0, new.hour, NULL), 1)
     ON CONFLICT DO UPDATE SET requests = requests + excluded.requests, writes = writes + excluded.writes,
-                              first = min(first, excluded.first), hours = hours + 1;
+                              first = min(first, excluded.first),
+                              written = max(coalesce(written, excluded.written), coalesce(excluded.written, written)),
+                              hours = hours + 1;
 END;
 CREATE TRIGGER usage_update AFTER UPDATE OF requests, writes ON usage BEGIN
-    UPDATE usage_days SET requests = requests + new.requests - old.requests, writes = writes + new.writes - old.writes
+    UPDATE usage_days SET requests = requests + new.requests - old.requests, writes = writes + new.writes - old.writes,
+                          written = iif(new.writes > old.writes, max(coalesce(written, 0), new.hour), written)
     WHERE kind = new.kind AND id = new.id AND day = new.hour / 24;
 END;
 -- The oldest hours go first. Those between the one that goes and the next one that counts are quiet ones.

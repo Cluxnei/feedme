@@ -418,22 +418,20 @@ pub fn flush(app: &App) -> Result<()> {
     written
 }
 
+/// The workspaces that were never measured, or changed since. In the same hour counts too.
+const CHANGED: &str = "SELECT w.id FROM (
+         SELECT id, (SELECT max(hour) FROM usage_storage WHERE workspace_id = workspaces.id) AS measured
+         FROM workspaces) w
+     WHERE w.measured IS NULL OR EXISTS (
+         SELECT 1 FROM usage_days WHERE kind = 'workspace' AND id = w.id AND day >= w.measured / 24
+             AND written >= w.measured)";
+
 /// Measures the workspaces that changed since they last were. The server calls it every hour. The
 /// reading is done beside the writer; `octet_length` takes the size of a text without loading it.
 pub fn measure(app: &App) -> Result<()> {
     let hour = hour_now();
-    let changed: Vec<String> = app.read(|connection| {
-        query_all(
-            connection,
-            "SELECT w.id FROM workspaces w
-             LEFT JOIN (SELECT workspace_id, max(hour) AS hour FROM usage_storage GROUP BY 1) s
-                 ON s.workspace_id = w.id
-             WHERE s.hour IS NULL OR w.id IN
-                 (SELECT id FROM usage WHERE kind = 'workspace' AND writes > 0 AND hour >= s.hour)",
-            [],
-            |row| row.get(0),
-        )
-    })?;
+    let changed: Vec<String> =
+        app.read(|connection| query_all(connection, CHANGED, [], |row| row.get(0)))?;
     let mut sizes = Vec::new();
     for id in changed {
         let bytes: i64 = app.read(|connection| {
@@ -733,6 +731,19 @@ mod tests {
     fn addresses_are_forgotten_without_reading_the_rest() {
         let plan = crate::service::plan(FORGET_ADDRESSES, [1]);
         assert!(plan.contains("INDEX usage_addresses (hour<?)"), "{plan}");
+    }
+
+    #[test]
+    fn what_changed_is_found_by_workspace() {
+        let plan = crate::service::plan_of(CHANGED);
+        assert!(
+            plan.contains("SEARCH usage_days USING PRIMARY KEY (kind=? AND id=? AND day>?)"),
+            "{plan}"
+        );
+        assert!(
+            plan.contains("SEARCH usage_storage USING PRIMARY KEY (workspace_id=?)"),
+            "{plan}"
+        );
     }
 
     #[test]
