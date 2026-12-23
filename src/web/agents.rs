@@ -25,7 +25,7 @@ pub fn router() -> Router<App> {
         .route("/w/{ws}/agents/token", get(ask))
 }
 
-/// The list, at this page of it.
+/// The page of the list that an agent is on, for who goes back to it.
 fn list_path(cx: &Cx, cursor: Option<&str>, more: &[(&str, &str)]) -> String {
     let query: Vec<_> = cursor
         .map(|cursor| ("cursor", cursor))
@@ -49,7 +49,6 @@ async fn show(
     Query(page): Query<PageRequest>,
     Query(after): Query<After>,
 ) -> WebResult<Html> {
-    let here = page.cursor.clone();
     let lang = cx.lang;
     let may_manage = cx.access.role >= Role::Admin;
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
@@ -87,7 +86,7 @@ async fn show(
                         @if may_manage && agent.deactivated_at.is_none() {
                             @let mut own = tokens.iter().filter(|token| token.agent_id == agent.id).peekable();
                             @if own.peek().is_none() { (new_token(&cx, agent)) }
-                            @for token in own { (token_row(&cx, agent, token, here.as_deref())) }
+                            @for token in own { (token_row(&cx, agent, token)) }
                         }
                     }
                 }
@@ -140,7 +139,7 @@ fn new_token(cx: &Cx, agent: &Agent) -> Html {
 
 /// A token, and the way to the page that asks before it is taken away. A plain form, with no CSRF token to
 /// end up in the address: it changes nothing.
-fn token_row(cx: &Cx, agent: &Agent, token: &Token, cursor: Option<&str>) -> Html {
+fn token_row(cx: &Cx, agent: &Agent, token: &Token) -> Html {
     let lang = cx.lang;
     let (replace, revoke) = match lang {
         Language::English => (
@@ -156,7 +155,6 @@ fn token_row(cx: &Cx, agent: &Agent, token: &Token, cursor: Option<&str>) -> Htm
         form.form method="get" action=(cx.path("agents/token")) {
             input type="hidden" name="agent" value=(agent.id);
             input type="hidden" name="token" value=(token.id);
-            @if let Some(cursor) = cursor { input type="hidden" name="cursor" value=(cursor); }
             div.row {
                 code { (token.prefix) "…" }
                 span { (token.label) }
@@ -190,8 +188,6 @@ struct Asked {
     ask: What,
     agent: String,
     token: String,
-    /// Of the page of the list that the person came from, and goes back to.
-    cursor: Option<String>,
 }
 
 /// Before a token is taken away: what stops, and what goes on.
@@ -199,7 +195,7 @@ async fn ask(State(app): State<App>, cx: Cx, Query(asked): Query<Asked>) -> WebR
     let lang = cx.lang;
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
     let (name, id) = (asked.agent, asked.token);
-    let (agent, token, others, held) = app
+    let (agent, token, others, held, cursor) = app
         .call(move |app| {
             let working = tokens::list_working(app, &actor, &slug)?;
             let agent = agents::get(app, &actor, &slug, &name)?;
@@ -216,11 +212,15 @@ async fn ask(State(app): State<App>, cx: Cx, Query(asked): Query<Asked>) -> WebR
                 }
             };
             let held = claims::cards_held(app, &actor, &slug, &agent.id)?;
-            Ok((agent, token, others.len(), held))
+            let cursor = agents::cursor_to(app, &actor, &slug, &agent)?;
+            Ok((agent, token, others.len(), held, cursor))
         })
         .await?;
-    let cursor = asked.cursor.as_deref();
-    let back = format!("{}#agent-{}", list_path(&cx, cursor, &[]), agent.id);
+    let back = format!(
+        "{}#agent-{}",
+        list_path(&cx, cursor.as_deref(), &[]),
+        agent.id
+    );
     let Some(token) = token else {
         return Ok(Redirect::to(&back).into_response());
     };
@@ -288,7 +288,6 @@ async fn ask(State(app): State<App>, cx: Cx, Query(asked): Query<Asked>) -> WebR
             }
             input type="hidden" name="agent" value=(agent.id);
             input type="hidden" name="token" value=(token.id);
-            @if let Some(cursor) = cursor { input type="hidden" name="cursor" value=(cursor); }
             div.row {
                 (submit(action, title, true))
                 a href=(back) { (lang.pick("Cancel", "Cancelar")) }
@@ -302,23 +301,20 @@ async fn ask(State(app): State<App>, cx: Cx, Query(asked): Query<Asked>) -> WebR
 struct Revoke {
     agent: String,
     token: String,
-    cursor: Option<String>,
 }
 
 async fn revoke(
     State(app): State<App>,
     cx: Cx,
-    CsrfForm(Revoke {
-        agent,
-        token,
-        cursor,
-    }): CsrfForm<Revoke>,
+    CsrfForm(Revoke { agent, token }): CsrfForm<Revoke>,
 ) -> WebResult<Redirect> {
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
-    let id = app
+    let (id, cursor) = app
         .call(move |app| {
             tokens::revoke(app, &actor, &slug, &agent, &token)?;
-            Ok(agents::get(app, &actor, &slug, &agent)?.id)
+            let agent = agents::get(app, &actor, &slug, &agent)?;
+            let cursor = agents::cursor_to(app, &actor, &slug, &agent)?;
+            Ok((agent.id, cursor))
         })
         .await?;
     let to = list_path(&cx, cursor.as_deref(), &[("revoked", &id)]);

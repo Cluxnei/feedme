@@ -10,7 +10,7 @@ use super::events::NewEvent;
 use super::search::Entry;
 use super::{check_handle, new_id, query_all, tokens};
 use crate::db::WriteTx;
-use crate::page::{Page, PageRequest};
+use crate::page::{self, Page, PageRequest};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 
@@ -105,6 +105,31 @@ pub fn list(app: &App, actor: &Actor, slug: &str, page: &PageRequest) -> Result<
             from_row,
         )?;
         Ok(Page::build(rows, page, |agent| agent.name.clone()))
+    })
+}
+
+/// The cursor of the page of `list` that has this agent, for who follows the pages of the usual size from
+/// the first one. None: it is on that one.
+pub fn cursor_to(app: &App, actor: &Actor, slug: &str, agent: &Agent) -> Result<Option<String>> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        let workspace = &access.workspace.id;
+        let earlier: i64 = connection.query_row(
+            "SELECT count(*) FROM agents WHERE workspace_id = ?1 AND name < ?2",
+            (workspace, &agent.name),
+            |row| row.get(0),
+        )?;
+        let limit = PageRequest::default().limit() as i64;
+        let before = earlier / limit * limit;
+        if before == 0 {
+            return Ok(None);
+        }
+        let last: String = connection.query_row(
+            "SELECT name FROM agents WHERE workspace_id = ?1 ORDER BY name LIMIT 1 OFFSET ?2",
+            (workspace, before - 1),
+            |row| row.get(0),
+        )?;
+        Ok(Some(page::cursor(&last)))
     })
 }
 

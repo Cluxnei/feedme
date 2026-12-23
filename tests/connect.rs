@@ -483,6 +483,22 @@ async fn taking_a_token_away_asks_first_and_says_what_stops() {
         .split_once(&format!("id=\"agent-{}\"", bot.id))
         .unwrap();
     assert!(row.split("</li>").next().unwrap().contains(" autofocus"));
+    // Also when that is not the first page.
+    for n in 0..60 {
+        agents::create(&w.app, &w.root, "casa", &format!("a{n:02}"), Role::Member).unwrap();
+    }
+    let form = [
+        ("agent", &*bot.id),
+        ("token", &*bot.token_id),
+        ("csrf", &csrf),
+    ];
+    let revoked = root.send("POST", "/w/casa/agents", &form).await;
+    let to = revoked.headers()[header::LOCATION]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(to.contains("cursor="), "{to}");
+    assert!(focused(&root.get(&to).await.1).contains("revoked"));
     // That one is over, and there is nothing to ask about.
     let gone = root.send("GET", &ask("revoke", &spare.token.id), &[]).await;
     assert_eq!(gone.status(), StatusCode::SEE_OTHER);
