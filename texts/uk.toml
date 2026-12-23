@@ -706,12 +706,12 @@ uk = "відв’язано сторінку {page} від картки"
 [activity.card_mentioned]
 # {place} is the link to the card or the wiki page whose text cites this card.
 en = "mentioned {card} in {place}"
-uk = "згадано картку {card} в {place}"
+uk = "згадано картку {card}; де: {place}"
 
 [activity.this_card_mentioned]
 # {place} is the link to the card or the wiki page whose text cites this card.
 en = "mentioned the card in {place}"
-uk = "згадано картку в {place}"
+uk = "згадано картку; де: {place}"
 
 [activity.card_file_attached]
 en = "attached {file} to {card}"

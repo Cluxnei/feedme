@@ -704,12 +704,12 @@ ru = "убирает связь страницы {page} с карточкой"
 [activity.card_mentioned]
 # {place} is the link to the card or the wiki page whose text cites this card.
 en = "mentioned {card} in {place}"
-ru = "упоминает карточку {card} в {place}"
+ru = "упоминает карточку {card}; где: {place}"
 
 [activity.this_card_mentioned]
 # {place} is the link to the card or the wiki page whose text cites this card.
 en = "mentioned the card in {place}"
-ru = "упоминает карточку в {place}"
+ru = "упоминает карточку; где: {place}"
 
 [activity.card_file_attached]
 en = "attached {file} to {card}"
