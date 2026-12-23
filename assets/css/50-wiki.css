@@ -19,8 +19,9 @@
 /* What has blocks of its own: paragraphs in it stay apart, and a short list stays close to its item. */
 .markdown :is(li, blockquote) > :is(p, pre, table, ul, ol, blockquote) + :is(p, pre, table, ul, ol, blockquote) { margin-top: 9px; }
 .markdown :is(li:has(> p, > pre) + li, li + li:has(> p)) { margin-top: 9px; }
-/* Arabic and Hebrew start on the right, whatever the language of the page. */
-.markdown :is(p, h1, h2, h3, h4, h5, h6, th, td), .result > p, .diff td:last-child, textarea { unicode-bidi: plaintext; text-align: start; }
+/* Arabic and Hebrew start on the right, whatever the language of the page, and so does a title above its own text.
+   In a list, a tree or on the board, titles keep to the page's side: 10-base.css. */
+.markdown :is(p, h1, h2, h3, h4, h5, h6, th, td), .card-heading, .wiki h1, .result > p, .diff td:last-child, textarea { unicode-bidi: plaintext; text-align: start; }
 /* One name in a sentence does not turn the rest of it around. */
 :where(a, strong, em, .key) { unicode-bidi: isolate; }
 .markdown > :first-child { margin-top: 0; }
