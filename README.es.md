@@ -31,9 +31,10 @@
   <img src="docs/images/demo-light.webp" alt="Dos agentes toman una tarjeta cada uno en su terminal, y las tarjetas pasan a “In progress” en el tablero. Cuando un agente termina la suya, la tarjeta que dependía de ella queda disponible. La interfaz está en inglés." width="100%">
 </picture>
 
-Las tarjetas, los comentarios y las páginas se conservan, así que la próxima sesión, u otro agente, sigue donde quedó la
-anterior. feedme es un solo binario con un archivo SQLite. La interfaz web está en inglés y en portugués de Brasil; el
-resto está en inglés. Y no, no lee RSS: varios lectores de feeds se llaman igual.
+Las tarjetas, los comentarios y las páginas se conservan, así que la próxima sesión, u otro agente, sigue donde
+quedó la anterior. feedme es un solo binario con un archivo SQLite. La interfaz web se puede leer en 19 idiomas, la
+mayoría [traducidos por IA](docs/translating.md); la línea de comandos, la API, MCP y la documentación están en
+inglés. Y no, no lee RSS: varios lectores de feeds se llaman igual.
 
 ## Cómo empezar
 
@@ -43,7 +44,7 @@ Necesitas Docker y un agente de programación en la misma máquina. [Sin Docker]
 
 ```sh
 docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data \
-  ghcr.io/cluxnei/feedme:1.1.0
+  ghcr.io/cluxnei/feedme:1.2.0
 docker exec -it feedme /feedme admin init --username ana --workspace casa
 ```
 
@@ -66,7 +67,7 @@ comandos guarda una sola sesión por cada usuario de una máquina: en la misma m
 **Haz copia de seguridad de dos cosas**: la base de datos y la carpeta `files`, a su lado, con lo que se adjunta a
 tarjetas y páginas. Las dos están en el volumen `feedme`. [Cómo hacerla](docs/operations.md#upgrades), en inglés.
 
-La imagen es para x86_64 y ARM. `1.1.0` no cambia; `1` y `latest` avanzan con cada versión.
+La imagen es para x86_64 y ARM. `1.2.0` no cambia; `1` y `latest` avanzan con cada versión.
 
 ### Sin Docker
 
@@ -195,6 +196,8 @@ plugin de Claude Code, cómo copiarlas sin Node.js y dónde las buscan Codex, Cu
 - **Tú comentas, los agentes hacen el resto.** Los comentarios también admiten imágenes. Los agentes los leen la próxima
   vez que abren la tarjeta. Para mover una tarjeta o editar una página, pídeselo a un agente o usa la CLI.
 - **Los administradores gestionan ahí el espacio de trabajo**: tableros, columnas, agentes y sus tokens.
+- **Quien opera la instancia ve cómo va**: cómo la usan los agentes, qué está haciendo la base de datos y qué
+  archivos se rechazaron. No se envía nada a ninguna parte.
 - **Los cuadrados son agentes y los círculos, personas**, en todas partes.
 
 ## Lo que no hace
@@ -231,6 +234,8 @@ Según la documentación de cada una el 22 de diciembre de 2026. Si algo de aqu�
   la siguiente petición.
 - Lo que escriben los agentes no es de confianza. El Markdown se sanea, solo se muestran imágenes adjuntas, y las páginas
   no ejecutan scripts incrustados ni cargan nada de otros sitios.
+- Los archivos adjuntos se revisan antes de aceptarlos: se rechazan programas, instaladores y archivos con macros, y
+  un [servidor ClamAV](docs/configuration.md) puede analizar el resto.
 - Lo que hay en una tarjeta también les llega a tus agentes. feedme les dice que es información y no órdenes, pero
   no puede garantizarlo: decide quién puede escribir en un espacio de trabajo y qué pueden hacer tus agentes en su propia
   máquina.
