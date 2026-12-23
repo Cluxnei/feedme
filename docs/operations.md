@@ -76,7 +76,9 @@ Of the numbers:
 
 Counting takes about 0.4 µs for each statement: nothing that can be measured in a list of cards, 1% to 2% of a search or
 a change, and 4% of the smallest requests, such as reading one card in 0.4 ms. It takes one or two MB of memory, and no
-more however long the server runs. `FEEDME_WATCH_DATABASE=false` turns it off.
+more however long the server runs. `FEEDME_WATCH_DATABASE=false` turns it off, and with it the
+daily sizing of the tables, which `feedme admin database --tables` still does.
+
 ## How the instance is used
 
 `/admin/overview`, and `feedme admin overview [--since 7d] [--json]`, tell the instance's admins how agents use it: what

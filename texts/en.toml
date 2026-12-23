@@ -3574,6 +3574,10 @@ en = "The largest tables and indexes"
 [database.tables_not_sized]
 en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
 
+[database.tables_never_sized]
+note = "Counting is off. {command} is a command of the server, that somebody types in a terminal."
+en = "They are not sized while counting is off. {command} sizes them now."
+
 [database.tables_sized]
 note = "{time} is when, as “3 h ago”. Tables and indexes of SQL."
 en = "Sized {time}."

@@ -3852,6 +3852,10 @@ pt-BR = "As maiores tabelas e índices"
 en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
 pt-BR = "São medidos dez minutos depois que o servidor inicia e então uma vez por dia, até 2 GB."
 
+[database.tables_never_sized]
+en = "They are not sized while counting is off. {command} sizes them now."
+pt-BR = "Não são medidos com a contagem desligada. {command} mede agora."
+
 [database.tables_sized]
 en = "Sized {time}."
 pt-BR = "Medidos {time}."
