@@ -77,7 +77,7 @@ get() {
 # Whose answer it is: the app says noindex on all of its own, and the site on none.
 is_app() { grep -qx 'x-robots-tag: noindex' <<<"$1"; }
 [[ $(get /) == *'HTTP/2 303'*'location: /login'* ]] || fail "/ is not the app's when there is no site"
-for path in /pt-br/ /pt-br /robots.txt /media/x.mp4; do
+for path in /pt-br/ /pt-br /es/ /es /robots.txt /media/x.mp4; do
     [[ $(get "$path") == 'HTTP/2 404'* ]] || fail "$path, without the site"
 done
 passed "with no site installed, everything is the app's"
@@ -107,7 +107,10 @@ check_page() {
     fi
 }
 all check_page "${urls[@]}"
-[ "${#urls[@]}" -ge 14 ] || fail "only ${#urls[@]} pages in the sitemap"
+[ "${#urls[@]}" -ge 33 ] || fail "only ${#urls[@]} pages in the sitemap"
+for home in "" pt-br/ es/; do
+    grep -q "^https://[^/]*/$home\$" <<<"$(printf '%s\n' "${urls[@]}")" || fail "/$home is not in the sitemap"
+done
 passed "${#urls[@]} pages of the sitemap, with their own policy and caching, and without the app's noindex"
 
 for expected in '/robots.txt text/plain; charset=utf-8' '/sitemap.xml text/xml; charset=utf-8' '/llms.txt text/plain; charset=utf-8' \
@@ -138,7 +141,7 @@ check_address() {
     local segment=$1 path answer
     mkdir "$release/$segment"
     echo planted | tee "$release/$segment/index.html" >"$release/$segment/page"
-    for path in "/$segment" "/$segment/" "/$segment/page" "/$segment/?a=b" "/pt-br/../$segment/page" "//$segment/page"; do
+    for path in "/$segment" "/$segment/" "/$segment/page" "/$segment/?a=b" "/pt-br/../$segment/page" "/es/../$segment/page" "//$segment/page"; do
         answer=$(get "$path" --path-as-is)
         if [[ $answer == *planted* ]] || ! is_app "$answer"; then fail "the site takes $path from the app: add $segment to the list in feedme.conf"; fi
     done
@@ -246,7 +249,9 @@ etag=$(sed -n 's/^etag: //p' <<<"$answer")
 [[ $(get / -H "If-None-Match: $etag") == 'HTTP/2 304'* ]] || fail "a page that has not changed is sent again"
 [[ $(get / "${jar[@]}" -H "If-None-Match: $etag") == 'HTTP/2 303'* ]] || fail "a browser that kept the site's / never sees the app's"
 [[ $(get /w/casa/board "${jar[@]}") == 'HTTP/2 200'* ]] || fail "the board"
-[[ $(get /pt-br/ "${jar[@]}") == 'HTTP/2 200'* ]] || fail "the site's pages are not for somebody signed in"
+for path in /pt-br/ /es/; do
+    [[ $(get "$path" "${jar[@]}") == 'HTTP/2 200'* ]] || fail "$path is not for somebody signed in"
+done
 passed "login, and / is the app's with a session and the site's without"
 
 live=$(from 127.0.0.2 "${jar[@]}" -N -m 3 "https://$domain/w/casa/events" &

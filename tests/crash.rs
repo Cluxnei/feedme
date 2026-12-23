@@ -327,42 +327,65 @@ fn an_upgrade_that_is_killed_goes_on_where_it_was() {
     let mut packed = flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap());
     std::io::Read::read_to_end(&mut packed, &mut old).unwrap();
 
-    let schema = |file: &Path| -> BTreeSet<String> {
+    let dir = tempfile::tempdir().unwrap();
+    let whole = dir.path().join("whole.db");
+    std::fs::write(&whole, &old).unwrap();
+    // Its claims last hours, and a server that finds one that ran out records it, whether it upgrades or not.
+    let db = Connection::open(&whole).unwrap();
+    let sql = "UPDATE card_claims SET expires_at = 4102444800000";
+    assert_eq!(db.execute(sql, []).unwrap(), 1);
+    drop(db);
+    let old = std::fs::read(&whole).unwrap();
+
+    /// What the database is made of, and how many rows each table has.
+    fn contents(file: &Path) -> BTreeSet<String> {
         let db = Connection::open(file).unwrap();
         let sound: String = db
             .query_row("PRAGMA integrity_check", [], |row| row.get(0))
             .unwrap();
         assert_eq!(sound, "ok");
-        let sql = "SELECT name || coalesce(sql, '') FROM sqlite_master
-            UNION ALL SELECT name FROM schema_migrations";
-        let mut statement = db.prepare(sql).unwrap();
-        let all = statement.query_map([], |row| row.get(0)).unwrap();
-        all.map(Result::unwrap).collect()
-    };
+        let list = |sql: &str| -> Vec<String> {
+            let mut statement = db.prepare(sql).unwrap();
+            let all = statement.query_map([], |row| row.get(0)).unwrap();
+            all.map(Result::unwrap).collect()
+        };
+        // What the server counts of its own use depends on how long it ran.
+        let tables = list(
+            "SELECT name FROM sqlite_master
+             WHERE type = 'table' AND name NOT LIKE 'usage%' AND name NOT LIKE 'sqlite_%'",
+        );
+        let rows = |table: String| {
+            let rows = count(&db, &format!("SELECT count(*) FROM {table}"));
+            format!("{table}: {rows} rows")
+        };
+        let mut contents: BTreeSet<String> = tables.into_iter().map(rows).collect();
+        contents.extend(list(
+            "SELECT name || coalesce(sql, '') FROM sqlite_master
+             UNION ALL SELECT name FROM schema_migrations",
+        ));
+        contents
+    }
 
-    let dir = tempfile::tempdir().unwrap();
-    let whole = dir.path().join("whole.db");
-    std::fs::write(&whole, &old).unwrap();
     let start = Instant::now();
     let (server, _) = serve(&whole);
     let time = start.elapsed();
     drop(server);
-    let expected = schema(&whole);
+    let expected = contents(&whole);
 
     // At a different moment of the start each time, from before the first migration to after the last.
     const MOMENTS: u32 = 12;
-    for moment in 0..MOMENTS {
+    for moment in 0..=MOMENTS {
         let file = dir.path().join(format!("{moment}.db"));
         std::fs::write(&file, &old).unwrap();
-        let server = Server(common::server(&file, "127.0.0.1:0").spawn().unwrap());
-        std::thread::sleep(time * moment / MOMENTS);
-        drop(server);
+        if moment < MOMENTS {
+            let server = Server(common::server(&file, "127.0.0.1:0").spawn().unwrap());
+            std::thread::sleep(time * moment / MOMENTS);
+            drop(server);
+        } else {
+            // It listens only once every migration is done.
+            drop(serve(&file));
+        }
         drop(App::open(Config::new(&file)).unwrap());
-        assert_eq!(
-            schema(&file),
-            expected,
-            "killed after {:?}",
-            time * moment / MOMENTS
-        );
+        assert_eq!(contents(&file), expected, "killed at {moment} of {MOMENTS}");
     }
 }

@@ -185,7 +185,7 @@ jobs:
           # With its number in the address, GitHub knows the commit as the app's.
           id=$(gh api "users/$BOT" --jq .id)
           git -c "user.name=$BOT" -c "user.email=$id+$BOT@users.noreply.github.com" \
-            commit -m "docs: the READMEs name $VERSION" -- README.md README.pt-BR.md
+            commit -m "docs: the READMEs name $VERSION" -- README.md README.pt-BR.md README.es.md
           gh auth setup-git
           git push --force origin "readmes-$VERSION"
           gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "readmes-$VERSION" \

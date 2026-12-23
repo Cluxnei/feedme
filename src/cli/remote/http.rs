@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use ureq::config::ConfigBuilder;
 use ureq::http::{Method, Request, Response, Uri, header};
+use ureq::middleware::MiddlewareNext;
 use ureq::tls::TlsConfig;
 use ureq::typestate::AgentScope;
 use ureq::{Agent, Body, SendBody};
@@ -14,6 +15,7 @@ use ureq::{Agent, Body, SendBody};
 use super::failure::{Failure, OTHER, Result, USAGE};
 use super::output::Output;
 use crate::http::is_loopback;
+use crate::operation::COMMAND_HEADER;
 
 const CONNECT: Duration = Duration::from_secs(10);
 /// For a whole call: nothing the API does takes long.
@@ -106,6 +108,7 @@ impl Server {
     pub fn agent(&self, timeout: Duration) -> Agent {
         let mut config = agent()
             .user_agent(concat!("feedme-cli/", env!("CARGO_PKG_VERSION")))
+            .middleware(say_the_command)
             // The token goes to the server it is for, and nowhere that one points to.
             .max_redirects(0)
             .max_redirects_will_error(false)
@@ -117,6 +120,23 @@ impl Server {
         }
         config.build().new_agent()
     }
+}
+
+static COMMAND: OnceLock<String> = OnceLock::new();
+
+/// Says which command the requests of this process are for, by its name alone.
+pub fn asks_for(command: String) {
+    let _ = COMMAND.set(command);
+}
+
+fn say_the_command(
+    mut request: Request<SendBody>,
+    next: MiddlewareNext,
+) -> std::result::Result<Response<Body>, ureq::Error> {
+    if let Some(command) = COMMAND.get().and_then(|name| name.parse().ok()) {
+        request.headers_mut().insert(COMMAND_HEADER, command);
+    }
+    next.handle(request)
 }
 
 /// The header that says who is asking.

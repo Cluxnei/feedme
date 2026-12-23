@@ -5,6 +5,7 @@ use anyhow::Context;
 use clap::builder::BoolishValueParser;
 use tracing_subscriber::EnvFilter;
 
+use crate::operation::{self, Operation};
 use crate::os::Stops;
 use crate::service::attachments::cleaning;
 use crate::service::board::{claims, mentions};
@@ -123,10 +124,16 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
         })
         .await?;
     // What was counted in the last minute.
-    if let Err(error) = counted.call(usage::flush).await {
+    if let Err(error) = operation::scope(COUNTS, counted.call(usage::flush)).await {
         tracing::warn!("cannot keep the usage counts: {error}");
     }
     Ok(())
+}
+
+const COUNTS: Option<Operation> = job("usage counts");
+
+const fn job(name: &'static str) -> Option<Operation> {
+    Some(Operation::job(name))
 }
 
 /// Writes the usage counts down every minute, and measures what grew every hour.
@@ -136,15 +143,19 @@ async fn keep_usage(app: App) {
     let mut measured: Option<Instant> = None;
     loop {
         interval.tick().await;
-        if let Err(error) = app.call(usage::flush).await {
+        if let Err(error) = operation::scope(COUNTS, app.call(usage::flush)).await {
             tracing::warn!("cannot keep the usage counts: {error}");
         }
         if measured.is_none_or(|at| at.elapsed() >= Duration::from_secs(60 * 60)) {
             measured = Some(Instant::now());
-            if let Err(error) = app.call(usage::measure).await {
+            if let Err(error) =
+                operation::scope(job("sizes of workspaces"), app.call(usage::measure)).await
+            {
                 tracing::warn!("cannot measure the workspaces: {error}");
             }
-            if let Err(error) = app.call(reports::forget).await {
+            if let Err(error) =
+                operation::scope(job("old reports"), app.call(reports::forget)).await
+            {
                 tracing::warn!("cannot drop the copies of old reports: {error}");
             }
         }
@@ -157,7 +168,9 @@ async fn log_expired_claims(app: App) {
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         interval.tick().await;
-        if let Err(error) = app.call(claims::log_expired).await {
+        if let Err(error) =
+            operation::scope(job("expired claims"), app.call(claims::log_expired)).await
+        {
             tracing::warn!("cannot log expired claims: {error}");
         }
     }
@@ -172,11 +185,17 @@ async fn clean_files(app: App) {
     let mut turn = 0u64;
     loop {
         interval.tick().await;
-        if let Err(error) = app.call(|app| cleaning::delete_due(app, false)).await {
+        if let Err(error) = operation::scope(
+            job("removed files"),
+            app.call(|app| cleaning::delete_due(app, false)),
+        )
+        .await
+        {
             tracing::warn!("cannot delete removed files yet: {error}");
         }
         if turn.is_multiple_of(24 * 60 / MINUTES)
-            && let Err(error) = app.call(cleaning::find_orphans).await
+            && let Err(error) =
+                operation::scope(job("orphan files"), app.call(cleaning::find_orphans)).await
         {
             tracing::warn!("cannot look for files that nothing refers to: {error}");
         }

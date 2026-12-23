@@ -437,6 +437,33 @@ fn a_redirect_does_not_get_the_token() {
 }
 
 #[test]
+fn a_request_says_which_command_it_is_for_and_nothing_more() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let asked = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let mut lines = BufReader::new(&stream).lines().map(Result::unwrap);
+        let head: Vec<String> = lines.by_ref().take_while(|line| !line.is_empty()).collect();
+        let answer = b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
+        (&stream).write_all(answer).unwrap();
+        head
+    });
+    let s = Server::new();
+    let cli = Cli {
+        url: Some(url),
+        ..s.member()
+    };
+    cli.run(&["search", "a secret", "--limit", "5"]);
+    let head = asked.join().unwrap();
+    let name = |line: &&String| line.to_lowercase().starts_with("feedme-command:");
+    let said: Vec<_> = head.iter().filter(name).collect();
+    let [said] = said[..] else {
+        panic!("{head:?}");
+    };
+    assert_eq!(said.split_once(": ").unwrap().1, "search");
+}
+
+#[test]
 fn cards_from_creation_to_the_archive() {
     let s = Server::new();
     let cli = s.member();

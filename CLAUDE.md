@@ -61,6 +61,7 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 | `src/store/` | Where the bytes of attached files are: a directory or S3, behind one trait. Only `service/attachments` uses it |
 | `src/language.rs`, `src/web/language.rs` | The two languages; how a request gets one, and the switcher |
 | `src/http.rs` | Joins the surfaces; the SSE stream both `api` and `web` serve |
+| `src/operation.rs` | The name of what is being done (route, tool, command, job), out of a fixed list, wherever `App::call` goes |
 | `src/os/` | What Unix and Windows do differently, behind the same functions. No `cfg` for a system elsewhere in `src/` |
 | `src/db.rs`, `src/app.rs` | Transactions; `App`, which every service function takes |
 | `migrations/`, `assets/css/` | Embedded by `build.rs` in name order: add a file, edit no list |
@@ -178,6 +179,8 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   or on `ui::form::focused_note` in its place. One element a page, and no `#fragment`, which the browser prefers to it.
 - What can cut off an agent at work asks first, on a page of its own (`ask` in `web/agents.rs`): no script needed.
 - A refusal that a person can meet is typed (`boards::Refusal`), so that the web UI and `advise` can each word it.
+- What is counted or logged by operation takes its name from `operation`, never from the request: that is what a client
+  sent. A job of the server's own runs in `operation::scope`.
 - A comment is never lost: a handler that takes one uses `web::comments::Posted`, and its form
   `ui::comment::comment_form`, which carries its author.
 - `.card-title` covers its card. A link or something with a hover text on a card goes above it (`40-board.css`).

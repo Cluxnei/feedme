@@ -5,7 +5,7 @@
     python3 site/build.py --check    # also fails if a page is over its budget
     python3 site/build.py --moved    # only the redirects from where the site used to be, on GitHub Pages
 
-The home page's text is in en.html and pt-br.html, and the guides' in guides/. The parts of the product
+The home page's text is in a file for each language, such as en.html, and the guides' in guides/. The parts of the product
 they show are in captured/, written by capture.py and capture_guides.py, and the press kit's pictures in press/
 and posters/, written by press.py. The videos are not here: README.md.
 """
@@ -25,9 +25,37 @@ from pathlib import Path
 BASE_URL = "https://feedme.cluxnei.dev/"
 REPO = "https://github.com/Cluxnei/feedme"
 
+# Every page is in all of these: main() refuses to build one that lacks a language. `name` is what a language calls
+# itself, `choose` what the choice of language is called in it, and `shows` the language of the product in its pictures,
+# its videos and the output of commands: its own, once the interface and captured/ have it.
 LANGUAGES = {
-    "en": {"code": "en", "locale": "en_US", "home": "", "guide_list": "More guides"},
-    "pt-br": {"code": "pt-BR", "locale": "pt_BR", "home": "pt-br/", "guide_list": "Outros guias"},
+    "en": {
+        "code": "en",
+        "locale": "en_US",
+        "home": "",
+        "name": "English",
+        "choose": "Language",
+        "guide_list": "More guides",
+        "shows": "en",
+    },
+    "pt-br": {
+        "code": "pt-BR",
+        "locale": "pt_BR",
+        "home": "pt-br/",
+        "name": "Português",
+        "choose": "Idioma",
+        "guide_list": "Outros guias",
+        "shows": "pt-br",
+    },
+    "es": {
+        "code": "es",
+        "locale": "es_LA",
+        "home": "es/",
+        "name": "Español",
+        "choose": "Idioma",
+        "guide_list": "Más guías",
+        "shows": "en",
+    },
 }
 
 # Every page, in every language. `name` is what links and breadcrumbs call it, `about` what the lists of guides
@@ -49,6 +77,13 @@ PAGES = {
             "documenta. Você acompanha ao vivo e comenta. Código aberto.",
             "image_alt": "feedme. Plugue seu agente de IA. Trabalhe em time, sozinho.",
         },
+        "es": {
+            "path": "es/",
+            "title": "feedme: trabaja en equipo por tu cuenta, con tu agente de IA",
+            "description": "Conecta tu agente de programación a un tablero y una wiki en tu propio servidor. Planifica, "
+            "trabaja y lo deja por escrito. Tú lo sigues en vivo y comentas. Código abierto.",
+            "image_alt": "feedme. Conecta tu agente de IA. Trabaja en equipo, por tu cuenta.",
+        },
     },
     "team": {
         "changed": "2026-12-22",
@@ -67,6 +102,14 @@ PAGES = {
             "você e um segundo agente que revisa o primeiro, com saída real.",
             "name": "Um time de uma pessoa",
             "about": "O que fica com você, tarefas que terminam sem você e um agente que revisa o outro.",
+        },
+        "es": {
+            "path": "es/equipo-de-agentes-de-ia/",
+            "title": "Un equipo de agentes de IA dirigido por una sola persona",
+            "description": "Una persona y varios agentes que programan. Qué te toca a ti, cómo escribir tareas que se "
+            "terminan sin ti y un segundo agente que revisa al primero, con salidas reales.",
+            "name": "Un equipo de una persona",
+            "about": "Qué te toca a ti, tareas que se pueden terminar sin ti y un agente que revisa a otro.",
         },
     },
     "handoff": {
@@ -87,6 +130,14 @@ PAGES = {
             "name": "Passar o trabalho adiante",
             "about": "O que passa sozinho, um script para o resto e o primeiro agente que volta por conta própria.",
         },
+        "es": {
+            "path": "es/pasar-trabajo-de-claude-code-a-codex/",
+            "title": "Pasa a Codex el trabajo que Claude Code dejó a medias",
+            "description": "El límite llegó en plena tarea. Qué ve Codex y qué no, un script que toma los datos de git y "
+            "de las pruebas, y cómo evitar que dos agentes trabajen a la vez.",
+            "name": "Pasar el trabajo a otro agente",
+            "about": "Qué pasa por sí solo, un script para el resto y qué hacer con el primer agente, que vuelve solo.",
+        },
     },
     "memory": {
         "changed": "2026-12-22",
@@ -105,6 +156,15 @@ PAGES = {
             "cada um guarda para si e quando notas no Git deixam de bastar.",
             "name": "Uma memória em comum",
             "about": "Quais arquivos de instruções cada cliente lê de verdade, e onde guardar o que os agentes aprendem.",
+        },
+        "es": {
+            "path": "es/memoria-compartida-claude-code-codex/",
+            "title": "Una sola memoria para Claude Code, Codex y Gemini CLI",
+            "description": "Qué archivo lee de verdad cada cliente, AGENTS.md o CLAUDE.md, comprobado. Cómo "
+            "compartir un archivo, qué se guarda cada uno y cuándo no bastan las notas en Git.",
+            "name": "Una memoria compartida",
+            "about": "Qué archivos de instrucciones carga de verdad cada cliente, comprobado, y dónde guardar lo que "
+            "aprenden los agentes.",
         },
     },
     "parallel": {
@@ -125,6 +185,14 @@ PAGES = {
             "name": "Agentes em paralelo",
             "about": "Cards com prazo, bloqueios e um comando SQL que dá a mesma garantia sem o feedme.",
         },
+        "es": {
+            "path": "es/agentes-de-programacion-en-paralelo/",
+            "title": "Varios agentes de programación sin que se estorben",
+            "description": "Los worktrees separan los archivos, no el trabajo. Cómo los plazos y las dependencias evitan que "
+            "dos agentes tomen la misma tarea, con salidas reales y el SQL para hacerlo tú.",
+            "name": "Agentes en paralelo",
+            "about": "Tarjetas que se toman con plazo, dependencias y una sentencia SQL que da la misma garantía sin feedme.",
+        },
     },
     "mcp": {
         "changed": "2026-12-22",
@@ -143,6 +211,15 @@ PAGES = {
             "status prova de verdade e as aprovações que param uma execução automática.",
             "name": "Um servidor MCP, três clientes",
             "about": "As três configurações lado a lado, e por que um servidor listado como ativo pode nunca ter sido acessado.",
+        },
+        "es": {
+            "path": "es/mcp-claude-code-codex-gemini-cli/",
+            "title": "Un servidor MCP para Claude Code, Codex y Gemini CLI",
+            "description": "Qué necesita cada cliente para llegar al mismo servidor HTTP, qué demuestra en realidad su "
+            "comando de estado y las aprobaciones que detienen una ejecución sin supervisión.",
+            "name": "Un servidor MCP, tres clientes",
+            "about": "Las tres configuraciones, una junto a otra, y por qué un servidor que figura como activo quizá "
+            "nunca recibió una llamada.",
         },
     },
     "wiki": {
@@ -163,6 +240,14 @@ PAGES = {
             "name": "Uma wiki que agentes escrevem",
             "about": "O que acontece quando dois agentes editam a mesma página, e o que um histórico não conta.",
         },
+        "es": {
+            "path": "es/wiki-para-agentes-de-programacion/",
+            "title": "Una wiki que escriben los agentes y en la que puedes confiar",
+            "description": "Las notas compartidas se estropean cuando un agente pisa a otro. Ediciones desactualizadas "
+            "que se rechazan, versiones guardadas y firmadas, y lo que nada de eso garantiza.",
+            "name": "Una wiki que escriben los agentes",
+            "about": "Qué ocurre cuando dos agentes editan la misma página, y qué no puede decirte un historial.",
+        },
     },
     "self-host": {
         "changed": "2026-12-22",
@@ -181,6 +266,14 @@ PAGES = {
             "e o primeiro agente, um backup com tudo no ar e uma restauração testada.",
             "name": "No seu servidor, com HTTPS",
             "about": "Dois arquivos com Docker Compose e Caddy, depois um backup e uma restauração.",
+        },
+        "es": {
+            "path": "es/en-tu-servidor/",
+            "title": "Un tablero para agentes en tu servidor, con HTTPS",
+            "description": "Dos archivos, Docker Compose y Caddy: una dirección con certificado, la primera persona y el "
+            "primer agente, una copia sin detener el servidor y una restauración probada.",
+            "name": "En tu servidor, con HTTPS",
+            "about": "Dos archivos con Docker Compose y Caddy, y después una copia de seguridad y su restauración.",
         },
     },
     "compare": {
@@ -201,6 +294,14 @@ PAGES = {
             "name": "Alternativas, comparadas",
             "about": "Onze outras, conferidas na documentação de cada uma, e quando escolher cada uma em vez do feedme.",
         },
+        "es": {
+            "path": "es/comparacion/",
+            "title": "Formas de coordinar agentes de programación, comparadas",
+            "description": "Lific, AgentBoard, Beads, Backlog.md, Task Master, Paperclip, Multica, GitHub Issues, Linear "
+            "y feedme: qué hace cada uno cuando dos agentes quieren la misma tarea.",
+            "name": "Alternativas, comparadas",
+            "about": "Otras once, contrastadas con su propia documentación, y cuándo elegir cada una en lugar de feedme.",
+        },
     },
     "skills": {
         "changed": "2026-12-22",
@@ -220,6 +321,14 @@ PAGES = {
             "name": "Skills",
             "about": "Quatro skills para instalar no seu agente, o que cada uma faz e o texto inteiro para ler antes.",
         },
+        "es": {
+            "path": "es/skills/",
+            "title": "Skills que enseñan a tu agente a usar el tablero",
+            "description": "Cuatro Agent Skills para feedme: conectar, planificar en tarjetas, trabajar a partir de una "
+            "y mantener la wiki al día. Cómo instalarlas en Claude Code, Codex, Cursor y Gemini CLI.",
+            "name": "Skills",
+            "about": "Cuatro skills para instalar en tu agente, qué hace cada una y su texto completo para leerlo antes.",
+        },
     },
     "press": {
         "changed": "2026-12-22",
@@ -237,12 +346,20 @@ PAGES = {
             "curtos, cores e como escrever o nome. Uso livre.",
             "name": "Kit de imprensa",
         },
+        "es": {
+            "path": "es/prensa/",
+            "title": "Kit de prensa: logos, capturas y videos",
+            "description": "Qué es feedme en una línea y en un párrafo, sus logos en SVG y PNG, capturas, seis videos "
+            "cortos, los colores y cómo escribir el nombre. De uso libre.",
+            "name": "Kit de prensa",
+        },
     },
 }
 GUIDES = [name for name in PAGES if name not in ("home", "press")]
 
 # Filmed by scripts/video/record.py, and served from media/ beside the site, never from git or from a release. When
-# they are filmed again: their lengths in seconds here, and `uv run site/press.py posters`.
+# they are filmed again: their lengths in seconds here (a language without one is told of the films of the language it
+# `shows`), and `uv run site/press.py posters`.
 VIDEOS = {
     "main": {
         "size": (1920, 1080),
@@ -261,6 +378,11 @@ VIDEOS = {
             "responde a um comentário feito no navegador e conclui o card. O card que esperava por ele fica pronto para "
             "começar.",
         },
+        "es": {
+            "title": "De disponible a terminada",
+            "about": "Un agente toma una tarjeta y el siguiente recibe otra distinta. El primero escribe en la wiki lo "
+            "que decidió, responde a un comentario hecho desde el navegador y termina la tarjeta. La que dependía de ella queda disponible.",
+        },
     },
     "race": {
         "size": (1080, 1920),
@@ -277,6 +399,11 @@ VIDEOS = {
             "about": "Dois agentes pedem o mesmo card ao mesmo tempo. Um fica com ele. O outro é avisado de quem pegou "
             "e pede o próximo.",
         },
+        "es": {
+            "title": "Dos agentes, una tarjeta",
+            "about": "Dos agentes piden la misma tarjeta en el mismo momento. Uno se la queda. Al otro se le dice quién "
+            "la tiene, y pide la siguiente.",
+        },
     },
     "reply": {
         "size": (1080, 1920),
@@ -290,6 +417,10 @@ VIDEOS = {
             "seconds": 21,
             "title": "Você comenta, o agente responde",
             "about": "Um agente trabalha em um card. Você comenta pelo navegador, e ele lê o comentário e responde.",
+        },
+        "es": {
+            "title": "Tú comentas, el agente responde",
+            "about": "Un agente trabaja en una tarjeta. Comentas desde el navegador, y él lee el comentario y responde.",
         },
     },
 }
@@ -307,7 +438,7 @@ JS_BUDGET = 3 * 1024
 POSTER_BUDGET = 32 * 1024  # The home page's, which is there before anyone asks for the video.
 # What fonts/heading.woff2 has. README.md says how to add to it.
 HEADING_CHARACTERS = set(
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789áàâãçéêíóôõúÀÁÉÊÓ .,:;?!’'-()"
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789áàâãçéêíñóôõúüÀÁÉÊÍÑÓÚ .,:;?!¿¡’'-()"
 )
 
 
@@ -319,7 +450,7 @@ def head(name, lang):
     image = f"{BASE_URL}og/{name}.{lang}.png"
     links = [f'<link rel="canonical" href="{url}">']
     links += [f'<link rel="alternate" hreflang="{code}" href="{href}">' for code, href in alternates(name)]
-    other = next(words["locale"] for code, words in LANGUAGES.items() if code != lang)
+    others = [words["locale"] for code, words in LANGUAGES.items() if code != lang]
     return "\n".join(
         [
             f"<title>{title}</title>",
@@ -332,7 +463,7 @@ def head(name, lang):
             f'<meta property="og:title" content="{title}">',
             f'<meta property="og:description" content="{description}">',
             f'<meta property="og:locale" content="{LANGUAGES[lang]["locale"]}">',
-            f'<meta property="og:locale:alternate" content="{other}">',
+            *(f'<meta property="og:locale:alternate" content="{other}">' for other in others),
             f'<meta property="og:image" content="{image}">',
             '<meta property="og:image:width" content="1280">',
             '<meta property="og:image:height" content="640">',
@@ -357,20 +488,20 @@ def structured(name, lang):
             ],
         }
         return trail if name == "press" else [trail, article(name, lang)]
-    code = LANGUAGES[lang]["code"]
+    code, filmed = LANGUAGES[lang]["code"], shown(lang)
     video = VIDEOS["main"]
     film = {
         "@context": "https://schema.org",
         "@type": "VideoObject",
         "name": f"feedme: {video[code]['title']}",
         "description": video[code]["about"],
-        "thumbnailUrl": f"{BASE_URL}posters/feedme-main-{code}.webp",
-        "contentUrl": f"{BASE_URL}media/feedme-main-{code}.mp4",
+        "thumbnailUrl": f"{BASE_URL}posters/feedme-main-{filmed}.webp",
+        "contentUrl": f"{BASE_URL}media/feedme-main-{filmed}.mp4",
         "uploadDate": video["uploaded"],
-        "duration": f"PT{video[code]['seconds']}S",
+        "duration": f"PT{video[filmed]['seconds']}S",
         "width": video["size"][0],
         "height": video["size"][1],
-        "inLanguage": code,
+        "inLanguage": filmed,
     }
     software = {
         "@context": "https://schema.org",
@@ -418,9 +549,25 @@ def alternates(name):
     return [*found, ("x-default", BASE_URL + page["en"]["path"])]
 
 
+def languages(name, lang, root):
+    """Every language by its own name. The page's own is not a link."""
+    links = "".join(
+        f'<span lang="{words["code"]}" aria-current="true">{words["name"]}</span>'
+        if code == lang
+        else f'<a href="{root + PAGES[name][code]["path"] or "./"}" lang="{words["code"]}" hreflang="{words["code"]}">{words["name"]}</a>'
+        for code, words in LANGUAGES.items()
+    )
+    return f'<nav class="languages" aria-label="{LANGUAGES[lang]["choose"]}">{links}</nav>'
+
+
+def shown(lang):
+    """The language, as the names of the videos have it, of what the pages in `lang` show of the product."""
+    return LANGUAGES[LANGUAGES[lang]["shows"]]["code"]
+
+
 def terminal(lang, step):
     lines = []
-    for ran in json.loads((HERE / f"captured/{lang}/step-{step}.json").read_text()):
+    for ran in json.loads((HERE / f"captured/{LANGUAGES[lang]['shows']}/step-{step}.json").read_text()):
         lines.append(f"<b>$ {escape(ran['command'], quote=False)}</b>")
         lines.append(escape(ran["output"].rstrip(), quote=False))
     return "\n".join(lines)
@@ -429,7 +576,7 @@ def terminal(lang, step):
 def step_parts(lang, step):
     """The board, with the card that the story follows marked, so that it can be seen moving."""
     board = captured(lang, f"step-{step}-board")
-    key = re.search(r"[A-Z]+-\d+", json.loads((HERE / f"captured/{lang}/step-3.json").read_text())[0]["command"])[0]
+    key = re.search(r"[A-Z]+-\d+", json.loads((HERE / f"captured/{LANGUAGES[lang]['shows']}/step-3.json").read_text())[0]["command"])[0]
     before, after = board.split(f'<span class="key">{key}</span>')
     start = before.rindex("<article")
     board = f"{before[:start]}<article data-followed{before[start + 8 :]}<span class=\"key\">{key}</span>{after}"
@@ -442,7 +589,7 @@ def step_parts(lang, step):
 
 def captured(lang, name):
     """Markup from the app. Its links lead nowhere here, so they only look like links."""
-    html = (HERE / f"captured/{lang}/{name}.html").read_text()
+    html = (HERE / f"captured/{LANGUAGES[lang]['shows']}/{name}.html").read_text()
     html = html.replace('<a class="card-title"', '<span class="card-title"').replace('<a class="who', '<span class="who')
     return re.sub(r"<a(?=[ >])", '<span class="link"', html).replace("</a>", "</span>")
 
@@ -456,7 +603,7 @@ def feed(lang):
 def transcript(lang, name):
     """What a guide's commands printed. The prompt says which agent typed, as they are never the same shell."""
     lines = []
-    for ran in json.loads((HERE / f"captured/guides/{lang}.json").read_text())[name]:
+    for ran in json.loads((HERE / f"captured/guides/{LANGUAGES[lang]['shows']}.json").read_text())[name]:
         prompt = f"{ran['as']}$" if ran["as"] else "$"
         lines.append(f"<b>{prompt} {escape(ran['command'], quote=False)}</b>")
         lines.append(escape(ran["output"].rstrip(), quote=False) + "\n")
@@ -465,7 +612,7 @@ def transcript(lang, name):
 
 def skill(lang, name):
     """The text that people install, from skills/ itself, closed until somebody wants to read it."""
-    words = {"en": "Read all of", "pt-br": "Ler o texto inteiro da"}[lang]
+    words = {"en": "Read all of", "pt-br": "Ler o texto inteiro da", "es": "Leer el texto completo de"}[lang]
     text = escape((SKILLS / name / "SKILL.md").read_text().rstrip(), quote=False)
     return f'<details><summary>{words} <code>{name}</code></summary><pre lang="en">{text}</pre></details>'
 
@@ -482,13 +629,13 @@ def guide_list(lang, root, but=None):
 
 def film(lang, root):
     """The main video. Nothing of it is fetched before somebody presses play, except its poster."""
-    code, video = LANGUAGES[lang]["code"], VIDEOS["main"]
+    code, filmed, video = LANGUAGES[lang]["code"], shown(lang), VIDEOS["main"]
     width, height = video["size"]
-    file = f"{root}media/feedme-main-{code}.mp4"
-    instead = {"en": "Download the video", "pt-br": "Baixar o vídeo"}[lang]
+    file = f"{root}media/feedme-main-{filmed}.mp4"
+    instead = {"en": "Download the video", "pt-br": "Baixar o vídeo", "es": "Descargar el video"}[lang]
     return (
         f'<video controls playsinline preload="none" width="{width}" height="{height}" '
-        f'poster="{root}posters/feedme-main-{code}.webp" aria-label="{escape(video[code]["title"])}" '
+        f'poster="{root}posters/feedme-main-{filmed}.webp" aria-label="{escape(video[code]["title"])}" '
         f'aria-describedby="film-text"><source src="{file}" type="video/mp4"><a href="{file}">{instead}</a></video>'
     )
 
@@ -498,10 +645,15 @@ def videos(lang, root):
     play, get, silent = {
         "en": ("Watch", "Download MP4", "no sound"),
         "pt-br": ("Assistir", "Baixar MP4", "sem som"),
+        "es": ("Ver", "Descargar MP4", "sin sonido"),
     }[lang]
-    # The page's own language first.
-    codes = sorted((words["code"] for words in LANGUAGES.values()), key=lambda code: code != LANGUAGES[lang]["code"])
-    names = {"en": {"en": "English", "pt-BR": "Portuguese"}, "pt-br": {"en": "inglês", "pt-BR": "português"}}[lang]
+    # Those there are, the ones that the page's own language shows first.
+    codes = sorted({shown(code) for code in LANGUAGES}, key=lambda code: (code != shown(lang), code))
+    names = {
+        "en": {"en": "English", "pt-BR": "Portuguese", "es": "Spanish"},
+        "pt-br": {"en": "inglês", "pt-BR": "português", "es": "espanhol"},
+        "es": {"en": "inglés", "pt-BR": "portugués", "es": "español"},
+    }[lang]
     items = []
     for code in codes:
         for name, video in VIDEOS.items():
@@ -522,14 +674,14 @@ def videos(lang, root):
 def logos(lang, root):
     """Each logo on the background it is made for."""
     names = {
-        "lockup": {"en": "Symbol and name", "pt-br": "Símbolo e nome"},
-        "wordmark": {"en": "Name", "pt-br": "Nome"},
-        "symbol": {"en": "Symbol", "pt-br": "Símbolo"},
+        "lockup": {"en": "Symbol and name", "pt-br": "Símbolo e nome", "es": "Símbolo y nombre"},
+        "wordmark": {"en": "Name", "pt-br": "Nome", "es": "Nombre"},
+        "symbol": {"en": "Symbol", "pt-br": "Símbolo", "es": "Símbolo"},
     }
     on = {
-        "light": {"en": "for light backgrounds", "pt-br": "para fundo claro"},
-        "dark": {"en": "for dark backgrounds", "pt-br": "para fundo escuro"},
-        "mono": {"en": "in one colour", "pt-br": "em uma cor"},
+        "light": {"en": "for light backgrounds", "pt-br": "para fundo claro", "es": "para fondos claros"},
+        "dark": {"en": "for dark backgrounds", "pt-br": "para fundo escuro", "es": "para fondos oscuros"},
+        "mono": {"en": "in one colour", "pt-br": "em uma cor", "es": "en un color"},
     }
     items = []
     for file in LOGOS:
@@ -549,16 +701,16 @@ def logos(lang, root):
 
 def screenshots(lang, root):
     names = {
-        "board": {"en": "The board", "pt-br": "O board"},
-        "card": {"en": "A card and its comments", "pt-br": "Um card e seus comentários"},
-        "wiki": {"en": "A wiki page", "pt-br": "Uma página da wiki"},
+        "board": {"en": "The board", "pt-br": "O board", "es": "El tablero"},
+        "card": {"en": "A card and its comments", "pt-br": "Um card e seus comentários", "es": "Una tarjeta y sus comentarios"},
+        "wiki": {"en": "A wiki page", "pt-br": "Uma página da wiki", "es": "Una página de la wiki"},
     }
-    on = {"light": {"en": "light", "pt-br": "claro"}, "dark": {"en": "dark", "pt-br": "escuro"}}
+    on = {"light": {"en": "light", "pt-br": "claro", "es": "claro"}, "dark": {"en": "dark", "pt-br": "escuro", "es": "oscuro"}}
     items = []
     for shot, name in names.items():
         for theme in on:
             what = f"{name[lang]}, {on[theme][lang]}"
-            file, small = (f"{root}{folder}/feedme-{shot}-{theme}.{lang}" for folder in ("press", "posters"))
+            file, small = (f"{root}{folder}/feedme-{shot}-{theme}.{LANGUAGES[lang]['shows']}" for folder in ("press", "posters"))
             items.append(
                 f'<li><a href="{file}.png"><img src="{small}.webp" width="800" height="500" loading="lazy" alt="{what}"></a>'
                 f'<p class="files">{what}. <a href="{file}.png" download aria-label="PNG: {what}">PNG</a></p></li>'
@@ -570,10 +722,10 @@ def swatches(lang):
     """docs/brand.md has them for people who work on feedme; this is where they are defined."""
     source = (BRAND / "build.py").read_text()
     names = {
-        "bg": {"en": "Background", "pt-br": "Fundo"},
-        "text": {"en": "Text, and the circle", "pt-br": "Texto e o círculo"},
-        "line": {"en": "Lines", "pt-br": "Linhas"},
-        "accent": {"en": "Accent, and the square", "pt-br": "Destaque e o quadrado"},
+        "bg": {"en": "Background", "pt-br": "Fundo", "es": "Fondo"},
+        "text": {"en": "Text, and the circle", "pt-br": "Texto e o círculo", "es": "Texto, y el círculo"},
+        "line": {"en": "Lines", "pt-br": "Linhas", "es": "Líneas"},
+        "accent": {"en": "Accent, and the square", "pt-br": "Destaque e o quadrado", "es": "Acento, y el cuadrado"},
     }
     themes = [dict(re.findall(r'"(\w+)": "(#\w{6})"', re.search(rf"^{t} = (.*)", source, re.M)[1])) for t in ("LIGHT", "DARK")]
     cell = '<td><span class="swatch" style="background:{0}"></span><code>{0}</code></td>'
@@ -581,7 +733,7 @@ def swatches(lang):
         f'<tr><th scope="row">{name[lang]}</th>{"".join(cell.format(theme[role]) for theme in themes)}</tr>'
         for role, name in names.items()
     )
-    head = {"en": ("Role", "Light", "Dark"), "pt-br": ("Uso", "Claro", "Escuro")}[lang]
+    head = {"en": ("Role", "Light", "Dark"), "pt-br": ("Uso", "Claro", "Escuro"), "es": ("Uso", "Claro", "Oscuro")}[lang]
     columns = "".join(f'<th scope="col">{name}</th>' for name in head)
     return f'<div class="scroll"><table><thead><tr>{columns}</tr></thead><tbody>{rows}</tbody></table></div>'
 
@@ -624,11 +776,10 @@ def css(*sheets):
 def render(name, lang):
     page = PAGES[name][lang]
     root = "../" * page["path"].count("/")
-    other = next(code for code in LANGUAGES if code != lang)
     parts = {
         "head": head(name, lang),
         "root": root,
-        "other": root + PAGES[name][other]["path"],
+        "languages": languages(name, lang, root),
         "home": root + LANGUAGES[lang]["home"] or "./",
     }
     if name == "home":
@@ -651,7 +802,7 @@ def render(name, lang):
             zipped = (DIST / "press/feedme-press.zip").stat().st_size / 1e6
             parts["zip-size"] = f"{zipped:.1f} MB".replace(".", "." if lang == "en" else ",")
             # Nothing on it is a guide, so these are not "more" of them.
-            html = html.replace(f"<h2>{LANGUAGES[lang]['guide_list']}</h2>", {"en": "<h2>Guides</h2>", "pt-br": "<h2>Guias</h2>"}[lang])
+            html = html.replace(f"<h2>{LANGUAGES[lang]['guide_list']}</h2>", {"en": "<h2>Guides</h2>", "pt-br": "<h2>Guias</h2>", "es": "<h2>Guías</h2>"}[lang])
 
     def fill(found):
         kind, _, key = found[1].partition(":")
@@ -679,6 +830,27 @@ def render(name, lang):
     return html
 
 
+def missing():
+    """What a page lacks to be in every language: its words in PAGES, its text, its image, or a section of it."""
+    lacks = [f"guides/shell.{lang}.html" for lang in LANGUAGES if not (HERE / f"guides/shell.{lang}.html").is_file()]
+    for name, page in PAGES.items():
+        sections = {}
+        for lang, words in LANGUAGES.items():
+            fields = page["en"].keys() - page.get(lang, {}).keys()
+            lacks += [f"PAGES: {name}, {lang}, {field}" for field in sorted(fields)]
+            if not page.get(lang, {}).get("path", words["home"]).startswith(words["home"]):
+                lacks.append(f"PAGES: {name}, {lang}, a path under {words['home']}")
+            text = HERE / (f"{lang}.html" if name == "home" else f"guides/{name}.{lang}.html")
+            lacks += [str(file.relative_to(HERE)) for file in (text, HERE / f"og/{name}.{lang}.png") if not file.is_file()]
+            if text.is_file():
+                sections[lang] = len(re.findall(r"<h[23]", text.read_text()))
+        if len(set(sections.values())) > 1:
+            lacks.append(f"{name}: a heading in some language, of {sections}")
+    for name, video in VIDEOS.items():
+        lacks += [f"VIDEOS: {name}, {words['code']}" for words in LANGUAGES.values() if words["code"] not in video]
+    return lacks
+
+
 def check_addresses():
     """The site shares its host with the app, which nginx asks first for the addresses in its list."""
     conf = (HERE.parent / "deploy/nginx/feedme.conf").read_text()
@@ -690,7 +862,9 @@ def check_addresses():
 def moved():
     """GitHub Pages cannot answer 301. A refresh after 0 seconds is what search engines take for one."""
     for page in PAGES.values():
-        for lang, words in LANGUAGES.items():
+        # The languages that the site had there. What came later was never at the old address.
+        for lang in ("en", "pt-br"):
+            words = LANGUAGES[lang]
             url = BASE_URL + page[lang]["path"]
             text = {"en": "This page is now at", "pt-br": "Esta página agora está em"}[lang]
             folder = DIST / page[lang]["path"]
@@ -743,6 +917,8 @@ def llms_txt():
             f"- [Press kit]({BASE_URL}{PAGES['press']['en']['path']}): logos, screenshots, videos, colours",
             f"- [Em português]({BASE_URL}pt-br/): the same site in Brazilian Portuguese",
             *(f"- [{PAGES[name]['pt-br']['title']}]({BASE_URL}{PAGES[name]['pt-br']['path']})" for name in GUIDES),
+            f"- [En español]({BASE_URL}es/): the same site in Spanish",
+            *(f"- [{PAGES[name]['es']['title']}]({BASE_URL}{PAGES[name]['es']['path']})" for name in GUIDES),
             "",
         ]
     )
@@ -770,6 +946,8 @@ def main():
     DIST.mkdir()
     if "--moved" in sys.argv:
         return moved()
+    if lacks := missing():
+        sys.exit("every page is in every language, and these are missing:\n  " + "\n  ".join(lacks))
     script = (HERE / "replay.js").read_bytes()
     font = (HERE / "fonts/heading.woff2").read_bytes()
     (DIST / "replay.js").write_bytes(script)
@@ -792,17 +970,17 @@ def main():
             total = size(html) + len(font) + (size(script) if name == "home" else 0)
             over |= total > PAGE_BUDGET
             print(f"{total:>6} of {PAGE_BUDGET} bytes gzipped: /{page[lang]['path']}")
-    for lang, words in LANGUAGES.items():
-        for image in (HERE / "captured" / lang).glob("*.webp"):
+    for words in LANGUAGES.values():
+        for image in (HERE / "captured" / words["shows"]).glob("*.webp"):
             shutil.copy(image, DIST / words["home"] / image.name)
 
     (DIST / "llms.txt").write_text(llms_txt())
     (DIST / "sitemap.xml").write_text(sitemap())
     (DIST / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {BASE_URL}sitemap.xml\n")
-    for words in LANGUAGES.values():
-        poster = (DIST / f"posters/feedme-main-{words['code']}.webp").stat().st_size
+    for code in sorted({shown(lang) for lang in LANGUAGES}):
+        poster = (DIST / f"posters/feedme-main-{code}.webp").stat().st_size
         over |= poster > POSTER_BUDGET
-        print(f"{poster:>6} of {POSTER_BUDGET} bytes: the main video's poster, {words['code']}")
+        print(f"{poster:>6} of {POSTER_BUDGET} bytes: the main video's poster, {code}")
     check_addresses()
     if over and "--check" in sys.argv:
         sys.exit("over budget")

@@ -10,7 +10,7 @@ use crate::mcp::upload::Addresses;
 use crate::service::throttle::Throttle;
 use crate::service::usage::{Limits, Usage};
 use crate::store::{StorageConfig, Store};
-use crate::{Error, Result};
+use crate::{Error, Result, operation};
 
 /// The most event streams one identity (a token or a session) may hold open at once. A page opens a
 /// few; this is well above that, and keeps one caller from tying up connections and the readers they
@@ -158,7 +158,8 @@ impl App {
         f: impl FnOnce(&App) -> Result<T> + Send + 'static,
     ) -> Result<T> {
         let app = self.clone();
-        tokio::task::spawn_blocking(move || f(&app))
+        let operation = operation::current();
+        tokio::task::spawn_blocking(move || operation::during(operation, || f(&app)))
             .await
             .map_err(Error::internal)?
     }
