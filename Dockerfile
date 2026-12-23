@@ -1,5 +1,8 @@
 FROM rust:1.100-alpine AS build
 RUN apk add --no-cache musl-dev
+# A lighter build, for the CI of a pull request only (scripts/build-image-for-tests.sh). Nobody else sets them, and
+# without a value they are not there: Cargo.toml's profile decides.
+ARG CARGO_PROFILE_RELEASE_LTO CARGO_PROFILE_RELEASE_OPT_LEVEL
 WORKDIR /src
 # Dependencies first, on their own layer: they change far less often than the code.
 COPY Cargo.toml Cargo.lock ./

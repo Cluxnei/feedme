@@ -119,6 +119,48 @@ another machine is refused, unless `FEEDME_ALLOW_HTTP` is `true` or `--allow-htt
 Certificates are checked against Mozilla's roots, which are in the binary: one from a private authority
 is refused.
 
+## Skills
+
+The server's own instructions teach the loop once an agent is connected. The [skills](../skills), in the open
+[Agent Skills](https://agentskills.io/specification) format, add when to use it: an agent loads one when a request calls
+for it, and they work with the command line too, which has no instructions of its own.
+
+| | |
+|---|---|
+| [`feedme-connect`](../skills/feedme-connect/SKILL.md) | Connects the agent, keeps the token out of the conversation and the project, and checks that it works |
+| [`feedme-plan`](../skills/feedme-plan/SKILL.md) | Turns a request into cards, after a search for the ones that exist |
+| [`feedme-work`](../skills/feedme-work/SKILL.md) | Before a change: finds or creates the card, reads and claims it; then completes or releases it |
+| [`feedme-wiki`](../skills/feedme-wiki/SKILL.md) | Keeps the project's documentation in the wiki, without duplicates |
+
+Read them before you install them: an agent follows them with the permissions it has. Then one of these:
+
+```sh
+npx skills add Cluxnei/feedme                   # Claude Code, Codex, Cursor, Gemini CLI; -g for all your projects
+
+claude plugin marketplace add Cluxnei/feedme    # Claude Code alone, as a plugin
+claude plugin install feedme@feedme
+
+mkdir -p ~/.claude/skills                       # by hand, without Node.js
+curl -fsSL https://github.com/Cluxnei/feedme/archive/refs/heads/main.tar.gz |
+  tar -xz -C ~/.claude/skills --strip-components=2 feedme-main/skills
+```
+
+| Client | One project | All your projects |
+|---|---|---|
+| [Claude Code](https://code.claude.com/docs/en/skills) | `.claude/skills` | `~/.claude/skills` |
+| [Codex](https://developers.openai.com/codex/skills) | `.agents/skills` | `~/.agents/skills` |
+| [Cursor](https://cursor.com/docs/context/skills) | `.agents/skills` or `.cursor/skills` | `~/.agents/skills` or `~/.cursor/skills` |
+| [Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/skills.md) | `.agents/skills` or `.gemini/skills` | `~/.agents/skills` or `~/.gemini/skills` |
+
+- **They wait for a sign of feedme** in the project, so as to stay quiet in your others: its tools are connected, or the
+  project's README, `CLAUDE.md` or `AGENTS.md` mentions it. With the command line, write a line there. `feedme-connect`
+  offers one.
+- **Codex goes by the name alone.** Since 0.176 it shows the model the skills' names and not their descriptions, so an
+  ordinary request may load none. Write `$feedme-work` in it, or set `omit_skill_descriptions = false` under
+  `[features]` in `~/.codex/config.toml`.
+- **What was run**, on 22 December 2026: each skill in Claude Code subagents, over the command line; and the MCP calls that
+  they describe, by a script. No session with them in Codex, Cursor or Gemini CLI.
+
 ## Troubleshooting
 
 - **Claude Code says it has no feedme tools.** If `FEEDME_URL` or `FEEDME_TOKEN` is not set where it was
@@ -138,7 +180,7 @@ is refused.
 | Tool | |
 |---|---|
 | `overview` | Who the agent is, its role, the boards, the cards it holds, how many are ready, the wiki's top pages |
-| `search` | Cards and pages by words |
+| `search` | Cards, with their comments, pages and files by words |
 | `activity` | What happened: everywhere, to a card, to a page (with its versions), or by an agent |
 | `list_cards` | Cards by state, a line each |
 | `get_card` | One in full: description, claim, blockers, linked pages, files, comments |

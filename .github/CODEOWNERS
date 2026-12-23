@@ -14,6 +14,15 @@
 /.dockerignore                      @Cluxnei
 /deploy/                            @Cluxnei
 
+# What keeps secrets and internal data out: docs/operations.md, "Security checks"
+/.githooks/                         @Cluxnei
+/.gitleaks.toml                     @Cluxnei
+/.guard-exceptions                  @Cluxnei
+/scripts/guard.py                   @Cluxnei
+/scripts/guard.sh                   @Cluxnei
+/scripts/security-tools.sh          @Cluxnei
+/scripts/test-guard.py              @Cluxnei
+
 # What release.yml and release-please.yml run, and the tests that hold them to it
 /scripts/build-macos.sh             @Cluxnei
 /scripts/build-site.sh              @Cluxnei

@@ -41,8 +41,8 @@ brand, `uv run site/press.py logos`.
 
 **A guide** is worth reading by someone who never installs feedme, and shows only what was run. To add one: a line in
 `PAGES`, its text in both languages, and `uv run site/og.py`, which a changed title also needs. In the text,
-`{{page:name}}` is the address of another guide, `{{run:name}}` what `capture_guides.py` recorded, and `{{file:path}}`
-a file of this folder. Say when it was checked, and move `changed` when what it says changes. What the comparison
+`{{page:name}}` is the address of another guide, `{{run:name}}` what `capture_guides.py` recorded, `{{file:path}}`
+a file of this folder, and `{{skill:name}}` the text of one of the [skills](../skills), which is never copied here. Say when it was checked, and move `changed` when what it says changes. What the comparison
 says of other projects comes from their own documentation: check it again before moving its date.
 
 To add characters to the headings' font:

@@ -18,3 +18,6 @@ th, td { min-width: 8.5em; padding: 10px 14px; text-align: left; vertical-align:
 tr + tr > *, tbody tr > * { border-top: 1px solid var(--line); }
 thead th { color: var(--muted); font-weight: 600; }
 tbody th { font-weight: 650; }
+details { margin-top: 12px; }
+summary { width: fit-content; color: var(--accent); cursor: pointer; }
+details pre { margin-top: 8px; }

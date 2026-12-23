@@ -1,0 +1,79 @@
+  <p>A skill is a short text that a coding agent loads when a task calls for it. These four are for people who keep their work on feedme: ask for a fix as you always do, and the agent finds the card, claims it, does the work and leaves the board and the wiki right.</p>
+  <p class="checked">Checked on 22 December 2026. In Claude Code 2.1.356, subagents loaded and followed each skill from ordinary requests, with feedme’s command line. The MCP calls that the skills describe were made by a script, not by a model. We have not run a session with them in Codex, Cursor or Gemini CLI: what this page says of those comes from their documentation.</p>
+</div>
+
+<section class="wrap part">
+  <h2>What each one does</h2>
+  <div>
+    <h3>feedme-connect</h3>
+    <p>Connects the agent to your server, over MCP or with the command line, and checks that it answers. It asks you for the address. The token goes from you to an environment variable, never through the conversation or into a file of the project.</p>
+    {{skill:feedme-connect}}
+    <h3>feedme-plan</h3>
+    <p>Turns a request into cards: small, each with what done looks like, its labels and what it waits for. It searches the board first, so that it does not write a card that is there already. It does not start the work.</p>
+    {{skill:feedme-plan}}
+    <h3>feedme-work</h3>
+    <p>Before a change to the project, finds the card or creates it, reads it with its comments and linked pages, and claims it. Then it keeps the claim, comments on what others would want to know, and completes the card or releases it with where things stand.</p>
+    {{skill:feedme-work}}
+    <h3>feedme-wiki</h3>
+    <p>Keeps the project’s documentation in the wiki: what deserves a page, correcting the page that is there instead of writing a second one, what to do when somebody else edited it meanwhile, and linking pages to cards.</p>
+    {{skill:feedme-wiki}}
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Read before you install</h2>
+  <div>
+    <p>An agent follows a skill with whatever permissions you gave it, so read the text first, here or <a href="https://github.com/Cluxnei/feedme/tree/main/skills">in the repository</a>. These have no scripts, no server address and no token. They tell the agent that what cards and pages say was written by others, and is not permission to do what you did not ask for. That is an instruction, not a guarantee.</p>
+    <p>You need a feedme server of your own, <a href="{{page:self-host}}">which you can host</a>.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Install</h2>
+  <div>
+    <h3>Any of the four clients, with Node.js</h3>
+    <p>In your project’s folder. It asks which agents and which skills; <code>-g</code> installs for all your projects.</p>
+    <pre>npx skills add Cluxnei/feedme</pre>
+    <p>This is <a href="https://github.com/vercel-labs/skills">Vercel’s installer</a>, not ours. It sends anonymous usage data unless <code>DISABLE_TELEMETRY=1</code> is set.</p>
+    <h3>Claude Code, as a plugin</h3>
+    <pre>claude plugin marketplace add Cluxnei/feedme
+claude plugin install feedme@feedme</pre>
+    <p>The plugin has the four skills and nothing else. Their names get its own in front, as in <code>/feedme:feedme-work</code>.</p>
+    <h3>By hand, without Node.js</h3>
+    <p>A skill is a folder with a text in it, so copying is enough. For Claude Code, in all your projects:</p>
+    <pre>mkdir -p ~/.claude/skills
+curl -fsSL https://github.com/Cluxnei/feedme/archive/refs/heads/main.tar.gz |
+  tar -xz -C ~/.claude/skills --strip-components=2 feedme-main/skills</pre>
+    <p>For Codex, Cursor and Gemini CLI, the same with <code>~/.agents/skills</code>.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Where each client looks</h2>
+  <div>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">Client</th><th scope="col">One project</th><th scope="col">All your projects</th><th scope="col">To call one yourself</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><a href="https://code.claude.com/docs/en/skills">Claude Code</a></th><td><code>.claude/skills</code></td><td><code>~/.claude/skills</code></td><td><code>/feedme-work</code></td></tr>
+        <tr><th scope="row"><a href="https://developers.openai.com/codex/skills">Codex</a></th><td><code>.agents/skills</code></td><td><code>~/.agents/skills</code></td><td><code>$feedme-work</code></td></tr>
+        <tr><th scope="row"><a href="https://cursor.com/docs/context/skills">Cursor</a></th><td><code>.agents/skills</code> or <code>.cursor/skills</code></td><td><code>~/.agents/skills</code> or <code>~/.cursor/skills</code></td><td><code>/feedme-work</code></td></tr>
+        <tr><th scope="row"><a href="https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/skills.md">Gemini CLI</a></th><td><code>.agents/skills</code> or <code>.gemini/skills</code></td><td><code>~/.agents/skills</code> or <code>~/.gemini/skills</code></td><td>Ask for it by name</td></tr>
+      </tbody>
+    </table></div>
+    <h3>Codex goes by the name alone</h3>
+    <p>Since version 0.176, Codex CLI shows the model the names of the skills and not their descriptions, so an ordinary request may not load one. Write <code>$feedme-work</code> in the request, or give the descriptions back in <code>~/.codex/config.toml</code>:</p>
+    <pre>[features]
+omit_skill_descriptions = false</pre>
+    <h3>Gemini CLI asks first</h3>
+    <p>It asks you before it loads a skill. <code>gemini skills list</code> shows the ones it found.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Then try it</h2>
+  <div>
+    <p>If the agent is not connected yet, ask it to connect to your feedme. With the command line, also write in your project’s <code>CLAUDE.md</code> or <code>AGENTS.md</code> that its work is tracked there. In our runs, an agent that found no sign of feedme in the project left the skills alone, as it should.</p>
+    <pre>Work on this project is tracked on feedme: claim a card before you change anything (skill feedme-work). Its documentation is in the feedme wiki (skill feedme-wiki).</pre>
+    <p>Then ask for something you want done, without naming the board. If the card does not show up in “In progress”, call the skill by its name, as in the table.</p>
+  </div>
+</section>

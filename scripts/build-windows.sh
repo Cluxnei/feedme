@@ -3,7 +3,8 @@
 # carries the headers and import libraries (MinGW-w64's), so nothing comes from Microsoft's SDK. Needs rustup,
 # Python's venv and zip.
 #
-# Usage: scripts/build-windows.sh <directory>, where it puts feedme-{x86_64,aarch64}-windows.zip
+# Usage: scripts/build-windows.sh <directory> [x86_64|aarch64], where it puts feedme-{x86_64,aarch64}-windows.zip,
+# or only one of them
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p "$1"
@@ -13,7 +14,12 @@ trap 'rm -rf "$work"' EXIT
 scripts/install-zig.sh "$work/venv"
 PATH=$work/venv/bin:$PATH
 
-targets=(x86_64-pc-windows-gnu aarch64-pc-windows-gnullvm)
+case ${2:-} in
+    '') targets=(x86_64-pc-windows-gnu aarch64-pc-windows-gnullvm) ;;
+    x86_64) targets=(x86_64-pc-windows-gnu) ;;
+    aarch64) targets=(aarch64-pc-windows-gnullvm) ;;
+    *) echo "no such architecture: $2" >&2; exit 2 ;;
+esac
 rustup target add "${targets[@]}"
 rustup component add llvm-tools
 readobj=$(find "$(rustc --print sysroot)" -name llvm-readobj)
