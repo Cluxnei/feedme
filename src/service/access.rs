@@ -130,22 +130,40 @@ impl Access {
     }
 }
 
-fn role_in(connection: &Connection, actor: &Actor, workspace_id: &str) -> Result<Option<Role>> {
-    let (sql, id) = match actor {
-        Actor::System => return Ok(Some(Role::Admin)),
-        Actor::User { id } => (
-            "SELECT role FROM memberships WHERE user_id = ?1 AND workspace_id = ?2",
-            id,
-        ),
-        Actor::Agent { id } => (
-            "SELECT role FROM agents
-             WHERE id = ?1 AND workspace_id = ?2 AND deactivated_at IS NULL",
-            id,
-        ),
-    };
+pub(super) fn role_in(
+    connection: &Connection,
+    actor: &Actor,
+    workspace_id: &str,
+) -> Result<Option<Role>> {
+    match actor {
+        Actor::System => Ok(Some(Role::Admin)),
+        Actor::User { id } => role_of_user(connection, id, workspace_id),
+        Actor::Agent { id } => {
+            let found: Option<(Role, String)> = connection
+                .prepare_cached(
+                    "SELECT role, created_by FROM agents
+                     WHERE id = ?1 AND workspace_id = ?2 AND deactivated_at IS NULL",
+                )?
+                .query_row((id, workspace_id), |row| Ok((row.get(0)?, row.get(1)?)))
+                .optional()?;
+            let Some((role, creator)) = found else {
+                return Ok(None);
+            };
+            // Never more than the person who answers for it has now, and nothing once they are gone.
+            let theirs = role_of_user(connection, &creator, workspace_id)?;
+            Ok(theirs.map(|theirs| theirs.min(role)))
+        }
+    }
+}
+
+pub(super) fn role_of_user(
+    connection: &Connection,
+    user_id: &str,
+    workspace_id: &str,
+) -> Result<Option<Role>> {
     Ok(connection
-        .prepare_cached(sql)?
-        .query_row((id, workspace_id), |row| row.get(0))
+        .prepare_cached("SELECT role FROM memberships WHERE user_id = ?1 AND workspace_id = ?2")?
+        .query_row((user_id, workspace_id), |row| row.get(0))
         .optional()?)
 }
 

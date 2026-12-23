@@ -1,12 +1,23 @@
 #!/bin/bash
 # Tests deploy/ the way it runs on the host: an Ubuntu container with sshd and the forced command, a
-# local registry, and this machine's Docker. Usage: scripts/test-deploy.sh <feedme image>
+# local registry, and this machine's Docker. Usage: scripts/test-deploy.sh <feedme image> [part]
+#
+# Most of it is waiting, for versions that never answer. So it is in parts, each with a host, a registry and ports of
+# its own, that run at the same time: without a part, all of them do.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-image=$1
-name=feedme-deploy-test
-port=18950 ssh_port=12222
-registry=localhost:15000/feedme
+image=$1 part=${2:-}
+parts=(deploys interrupted restores)
+case $part in
+    '') exec scripts/side-by-side.sh "${parts[@]/#/scripts/test-deploy.sh $image }" ;;
+    deploys) port=18950 ;;
+    interrupted) port=18951 ;;
+    restores) port=18952 ;;
+    *) echo "the parts are: ${parts[*]}" >&2; exit 2 ;;
+esac
+name=feedme-deploy-test-$part
+ssh_port=$((port + 100)) registry_port=$((port + 200))
+registry=localhost:$registry_port/feedme
 work=$(mktemp -d)
 
 cleanup() {
@@ -48,27 +59,29 @@ COPY --from=docker:29-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker:29-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 DOCKERFILE
 server_build=$!
-docker run -d --name "$name-registry" -p 127.0.0.1:15000:5000 registry:3 >/dev/null
+docker run -d --name "$name-registry" -p "127.0.0.1:$registry_port:5000" registry:3 >/dev/null
 # Somebody else's container and dangling image, which nothing here may touch.
 docker run -d --name "$name-neighbour" busybox:1.37 sleep 3600 >/dev/null
-dangling=$(printf 'FROM busybox:1.37\nLABEL neighbour=%s\n' "$RANDOM" | docker build -q -)
+dangling=$(printf 'FROM busybox:1.37\nLABEL neighbour=%s\n' "$part-$RANDOM" | docker build -q -)
 neighbour=$(docker inspect -f '{{.State.StartedAt}}' "$name-neighbour")
 
 # --- Releases ----------------------------------------------------------------------------------------
 
 python_image=$(sed -n 's/^FEEDME_SQLITE_IMAGE=//p' deploy/bin/feedme-ctl)
-for _ in $(seq 50); do curl -fs -o /dev/null http://localhost:15000/v2/ && break; sleep 0.2; done
+for _ in $(seq 50); do curl -fs -o /dev/null "http://localhost:$registry_port/v2/" && break; sleep 0.2; done
 declare -A releases
-# release <version> <label>, with a Dockerfile on stdin
+# release <version> <label>, with a Dockerfile on stdin. An image is one part's alone, as each removes its own.
 release() {
-    docker build -q -t "$registry:$1" --label "org.opencontainers.image.version=$2" - >/dev/null
+    docker build -q -t "$registry:$1" --label "org.opencontainers.image.version=$2" --label "part=$part" - >/dev/null
     docker push -q "$registry:$1" >/dev/null
     releases[$1]=$registry@$(docker buildx imagetools inspect "$registry:$1" --format '{{.Manifest.Digest}}')
     docker image rm "$registry:$1" >/dev/null
 }
 release 1.0.0 1.0.0 <<<"FROM $image"
 release 1.1.0 1.1.0 <<<"FROM $image"$'\nLABEL release=second'
-release 1.2.0 1.2.0 <<<$'FROM busybox:1.37\nENTRYPOINT ["sleep", "3600"]'
+# It never answers. Nor does `sleep` stop when asked, as the first process of a container: without the signal, each
+# rollback would wait for the whole of stop_grace_period.
+release 1.2.0 1.2.0 <<<$'FROM busybox:1.37\nSTOPSIGNAL SIGKILL\nENTRYPOINT ["sleep", "3600"]'
 # One migration committed, with damage, and the next one fails.
 release 1.3.0 1.3.0 <<DOCKERFILE
 FROM $python_image
@@ -89,9 +102,9 @@ docker exec -i "$name-server" bash -euc '
     groupadd -fg "$(stat -c %g /var/run/docker.sock)" dockerhost
     usermod -aG "$(stat -c %g /var/run/docker.sock)" -p "*" ubuntu
     cd /home/ubuntu
-    { sed "s/^FEEDME_PORT=.*/FEEDME_PORT='$port'/; s/^FEEDME_KEEP_BACKUPS=.*/FEEDME_KEEP_BACKUPS=2/
-           s/^FEEDME_HEALTH_TIMEOUT=.*/FEEDME_HEALTH_TIMEOUT=15/" apps/feedme/env.example
-      echo "FEEDME_PROJECT='$name'"; echo "FEEDME_REPOSITORY='$registry'"; } >apps/feedme/.env
+    { sed "s/^FEEDME_PORT=.*/FEEDME_PORT='"$port"'/; s/^FEEDME_KEEP_BACKUPS=.*/FEEDME_KEEP_BACKUPS=2/
+           s/^FEEDME_HEALTH_TIMEOUT=.*/FEEDME_HEALTH_TIMEOUT=10/" apps/feedme/env.example
+      echo "FEEDME_PROJECT='"$name"'"; echo "FEEDME_REPOSITORY='$registry'"; } >apps/feedme/.env
     mkdir -p .ssh
     { printf "restrict,command=\"/home/ubuntu/apps/feedme/bin/feedme-ctl ssh\" "; cat; } >.ssh/authorized_keys
     chmod 700 .ssh; chmod 600 .ssh/authorized_keys; chown -R ubuntu:ubuntu .
@@ -125,9 +138,29 @@ print(" ".join(sorted(row[0] for row in database.execute("SELECT name FROM agent
 }
 running() { docker inspect -f '{{.Config.Image}} {{.State.Status}}' "$name-feedme-1"; }
 runs() { [ "$(running)" = "${releases[$1]} running" ] || fail "$1 is not what runs: $(running)"; }
+in_volume() { docker run --rm --user 65532:65532 -v "${name}_data:/data" "$python_image" "$@"; }
+volume_has() { docker run --rm -v "${name}_data:/data:ro" "$python_image" test -s "/data/$1"; }
+# A replaced database that cannot be archived, and the way out that docs/operations.md gives.
+plant_damaged() { in_volume sh -c 'echo the only copy >/data/replaced.db'; }
+damaged_is_there() { [ "$(in_volume cat /data/replaced.db)" = 'the only copy' ] || fail "the only copy was lost"; }
+take_damaged_out() {
+    host 'rm -f backups/damaged.db; docker compose cp feedme:/data/replaced.db backups/damaged.db' >/dev/null 2>&1
+    [ "$(host 'cat backups/damaged.db')" = 'the only copy' ] || fail "the damaged database was not copied out"
+    docker run --rm --volume "${name}_data:/data" busybox:1.37 sh -c 'rm -f /data/replaced.db*'
+}
+# first_deploy: 1.0.0, with a person, a workspace and an agent
+first_deploy() {
+    succeeds 'running 1.0.0' deploy 1.0.0
+    runs 1.0.0
+    echo 'a test password' | feedme admin init --username ana --workspace casa >/dev/null
+    add_agent first
+}
+
+# The parts are functions that are not indented, for the Python in them.
 
 # --- What the key can do -----------------------------------------------------------------------------
 
+deploys() {
 digest=${releases[1.0.0]}
 for request in '' 'bash -i' 'id' 'backup' 'restore x' "deploy latest $digest" "deploy v1.0.0 $digest" \
     "deploy 1.0 $digest" "deploy 01.0.0 $digest" "deploy --allow-downgrade 1.0.0 $digest" \
@@ -174,10 +207,7 @@ host 'grep -qx FEEDME_IMAGE= .env && docker compose down && docker compose down 
 [ -z "$(docker ps -aq --filter "name=$name-feedme-1")" ] || fail "down left the container"
 passed "a failed first deploy can be taken down"
 
-succeeds 'running 1.0.0' deploy 1.0.0
-runs 1.0.0
-echo 'a test password' | feedme admin init --username ana --workspace casa >/dev/null
-add_agent first
+first_deploy
 passed "first deploy"
 
 settings=$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}} {{.HostConfig.Memory}} {{.HostConfig.PortBindings}} {{.HostConfig.LogConfig.Config}}' "$name-feedme-1")
@@ -226,8 +256,6 @@ runs 1.1.0
 passed "an unhealthy version is rolled back"
 
 # A database replaced earlier, still waiting to be archived: the rollback needs its place, not its loss.
-in_volume() { docker run --rm --user 65532:65532 -v "${name}_data:/data" "$python_image" "$@"; }
-volume_has() { docker run --rm -v "${name}_data:/data:ro" "$python_image" test -s "/data/$1"; }
 in_volume python3 -c "
 import sqlite3
 sqlite3.connect('/data/feedme.db').backup(sqlite3.connect('/data/replaced.db'))"
@@ -304,6 +332,13 @@ host "echo '1.2.0 ${releases[1.2.0]} 1.1.0 ${releases[1.1.0]} -' >deploying"
 succeeds 'interrupted' deploy 1.1.0
 runs 1.1.0
 passed "a deploy interrupted before the new version started is finished first"
+}
+
+# --- Interrupted deploys -----------------------------------------------------------------------------
+
+interrupted() {
+first_deploy
+succeeds 'running 1.1.0' deploy 1.1.0
 
 # interrupt <version>: deploys it and kills feedme-ctl once the new version runs. Then the new version
 # migrates, as far as feedme-ctl can tell, and takes a write.
@@ -320,14 +355,6 @@ database = sqlite3.connect('/data/feedme.db', timeout=30)
 database.execute('INSERT INTO schema_migrations VALUES (?, 0)', ('9000_$1',))
 database.commit()"
     add_agent "written-on-${1//./-}"
-}
-# A replaced database that cannot be archived, and the way out that docs/operations.md gives.
-plant_damaged() { in_volume sh -c 'echo the only copy >/data/replaced.db'; }
-damaged_is_there() { [ "$(in_volume cat /data/replaced.db)" = 'the only copy' ] || fail "the only copy was lost"; }
-take_damaged_out() {
-    host 'rm -f backups/damaged.db; docker compose cp feedme:/data/replaced.db backups/damaged.db' >/dev/null 2>&1
-    [ "$(host 'cat backups/damaged.db')" = 'the only copy' ] || fail "the damaged database was not copied out"
-    docker run --rm --volume "${name}_data:/data" busybox:1.37 sh -c 'rm -f /data/replaced.db*'
 }
 
 interrupt 1.4.0
@@ -370,8 +397,17 @@ runs 1.6.0
 refuses 'nothing to choose' ctl resolve keep
 succeeds 'running 1.7.0' deploy 1.7.0
 passed "an interrupted deploy that does not answer is left to a person, who can keep it or go back"
+}
 
 # --- Restore -----------------------------------------------------------------------------------------
+
+restores() {
+first_deploy
+succeeds 'backup: backups/daily-' ctl backup
+backup=$(host 'ls backups/daily-*-1.0.0.db.gz')
+succeeds 'running 1.6.0' deploy 1.6.0
+succeeds 'running 1.7.0' deploy 1.7.0
+add_agent before-migration
 
 host "head -c 3000 $backup >backups/cut.db.gz; echo no | gzip >backups/other.db.gz"
 refuses 'not usable: nothing was changed' ctl restore backups/cut.db.gz
@@ -440,8 +476,11 @@ for _ in $(seq 60); do host 'grep -q "^FEEDME_VERSION=1.7.0" .env && [ ! -e depl
 runs 1.7.0
 succeeds "healthy" ctl status
 passed "a deploy outlives its connection"
+}
 
-# --- What it left alone ------------------------------------------------------------------------------
+"$part"
+
+# --- What each part left alone -----------------------------------------------------------------------
 
 for _ in 1 2; do ctl backup >/dev/null; sleep 1; done
 [ "$(host 'ls backups/daily-* | wc -l')" = 2 ] || fail "old backups were not removed"

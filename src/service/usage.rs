@@ -10,7 +10,6 @@
 //! change is counted by `WriteTx::record`, once it is committed.
 
 use std::collections::HashMap;
-use std::net::IpAddr;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
@@ -18,7 +17,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use super::access::{Actor, require_instance_admin};
-use super::query_all;
+use super::{query_all, throttle};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 
@@ -85,17 +84,8 @@ fn key(actor: &Actor) -> Option<Key> {
     }
 }
 
-/// An IPv6 address stands for its /64, which is what one customer gets.
 fn address_key(address: &str) -> Key {
-    let name = match address.parse::<IpAddr>().map(|ip| ip.to_canonical()) {
-        Ok(IpAddr::V4(ip)) => ip.to_string(),
-        Ok(IpAddr::V6(ip)) => {
-            let [a, b, c, d, ..] = ip.segments();
-            format!("{a:x}:{b:x}:{c:x}:{d:x}::/64")
-        }
-        Err(_) => address.chars().take(45).collect(),
-    };
-    (Kind::Address, name)
+    (Kind::Address, throttle::network(address))
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -310,6 +300,8 @@ fn hour_now() -> i64 {
     Timestamp::now().0 / 3_600_000
 }
 
+const FORGET_ADDRESSES: &str = "DELETE FROM usage WHERE hour < ?1 AND kind = 'address'";
+
 /// Adds what was counted since the last time to the database, and drops what is too old. The server
 /// calls it every minute and as it stops. It acts for nobody, which is why it takes no actor.
 pub fn flush(app: &App) -> Result<()> {
@@ -338,10 +330,7 @@ pub fn flush(app: &App) -> Result<()> {
             ))?;
         }
         tx.execute("DELETE FROM usage WHERE hour < ?1", [hour - DAYS_KEPT * 24])?;
-        tx.execute(
-            "DELETE FROM usage WHERE hour < ?1 AND kind = 'address'",
-            [hour - ADDRESS_DAYS_KEPT * 24],
-        )?;
+        tx.execute(FORGET_ADDRESSES, [hour - ADDRESS_DAYS_KEPT * 24])?;
         Ok(())
     });
     if written.is_err() {
@@ -655,6 +644,12 @@ mod tests {
         wait(usage.request_at(&agent, Some("casa"), now));
         usage.request_at(&agent, Some("loja"), now).unwrap();
         usage.request_at(&Actor::user("ana"), None, now).unwrap();
+    }
+
+    #[test]
+    fn addresses_are_forgotten_without_reading_the_rest() {
+        let plan = crate::service::plan(FORGET_ADDRESSES, [1]);
+        assert!(plan.contains("INDEX usage_addresses (hour<?)"), "{plan}");
     }
 
     #[test]

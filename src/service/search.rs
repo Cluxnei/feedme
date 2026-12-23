@@ -12,7 +12,7 @@ use crate::{App, Result};
 
 /// What a module puts in the index for one of its subjects.
 pub struct Entry<'a> {
-    /// The subject type, as in the event log: `card`, `page`.
+    /// The subject type, as in the event log: `card`, `page`. A `comment` finds its card.
     pub kind: &'a str,
     pub subject_id: &'a str,
     pub title: &'a str,
@@ -102,7 +102,32 @@ pub(super) fn to_fts(query: &str) -> Option<String> {
     (!words.is_empty()).then(|| words.join(" ") + "*")
 }
 
-/// Best match first. A query with no words finds nothing.
+const SEARCH: &str = "WITH matches (id, rank) AS MATERIALIZED (
+         SELECT rowid, bm25(search_fts, 8.0, 1.0) FROM search_fts WHERE search_fts MATCH ?1
+     ), found AS (
+         SELECT m.id, m.rank, s.updated_at, iif(cc.id IS NULL, s.kind, 'card') AS kind,
+                coalesce(cc.card_id, s.subject_id) AS subject_id
+         FROM matches m JOIN search_entries s ON s.id = m.id
+         LEFT JOIN card_comments cc ON s.kind = 'comment' AND cc.id = s.subject_id
+         WHERE s.workspace_id = ?2
+     ), best AS (
+         SELECT *, row_number() OVER (PARTITION BY kind, subject_id ORDER BY rank, id) AS n
+         FROM found WHERE ?3 IS NULL OR kind = ?3
+     ), page AS MATERIALIZED (
+         -- An excerpt takes long to make: only for what is shown.
+         SELECT kind, subject_id, id, rank, updated_at FROM best
+         WHERE n = 1 ORDER BY rank, id LIMIT ?4 OFFSET ?5
+     )
+     SELECT p.kind, p.subject_id, s.title,
+            (SELECT snippet(search_fts, 1, char(0xE000), char(0xE001), '…', 24)
+             FROM search_fts WHERE search_fts MATCH ?1 AND rowid = p.id),
+            max(p.updated_at, s.updated_at)
+     FROM page p JOIN search_entries s
+       ON s.workspace_id = ?2 AND s.kind = p.kind AND s.subject_id = p.subject_id
+     ORDER BY p.rank, p.id";
+
+/// Best match first. A query with no words finds nothing. Of a card and its comments, only the one that
+/// matches best, as the card.
 pub fn search(
     app: &App,
     actor: &Actor,
@@ -119,11 +144,7 @@ pub fn search(
             None => Vec::new(),
             Some(fts) => query_all(
                 connection,
-                "SELECT s.kind, s.subject_id, s.title,
-                        snippet(search_fts, 1, char(0xE000), char(0xE001), '…', 24), s.updated_at
-                 FROM search_fts JOIN search_entries s ON s.id = search_fts.rowid
-                 WHERE search_fts MATCH ?1 AND s.workspace_id = ?2 AND (?3 IS NULL OR s.kind = ?3)
-                 ORDER BY bm25(search_fts, 8.0, 1.0), s.id LIMIT ?4 OFFSET ?5",
+                SEARCH,
                 (fts, &access.workspace.id, kind, page.fetch(), offset),
                 |row| {
                     Ok(Hit {
@@ -143,6 +164,15 @@ pub fn search(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::service::plan;
+
+    #[test]
+    fn excerpts_are_made_only_for_what_is_shown() {
+        let plan = plan(SEARCH, ("\"a\"*", "w", None::<&str>, 11, 0));
+        let page = plan.find("MATERIALIZE page").expect(&plan);
+        let excerpt = plan.find("CORRELATED SCALAR SUBQUERY").expect(&plan);
+        assert!(page < excerpt, "{plan}");
+    }
 
     #[test]
     fn fts_syntax_is_never_interpreted() {

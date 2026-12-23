@@ -1,5 +1,7 @@
 //! What the HTTP surfaces share: the router that joins them, and the event stream.
 
+mod unread;
+
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -31,6 +33,8 @@ pub fn router(app: App) -> Router {
             security_headers,
         ))
         .layer(TraceLayer::new_for_http().make_span_with(span))
+        // Around everything that can refuse a request.
+        .layer(middleware::map_request(unread::drain_unread))
         .with_state(app)
 }
 

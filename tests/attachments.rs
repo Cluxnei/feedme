@@ -17,7 +17,7 @@ use feedme::service::board::cards::{self, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
 use feedme::service::board::comments;
 use feedme::service::events::{self, Filter};
-use feedme::service::{Actor, Role, agents, auth, search, tokens, wiki, workspaces};
+use feedme::service::{Actor, Role, agents, auth, members, search, tokens, wiki, workspaces};
 use feedme::store::{S3, StorageConfig};
 use feedme::{App, Config, Result};
 use http_body_util::BodyExt;
@@ -494,6 +494,78 @@ fn files_move_to_another_store_and_are_checked() {
     store.put(&format!("{id}/stray"), b"s").unwrap();
     let back = cleaning::copy(app, &*store, app.store(), |_| {}).unwrap();
     assert_eq!(counts(back), (0, 4, vec![]));
+}
+
+#[test]
+fn files_count_in_what_is_archived_at_once() {
+    let w = World::new();
+    let Owner::Page(top) = page(&w, "casa") else {
+        unreachable!()
+    };
+    let new = wiki::NewPage {
+        title: "Below".into(),
+        parent: Some(top.clone()),
+        ..wiki::NewPage::default()
+    };
+    wiki::create(&w.app, &w.root, "casa", new).unwrap();
+    let mut files = 0;
+    let mut add = |more: i64| {
+        // Rows are what it is about, and there can be 100 on a page.
+        let sql = "WITH RECURSIVE n (n) AS (SELECT ?1 UNION ALL SELECT n + 1 FROM n WHERE n < ?2)
+             INSERT INTO attachments (id, workspace_id, page_id, name, type, size, sha256, author_kind,
+                                      author_id, created_at)
+             SELECT 'f' || n, workspace_id, id, 'f', 'text/plain', 1, 'x', 'user', 'x', 1
+             FROM pages, n WHERE slug = 'below'";
+        w.raw().execute(sql, (files + 1, files + more)).unwrap();
+        files += more;
+    };
+    let archive = || code(wiki::archive(&w.app, &w.root, "casa", &top));
+    add(499);
+    assert_eq!(archive(), "conflict");
+    w.raw()
+        .execute("DELETE FROM attachments WHERE id = 'f1'", [])
+        .unwrap();
+    assert_eq!(archive(), "ok");
+}
+
+#[test]
+fn a_file_on_its_way_does_not_arrive_once_its_sender_was_removed() {
+    let w = World::new();
+    members::set(&w.app, &w.root, "casa", "ana", Role::Admin).unwrap();
+    let bot = agents::create(&w.app, &w.ana, "casa", "bot", Role::Member).unwrap();
+    let bot = Actor::agent(bot.id);
+    let owner = card(&w, "casa");
+    // What an upload asks before it reads the body.
+    attachments::check(&w.app, &bot, "casa", &owner, 5).unwrap();
+    members::remove(&w.app, &w.root, "casa", "ana").unwrap();
+    for actor in [&bot, &w.ana] {
+        let late = attach(&w.app, actor, &owner, "a.txt", b"hello");
+        assert_eq!(code(late), "not_found");
+    }
+    assert!(objects(&w.app, "casa").is_empty());
+}
+
+#[test]
+fn a_comment_with_images_is_found_as_its_card() {
+    let w = World::new();
+    let Owner::Card(key) = card(&w, "casa") else {
+        unreachable!()
+    };
+    comments::create(&w.app, &w.ana, "casa", &key, "an ibis".into()).unwrap();
+    let images = [Upload::new("heron.png", png()).unwrap()];
+    let made =
+        comments::create_with_images(&w.app, &w.ana, "casa", &key, "look".into(), &images).unwrap();
+    let find = |words: &str| {
+        let kind = Some("card");
+        let found = search::search(&w.app, &w.rui, "casa", words, kind, &PageRequest::default());
+        found.unwrap().items.len()
+    };
+    // By its text, and by the image's name, which it shows.
+    assert_eq!((find("look"), find("heron")), (1, 1));
+    // Not by an id, which is no word, nor by words of two comments together.
+    let id = made.body.split_once("attachment:").unwrap().1;
+    let id = id.split(['-', ')']).next().unwrap();
+    assert_eq!((find(id), find("ibis look")), (0, 0));
 }
 
 #[test]
@@ -1048,7 +1120,27 @@ async fn people_comment_with_images() {
             .unwrap()
             .contains("sandbox")
     );
+    let etag = got.headers()["etag"].clone();
     assert!(bytes(got).await.len() < photo.len());
+    // A browser that has it is told so without a word from the store.
+    let casa = workspaces::get(&w.app, &w.ana, "casa")
+        .unwrap()
+        .workspace
+        .id;
+    let object = format!("{casa}/{}-thumbnail", large.id);
+    w.app.store().delete(&object).unwrap();
+    let again = Request::get(&thumbnail)
+        .header(header::COOKIE, session(&w, "rui"))
+        .header(header::IF_NONE_MATCH, etag)
+        .body(Body::empty());
+    assert_eq!(
+        w.send(again.unwrap()).await.status(),
+        StatusCode::NOT_MODIFIED
+    );
+    assert_eq!(
+        browse(&w, &ana, &thumbnail).await.status(),
+        StatusCode::NOT_FOUND
+    );
 
     // An image alone is a comment. All of it is refused, or none.
     let alone = [

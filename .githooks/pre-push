@@ -1,0 +1,3 @@
+#!/bin/sh
+# What a push would make public, commit by commit. `scripts/guard.sh install` turns this on.
+exec "$(git rev-parse --show-toplevel)/scripts/guard.sh" pre-push "$1"

@@ -20,6 +20,10 @@ use crate::{App, Error, Result};
 /// Levels in the tree. The tree is walked by recursion, so there must be a limit.
 const MAX_DEPTH: i64 = 12;
 
+/// The most that is archived at once, in pages and the files on them, and in characters: all of it leaves the
+/// search index in one write, and comes back in one.
+const MAX_ARCHIVED: (i64, i64) = (500, 5_000_000);
+
 #[derive(Debug, Serialize)]
 pub struct TreeNode {
     /// A slug says as much to an agent, for fewer tokens.
@@ -151,11 +155,12 @@ fn arrange(
         ids.retain(|other| other != id);
         ids.insert(position.min(ids.len()), id.to_owned());
     }
-    let mut update =
-        tx.prepare_cached("UPDATE pages SET position = ?2 WHERE id = ?1 AND position IS NOT ?2")?;
-    for (position, id) in ids.iter().enumerate() {
-        update.execute((id, position as i64))?;
-    }
+    // In one statement: there may be many, and nobody else writes meanwhile.
+    tx.execute(
+        "UPDATE pages SET position = wanted.key FROM json_each(?1) wanted
+         WHERE pages.id = wanted.value AND pages.position IS NOT wanted.key",
+        [json!(ids).to_string()],
+    )?;
     Ok(())
 }
 
@@ -289,6 +294,32 @@ pub fn move_to(app: &App, actor: &Actor, slug: &str, page: &str, to: Move) -> Re
     })
 }
 
+fn check_archivable(connection: &Connection, subtree: &[(String, i64)]) -> Result<()> {
+    let (entries, characters) = MAX_ARCHIVED;
+    let ids: Vec<&str> = subtree.iter().map(|(id, _)| id.as_str()).collect();
+    let size: i64 = connection.query_row(
+        "SELECT coalesce(sum(v.size), 0) FROM json_each(?1) wanted JOIN pages p ON p.id = wanted.value
+         JOIN page_versions v ON v.page_id = p.id AND v.number = p.version",
+        [json!(ids).to_string()],
+        |row| row.get(0),
+    )?;
+    let files: i64 = connection.query_row(
+        "SELECT count(*) FROM json_each(?1) wanted JOIN attachments f ON f.page_id = wanted.value",
+        [json!(ids).to_string()],
+        |row| row.get(0),
+    )?;
+    let pages = ids.len() as i64;
+    // One page alone always fits: it has a limit of its own for each.
+    if pages + files <= entries && size <= characters {
+        return Ok(());
+    }
+    Err(Error::Conflict(format!(
+        "with the pages under it, it is {pages} pages with {files} files and {size} characters: at most \
+         {entries} pages and files, and {characters} characters, are archived at once, so archive some of \
+         them first"
+    )))
+}
+
 /// Archives a page and everything under it: out of the tree, the lists and the search, and
 /// read-only. It can still be read, and links to it still work.
 pub fn archive(app: &App, actor: &Actor, slug: &str, page: &str) -> Result<PageInfo> {
@@ -297,6 +328,7 @@ pub fn archive(app: &App, actor: &Actor, slug: &str, page: &str) -> Result<PageI
         let page = find(tx, &access, page)?;
         if page.archive_root.is_none() {
             let subtree = subtree(tx, &page.id)?;
+            check_archivable(tx, &subtree)?;
             let now = Timestamp::now();
             for (id, _) in &subtree {
                 tx.execute(

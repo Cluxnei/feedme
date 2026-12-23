@@ -10,7 +10,7 @@
 use rusqlite::{Connection, Row};
 use serde_json::json;
 
-use super::cards::{Card, Link, find, touch};
+use super::cards::{Card, LINKED_FROM_MAX, LINKS_MAX, Link, find, touch};
 use super::open;
 use crate::db::WriteTx;
 use crate::service::access::{Access, Actor};
@@ -68,6 +68,16 @@ pub(in crate::service) fn link_new(
 }
 
 fn add(tx: &WriteTx, access: &Access, card: &Card, page: &PageRef) -> Result<Card> {
+    let of_page: i64 = tx.query_row(
+        "SELECT count(*) FROM card_pages WHERE page_id = ?1",
+        [&page.id],
+        |row| row.get(0),
+    )?;
+    if card.pages.len() >= LINKS_MAX || of_page >= LINKED_FROM_MAX as i64 {
+        return Err(Error::Conflict(format!(
+            "a card can have at most {LINKS_MAX} pages, and a page {LINKED_FROM_MAX} cards"
+        )));
+    }
     tx.execute(
         "INSERT INTO card_pages (card_id, page_id) VALUES (?1, ?2)",
         (&card.id, &page.id),

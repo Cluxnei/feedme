@@ -7,7 +7,8 @@ use serde::Serialize;
 use super::access::{Access, Actor, Role};
 use super::agents::{self, Agent};
 use super::tokens::{self, CreatedToken};
-use super::{auth, connect, suspensions};
+use super::workspaces::Workspace;
+use super::{auth, connect, suspensions, throttle};
 use crate::db::WriteTx;
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -61,32 +62,25 @@ pub(super) fn insert(tx: &WriteTx, access: &Access, agent: &Agent) -> Result<Cod
     Ok(code)
 }
 
-/// Ends the codes that somebody who leaves the workspace has to do with: those that they or their
-/// agents made, and those for their agents. Coming back does not bring them back.
-pub(super) fn end_of_user(tx: &WriteTx, access: &Access, user_id: &str) -> Result<()> {
+/// Ends the codes that a person, an agent or a workspace has to do with, as they leave or are suspended:
+/// those that they or their agents made, and those for them. In one workspace, or in all of them. Coming
+/// back, or being reinstated, does not bring them back.
+pub(super) fn end_of(
+    tx: &WriteTx,
+    kind: suspensions::Kind,
+    id: &str,
+    workspace: Option<&Workspace>,
+) -> Result<()> {
     tx.execute(
         "DELETE FROM agent_codes
-         WHERE agent_id IN (SELECT id FROM agents WHERE workspace_id = ?1)
-           AND (actor_id = ?2
-                OR actor_id IN (SELECT id FROM agents WHERE created_by = ?2)
-                OR agent_id IN (SELECT id FROM agents WHERE created_by = ?2))",
-        (&access.workspace.id, user_id),
-    )?;
-    Ok(())
-}
-
-/// Ends the codes that a suspension reaches: those that whoever is suspended or their agents made, and
-/// those for them; or all of a workspace. Reinstating does not bring them back.
-pub(super) fn end_of_suspended(tx: &WriteTx, kind: suspensions::Kind, id: &str) -> Result<()> {
-    tx.execute(
-        "DELETE FROM agent_codes
-         WHERE (?1 = 'agent' AND ?2 IN (agent_id, actor_id))
-            OR (?1 = 'user' AND (actor_id = ?2
-                OR actor_id IN (SELECT id FROM agents WHERE created_by = ?2)
-                OR agent_id IN (SELECT id FROM agents WHERE created_by = ?2)))
-            OR (?1 = 'workspace'
-                AND agent_id IN (SELECT id FROM agents WHERE workspace_id = ?2))",
-        (kind.as_str(), id),
+         WHERE (?3 IS NULL OR agent_id IN (SELECT id FROM agents WHERE workspace_id = ?3))
+           AND ((?1 = 'agent' AND ?2 IN (agent_id, actor_id))
+             OR (?1 = 'user' AND (actor_id = ?2
+                 OR actor_id IN (SELECT id FROM agents WHERE created_by = ?2)
+                 OR agent_id IN (SELECT id FROM agents WHERE created_by = ?2)))
+             OR (?1 = 'workspace'
+                 AND agent_id IN (SELECT id FROM agents WHERE workspace_id = ?2)))",
+        (kind.as_str(), id, workspace.map(|workspace| &workspace.id)),
     )?;
     Ok(())
 }
@@ -96,8 +90,9 @@ pub(super) fn end_of_suspended(tx: &WriteTx, kind: suspensions::Kind, id: &str) 
 /// `client` is the address it came from, which attempts are counted against.
 pub fn exchange(app: &App, code: &str, client: &str) -> Result<CreatedToken> {
     // A failure counts as a refused login of the address. It holds nothing up: the throttle does that.
+    let network = throttle::network(client);
     app.code_throttle()
-        .count(client, ATTEMPTS)
+        .count(&network, ATTEMPTS)
         .inspect_err(|_| app.usage().failed_login(None, client, true))?;
     let token = app.write(|tx| {
         let found: Option<(String, String, String, String)> = tx
@@ -121,6 +116,8 @@ pub fn exchange(app: &App, code: &str, client: &str) -> Result<CreatedToken> {
         };
         let access = Access::require(tx, &actor, &slug, Role::Admin).map_err(gone)?;
         let agent = agents::find_active(tx, &access, &agent).map_err(gone)?;
+        // First, so that what is asked next is of who answers for it from now on.
+        agents::adopt_if_left(tx, &access, &agent).map_err(gone)?;
         // Whoever made it may, and the agent may not: it, or who answers for it, is suspended.
         suspensions::refuse_actor(tx, &Actor::agent(&agent.id)).map_err(gone)?;
         // It came with a token, for the other way to connect. That was not the way taken.
@@ -132,7 +129,7 @@ pub fn exchange(app: &App, code: &str, client: &str) -> Result<CreatedToken> {
             app.usage().failed_login(None, client, false);
         }
     })?;
-    app.code_throttle().forgive(client);
+    app.code_throttle().forgive(&network);
     Ok(token)
 }
 

@@ -120,6 +120,22 @@ pub struct Filter {
     pub subject_id: Option<String>,
 }
 
+/// The query of `list`. Only with the conditions that are asked for: SQLite takes no index for one that
+/// may turn out not to be, and would read the whole log of the workspace.
+fn narrowed(filter: &Filter, after: bool) -> String {
+    let conditions = [
+        (after, " AND e.id < ?2"),
+        (filter.actor.is_some(), " AND e.actor_id = ?3"),
+        (filter.subject_type.is_some(), " AND e.subject_type = ?4"),
+        (filter.subject_id.is_some(), " AND e.subject_id = ?5"),
+    ];
+    let asked: String = conditions
+        .into_iter()
+        .filter_map(|(asked, condition)| asked.then_some(condition))
+        .collect();
+    format!("{SELECT} WHERE e.workspace_id = ?1{asked} ORDER BY e.id DESC LIMIT ?6")
+}
+
 /// Newest first.
 pub fn list(
     app: &App,
@@ -130,19 +146,13 @@ pub fn list(
 ) -> Result<Page<Event>> {
     app.read(|connection| {
         let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        let after = page.after::<i64>()?;
         let rows = query_all(
             connection,
-            &format!(
-                "{SELECT}
-                 WHERE e.workspace_id = ?1 AND (?2 IS NULL OR e.id < ?2)
-                   AND (?3 IS NULL OR e.actor_id = ?3)
-                   AND (?4 IS NULL OR e.subject_type = ?4)
-                   AND (?5 IS NULL OR e.subject_id = ?5)
-                 ORDER BY e.id DESC LIMIT ?6"
-            ),
+            &narrowed(filter, after.is_some()),
             (
                 &access.workspace.id,
-                page.after::<i64>()?,
+                after,
                 &filter.actor,
                 &filter.subject_type,
                 &filter.subject_id,
@@ -207,4 +217,41 @@ pub fn latest_id(app: &App, actor: &Actor, slug: &str) -> Result<i64> {
             )
             .map_err(Error::from)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::service::plan;
+
+    #[test]
+    fn a_narrowed_list_reads_only_what_it_is_about() {
+        let some = || Some("x".to_owned());
+        let plan =
+            |filter: &Filter, after| plan(&narrowed(filter, after), ("w", 9, "x", "x", "x", 51));
+        let everything = plan(&Filter::default(), true);
+        assert!(
+            everything.contains("(workspace_id=? AND id<?)"),
+            "{everything}"
+        );
+        let actor = Filter {
+            actor: some(),
+            ..Filter::default()
+        };
+        let actor = plan(&actor, false);
+        assert!(actor.contains("(workspace_id=? AND actor_id=?)"), "{actor}");
+        for subject_type in [None, some()] {
+            let subject = Filter {
+                subject_id: some(),
+                subject_type,
+                ..Filter::default()
+            };
+            let subject = plan(&subject, false);
+            assert!(
+                subject.contains("(workspace_id=? AND subject_id=?)"),
+                "{subject}"
+            );
+            assert!(!subject.contains("TEMP B-TREE"), "{subject}");
+        }
+    }
 }
