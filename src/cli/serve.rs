@@ -107,7 +107,8 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
     // Its own thread, which a server that stops does not wait for.
     let old_texts = app.clone();
     std::thread::spawn(move || {
-        if let Err(error) = mentions::catch_up(&old_texts) {
+        let read = || mentions::catch_up(&old_texts);
+        if let Err(error) = operation::during(job("mentions in older texts"), read) {
             tracing::warn!(
                 "cannot find the cards that older texts mention, until the next start: {error}"
             );
