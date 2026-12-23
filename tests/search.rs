@@ -342,6 +342,16 @@ fn entries_from_1x_are_found_in_every_spelling() {
     let gone = |tx: &feedme::db::WriteTx, access: &_| tx.unindex(access, "page", "p2");
     w.app.write(&w.ana, "casa", Role::Member, gone).unwrap();
 
+    // Each file numbers its entries for itself, and 1.x has one sequence for all. This one has more than the other.
+    for n in 0..300 {
+        let title = format!("Card {n}");
+        let new = NewCard {
+            title,
+            ..NewCard::default()
+        };
+        cards::create(&w.app, &w.root, "loja", new).unwrap();
+    }
+
     // Back to a database of 1.x, with nobody else there, and to this version again.
     let first = w.dir.path().join("test.db");
     let elsewhere = tempfile::tempdir().unwrap();

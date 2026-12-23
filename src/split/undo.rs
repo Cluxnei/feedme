@@ -339,11 +339,10 @@ fn make_first(
                     highest = highest.max(tx.query_row(last, [], |row| row.get(0))?);
                 }
                 To::Workspace(_) if *table == "search_entries" => {
-                    // Another number for one that is taken. SQLite finds a free one for null.
-                    let free = "iif(id IN (SELECT id FROM main.search_entries), NULL, id)";
+                    // Numbers of their own again: two files have the same ones, and nobody ever sees them.
                     for column in &mut from {
                         if *column == "id" {
-                            *column = free;
+                            *column = "NULL";
                         }
                     }
                     tx.execute(&super::insert(table, &into, table, &from, "true"), [])?;
