@@ -342,11 +342,22 @@ pub fn generate() -> String {
         .unwrap();
 
         let path = format!("texts/{tag}.toml");
+        // Those translated from an English that has changed since. They still count as translated: a new wording of ours
+        // shows in English where the old translation no longer fits, and takes no language away.
+        let mut old = BTreeSet::new();
         let own: BTreeMap<String, Forms> = if fs::exists(&path).unwrap() {
             parse(&path)
                 .into_iter()
                 .filter(|(key, _)| key != "language")
-                .map(|(key, entry)| (key, forms(&entry, &tag)))
+                .map(|(key, entry)| {
+                    let text = forms(&entry, &tag);
+                    let now = english.iter().find(|(known, _)| *known == key);
+                    let changed = now.is_some_and(|(_, now)| forms(&entry, "en") != *now);
+                    if !text.is_empty() && (changed || entry.contains_key("was")) {
+                        old.insert(key.clone());
+                    }
+                    (key, text)
+                })
                 .collect()
         } else {
             BTreeMap::new()
@@ -370,11 +381,13 @@ pub fn generate() -> String {
                 found.is_some() || !WRITTEN.contains(&tag.as_str()),
                 "{path}: {key} is missing, or its placeholders, tags or plurals differ: python3 scripts/texts.py check {tag}"
             );
+            if found.is_some() || old.contains(key) {
+                has.insert(key.as_str());
+            }
             let Some(found) = found else {
                 writeln!(said, "        &[],").unwrap();
                 continue;
             };
-            has.insert(key.as_str());
             // In the order of the language's list, which is what `Language::form` answers with.
             let texts: Vec<&String> = match found.len() {
                 1 => found.values().collect(),

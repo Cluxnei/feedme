@@ -126,7 +126,7 @@ If you have read the whole file as a native speaker, write your GitHub name and 
 
 ## When the English changes
 
-The translation stays, marked as old, and the check lists it without stopping anybody. `sync` then shows both:
+The translation stays, marked as old, and the check lists it without stopping anybody. If a placeholder, a tag or a command changed, that text shows in English until you see to it. `sync` then shows both:
 
 ```toml
 en = "No cards yet"
