@@ -176,7 +176,7 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - What `service/overview` counts takes no text: an `Operation`, a `Reason` and numbers. A table there with the id of a
   workspace or an agent goes in `overview::forget`, and a new kind of row gets a bound and a time to be deleted.
 - `Actor::System` is for `cli::admin` and `cli::moderation` only. Never build it from a request. (`suspensions::suspend`
-  releases claims in its name, once it was allowed.)
+  releases claims in its name, once it was allowed, and `attachments::records::remove` a file.)
 - A request with a credential comes in through `auth::admit`, which counts it and may answer 429; `authenticate` is for
   asking again on a connection that is already open.
 - What an instance admin does about abuse (`service/suspensions.rs`, `web/admin.rs`) has no API endpoint or MCP tool,

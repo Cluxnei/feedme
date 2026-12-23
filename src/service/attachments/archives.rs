@@ -54,9 +54,13 @@ impl Look {
         }
     }
 
+    pub fn has(&self, concern: Concern) -> bool {
+        self.found.iter().any(|finding| finding.concern == concern)
+    }
+
     /// Of each concern, only the first is kept.
     pub fn add(&mut self, mut finding: Finding) {
-        if self.found.iter().any(|f| f.concern == finding.concern) {
+        if self.has(finding.concern) {
             return;
         }
         if finding.at.is_none() && !self.path.is_empty() {
@@ -117,13 +121,13 @@ impl Look {
         depth: usize,
     ) -> Result<bool, Stop> {
         self.count()?;
-        let base = name.rsplit(['/', '\\']).next().unwrap_or_default();
-        if let Some(concern) = rules::of_name(base) {
-            self.add(Finding::new(concern));
-        }
         let mut head = Vec::new();
         let read = reader.by_ref().take(HEAD as u64).read_to_end(&mut head);
         self.unpacked(head.len() as u64)?;
+        let base = name.rsplit(['/', '\\']).next().unwrap_or_default();
+        if let Some(concern) = rules::of_name(base, kinds::starts_as_text(&head)) {
+            self.add(Finding::new(concern));
+        }
         let mut whole = read.is_ok();
         let Some(container) = kinds::container(&head) else {
             let mut tail = head[head.len().saturating_sub(TAIL)..].to_vec();

@@ -223,7 +223,44 @@ fn office_files_with_macros_are_found() {
 }
 
 #[test]
+fn the_texts_of_a_project_are_not_taken_for_programs() {
+    let snapshot: &[u8] = b"// Jest Snapshot v1\n\nexports[`App`] = `<div />`;\n";
+    let site: &[u8] = b"server { server_name example.com; }\n";
+    let mut long = "\u{e9}".repeat(40_000).into_bytes();
+    long.insert(0, b'a');
+    let files: [(&str, &[u8]); 4] = [
+        ("app/__snapshots__/App.test.js.snap", snapshot),
+        ("sites-available/example.com", site),
+        ("ebin/my_app.app", b"{application, my_app, []}."),
+        // What is read of it first ends in the middle of a letter.
+        ("long.snap", &long),
+    ];
+    finds("a.zip", &zip(&files), &[]);
+    finds("a.tar.gz", &gz(&tar(&files)), &[]);
+    finds("App.test.js.snap", snapshot, &[]);
+    finds("example.com", site, &[]);
+    // What is not text is refused for the same names.
+    let package = [&b"hsqs"[..], &[0; 90]].concat();
+    finds("a.snap", &package, &["installer", "disk_image"]);
+    finds(
+        "a.zip",
+        &zip(&[("b.com", &[0xb4, 9, 0, 0xcd, 0x21])]),
+        &["program"],
+    );
+}
+
+#[test]
 fn a_pdf_says_what_it_does() {
+    let link = b"3 0 obj <</S /URI /URI (https://example.com/docs/JavaScript/Launch)>> endobj";
+    finds("a.pdf", &pdf(&[link]), &[]);
+    let both = b"3 0 obj <</URI (https://example.com/Launch)/S/Launch>> endobj";
+    finds("a.pdf", &pdf(&[both]), &["pdf_launch"]);
+    finds(
+        "a.pdf",
+        &pdf(&[b"3 0 obj <</X (a)/S/JavaScript>> endobj"]),
+        &["pdf_scripts"],
+    );
+
     finds(
         "a.pdf",
         &pdf(&[b"3 0 obj <</S /JavaScript /JS (1)>> endobj"]),
@@ -662,6 +699,25 @@ async fn a_script_is_downloaded_as_text_and_keeps_its_name() {
     assert!(name.contains("\"build.ps1.txt\""), "{name}");
 }
 
+#[tokio::test]
+async fn a_deceptive_script_is_downloaded_as_text_too() {
+    let w = World::new();
+    let owner = owner(&w, "casa");
+    let bot = w.agent("casa", "bot", Role::Member);
+    // Attached before they were refused.
+    for name in ["invoice.pdf.js", "report.pdf       .bat"] {
+        let id = attach_old(&w, "casa", &owner, name, b"1");
+        let request = Request::builder()
+            .uri(format!("/api/v1/workspaces/casa/attachments/{id}/content"))
+            .header(header::AUTHORIZATION, format!("Bearer {}", bot.token));
+        let answer = w.send(request.body(Body::empty()).unwrap()).await;
+        let sent = answer.headers()[header::CONTENT_DISPOSITION]
+            .to_str()
+            .unwrap();
+        assert!(sent.contains(&format!("\"{name}.txt\"")), "{sent}");
+    }
+}
+
 #[test]
 fn an_instance_decides_what_it_takes() {
     let w = World::new();
@@ -851,6 +907,11 @@ fn with_an_antivirus_nothing_is_kept_before_it_was_found_clean() {
     let refused = attach(&app, &w.ana, "casa", &owner, "b.txt", &eicar()).unwrap_err();
     assert_eq!(refused.code(), "invalid");
     assert!(refused.to_string().contains("malware"), "{refused}");
+    assert_eq!(
+        refused.reason().to_string(),
+        "invalid:infected",
+        "as /admin/overview counts it"
+    );
     assert_eq!(counts(&w), [("infected".into(), 1)]);
     let found = records::infected(&app, &w.root, &Default::default())
         .unwrap()

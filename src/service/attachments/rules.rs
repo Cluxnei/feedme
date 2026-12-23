@@ -448,20 +448,33 @@ pub(super) fn extension(name: &str) -> String {
     parts(name).map(|(_, end)| end).unwrap_or_default()
 }
 
+/// Names that a project has for its texts too: `App.test.js.snap`, the settings of `example.com`, `my_app.app` of
+/// Erlang. Only what is not text is refused for them. A program is known by its bytes anyway.
+const ALSO_TEXT: &[&str] = &["snap", "com", "app", "drv"];
+
+/// Both readings of a name. Of `a.exe::$DATA` Windows keeps what is before the colon; a browser puts something
+/// else in its place.
+fn readings(name: &str) -> impl Iterator<Item = &str> {
+    [Some(name), name.split_once(':').map(|(start, _)| start)]
+        .into_iter()
+        .flatten()
+}
+
+/// Whether a double click would run it, however its name is dressed.
 fn is_script(name: &str) -> bool {
-    of_name(name) == Some(Scripts)
+    readings(name).any(|name| SCRIPTS.contains(&extension(name).as_str()))
 }
 
-/// What a name says by itself. `Scripts` is for one that would run on a double click if its bytes are text.
-pub(super) fn of_name(name: &str) -> Option<Concern> {
-    // Of `a.exe::$DATA` Windows keeps what is before the colon; a browser puts something else in its place.
-    let start = name.split_once(':').and_then(|(start, _)| of_part(start));
-    [of_part(name), start].into_iter().flatten().min()
+/// What a name says by itself, or beside bytes that are `text`. `Scripts` is for one that would run on a double
+/// click if its bytes are text.
+pub(super) fn of_name(name: &str, text: bool) -> Option<Concern> {
+    readings(name).filter_map(|name| of_part(name, text)).min()
 }
 
-fn of_part(name: &str) -> Option<Concern> {
+fn of_part(name: &str, text: bool) -> Option<Concern> {
     let (stem, end) = parts(name)?;
-    let is = |list: &[&str]| list.contains(&end.as_str());
+    let harmless = text && ALSO_TEXT.contains(&end.as_str());
+    let is = |list: &[&str]| !harmless && list.contains(&end.as_str());
     if is(PROGRAMS) {
         return Some(Program);
     }
@@ -522,8 +535,21 @@ mod tests {
             ("Makefile", None),
             ("", None),
         ] {
-            assert_eq!(of_name(name), expected, "{name}");
+            assert_eq!(of_name(name, true), expected, "{name}");
         }
+    }
+
+    #[test]
+    fn some_names_are_of_texts_too() {
+        for (name, otherwise) in [
+            ("App.test.js.snap", Installer),
+            ("example.com", Program),
+            ("my_app.app", Program),
+        ] {
+            assert_eq!(of_name(name, true), None, "{name}");
+            assert_eq!(of_name(name, false), Some(otherwise), "{name}");
+        }
+        assert_eq!(of_name("a.exe", true), Some(Program));
     }
 
     #[test]
@@ -531,6 +557,10 @@ mod tests {
         for (name, offered) in [
             ("build.ps1", "build.ps1.txt"),
             ("a.BAT ", "a.BAT.txt"),
+            // Dressed up to be opened, all the more.
+            ("invoice.pdf.js", "invoice.pdf.js.txt"),
+            ("report.pdf      .bat", "report.pdf      .bat.txt"),
+            ("a.js:b", "a.js:b.txt"),
             ("main.rs", "main.rs"),
             ("log.txt", "log.txt"),
         ] {

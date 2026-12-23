@@ -39,6 +39,14 @@ fn name(bytes: &[u8]) -> Vec<u8> {
     name
 }
 
+/// Whether this slash is inside of a text, as that of a link: `(https://example.com/Launch)`. Only if the text
+/// opens right before the word that it is in: whatever is between the two is then in it as well.
+fn is_in_text(bytes: &[u8], at: usize) -> bool {
+    let before = &bytes[at.saturating_sub(DICTIONARY)..at];
+    let ends = |byte: &u8| *byte <= b' ' || b"()<>[]{}%".contains(byte);
+    before.iter().rfind(|byte| ends(byte)) == Some(&b'(')
+}
+
 /// The bytes of the stream whose dictionary is here, to the end of the file: whoever reads it knows where it ends.
 fn stream(bytes: &[u8]) -> Option<&[u8]> {
     let near = &bytes[..bytes.len().min(DICTIONARY)];
@@ -57,8 +65,12 @@ fn scan(bytes: &[u8], look: &mut Look, depth: usize, streams: bool) -> Result<()
     let mut read = 0;
     for (at, _) in bytes.iter().enumerate().filter(|(_, b)| **b == b'/') {
         match name(&bytes[at..]).as_slice() {
-            b"JavaScript" => look.add(Finding::new(Concern::PdfScripts)),
-            b"Launch" => look.add(Finding::new(Concern::Launch)),
+            b"JavaScript" if !look.has(Concern::PdfScripts) && !is_in_text(bytes, at) => {
+                look.add(Finding::new(Concern::PdfScripts));
+            }
+            b"Launch" if !look.has(Concern::Launch) && !is_in_text(bytes, at) => {
+                look.add(Finding::new(Concern::Launch));
+            }
             b"Encrypt" => look.add(Finding::new(Concern::PdfPassword)),
             b"EmbeddedFiles" => look.add(Finding::new(Concern::Embedded)),
             b"EmbeddedFile" => {

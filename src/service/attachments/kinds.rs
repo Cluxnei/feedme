@@ -53,6 +53,12 @@ pub(super) fn container(head: &[u8]) -> Option<Container> {
     }
 }
 
+/// Whether the first bytes of a file are text. They may end in the middle of a character.
+pub(super) fn starts_as_text(head: &[u8]) -> bool {
+    let cut = |error: std::str::Utf8Error| error.error_len().is_none();
+    !head.contains(&0) && std::str::from_utf8(head).map_or_else(cut, |_| true)
+}
+
 /// The type of a whole container, with what is inside of it looked at.
 pub(super) fn look_into(
     container: Container,
@@ -498,7 +504,7 @@ pub fn examine(name: &str, bytes: &[u8], shown: Option<&'static str>) -> Examine
     if matches!(kind, "text/html" | "image/svg+xml" | "multipart/related") {
         look.add(Finding::new(Concern::WebPage));
     }
-    match rules::of_name(name) {
+    match rules::of_name(name, starts_as_text(head)) {
         // As text it is what agents attach every day, and is offered as such.
         Some(Concern::Scripts) if family(kind) == Some(Family::Text) || is_readable(bytes) => {}
         Some(Concern::Scripts) => look.add(Finding::new(Concern::Program)),
