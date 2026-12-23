@@ -3486,7 +3486,7 @@ de.other = "Frühere Arbeit wird noch gezählt, in {count} Workspaces."
 [overview.percent]
 # A change against the period before. {number} has its sign: +12, -7.
 en = "{number}%"
-de = "{number}\\u00a0%"
+de = "{number}\u00a0%"
 
 [overview.the_same]
 # In the place of a change in percent: there was none.
@@ -3560,7 +3560,7 @@ de = "Derselbe fehlschlagende Aufruf wird immer wiederholt. Die Stunde begann um
 [overview.nearly_full]
 # {workspace} is a link.
 en = "{workspace} uses {percent}% of its room for files."
-de = "{workspace} nutzt {percent}\\u00a0% des Platzes für Dateien."
+de = "{workspace} nutzt {percent}\u00a0% des Platzes für Dateien."
 
 [overview.size_of_limit]
 # Both are sizes: 882.1 MB of 1.0 GB.
@@ -3771,7 +3771,7 @@ de = "Hälfte unter"
 [overview.most_took]
 # Heading of a column of times: 95 of 100 calls took less than this.
 en = "95 in 100 took"
-de = "95\\u00a0% unter"
+de = "95\u00a0% unter"
 
 [overview.answer_on_average]
 # Heading of a column of sizes.
@@ -3907,34 +3907,34 @@ de = "Hier werden die Karten gezählt, die Agenten übernehmen und abschließen.
 [overview.under_milliseconds]
 # Less than so many milliseconds. In a narrow column, so as short as it can be. The spaces do not break.
 en = "under\u00a0{number}\u00a0ms"
-de = "unter\\u00a0{number}\\u00a0ms"
+de = "unter\u00a0{number}\u00a0ms"
 
 [overview.under_seconds]
 # As under_milliseconds.
 en = "under\u00a0{number}\u00a0s"
-de = "unter\\u00a0{number}\\u00a0s"
+de = "unter\u00a0{number}\u00a0s"
 
 [overview.under_minutes]
 # As under_milliseconds.
 en = "under\u00a0{number}\u00a0min"
-de = "unter\\u00a0{number}\\u00a0min"
+de = "unter\u00a0{number}\u00a0min"
 
 [overview.under_hours]
 # As under_milliseconds.
 en = "under\u00a0{number}\u00a0h"
-de = "unter\\u00a0{number}\\u00a0h"
+de = "unter\u00a0{number}\u00a0h"
 
 [overview.under_days]
 # As under_milliseconds.
 en.one = "under\u00a0{count}\u00a0day"
 en.other = "under\u00a0{count}\u00a0days"
-de.one = "unter\\u00a0{count}\\u00a0Tag"
-de.other = "unter\\u00a0{count}\\u00a0Tagen"
+de.one = "unter\u00a0{count}\u00a0Tag"
+de.other = "unter\u00a0{count}\u00a0Tagen"
 
 [overview.over_five_seconds]
 # A length of time.
 en = "over 5\u00a0s"
-de = "über 5\\u00a0s"
+de = "über 5\u00a0s"
 
 [overview.over_seven_days]
 # A length of time.
@@ -3953,12 +3953,12 @@ de = "Datenbank"
 [database.milliseconds]
 # How long something took. {number} is already written as the language writes numbers.
 en = "{number}\u00a0ms"
-de = "{number}\\u00a0ms"
+de = "{number}\u00a0ms"
 
 [database.seconds]
 # As milliseconds.
 en = "{number}\u00a0s"
-de = "{number}\\u00a0s"
+de = "{number}\u00a0s"
 
 [database.numbers_of]
 # {time} is when the numbers are from, as “now” or “3 min ago”. {since} is when the server started, as “2 h ago”.
