@@ -268,21 +268,64 @@ fn nothing_of_another_workspace_can_be_referred_to() {
 
 // ---- Boards, columns, keys ----
 
+/// What a language's file has for a text, as a name: with a capital.
+fn name_in_texts(language: Language, key: &str) -> String {
+    let code = language.code();
+    let path = format!("{}/texts/{code}.toml", env!("CARGO_MANIFEST_DIR"));
+    let file = std::fs::read_to_string(path).unwrap();
+    let (_, section) = file.split_once(&format!("\n[{key}]\n")).unwrap();
+    let section = section.split("\n[").next().unwrap();
+    let start = format!("{code} = \"");
+    let mut lines = section.lines();
+    let text = lines.find_map(|line| line.strip_prefix(&start)).unwrap();
+    let mut letters = text.trim_end_matches('"').chars();
+    let first = letters.next().unwrap();
+    first.to_uppercase().chain(letters).collect()
+}
+
 #[test]
 fn new_boards_speak_the_language_of_the_workspace() {
     let w = World::new();
-    workspaces::create(&w.app, &w.root, "home", "Home", Language::English).unwrap();
-    for (slug, expected) in [
-        ("home", ["To do", "In progress", "Done"]),
-        ("casa", ["A fazer", "Em andamento", "Feito"]),
-    ] {
-        boards::create(&w.app, &w.root, slug, "Second").unwrap();
-        for board in ["Board", "Second"] {
-            let board = boards::get(&w.app, &w.root, slug, Some(board)).unwrap();
-            let columns = board.columns.iter().map(|c| (c.name.as_str(), c.kind));
-            let kinds = [Kind::Todo, Kind::Doing, Kind::Done];
-            assert!(columns.eq(expected.into_iter().zip(kinds)), "{slug}");
+    let real = Language::known().filter(|language| !language.is_made_up());
+    let mut seen = 0;
+    for language in real {
+        let slug = language.code().to_lowercase();
+        workspaces::create(&w.app, &w.root, &slug, "Home", language).unwrap();
+        let access = workspaces::get(&w.app, &w.root, &slug).unwrap();
+        assert_eq!(access.workspace.language, language);
+        let mut expected = [
+            "shell.board",
+            "settings.kind_to_do",
+            "settings.kind_in_progress",
+            "settings.kind_done",
+        ]
+        .map(|key| name_in_texts(language, key));
+        if language == Language::Portuguese {
+            expected[3] = "Feito".into(); // As it was before the others.
         }
+        let [first, columns @ ..] = expected;
+        boards::create(&w.app, &w.root, &slug, "Second").unwrap();
+        for board in [None, Some("Second")] {
+            let board = boards::get(&w.app, &w.root, &slug, board).unwrap();
+            let found = board.columns.iter().map(|c| (c.name.as_str(), c.kind));
+            let kinds = [Kind::Todo, Kind::Doing, Kind::Done];
+            assert!(
+                found.eq(columns.iter().map(String::as_str).zip(kinds)),
+                "{slug}: if its texts changed, a new migration changes default_columns: {:?}",
+                board.columns
+            );
+        }
+        let boards = boards::list(&w.app, &w.root, &slug, false, &all()).unwrap();
+        assert!(
+            boards.items.iter().any(|board| board.name == first),
+            "{slug}: {first}"
+        );
+        seen += 1;
+    }
+    assert_eq!(seen, 19);
+    for made_up in Language::known().filter(|language| language.is_made_up()) {
+        let refused = workspaces::create(&w.app, &w.root, "fake", "Fake", made_up);
+        assert_eq!(code(refused), "invalid");
     }
 }
 

@@ -62,6 +62,7 @@ impl Storage {
             path_style: self.s3_path_style,
             access_key: secret("FEEDME_S3_ACCESS_KEY_ID")?,
             secret_key: secret("FEEDME_S3_SECRET_ACCESS_KEY")?,
+            silence: S3::SILENCE,
         }))
     }
 }

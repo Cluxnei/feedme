@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use crate::{Error, Result};
 
 const DEFAULT_LIMIT: usize = 50;
-const MAX_LIMIT: usize = 100;
+pub const MAX_LIMIT: usize = 100;
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct PageRequest {

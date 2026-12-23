@@ -127,8 +127,7 @@ class Stage:
     def found(self, workspace, name):
         self.workspace = workspace
         self.admin("init", "--username", "ana", "--display-name", "Ana Lima", "--workspace", workspace,
-                   "--workspace-name", name, "--language", demo_language.founded_in(self.language), stdin=PASSWORD + "\n")  # fmt: skip
-        demo_language.rename_in(self.home / "feedme.db", self.language)
+                   "--workspace-name", name, "--language", self.language, stdin=PASSWORD + "\n")  # fmt: skip
 
     def run_server(self, port, host="127.0.0.1"):
         self.url = f"http://{host}:{port}"

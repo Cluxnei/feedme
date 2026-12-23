@@ -283,9 +283,7 @@ fn write(
         match attachments::store(app, actor, slug, image) {
             Ok(image) => stored.push(image),
             Err(error) => {
-                for file in &stored {
-                    attachments::discard(app, file);
-                }
+                attachments::take_back(app, stored.iter());
                 return Err(error);
             }
         }

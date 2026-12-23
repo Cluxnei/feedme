@@ -49,6 +49,7 @@ pub fn config(dir: &TempDir) -> Config {
             path_style: true,
             access_key: of("FEEDME_TEST_S3_KEY"),
             secret_key: of("FEEDME_TEST_S3_SECRET"),
+            silence: S3::SILENCE,
         });
     }
     config

@@ -24,7 +24,7 @@ fn branch(nodes: &[Node]) -> Html {
                 @let link = html! {
                     a href=(node.href) aria-current=[node.current.then_some("page")] { (node.title) }
                 };
-                li {
+                li id={ "node-" (node.id) } {
                     @if node.children.is_empty() {
                         (link)
                     } @else {

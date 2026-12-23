@@ -126,9 +126,10 @@ The bytes of attached files are not in the database. `serve` takes these, and so
 | | `FEEDME_S3_ACCESS_KEY_ID`, `FEEDME_S3_SECRET_ACCESS_KEY` | | Never options, since other users of the machine can see those. With `_FILE` at the end of the name, the file that has the value |
 
 The key needs to put, get, delete and list objects of that bucket, and nothing else. The bucket never has to be public:
-feedme fetches each file itself, for those who may see it. If the service does not answer, files get a `503` and
-everything else goes on. A service with a certificate from a private authority is refused; `http://` is taken as it is,
-so only use it to a service on the same machine or private network.
+feedme fetches each file itself, for those who may see it. If the service cannot be reached within 5 seconds, or is
+silent for 15, files get a `503` and everything else goes on. A large file on a slow line has all the time it needs.
+A service with a certificate from a private authority is refused; `http://` is taken as it is, so only use it to a
+service on the same machine or private network.
 
 ### Moving files
 
