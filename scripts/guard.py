@@ -532,7 +532,8 @@ def look_at_tree(commit):
 
 # ---------------------------------------------------------------- What a pull request may change
 
-RELEASE_BRANCH = "release-please--branches--main"
+# As release-please names it, with the package at the end.
+RELEASE_BRANCH = "release-please--branches--main--components--feedme"
 RELEASE_FILES = {"CHANGELOG.md", ".release-please-manifest.json"}
 KILOBYTE = 1024
 LARGEST, LARGEST_MEDIA = 512 * KILOBYTE, 2048 * KILOBYTE
