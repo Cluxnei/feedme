@@ -14,6 +14,7 @@ use crate::service::attachments::FileRef;
 use crate::service::board::{cards, comments};
 use crate::service::reports::{self, NewReport, REASON_MAX, Receipt, What};
 use crate::service::wiki;
+use crate::texts::{say, say_html};
 use crate::ui::form::{Form, field, form, panel, select, submit, text_input};
 use crate::ui::shell::{Nav, page_header};
 use crate::{App, Error, Language};
@@ -73,16 +74,8 @@ async fn send(
     let message = match &error {
         Error::Invalid {
             field: "reason", ..
-        } => lang.pick(
-            format!("Say what is wrong in one line of up to {REASON_MAX} characters."),
-            format!("Diga o que há de errado em uma linha de até {REASON_MAX} caracteres."),
-        ),
-        Error::RateLimited { .. } => lang
-            .pick(
-                "There were many reports today, and they were received. Try again tomorrow.",
-                "Já houve muitas denúncias hoje, e elas foram recebidas. Tente de novo amanhã.",
-            )
-            .to_owned(),
+        } => say!(lang, report::say_what_wrong_in_one, reason_max = REASON_MAX),
+        Error::RateLimited { .. } => say!(lang, report::there_were_many_reports_today).to_owned(),
         _ => return Err(error.into()),
     };
     let status = StatusCode::from_u16(error.status()).unwrap_or(StatusCode::CONFLICT);
@@ -91,7 +84,7 @@ async fn send(
 }
 
 fn title(lang: Language) -> &'static str {
-    lang.pick("Report abuse", "Denunciar abuso")
+    say!(lang, report::report_abuse)
 }
 
 async fn form_page(
@@ -108,7 +101,7 @@ async fn form_page(
             let mut options = Vec::new();
             if let Some(card) = asked.card {
                 let card = cards::get(app, &actor, &slug, &card)?;
-                let words = format!("{}: {} {}", lang.pick("Card", "Card"), card.key, card.title);
+                let words = format!("{}: {} {}", say!(lang, report::card), card.key, card.title);
                 options.push((format!("card:{}", card.key), words));
                 options.extend(card.attachments.iter().map(|file| of_file(lang, file)));
                 let page = PageRequest {
@@ -118,16 +111,13 @@ async fn form_page(
                 for comment in comments::list(app, &actor, &slug, &card.key, &page)?.items {
                     let name = &comment.author.name;
                     let start: String = comment.body.chars().take(60).collect();
-                    let words = lang.pick(
-                        format!("Comment of {name}: {start}"),
-                        format!("Comentário de {name}: {start}"),
-                    );
+                    let words = say!(lang, report::comment, name = name, start = start);
                     options.push((format!("comment:{}", comment.id), words));
                 }
             }
             if let Some(page) = asked.page {
                 let view = wiki::get(app, &actor, &slug, &page, wiki::View::default())?;
-                let words = format!("{}: {}", lang.pick("Page", "Página"), view.info.title);
+                let words = format!("{}: {}", say!(lang, report::page), view.info.title);
                 options.push((format!("page:{}", view.info.slug), words));
                 options.extend(view.attachments.iter().map(|file| of_file(lang, file)));
             }
@@ -136,8 +126,7 @@ async fn form_page(
         .await?;
     options.push((
         "workspace:".into(),
-        lang.pick("The whole workspace", "O workspace inteiro")
-            .into(),
+        say!(lang, report::whole_workspace).into(),
     ));
     let options: Vec<(&str, &str)> = options
         .iter()
@@ -156,27 +145,24 @@ async fn form_page(
     };
     let chosen = refused.map_or("", |(sent, _)| sent.what.as_str());
     let typed = refused.map_or("", |(sent, _)| sent.reason.as_str());
-    let hint = lang.pick(
-        "It goes to whoever runs this server, with a copy of what you report and your name. Of a file, only its name, type, size and SHA-256 go. Nobody in the workspace is told, its admins included.",
-        "Vai para quem administra este servidor, com uma cópia do que você denuncia e o seu nome. De um arquivo, vão só o nome, o tipo, o tamanho e o SHA-256. Ninguém do workspace fica sabendo, nem os admins dele.",
-    );
+    let hint = say!(lang, report::goes_to_whoever_runs_this);
     let content = html! {
         (page_header(lang, title(lang), false))
-        (panel(lang.pick("What is wrong", "O que há de errado"), Some(hint), form(&to, html! {
-            (field(lang.pick("What you report", "O que você denuncia"), None, select("what", chosen, &options)))
+        (panel(say!(lang, report::what_wrong), Some(hint), form(&to, html! {
+            (field(say!(lang, report::what_you_report), None, select("what", chosen, &options)))
             (field(
-                lang.pick("Reason", "Motivo"),
-                Some(lang.pick("Spam, threats, somebody's private data…", "Spam, ameaças, dados pessoais de alguém…")),
+                say!(lang, report::reason),
+                Some(say!(lang, report::spam_threats_somebodys_private_data)),
                 text_input("reason", typed, REASON_MAX, true),
             ))
-            (submit("report", lang.pick("Send report", "Enviar denúncia"), true))
+            (submit("report", say!(lang, report::send_report), true))
         })))
     };
     Ok(cx.page(title(lang), nav(&from), content))
 }
 
 fn of_file(lang: Language, file: &FileRef) -> (String, String) {
-    let words = format!("{}: {}", lang.pick("File", "Arquivo"), file.name);
+    let words = format!("{}: {}", say!(lang, report::file), file.name);
     (format!("file:{}", file.id), words)
 }
 
@@ -192,13 +178,10 @@ fn thanks(cx: &Cx, receipt: &Receipt) -> Html {
     let lang = cx.lang;
     let content = html! {
         (page_header(lang, title(lang), false))
-        (panel(lang.pick("Report sent", "Denúncia enviada"), None, html! {
-            p { (lang.pick(
-                "Whoever runs this server will look at it. You will not get an answer here.",
-                "Quem administra este servidor vai analisar. Você não vai receber uma resposta aqui.",
-            )) }
-            p { (lang.pick("Reference: ", "Referência: ")) code { (receipt.reference) } }
-            p { a href=(cx.path("board")) { (lang.pick("Back to the board", "Voltar ao board")) } }
+        (panel(say!(lang, report::report_sent), None, html! {
+            p { (say!(lang, report::whoever_runs_this_server_will)) }
+            p { (say_html!(lang, report::reference, reference = receipt.reference)) }
+            p { a href=(cx.path("board")) { (say!(lang, report::back_to_board)) } }
         }))
     };
     cx.page(title(lang), Nav::Board, content)

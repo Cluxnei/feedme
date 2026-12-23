@@ -6,6 +6,7 @@ on:
     paths:
       - assets/**
       - src/**
+      - texts/**
       - tests/browser.rs
       - tests/common/**
       - Cargo.*

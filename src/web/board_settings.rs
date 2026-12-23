@@ -14,12 +14,13 @@ use crate::service::board::boards::{
     self, Board, Column, ColumnPatch, NAME_MAX, NewColumn, Refusal,
 };
 use crate::service::board::{Kind, Place};
+use crate::texts::say;
 use crate::ui::form::{
     Form, Move, field, form, move_button, name_input, name_input_with, panel, refusal, select,
     submit,
 };
 use crate::ui::shell::{Nav, page_header_with};
-use crate::ui::tag;
+use crate::ui::{listed, tag};
 use crate::{App, Error, Language};
 
 pub fn router() -> Router<App> {
@@ -207,106 +208,47 @@ fn explain(lang: Language, error: &Error) -> Option<String> {
     let refusal = match error {
         Error::Board(refusal) => refusal,
         Error::Invalid { field: "name", .. } => {
-            return Some(match lang {
-                Language::English => format!("Write a name of up to {NAME_MAX} characters."),
-                Language::Portuguese => format!("Escreva um nome de até {NAME_MAX} caracteres."),
-            });
+            return Some(say!(lang, settings::write_name, max = NAME_MAX));
         }
         Error::NotFound("column") => {
-            let gone = lang.pick(
-                "Someone deleted this column in the meantime. The list below is current.",
-                "Alguém excluiu essa coluna nesse meio-tempo. A lista abaixo está atualizada.",
-            );
+            let gone = say!(lang, settings::someone_deleted_this_column_in);
             return Some(gone.into());
         }
         _ => return None,
     };
     let words = match refusal {
-        Refusal::BoardNameTaken => lang.pick(
-            "There is a board with this name, perhaps an archived one. Choose another name.",
-            "Já existe um board com esse nome, talvez arquivado. Escolha outro nome.",
-        ),
-        Refusal::ColumnNameTaken => lang.pick(
-            "This board has a column with this name. Choose another name.",
-            "Este board já tem uma coluna com esse nome. Escolha outro nome.",
-        ),
+        Refusal::BoardNameTaken => say!(lang, settings::there_board_with_this_name),
+        Refusal::ColumnNameTaken => say!(lang, settings::this_board_has_column_with),
         Refusal::ColumnHasCards { cards, archived } => {
-            let (cards, archived) = (count(lang, *cards), count_archived(lang, *archived));
-            let what = match (cards, archived) {
-                (Some(cards), Some(archived)) => {
-                    format!("{cards} {} {archived}", lang.pick("and", "e"))
-                }
-                (cards, archived) => cards.or(archived).unwrap_or_default(),
-            };
-            return Some(match lang {
-                Language::English => format!(
-                    "Only an empty column can be deleted, and this one has {what}. Ask an agent to \
-                     move them to another column first."
-                ),
-                Language::Portuguese => format!(
-                    "Só dá para excluir uma coluna vazia, e esta tem {what}. Peça antes a um agente \
-                     para levar tudo para outra coluna."
-                ),
-            });
+            let mut what = Vec::new();
+            if *cards > 0 {
+                what.push(say!(lang, settings::cards, count = cards));
+            }
+            if *archived > 0 {
+                what.push(say!(lang, settings::archived_cards, count = archived));
+            }
+            let what = listed(lang, &what);
+            return Some(say!(lang, settings::column_has_cards, cards = what));
         }
         Refusal::LastOfKind(kind) => {
             let kind = kind_words(lang, *kind);
-            return Some(match lang {
-                Language::English => format!(
-                    "A board needs a column of each kind, and this is the last “{kind}” one. Rename \
-                     it, or create another of that kind first."
-                ),
-                Language::Portuguese => format!(
-                    "Um board precisa de uma coluna de cada tipo, e esta é a última do tipo “{kind}”. \
-                     Mude o nome dela, ou crie antes outra desse tipo."
-                ),
-            });
+            return Some(say!(lang, settings::last_of_kind, kind = kind));
         }
-        Refusal::OnlyBoard => lang.pick(
-            "This is the only board. Create another one before you archive it.",
-            "Este é o único board. Crie outro antes de arquivá-lo.",
-        ),
+        Refusal::OnlyBoard => say!(lang, settings::this_only_board_create_another),
         Refusal::CardsClaimed(keys) => {
             let keys = keys.join(", ");
-            return Some(match lang {
-                Language::English => {
-                    format!("Agents are working on {keys}. Archive the board when they finish.")
-                }
-                Language::Portuguese => {
-                    format!("Há agentes trabalhando em {keys}. Arquive o board quando terminarem.")
-                }
-            });
+            return Some(say!(lang, settings::agents_working, cards = keys));
         }
-        Refusal::BoardArchived => lang.pick(
-            "Someone archived this board in the meantime. Restore it to change it.",
-            "Alguém arquivou este board nesse meio-tempo. Restaure-o para fazer mudanças.",
-        ),
+        Refusal::BoardArchived => say!(lang, settings::someone_archived_this_board_in),
     };
     Some(words.into())
 }
 
-fn count(lang: Language, cards: i64) -> Option<String> {
-    match cards {
-        0 => None,
-        1 => Some("1 card".into()),
-        _ => Some(format!("{cards} {}", lang.pick("cards", "cards"))),
-    }
-}
-
-fn count_archived(lang: Language, cards: i64) -> Option<String> {
-    let words = match cards {
-        0 => return None,
-        1 => lang.pick("archived card", "card arquivado"),
-        _ => lang.pick("archived cards", "cards arquivados"),
-    };
-    Some(format!("{cards} {words}"))
-}
-
 fn kind_words(lang: Language, kind: Kind) -> &'static str {
     match kind {
-        Kind::Todo => lang.pick("to do", "a fazer"),
-        Kind::Doing => lang.pick("in progress", "em andamento"),
-        Kind::Done => lang.pick("done", "concluído"),
+        Kind::Todo => say!(lang, settings::kind_to_do),
+        Kind::Doing => say!(lang, settings::kind_in_progress),
+        Kind::Done => say!(lang, settings::kind_done),
     }
 }
 
@@ -353,14 +295,14 @@ async fn page(
         };
         form(&to, content)
     };
-    let name_label = lang.pick("Name", "Nome");
-    let title = lang.pick("Board settings", "Configurações do board");
+    let name_label = say!(lang, settings::name);
+    let title = say!(lang, settings::board_settings);
     let content = html! {
         (page_header_with(lang, title, false, html! {
-            a.action href={ (cx.path("board")) "?board=" (board.id) } { (lang.pick("Back to the board", "Voltar ao board")) }
+            a.action href={ (cx.path("board")) "?board=" (board.id) } { (say!(lang, settings::back_to_board)) }
         }))
         @if active.len() > 1 || is_archived {
-            nav.tabs aria-label=(lang.pick("Boards", "Boards")) {
+            nav.tabs aria-label=(say!(lang, settings::boards)) {
                 @for other in &active {
                     a href=(path(cx, &other.id))
                       aria-current=[(other.id == board.id).then_some("page")] { (other.name) }
@@ -371,29 +313,23 @@ async fn page(
         @if is_archived {
             (panel(
                 &board.name,
-                Some(lang.pick(
-                    "This board is archived. Restore it to change it or to put its cards back to work.",
-                    "Este board está arquivado. Restaure-o para fazer mudanças ou para voltar a trabalhar nos cards.",
-                )),
+                Some(say!(lang, settings::this_board_archived_restore_to)),
                 post(restore(lang, &board), &|_| false),
             ))
         } @else {
-            (panel(lang.pick("Name of the board", "Nome do board"), None, post(
+            (panel(say!(lang, settings::name_board), None, post(
                 html! {
                     @let typed = match change { Some(Change::RenameBoard { name }) => name, _ => &board.name };
                     div.row {
                         (name_input(Some(name_label), typed, NAME_MAX))
-                        (submit("rename_board", lang.pick("Rename", "Renomear"), false))
+                        (submit("rename_board", say!(lang, settings::rename), false))
                     }
                 },
                 &|change| matches!(change, Change::RenameBoard { .. }),
             )))
             (panel(
-                lang.pick("Columns", "Colunas"),
-                Some(lang.pick(
-                    "In the order of the board. The kind says what being in the column means for a card.",
-                    "Na ordem do board. O tipo diz o que estar na coluna significa para um card.",
-                )),
+                say!(lang, settings::columns),
+                Some(say!(lang, settings::in_order_board_kind_says)),
                 html! {
                     ul.items {
                         @for (at, column) in board.columns.iter().enumerate() {
@@ -408,28 +344,19 @@ async fn page(
                 },
             ))
             (panel(
-                lang.pick("New column", "Nova coluna"),
-                Some(lang.pick(
-                    "It goes after the last one of its kind, and can be moved from there.",
-                    "Ela entra depois da última do mesmo tipo, e dá para mudar de lugar depois.",
-                )),
+                say!(lang, settings::new_column),
+                Some(say!(lang, settings::goes_after_last_one_kind)),
                 post(new_column(lang, change), &|change| matches!(change, Change::CreateColumn { .. })),
             ))
             (panel(
-                lang.pick("Archive this board", "Arquivar este board"),
-                Some(lang.pick(
-                    "It leaves the list of boards, and agents are not handed its cards. Nothing is deleted, and it can be restored.",
-                    "Ele sai da lista de boards, e os cards deixam de ser entregues a agentes. Nada é excluído, e dá para restaurar.",
-                )),
-                post(submit("archive", lang.pick("Archive", "Arquivar"), false), &|change| matches!(change, Change::Archive)),
+                say!(lang, settings::archive_this_board),
+                Some(say!(lang, settings::leaves_list_boards_and_agents)),
+                post(submit("archive", say!(lang, settings::archive), false), &|change| matches!(change, Change::Archive)),
             ))
         }
         (panel(
-            lang.pick("New board", "Novo board"),
-            Some(lang.pick(
-                "It starts with a column of each kind.",
-                "Ele começa com uma coluna de cada tipo.",
-            )),
+            say!(lang, settings::new_board),
+            Some(say!(lang, settings::starts_with_column_each_kind)),
             html! {
                 // Its refusal has a place on an archived board's page too.
                 @let mine = matches!(change, Some(Change::CreateBoard { .. }));
@@ -438,13 +365,13 @@ async fn page(
                     @let typed = match change { Some(Change::CreateBoard { name }) => name.as_str(), _ => "" };
                     div.row {
                         (name_input(Some(name_label), typed, NAME_MAX))
-                        (submit("create_board", lang.pick("Create board", "Criar board"), false))
+                        (submit("create_board", say!(lang, settings::create_board), false))
                     }
                 }))
             },
         ))
         @if archived.iter().any(|other| other.id != board.id) {
-            (panel(lang.pick("Archived boards", "Boards arquivados"), None, html! {
+            (panel(say!(lang, settings::archived_boards), None, html! {
                 ul.items {
                     @for other in archived.iter().filter(|other| other.id != board.id) {
                         li {
@@ -466,7 +393,7 @@ async fn page(
 fn restore(lang: Language, board: &Board) -> Html {
     html! {
         input type="hidden" name="board" value=(board.id);
-        (submit("restore", lang.pick("Restore", "Restaurar"), false))
+        (submit("restore", say!(lang, settings::restore), false))
     }
 }
 
@@ -485,23 +412,17 @@ fn column_row(
     };
     let is = |changed: &Option<String>| changed.as_ref() == Some(&column.id);
     let (first, last) = (at == 0, at + 1 == columns.len());
-    let label = match lang {
-        Language::English => format!("Name of the column {name}"),
-        Language::Portuguese => format!("Nome da coluna {name}"),
-    };
-    let (up, down) = match lang {
-        Language::English => (format!("Move {name} up"), format!("Move {name} down")),
-        Language::Portuguese => (format!("Subir {name}"), format!("Descer {name}")),
-    };
-    let delete = match lang {
-        Language::English => format!("Delete the column {name}"),
-        Language::Portuguese => format!("Excluir a coluna {name}"),
-    };
+    let label = say!(lang, settings::name_of_column, name = name);
+    let (up, down) = (
+        say!(lang, settings::move_column_up, name = name),
+        say!(lang, settings::move_column_down, name = name),
+    );
+    let delete = say!(lang, settings::delete_column_name, name = name);
     html! {
         input type="hidden" name="column" value=(column.id);
         div.row {
             (name_input_with(Some(&label), typed, NAME_MAX, is(&after.named)))
-            (submit("rename_column", lang.pick("Rename", "Renomear"), false))
+            (submit("rename_column", say!(lang, settings::rename), false))
             div.row.end {
                 (tag(kind_words(lang, column.kind)))
                 // At an end, the arrow that got it there is off, and the other one takes the focus.
@@ -520,7 +441,7 @@ fn column_row(
                     focus: is(&after.later) || (is(&after.earlier) && first),
                 }))
                 button.quiet name="action" value="delete_column" formnovalidate aria-label=(delete) {
-                    (lang.pick("Delete", "Excluir"))
+                    (say!(lang, settings::delete))
                 }
             }
         }
@@ -533,16 +454,16 @@ fn new_column(lang: Language, change: Option<&Change>) -> Html {
         _ => ("", Kind::Doing.as_str()),
     };
     html! {
-        (field(lang.pick("Name", "Nome"), None, name_input(None, typed, NAME_MAX)))
+        (field(say!(lang, settings::name), None, name_input(None, typed, NAME_MAX)))
         (field(
-            lang.pick("Kind", "Tipo"),
-            Some(lang.pick("It never changes.", "Não muda depois.")),
+            say!(lang, settings::kind),
+            Some(say!(lang, settings::never_changes)),
             select("kind", chosen, &[
-                (Kind::Todo.as_str(), lang.pick("To do: waiting to be taken", "A fazer: espera alguém começar")),
-                (Kind::Doing.as_str(), lang.pick("In progress: work has started", "Em andamento: o trabalho começou")),
-                (Kind::Done.as_str(), lang.pick("Done: finished, and blocks nothing", "Concluído: terminou e não bloqueia nada")),
+                (Kind::Todo.as_str(), say!(lang, settings::explain_to_do)),
+                (Kind::Doing.as_str(), say!(lang, settings::explain_in_progress)),
+                (Kind::Done.as_str(), say!(lang, settings::explain_done)),
             ]),
         ))
-        (submit("create_column", lang.pick("Create column", "Criar coluna"), false))
+        (submit("create_column", say!(lang, settings::create_column), false))
     }
 }

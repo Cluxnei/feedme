@@ -26,14 +26,12 @@ impl Timestamp {
 
     /// `22 Dec 2026, 14:03 UTC`, or `22/12/2026 14:03 UTC`
     pub fn absolute(self, lang: Language) -> String {
-        let format = lang.pick("%-d %b %Y, %H:%M UTC", "%d/%m/%Y %H:%M UTC");
-        self.utc().strftime(format).to_string()
+        self.utc().strftime(lang.moment()).to_string()
     }
 
     /// `22 Dec 2026`, or `22/12/2026`
     pub fn date(self, lang: Language) -> String {
-        let format = lang.pick("%-d %b %Y", "%d/%m/%Y");
-        self.utc().strftime(format).to_string()
+        self.utc().strftime(lang.date()).to_string()
     }
 }
 

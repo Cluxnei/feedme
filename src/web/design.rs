@@ -6,6 +6,7 @@ use axum::{Router, routing::get};
 use maud::{Html, html};
 use serde::Deserialize;
 
+use crate::texts::say;
 use crate::ui::layout::{Document, document};
 use crate::ui::samples;
 use crate::{App, Language};
@@ -28,9 +29,9 @@ async fn show(reader: Language, Query(Options { theme, language }): Query<Option
         .as_deref()
         .filter(|theme| matches!(*theme, "light" | "dark"));
     let themes = [
-        (None, lang.pick("System", "Sistema")),
-        (Some("light"), lang.pick("Light", "Claro")),
-        (Some("dark"), lang.pick("Dark", "Escuro")),
+        (None, say!(lang, design::system)),
+        (Some("light"), say!(lang, design::light)),
+        (Some("dark"), say!(lang, design::dark)),
     ];
     let url = |theme: Option<&str>, lang: Language| {
         let theme = theme.map(|theme| format!("&theme={theme}"));
@@ -44,13 +45,13 @@ async fn show(reader: Language, Query(Options { theme, language }): Query<Option
         main.design {
             div.page-header {
                 h1 { "Design system" }
-                nav.row aria-label=(lang.pick("Language", "Idioma")) {
-                    @for option in Language::ALL {
+                nav.row aria-label=(say!(lang, design::language)) {
+                    @for option in Language::offered() {
                         a href=(url(theme, option)) lang=(option.code())
                           aria-current=[(option == lang).then_some("true")] { (option.name()) }
                     }
                 }
-                nav.row aria-label=(lang.pick("Theme", "Tema")) {
+                nav.row aria-label=(say!(lang, design::theme)) {
                     @for (option, label) in themes {
                         a href=(url(option, lang))
                           aria-current=[(option == theme).then_some("true")] { (label) }
@@ -58,7 +59,7 @@ async fn show(reader: Language, Query(Options { theme, language }): Query<Option
                 }
             }
             section {
-                h2 { (lang.pick("Colours", "Cores")) }
+                h2 { (say!(lang, design::colours)) }
                 div.row { @for token in TOKENS { span class={ "swatch " (token) } { (token) } } }
             }
             @for (title, component) in samples(lang) {

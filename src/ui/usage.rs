@@ -4,6 +4,7 @@ use maud::{Html, html};
 
 use super::{Sample, tag};
 use crate::Language;
+use crate::texts::say;
 
 pub struct Usage<'a> {
     pub kind: &'a str,
@@ -23,18 +24,18 @@ pub struct Usage<'a> {
 
 pub fn usage_table(lang: Language, rows: &[Usage]) -> Html {
     let numbers = [
-        lang.pick("Requests", "Pedidos"),
-        lang.pick("Changes", "Mudanças"),
-        lang.pick("Refused logins", "Logins recusados"),
-        lang.pick("Limits reached", "Limites atingidos"),
-        lang.pick("Storage", "Espaço"),
-        lang.pick("Growth", "Crescimento"),
+        say!(lang, admin::requests),
+        say!(lang, admin::changes),
+        say!(lang, admin::refused_logins),
+        say!(lang, admin::limits_reached),
+        say!(lang, admin::storage),
+        say!(lang, admin::growth),
     ];
     html! {
-        div.usage tabindex="0" role="region" aria-label=(lang.pick("Usage", "Uso")) {
+        div.usage tabindex="0" role="region" aria-label=(say!(lang, admin::usage)) {
             table {
                 thead { tr {
-                    th scope="col" { (lang.pick("Who", "Quem")) }
+                    th scope="col" { (say!(lang, admin::who)) }
                     @for title in numbers { th.number scope="col" { (title) } }
                 } }
                 tbody {
@@ -44,12 +45,12 @@ pub fn usage_table(lang: Language, rows: &[Usage]) -> Html {
                                 div.row {
                                     @match &row.href { Some(href) => a href=(href) { (row.name) }, None => (row.name) }
                                     (tag(row.kind))
-                                    @if row.suspended { (tag(lang.pick("suspended", "suspenso"))) }
+                                    @if row.suspended { (tag(say!(lang, admin::tag_suspended))) }
                                 }
                                 @if !row.unusual.is_empty() { p.unusual { (row.unusual.join(", ")) } }
                             }
                             @for count in [row.requests, row.writes, row.refused, row.limited] {
-                                td.number { (grouped(lang, count)) }
+                                td.number { (lang.number(count)) }
                             }
                             td.number { @if let Some((bytes, _)) = row.storage { (size(lang, bytes)) } }
                             td.number { @if let Some((_, more)) = row.storage { @if more > 0 { "+" } (size(lang, more)) } }
@@ -61,51 +62,31 @@ pub fn usage_table(lang: Language, rows: &[Usage]) -> Html {
     }
 }
 
-/// `12,345`, or `12.345`
-pub fn grouped(lang: Language, count: i64) -> String {
-    let digits = count.unsigned_abs().to_string();
-    let mut words = String::new();
-    if count < 0 {
-        words.push('-');
-    }
-    for (at, digit) in digits.chars().enumerate() {
-        if at > 0 && (digits.len() - at).is_multiple_of(3) {
-            words.push(lang.pick(',', '.'));
-        }
-        words.push(digit);
-    }
-    words
-}
-
 /// `1.5 MB`, or `1,5 MB`
 pub fn size(lang: Language, bytes: i64) -> String {
-    let (mut value, mut unit) = (bytes as f64, "B");
-    for next in ["KB", "MB", "GB"] {
-        if value.abs() < 1024.0 {
-            break;
-        }
-        (value, unit) = (value / 1024.0, next);
+    let (mut value, mut unit) = (bytes as f64, 0);
+    while value.abs() >= 1024.0 && unit < 3 {
+        (value, unit) = (value / 1024.0, unit + 1);
     }
-    if unit == "B" {
-        return format!("{bytes} B");
+    let number = lang.decimal(value);
+    match unit {
+        0 => say!(lang, common::bytes, number = bytes),
+        1 => say!(lang, common::kilobytes, number = number),
+        2 => say!(lang, common::megabytes, number = number),
+        _ => say!(lang, common::gigabytes, number = number),
     }
-    let words = format!("{value:.1} {unit}");
-    lang.pick(words.clone(), words.replace('.', ","))
 }
 
 pub fn samples(lang: Language) -> Vec<Sample> {
     let rows = [
         Usage {
-            kind: lang.pick("agent", "agente"),
+            kind: say!(lang, design::agent),
             name: "promo/blaster",
             href: Some("#".into()),
             suspended: false,
             unusual: vec![
-                lang.pick("reached a limit", "atingiu um limite"),
-                lang.pick(
-                    "far more changes than usual",
-                    "muito mais mudanças do que o normal",
-                ),
+                say!(lang, design::reached_limit),
+                say!(lang, design::far_more_changes_than_usual),
             ],
             requests: 18_240,
             writes: 6_105,
@@ -126,7 +107,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
             storage: Some((1_572_864, 20_480)),
         },
     ];
-    vec![(lang.pick("Usage", "Uso"), usage_table(lang, &rows))]
+    vec![(say!(lang, design::usage), usage_table(lang, &rows))]
 }
 
 #[cfg(test)]
@@ -142,11 +123,11 @@ mod tests {
             (1000, "1,000"),
             (-1234567, "-1,234,567"),
         ] {
-            assert_eq!(grouped(en, count), words);
+            assert_eq!(en.number(count), words);
         }
-        assert_eq!(grouped(pt, 12345), "12.345");
-        assert_eq!(size(en, 1023), "1023 B");
-        assert_eq!(size(en, 1_572_864), "1.5 MB");
-        assert_eq!(size(pt, -1_572_864), "-1,5 MB");
+        assert_eq!(pt.number(12345), "12.345");
+        assert_eq!(size(en, 1023), "1023\u{a0}B");
+        assert_eq!(size(en, 1_572_864), "1.5\u{a0}MB");
+        assert_eq!(size(pt, -1_572_864), "-1,5\u{a0}MB");
     }
 }

@@ -30,7 +30,7 @@ impl<'a> Document<'a> {
 pub fn document(document: Document, body: Html) -> Html {
     html! {
         (DOCTYPE)
-        html lang=(document.lang.code()) data-theme=[document.theme] {
+        html lang=(document.lang.code()) dir=(document.lang.direction()) data-theme=[document.theme] {
             head {
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover";
@@ -42,7 +42,7 @@ pub fn document(document: Document, body: Html) -> Html {
                 script src={ "/assets/live.js?v=" (VERSION) } defer {}
             }
             // The script takes the words of relative times from here.
-            body data-events=[document.events] data-ago=(ago_words(document.lang).join("|")) { (body) }
+            body data-events=[document.events] data-ago=(ago_words(document.lang)) { (body) }
         }
     }
 }

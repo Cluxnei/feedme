@@ -15,6 +15,7 @@ use crate::service::board::claims;
 use crate::service::connect::Progress;
 use crate::service::tokens::{self, Token};
 use crate::service::{self, Role};
+use crate::texts::{say, say_html};
 use crate::ui::form::{Form, focused_note, form, panel, submit};
 use crate::ui::shell::{Nav, page_header, page_header_with};
 use crate::ui::{Who, avatar, empty_state, relative_time, tag};
@@ -63,18 +64,15 @@ async fn show(
             Ok((list, tokens))
         })
         .await?;
-    let title = lang.pick("Agents", "Agentes");
+    let title = say!(lang, agents::agents);
     let content = html! {
         (page_header_with(lang, title, false, html! {
-            a.action href=(cx.path("connect")) { (lang.pick("Connect an agent", "Conectar um agente")) }
+            a.action href=(cx.path("connect")) { (say!(lang, agents::connect_agent)) }
         }))
         @if list.items.is_empty() {
             (empty_state(
-                lang.pick("No agents yet", "Nenhum agente ainda"),
-                html! { (lang.pick(
-                    "They create the cards and write the wiki. Connect the first one.",
-                    "São eles que criam os cards e escrevem a wiki. Conecte o primeiro.",
-                )) },
+                say!(lang, agents::no_agents_yet),
+                html! { (say!(lang, agents::they_create_cards_and_write)) },
             ))
         } @else {
             ul.items.agents {
@@ -82,7 +80,7 @@ async fn show(
                     li id={ "agent-" (agent.id) } {
                         (summary(lang, agent))
                         @if may_manage && after.revoked.as_ref() == Some(&agent.id) {
-                            (focused_note(html! { (lang.pick("The token was revoked.", "O token foi revogado.")) }))
+                            (focused_note(html! { (say!(lang, agents::token_was_revoked)) }))
                         }
                         @if may_manage && agent.deactivated_at.is_none() {
                             @let mut own = tokens.iter().filter(|token| token.agent_id == agent.id).peekable();
@@ -93,7 +91,7 @@ async fn show(
                 }
             }
             @if let Some(cursor) = &list.next_cursor {
-                p { a href={ (cx.path("agents")) "?cursor=" (cursor) } { (lang.pick("More agents", "Mais agentes")) } }
+                p { a href={ (cx.path("agents")) "?cursor=" (cursor) } { (say!(lang, agents::more_agents)) } }
             }
         }
     };
@@ -108,11 +106,11 @@ fn summary(lang: Language, agent: &Agent) -> Html {
             (tag(role_label(lang, agent.role.as_str())))
             span.muted {
                 @if agent.deactivated_at.is_some() {
-                    (lang.pick("deactivated", "desativado"))
+                    (say!(lang, agents::deactivated))
                 } @else if let Some(at) = agent.last_seen_at {
-                    (lang.pick("last seen", "visto")) " " (relative_time(lang, at))
+                    (say_html!(lang, agents::last_seen, time = relative_time(lang, at)))
                 } @else {
-                    (lang.pick("never connected", "nunca se conectou"))
+                    (say!(lang, agents::never_connected))
                 }
             }
         }
@@ -131,8 +129,8 @@ fn new_token(cx: &Cx, agent: &Agent) -> Html {
         html! {
             input type="hidden" name="agent" value=(agent.id);
             div.row {
-                span.muted { (lang.pick("No token: it cannot connect.", "Sem token: não consegue se conectar.")) }
-                div.row.end { (submit("again", lang.pick("New token", "Novo token"), false)) }
+                span.muted { (say!(lang, agents::no_token_cannot_connect)) }
+                div.row.end { (submit("again", say!(lang, agents::new_token), false)) }
             }
         },
     )
@@ -142,16 +140,9 @@ fn new_token(cx: &Cx, agent: &Agent) -> Html {
 /// end up in the address: it changes nothing.
 fn token_row(cx: &Cx, agent: &Agent, token: &Token) -> Html {
     let lang = cx.lang;
-    let (replace, revoke) = match lang {
-        Language::English => (
-            format!("Replace the token {} of {}", token.label, agent.name),
-            format!("Revoke the token {} of {}", token.label, agent.name),
-        ),
-        Language::Portuguese => (
-            format!("Trocar o token {} de {}", token.label, agent.name),
-            format!("Revogar o token {} de {}", token.label, agent.name),
-        ),
-    };
+    let (label, name) = (&token.label, &agent.name);
+    let replace = say!(lang, agents::replace_token_of, label = label, name = name);
+    let revoke = say!(lang, agents::revoke_token_of, label = label, name = name);
     html! {
         form.form method="get" action=(cx.path("agents/token")) {
             input type="hidden" name="agent" value=(agent.id);
@@ -161,16 +152,16 @@ fn token_row(cx: &Cx, agent: &Agent, token: &Token) -> Html {
                 span { (token.label) }
                 span.muted {
                     @if let Some(at) = token.last_used_at {
-                        (lang.pick("used", "usado")) " " (relative_time(lang, at))
+                        (say_html!(lang, agents::used, time = relative_time(lang, at)))
                     } @else {
-                        (lang.pick("never used", "nunca usado"))
+                        (say!(lang, agents::never_used))
                     }
                 }
                 div.row.end {
                     button name="ask" value="replace" aria-label=(replace) {
-                        (lang.pick("Replace", "Trocar"))
+                        (say!(lang, agents::replace))
                     }
-                    button name="ask" value="revoke" aria-label=(revoke) { (lang.pick("Revoke", "Revogar")) }
+                    button name="ask" value="revoke" aria-label=(revoke) { (say!(lang, agents::revoke)) }
                 }
             }
         }
@@ -240,22 +231,13 @@ async fn ask(State(app): State<App>, cx: Cx, Query(asked): Query<Asked>) -> WebR
     let used = match token.last_used_at {
         Some(at) => {
             let at = relative_time(lang, at);
-            lang.pick(
-                html! { "It was last used " (at) "." },
-                html! { "O último uso foi " (at) "." },
-            )
+            say_html!(lang, agents::last_use, at = at)
         }
-        None => html! { (lang.pick("It was never used.", "Ele nunca foi usado.")) },
+        None => html! { (say!(lang, agents::no_use)) },
     };
     let stops = match asked.ask {
-        What::Revoke => lang.pick(
-            html! { "Whatever uses this token of " (name) " stops at its next call. " (used) },
-            html! { "O que usa este token de " (name) " para na próxima chamada. " (used) },
-        ),
-        What::Replace => lang.pick(
-            html! { "Whatever uses this token of " (name) " stops at its next call, until you give it the new one, which the next page shows. " (used) },
-            html! { "O que usa este token de " (name) " para na próxima chamada, até você passar o token novo, que aparece na próxima página. " (used) },
-        ),
+        What::Revoke => say_html!(lang, agents::revoking_stops, name = name, used = used),
+        What::Replace => say_html!(lang, agents::replacing_stops, name = name, used = used),
     };
     let cards = html! {
         @for (at, key) in held.iter().enumerate() {
@@ -266,16 +248,8 @@ async fn ask(State(app): State<App>, cx: Cx, Query(asked): Query<Asked>) -> WebR
     let connect = connect::path(&cx, &agent.id);
     let agents = cx.path("agents");
     let (title, action, to) = match asked.ask {
-        What::Revoke => (
-            lang.pick("Revoke token", "Revogar token"),
-            "revoke",
-            &agents,
-        ),
-        What::Replace => (
-            lang.pick("Replace token", "Trocar token"),
-            "again",
-            &connect,
-        ),
+        What::Revoke => (say!(lang, agents::revoke_token), "revoke", &agents),
+        What::Replace => (say!(lang, agents::replace_token), "again", &connect),
     };
     let to = Form {
         to,
@@ -287,22 +261,16 @@ async fn ask(State(app): State<App>, cx: Cx, Query(asked): Query<Asked>) -> WebR
         (panel(&format!("{}: {} ({}…)", agent.name, token.label, token.prefix), None, form(&to, html! {
             (focused_note(stops))
             @if !held.is_empty() {
-                p { (lang.pick(
-                    html! { (name) " is working on " (cards) ". If it cannot go on, each claim runs out by itself, and the card is free for another agent." },
-                    html! { (name) " está trabalhando em " (cards) ". Se não puder continuar, cada claim expira sozinho, e o card fica livre para outro agente." },
-                )) }
+                p { (say_html!(lang, agents::is_working_on, name = name, cards = cards)) }
             }
             @if others > 0 {
-                p { (match others {
-                    1 => lang.pick("It has 1 other token, which goes on working.".to_owned(), "Ele tem mais 1 token, que continua funcionando.".to_owned()),
-                    _ => lang.pick(format!("It has {others} other tokens, which go on working."), format!("Ele tem mais {others} tokens, que continuam funcionando.")),
-                }) }
+                p { (say!(lang, agents::other_tokens, count = others)) }
             }
             input type="hidden" name="agent" value=(agent.id);
             input type="hidden" name="token" value=(token.id);
             div.row {
                 (submit(action, title, true))
-                a href=(back) { (lang.pick("Cancel", "Cancelar")) }
+                a href=(back) { (say!(lang, agents::cancel)) }
             }
         })))
     };

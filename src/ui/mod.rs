@@ -28,7 +28,8 @@ pub mod wiki;
 
 pub use avatar::{Author, Who, avatar};
 pub use basics::{
-    CardLink, Status, card_link, empty_state, page_link, relative_time, sign_of_life, status, tag,
+    CardLink, Status, card_link, empty_state, listed, page_link, relative_time, sign_of_life,
+    status, tag,
 };
 pub use live::live_region;
 pub use markdown::markdown;
@@ -37,8 +38,8 @@ use maud::Html;
 
 use crate::Language;
 
-/// The product's name, wherever people see it. The only place to change it.
-pub const PRODUCT: &str = "feedme";
+/// The product's name, wherever people see it. build/texts.rs has it, for the texts to say it too.
+pub use crate::texts::PRODUCT;
 
 /// One entry of /design: a title and the component with sample data.
 pub type Sample = (&'static str, Html);
