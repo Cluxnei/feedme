@@ -15,7 +15,7 @@ use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::db::{Home, PLATFORM, WORKSPACE, copy, sync};
+use crate::db::{Home, PLATFORM, RESTORING as SCRATCH, WORKSPACE, copy, sync};
 use crate::service::query_all;
 use crate::split::tables::{Index, check_known, check_sound};
 use crate::split::{hold, is_database, size_of};
@@ -124,8 +124,6 @@ pub struct Restored {
 pub fn restore(home: &Home, from: &Path) -> Result<Restored> {
     home.alone(|| restore_in_steps(home, from, &mut |_| Ok(())))
 }
-
-const SCRATCH: &str = "restore.tmp";
 
 fn restore_in_steps(
     home: &Home,

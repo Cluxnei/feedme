@@ -831,6 +831,7 @@ mod tests {
         // Somebody has it open, though they do nothing: a server of 1.x.
         let (_folder, home) = put(&bytes);
         let other = Connection::open(&home.first).unwrap();
+        other.pragma_update(None, "journal_mode", "WAL").unwrap();
         other
             .query_row("SELECT count(*) FROM users", [], |_| Ok(()))
             .unwrap();
@@ -881,7 +882,10 @@ mod tests {
             report
                 .rows
                 .iter()
-                .all(|(table, rows)| *rows > 0 || panic!("{table}"))
+                // Empty once a server of 1.2 read the older texts.
+                .all(|(table, rows)| *rows > 0
+                    || *table == "card_mentions_pending"
+                    || panic!("{table}"))
         );
         // SQLite's own, for who reads, may stay.
         let new: Vec<_> = names().difference(&before).cloned().collect();

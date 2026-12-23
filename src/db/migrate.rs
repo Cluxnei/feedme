@@ -65,8 +65,8 @@ impl Schema {
 
 /// Puts all of a database, as it is at one moment, in place of what another one has.
 pub fn copy_to(from: &Connection, target: &mut Connection) -> Result<()> {
-    // In one step, so that it is one moment and nobody's write starts it again.
-    Ok(Backup::new(from, target)?.run_to_completion(-1, Duration::from_millis(50), None)?)
+    // In one step, however many pages there are, so that it is one moment and nobody's write starts it again.
+    Ok(Backup::new(from, target)?.run_to_completion(i32::MAX, Duration::from_millis(50), None)?)
 }
 
 /// A whole copy of an open database, on the disk before it gets its name.

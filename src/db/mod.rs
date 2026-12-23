@@ -107,6 +107,11 @@ impl Home {
                     path.display()
                 )));
             }
+            if self.join(RESTORING).exists() {
+                return Err(Error::internal(anyhow::anyhow!(
+                    "putting back a backup was cut short here: run `feedme admin restore` again to end it"
+                )));
+            }
             drop(create(&path)?);
         }
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
@@ -118,6 +123,9 @@ impl Home {
         Ok(Db::new(&path, PLATFORM_TUNING))
     }
 }
+
+/// The folder of a restore that has not ended (src/backup.rs).
+pub(crate) const RESTORING: &str = "restore.tmp";
 
 /// Everybody's, on every request: as many readers as there are requests, and a revocation is not lost to a power cut.
 const PLATFORM_TUNING: Tuning = Tuning {

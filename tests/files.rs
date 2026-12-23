@@ -206,6 +206,7 @@ fn a_decision_cut_short_is_finished_once() {
     agents::create(&w.app, &w.root, "casa", "bot", Role::Member).unwrap();
     assert_eq!(verbs(&w, "casa").len(), before + 1);
     // As if the platform had not heard that it was done.
+    w.raw().execute_batch("DROP TRIGGER keep").unwrap();
     let again = "INSERT INTO tasks SELECT * FROM kept";
     w.raw().execute(again, []).unwrap();
     assert_eq!(tasks::run_due(&w.app).unwrap(), 1);
@@ -466,10 +467,14 @@ fn only_the_server_s_own_work_opens_a_file_for_nobody() {
     assert_eq!(
         uses(&["upkeep_read(", "upkeep_write(", "settle_in("]),
         [
-            "src/app.rs",
             "src/backup.rs",
+            "src/service/attachments/checking.rs",
             "src/service/attachments/cleaning.rs",
+            "src/service/attachments/records.rs",
             "src/service/board/claims.rs",
+            "src/service/board/mentions.rs",
+            "src/service/database.rs",
+            "src/service/overview/work.rs",
             "src/service/tasks.rs",
             "src/service/upkeep.rs",
             "src/service/usage.rs",

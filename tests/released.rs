@@ -131,19 +131,20 @@ fn rows(db: &Connection, table: &str, columns: &[String]) -> Rows {
     rows.unwrap().map(Result::unwrap).collect()
 }
 
-fn assert_sound(db: &Connection, name: &str, searched: bool) {
+/// `index` is its search index, if it has one: `search_fts` of 1.x, or `search_words`.
+fn assert_sound(db: &Connection, name: &str, index: Option<&str>) {
     let problems: String = db
         .query_row("PRAGMA integrity_check", [], |row| row.get(0))
         .unwrap();
     assert_eq!(problems, "ok", "{name}: integrity_check");
     let mut orphans = db.prepare("PRAGMA foreign_key_check").unwrap();
     assert!(!orphans.exists([]).unwrap(), "{name}: foreign_key_check");
-    if !searched {
+    let Some(index) = index else {
         return;
-    }
+    };
     // The index is whole. That it finds what it did is asked below.
     db.execute(
-        "INSERT INTO search_words (search_words, rank) VALUES ('integrity-check', 1)",
+        &format!("INSERT INTO {index} ({index}, rank) VALUES ('integrity-check', 1)"),
         [],
     )
     .unwrap_or_else(|e| panic!("{name}: the search index: {e}"));
@@ -215,7 +216,11 @@ fn a_database_of_every_release_is_upgraded_with_everything_in_it() {
         for _ in 0..2 {
             drop(App::open(config.clone()).unwrap_or_else(|e| panic!("{name}: {e:?}")));
             for (n, file) in common::databases(dir.path()).iter().enumerate() {
-                assert_sound(&Connection::open(file).unwrap(), name, n > 0);
+                assert_sound(
+                    &Connection::open(file).unwrap(),
+                    name,
+                    (n > 0).then_some("search_words"),
+                );
             }
             for (table, columns, was) in &before {
                 let is = rows_now(dir.path(), table, columns);
@@ -234,7 +239,7 @@ fn a_database_of_every_release_is_upgraded_with_everything_in_it() {
         // And back: the last 1.x has all of it again.
         feedme::split::undo(&Home::new(&config.database)).unwrap();
         let back = Connection::open(&config.database).unwrap();
-        assert_sound(&back, name, true);
+        assert_sound(&back, name, Some("search_fts"));
         for (table, columns, was) in &before {
             let is = rows(&back, table, columns);
             // A migration adds its own name, and may add entries to the index.

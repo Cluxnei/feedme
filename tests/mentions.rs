@@ -279,12 +279,12 @@ fn workspaces_know_nothing_of_each_other() {
 
 /// Takes the table back to how the migration leaves it.
 fn forget(w: &World) {
-    w.raw()
-        .execute_batch(
-            "DELETE FROM card_mentions;
-             INSERT INTO card_mentions_pending SELECT id FROM workspaces;",
-        )
-        .unwrap();
+    for sql in [
+        "DELETE FROM card_mentions",
+        "INSERT INTO card_mentions_pending SELECT workspace_id FROM meta",
+    ] {
+        w.execute(sql, ()).unwrap();
+    }
 }
 
 #[test]
@@ -303,19 +303,18 @@ fn older_texts_are_read_after_the_migration() {
     }
     page(&w, "loja", "Guia", "LOJ-1 CAS-1");
     // Its description was never changed since that began to be kept.
-    let raw = w.raw();
-    raw.execute(
-        "UPDATE cards SET description_at = NULL WHERE key = 'CAS-2'",
-        (),
-    )
-    .unwrap();
+    let sql = "UPDATE cards SET description_at = NULL WHERE key = 'CAS-2'";
+    assert_eq!(w.execute(sql, ()).unwrap(), 1);
 
     const ALL: &str =
-        "SELECT group_concat(workspace_id || card_key || place_id || source_kind || source_id)
+        "SELECT group_concat(project_id || card_key || place_id || source_kind || source_id)
                        FROM card_mentions";
     let rows = || {
-        raw.query_row(ALL, [], |row| row.get::<_, String>(0))
-            .unwrap()
+        ["casa", "loja"].map(|slug| {
+            let raw = w.raw_of(slug);
+            raw.query_row(ALL, [], |row| row.get::<_, String>(0))
+                .unwrap()
+        })
     };
     let (before, events) = (rows(), w.count("SELECT count(*) FROM events"));
     forget(&w);
@@ -328,8 +327,8 @@ fn older_texts_are_read_after_the_migration() {
     assert_eq!(w.count("SELECT count(*) FROM events"), edited);
     assert_eq!(w.count("SELECT count(*) FROM card_mentions_pending"), 0);
     // A server that was stopped before it took the workspace off the list.
-    raw.execute_batch("INSERT INTO card_mentions_pending SELECT id FROM workspaces")
-        .unwrap();
+    let pending = "INSERT INTO card_mentions_pending SELECT workspace_id FROM meta";
+    assert_eq!(w.execute(pending, ()).unwrap(), 2);
     mentions::catch_up(app).unwrap();
     assert_eq!(rows(), before);
 }
@@ -450,25 +449,27 @@ async fn the_pages_link_and_list_them() {
 fn a_large_workspace_stays_fast() {
     use std::time::Instant;
     let w = World::new();
-    let raw = w.raw();
+    let raw = w.raw_of("casa");
+    let author = "INSERT INTO actors (id, kind, name) VALUES ('someone', 'user', 'Someone')";
+    raw.execute(author, []).unwrap();
     raw.execute_batch(
         "BEGIN;
          CREATE TEMP TABLE n AS WITH RECURSIVE n (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM n LIMIT 10000)
              SELECT n FROM n;
-         INSERT INTO cards (id, workspace_id, key, column_id, position, title, description, labels, priority,
+         INSERT INTO cards (id, project_id, key, column_id, position, title, description, labels, priority,
                             created_at, updated_at)
-         SELECT printf('01900000-0000-7000-8000-%012d', n), w.id, 'CAS-' || n,
+         SELECT printf('01900000-0000-7000-8000-%012d', n), w.workspace_id, 'CAS-' || n,
                 (SELECT c.id FROM board_columns c JOIN boards b ON b.id = c.board_id
-                 WHERE b.workspace_id = w.id ORDER BY c.position LIMIT 1),
+                 WHERE b.project_id = w.workspace_id ORDER BY c.position LIMIT 1),
                 n, 'Card ' || n,
                 printf('Goes on from CAS-%d, with what CAS-1 decided.', n % 9999 + 2)
                     || printf('%.*c', 2000, 'x'), '[]', 0, n, n
-         FROM n, workspaces w WHERE w.slug = 'casa';
+         FROM n, meta w;
          INSERT INTO card_comments (id, card_id, author_kind, author_id, body, created_at)
          SELECT printf('01900000-0000-7000-9000-%012d', n), printf('01900000-0000-7000-8000-%012d', n),
-                'user', (SELECT id FROM users LIMIT 1), printf('Like CAS-%d.', (n * 7) % 10000 + 1), n
+                'user', 'someone', printf('Like CAS-%d.', (n * 7) % 10000 + 1), n
          FROM n;
-         INSERT INTO card_mentions_pending SELECT id FROM workspaces WHERE slug = 'casa';
+         INSERT INTO card_mentions_pending SELECT workspace_id FROM meta;
          UPDATE board_settings SET last_card_number = 10000;
          COMMIT;",
     )

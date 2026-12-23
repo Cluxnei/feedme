@@ -228,9 +228,16 @@ pub fn server(database: &Path, address: &str) -> Command {
 pub fn serve_file(database: &Path, address: &str) -> (Child, String) {
     let mut child = server(database, address).spawn().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-    let line = lines.next().unwrap().unwrap();
-    let (_, address) = line.split_once("http://").expect("where it listens");
-    let address = address.trim().to_owned();
+    let address = lines.find_map(|line| {
+        Some(
+            line.unwrap()
+                .split_once("listening on http://")?
+                .1
+                .trim()
+                .to_owned(),
+        )
+    });
+    let address = address.expect("where it listens");
     std::thread::spawn(move || lines.for_each(drop));
     (child, address)
 }
