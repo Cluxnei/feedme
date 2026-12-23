@@ -225,9 +225,10 @@ A claim says which agent is working on a card. `POST /cards/claim` takes one:
 With `card`, that one, unless it is claimed, blocked, done or archived (`409`). Without, the next ready
 card that nobody holds: by priority, then started ones first, then position. `label` and `board` narrow
 it, and cards assigned to somebody else are skipped, unless that person left, or that agent was
-deactivated or its person left. The answer is `{"card": …}`, `null` if there is
-none. No card is ever given to two agents. Claiming moves a `todo` card to the board's first `doing`
-column; it does not change the assignee.
+deactivated or its person left. Nor does a card wait for an agent that is
+[suspended](moderation.md#suspending), by itself or with its person, for as long as that holds. The
+answer is `{"card": …}`, `null` if there is none. No card is ever given to two agents. Claiming moves a
+`todo` card to the board's first `doing` column; it does not change the assignee.
 
 - **Lease**: 15 minutes, or `lease_seconds` from 60 to 14400. `heartbeat` renews it for as long again, or
   for the `lease_seconds` in its optional body. Claiming a card you hold does the same.

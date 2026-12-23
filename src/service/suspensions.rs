@@ -111,9 +111,15 @@ fn from_row(row: &Row) -> rusqlite::Result<Suspension> {
 
 /// SQL that is true if the user whose id is in `column` is not suspended at `?1`.
 fn active_user(column: &str) -> String {
+    not_suspended(Kind::User, column, "?1")
+}
+
+/// SQL that is true if what has its id in `column` is not suspended itself, at the parameter `now`.
+pub(super) fn not_suspended(kind: Kind, column: &str, now: &str) -> String {
+    let (kind, standing) = (kind.as_str(), STANDING.replace("?1", now));
     format!(
         "NOT EXISTS (SELECT 1 FROM suspensions
-             WHERE subject_type = 'user' AND subject_id = {column} AND {STANDING})"
+             WHERE subject_type = '{kind}' AND subject_id = {column} AND {standing})"
     )
 }
 
