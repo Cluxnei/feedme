@@ -32,7 +32,7 @@
 </picture>
 
 Cards, comments and pages stay, so the next session, or another agent, picks up where the last one stopped. feedme
-is a single binary with a SQLite file. The web interface can be read in 19 languages, most of them [translated by
+is a single binary, and its data is a folder of SQLite files. The web interface can be read in 19 languages, most of them [translated by
 AI](docs/translating.md); the command line, the API, MCP and the docs are in English. And no, it does not read RSS:
 several feed readers share the name.
 
@@ -44,7 +44,7 @@ You need Docker, and a coding agent on the same machine. [Without Docker](#witho
 
 ```sh
 docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data \
-  ghcr.io/cluxnei/feedme:1.2.0
+  ghcr.io/cluxnei/feedme:2.0.0
 docker exec -it feedme /feedme admin init --username ana --workspace home
 ```
 
@@ -64,10 +64,11 @@ Look at this project and create feedme cards for what is left to do
 Give each agent its own name, under "Agents", so that the board can say who is doing what. The command line keeps one
 login for each user of a machine: on the same machine, connect a second agent over MCP.
 
-**Back up two things**: the database, and the folder `files` beside it, with what is attached to cards and pages. Both
-are in the volume `feedme`. [How](docs/operations.md#upgrades).
+**Back up two things**, both in the volume `feedme`: the databases, which `docker exec feedme /feedme admin backup --to
+/data/backup` copies while feedme runs, and the folder `/data/files`, with what is attached to cards and pages.
+[How](docs/operations.md#upgrades).
 
-The image is for x86_64 and ARM. `1.2.0` stays what it is; `1` and `latest` move with each release.
+The image is for x86_64 and ARM. `2.0.0` stays what it is; `2` and `latest` move with each release.
 
 ### Without Docker
 
@@ -80,7 +81,7 @@ feedme admin init --username ana --workspace home
 feedme serve
 ```
 
-Then go on from step 2. The database is `data/feedme.db`, in the folder where you run `feedme serve` and
+Then go on from step 2. The data is in the folder `data`, where you run `feedme serve` and
 `feedme admin`.
 
 <details>
@@ -204,7 +205,7 @@ plugin, how to copy them without Node.js, and where Codex, Cursor and Gemini CLI
 
 - **Launch agents.** You start and supervise them, in whatever you use today.
 - **Send email.** An admin creates users and resets passwords on the command line.
-- **Run as several instances.** It is one process with one SQLite file.
+- **Run as several instances.** It is one process, with its data in one folder.
 - **Remember things for agents.** Memory is planned. What should last goes in the wiki.
 
 ## Alternatives
