@@ -1,7 +1,8 @@
 //! What the released versions made and answered, against today's code. Recorded from their own binaries by
 //! scripts/record-release.py, in tests/released/.
 //!
-//! - Every release's database opens with today's code, with all that was in it.
+//! - Every release's databases open with today's code, with all that was in them: the one database of a 1.x is
+//!   converted, and the folder of a later one, `platform.db` and a file for each workspace, is brought up to date.
 //! - A client of the last release gets from today's API and MCP server what it got then, or more.
 
 mod common;
@@ -44,8 +45,45 @@ fn version(text: &str) -> Version {
 
 struct Release {
     name: String,
-    database: Vec<u8>,
+    /// By their names: `feedme.db` alone up to 1.x, and `platform.db` with `workspaces/<id>.db` from 2.0.0 on.
+    databases: BTreeMap<String, Vec<u8>>,
     journal: Value,
+}
+
+/// The name of the one database of a 1.x.
+const ONE_FILE: &str = "feedme.db";
+
+fn databases(release: &Path) -> BTreeMap<String, Vec<u8>> {
+    let compressed = |folder: &str| -> Vec<String> {
+        let Ok(files) = std::fs::read_dir(release.join(folder)) else {
+            return Vec::new();
+        };
+        let names = files.map(|file| file.unwrap().file_name().into_string().unwrap());
+        names
+            .filter_map(|name| {
+                name.strip_suffix(".gz")
+                    .map(|name| format!("{folder}{name}"))
+            })
+            .filter(|name| name.ends_with(".db"))
+            .collect()
+    };
+    let names = compressed("").into_iter().chain(compressed("workspaces/"));
+    let found: BTreeMap<_, _> = names
+        .map(|name| {
+            let content = unpack(&release.join(format!("{name}.gz")));
+            (name, content)
+        })
+        .collect();
+    // All of one kind or all of the other: a recording is never of both.
+    let one = found.len() == 1 && found.contains_key(ONE_FILE);
+    let folder = found.contains_key("platform.db") && !found.contains_key(ONE_FILE);
+    assert!(
+        one || folder,
+        "{}: the databases are {:?}",
+        release.display(),
+        found.keys()
+    );
+    found
 }
 
 fn unpack(path: &Path) -> Vec<u8> {
@@ -64,7 +102,7 @@ fn releases() -> Vec<Release> {
         .collect();
     names.sort_by_key(|name| version(&name[1..]));
     let read = |name: String| Release {
-        database: unpack(&folder().join(&name).join("feedme.db.gz")),
+        databases: databases(&folder().join(&name)),
         journal: serde_json::from_slice(&unpack(&folder().join(&name).join("journal.json.gz")))
             .unwrap(),
         name,
@@ -77,10 +115,22 @@ impl Release {
         self.journal["requests"].as_array().unwrap()
     }
 
-    /// Its database and files, as a server of that version left them.
+    fn is_one_file(&self) -> bool {
+        self.databases.contains_key(ONE_FILE)
+    }
+
+    /// Its databases and files, as a server of that version left them.
     fn put(&self, dir: &TempDir) -> Config {
         let config = quick(dir);
-        std::fs::write(&config.database, &self.database).unwrap();
+        for (name, content) in &self.databases {
+            // What is configured is the path of the database of 1.x, and the others are beside it.
+            let path = match name.as_str() {
+                ONE_FILE => config.database.clone(),
+                name => dir.path().join(name),
+            };
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        }
         for (name, content) in self.journal["files"].as_object().unwrap() {
             let path = dir.path().join("files").join(name);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -187,29 +237,103 @@ fn assert_same_rows(mut is: Rows, was: &Rows, what: &str) {
     assert_eq!(is, was, "{what}");
 }
 
-/// Only a migration fills these, and the server empties them as soon as it runs: no release leaves a row in them.
-const EMPTIED_BY_THE_SERVER: &[&str] = &["card_mentions_pending", "search_pending"];
+/// Only a migration fills these, or a decision that is carried out at once, and the server empties them: no release
+/// leaves a row in them.
+const EMPTIED_BY_THE_SERVER: &[&str] = &["card_mentions_pending", "search_pending", "tasks"];
+
+/// Where the platform of an instance came from, which only the conversion of a 1.x writes.
+const ONLY_OF_A_CONVERSION: &str = "settings";
+
+/// Each table of a database with its columns and rows, but what a migration means to change.
+fn contents(db: &Connection) -> Vec<(String, Vec<String>, Rows)> {
+    let of = |(table, mut columns): (String, Vec<String>)| {
+        columns.retain(|column| !CHANGED_ON_PURPOSE.contains(&(&table, column)));
+        let rows = rows(db, &table, &columns);
+        (table, columns, rows)
+    };
+    tables(db).into_iter().map(of).collect()
+}
+
+/// From 2.0.0 on: the folder is opened as it is, and each of its files keeps what it had.
+fn a_folder_is_upgraded(release: &Release) {
+    let name = &release.name;
+    let dir = tempfile::tempdir().unwrap();
+    let config = release.put(&dir);
+    let files = common::databases(dir.path());
+    assert!(files.len() > 2, "{name}: one workspace proves too little");
+
+    // A table of the workspaces' files needs a row in one of them: what one does not use, another does.
+    let mut filled = BTreeMap::<(bool, String), bool>::new();
+    let mut before = Vec::new();
+    for (n, file) in files.iter().enumerate() {
+        let contents = contents(&Connection::open(file).unwrap());
+        for (table, _, rows) in &contents {
+            *filled.entry((n == 0, table.clone())).or_default() |= !rows.is_empty();
+        }
+        before.push((file, contents));
+    }
+    for ((_, table), filled) in filled {
+        assert!(
+            filled
+                || table == ONLY_OF_A_CONVERSION
+                || EMPTIED_BY_THE_SERVER.contains(&table.as_str()),
+            "{name}: {table} is empty, and so proves nothing"
+        );
+    }
+
+    let platform = Connection::open(&files[0]).unwrap();
+    let mut statement = platform.prepare("SELECT slug FROM workspaces").unwrap();
+    let slugs: Vec<String> = statement
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+
+    // Twice: starting again changes nothing.
+    for _ in 0..2 {
+        let app = App::open(config.clone()).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        // A workspace's file is brought up to date when it is first asked for.
+        for slug in &slugs {
+            app.read(&Actor::System, slug, Role::Viewer, |_, _| Ok(()))
+                .unwrap_or_else(|e| panic!("{name}: {slug}: {e:?}"));
+        }
+        drop(app);
+        assert_eq!(common::databases(dir.path()), files, "{name}");
+        for (n, (file, before)) in before.iter().enumerate() {
+            let db = Connection::open(file).unwrap();
+            assert_sound(&db, name, (n > 0).then_some("search_words"));
+            for (table, columns, was) in before {
+                let is = rows(&db, table, columns);
+                // A migration may add entries to the index.
+                if table == "search_entries" {
+                    assert!(was.iter().all(|row| is.contains(row)), "{name}: {table}");
+                } else {
+                    assert_eq!(&is, was, "{name}: {table}");
+                }
+            }
+        }
+    }
+}
 
 #[test]
 fn a_database_of_every_release_is_upgraded_with_everything_in_it() {
     for release in releases() {
+        if !release.is_one_file() {
+            a_folder_is_upgraded(&release);
+            continue;
+        }
         let name = &release.name;
         let dir = tempfile::tempdir().unwrap();
         let config = release.put(&dir);
 
         let old = Connection::open(&config.database).unwrap();
-        let before: Vec<(String, Vec<String>, Rows)> = tables(&old)
-            .into_iter()
-            .map(|(table, mut columns)| {
-                columns.retain(|column| !CHANGED_ON_PURPOSE.contains(&(&table, column)));
-                let rows = rows(&old, &table, &columns);
-                assert!(
-                    !rows.is_empty() || EMPTIED_BY_THE_SERVER.contains(&table.as_str()),
-                    "{name}: {table} is empty, and so proves nothing"
-                );
-                (table, columns, rows)
-            })
-            .collect();
+        let before = contents(&old);
+        for (table, _, rows) in &before {
+            assert!(
+                !rows.is_empty() || EMPTIED_BY_THE_SERVER.contains(&table.as_str()),
+                "{name}: {table} is empty, and so proves nothing"
+            );
+        }
         drop(old);
 
         // Twice: starting again changes nothing.
@@ -460,10 +584,17 @@ async fn every_release_s_agents_and_people_find_their_work_after_an_upgrade() {
         let dir = tempfile::tempdir().unwrap();
         let config = release.put(&dir);
         // Claims last hours, and the recording is older. The test is that they are kept while they last.
-        Connection::open(&config.database)
-            .unwrap()
-            .execute("UPDATE card_claims SET expires_at = 4102444800000", [])
-            .unwrap();
+        let claims = if release.is_one_file() {
+            vec![config.database.clone()]
+        } else {
+            common::databases(dir.path()).split_off(1)
+        };
+        for file in claims {
+            Connection::open(file)
+                .unwrap()
+                .execute("UPDATE card_claims SET expires_at = 4102444800000", [])
+                .unwrap();
+        }
         let app = App::open(config).unwrap();
         let router = http::router(app.clone());
 
