@@ -97,7 +97,7 @@ pub fn database(lang: Language, report: &Report) -> Html {
         }
         section.card-section {
             h2 { (say!(lang, database::the_file)) }
-            (files(lang, &report.files))
+            (files(lang, &report.files, report.counting))
         }
         @if report.counting {
             section.card-section {
@@ -118,15 +118,17 @@ pub fn database(lang: Language, report: &Report) -> Html {
             @if let Some(at) = report.tables_at {
                 p.hint { (say_html!(lang, database::tables_sized, time = relative_time(lang, Timestamp(at)))) }
                 (tables(lang, &report.tables))
-            } @else {
+            } @else if report.counting {
                 p.hint { (say!(lang, database::tables_not_sized)) }
+            } @else {
+                p.hint { (say_html!(lang, database::tables_never_sized, command = ours("feedme admin database --tables"))) }
             }
         }
     }
 }
 
 /// A row for each thing that is known, and a column for each file.
-fn files(lang: Language, files: &[File]) -> Html {
+fn files(lang: Language, files: &[File], counting: bool) -> Html {
     type Cell = fn(Language, &File) -> Option<Html>;
     fn text(words: String) -> Option<Html> {
         Some(html! { (words) })
@@ -153,6 +155,7 @@ fn files(lang: Language, files: &[File]) -> Html {
         (say!(lang, database::log_started_over), |lang, f| {
             text(count(lang, f.facts.log_restarts?.into()))
         }),
+        // From here on, counted.
         (say!(lang, database::changes_written), |lang, f| {
             text(count(lang, f.writer.held.count))
         }),
@@ -167,6 +170,7 @@ fn files(lang: Language, files: &[File]) -> Html {
             text(format!("{} / {}", count(lang, now), count(lang, most)))
         }),
     ];
+    let known = if counting { rows.len() } else { 7 };
     html! {
         // One fits a narrow screen. More scroll.
         div.usage.one-file[files.len() == 1] tabindex="0" role="region" aria-label=(say!(lang, database::the_file)) {
@@ -175,7 +179,7 @@ fn files(lang: Language, files: &[File]) -> Html {
                     thead { tr { th {} @for file in files { th.number scope="col" { (ours(&file.name)) } } } }
                 }
                 tbody {
-                    @for (title, cell) in rows {
+                    @for (title, cell) in rows.into_iter().take(known) {
                         @let cells: Vec<_> = files.iter().map(|file| cell(lang, file)).collect();
                         @if cells.iter().any(Option::is_some) {
                             tr {
@@ -221,11 +225,11 @@ fn statements(lang: Language, rows: &[Statement]) -> Html {
                 tbody { @for row in rows { tr {
                     th scope="row" {
                         (statement(lang, row))
-                        @if row.scanned >= SCANNED_MANY {
+                        @if row.scanned >= SCANNED_MANY && !is_sizing(&row.sql) {
                             p.unusual { (say!(
                                 lang,
                                 database::goes_through,
-                                count = i64::try_from(row.scanned).unwrap_or(i64::MAX)
+                                count = count(lang, row.scanned)
                             )) }
                         }
                     }
@@ -244,6 +248,11 @@ fn statements(lang: Language, rows: &[Statement]) -> Html {
 /// What is seen of a longer one until it is opened.
 const SHORT: usize = 90;
 const SCANNED_MANY: u64 = 1000;
+
+/// What sizes the tables reads all there is, once a day, and nobody can do anything about it.
+fn is_sizing(sql: &str) -> bool {
+    sql.contains(" FROM dbstat ")
+}
 
 /// Its start. Opened, all of it, how long it took how often, and what it was slowest in.
 fn statement(lang: Language, row: &Statement) -> Html {
