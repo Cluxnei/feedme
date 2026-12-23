@@ -67,7 +67,8 @@ below does. Run one server per database: throttling and live updates live in its
 
 Without the deploy below, back up the database first and then the directory `files` beside it. For the database,
 use `sqlite3 feedme.db ".backup copy.db"`, never by copying the file
-while the server runs.
+while the server runs. If `cp` says that a file in `files` is not there any more, it was an upload on its way, and the
+backup is whole.
 
 ## Releasing
 

@@ -299,7 +299,11 @@ fn a_backup_made_while_agents_write_restores_whole() {
                 .unwrap()
                 .map(Result::unwrap)
             {
-                std::fs::copy(file.path(), to.join(file.file_name())).unwrap();
+                // An upload on its way has another name, which may be gone by now. No row knows it yet.
+                let name = file.file_name();
+                if !name.to_string_lossy().starts_with(".partial-") {
+                    std::fs::copy(file.path(), to.join(name)).unwrap();
+                }
             }
         }
         before
