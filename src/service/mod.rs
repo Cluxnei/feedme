@@ -45,6 +45,17 @@ pub fn query_all<T>(
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// How SQLite would run a query, for the tests of what must stay fast in a large workspace.
+#[cfg(test)]
+fn plan(sql: &str, params: impl Params) -> String {
+    let folder = tempfile::tempdir().unwrap();
+    let app = crate::App::open(crate::Config::new(folder.path().join("a.db"))).unwrap();
+    let sql = format!("EXPLAIN QUERY PLAN {sql}");
+    let steps = app.read(|connection| query_all(connection, &sql, params, |row| row.get(3)));
+    let steps: Vec<String> = steps.unwrap();
+    steps.join("\n")
+}
+
 /// A name used in URLs and mentions: lowercase ASCII letters, digits, `-` and `_`. At most 32
 /// characters, so it can never be mistaken for an id.
 pub fn check_handle(field: &'static str, value: &str) -> Result<()> {

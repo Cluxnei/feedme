@@ -2,6 +2,31 @@
 [extend]
 useDefault = true
 
+# feedme's own. They are as long as the server makes them, so that `fdm_…` in the docs is none.
+[[rules]]
+id = "feedme-token"
+description = "A token of an agent"
+regex = '''\bfdm_[A-Za-z0-9_-]{43}'''
+keywords = ["fdm_"]
+
+[[rules]]
+id = "feedme-code"
+description = "A code that connects an agent"
+regex = '''\bfdc_[A-Za-z0-9_-]{22}'''
+keywords = ["fdc_"]
+
+[[rules]]
+id = "feedme-session"
+description = "Somebody's session"
+regex = '''feedme_session["']?\s*[=:,]\s*["']?([A-Za-z0-9_-]{43})'''
+keywords = ["feedme_session"]
+
+[[rules]]
+id = "feedme-s3-key"
+description = "A key of the storage of files"
+regex = '''S3_(?:ACCESS_KEY_ID|SECRET_ACCESS_KEY|KEY|SECRET)["']?\s*[=:,]\s*["']?([A-Za-z0-9/+]{16,})'''
+keywords = ["s3_"]
+
 # `curl -fs -o /dev/null "http://127.0.0.1:$port/healthz"`, waiting for a test server, reads as `curl -u user:password`.
 # That line of that file only. Look again: until 2027-12-22.
 [[allowlists]]
