@@ -43,6 +43,18 @@ STORIES = {
         "old_words": "Push a tag.",
         "new_words": "Merge, then push a tag.",
         "note": "Last deploy: 14 seconds of downtime.",
+        "commit": "Add the invoice tests",
+        "export": "Export invoices as CSV",
+        "left": "Header done, in export.py on branch invoices. Next: one line per invoice. "
+        "Cancelled ones stay out: accounting counts them twice. No test covers that.",
+        "fact": "The staging database is reset every night.",
+        "word": "staging",
+        "login": "Limit login attempts",
+        "goal": "Done when the sixth attempt in a minute gets a 429, with a test.\n"
+        "Leave alone: the password reset.\nAsk in a comment before adding a dependency.",
+        "review": "Review: limit login attempts",
+        "review_goal": "Run the tests, read the diff against the card, and comment what is wrong.",
+        "built": "On branch login-limit. The count is kept per address, not per account.",
     },
     "pt-br": {
         "port": 3212,
@@ -62,6 +74,18 @@ STORIES = {
         "old_words": "Envie uma tag.",
         "new_words": "Faça o merge e envie uma tag.",
         "note": "Último deploy: 14 segundos fora do ar.",
+        "commit": "Criar os testes de faturas",
+        "export": "Exportar faturas em CSV",
+        "left": "Cabeçalho pronto, em export.py na branch invoices. Falta: uma linha por fatura. "
+        "As canceladas ficam de fora: a contabilidade conta em dobro. Nenhum teste cobre isso.",
+        "fact": "O banco de homologação é recriado toda noite.",
+        "word": "homologação",
+        "login": "Limitar tentativas de login",
+        "goal": "Pronto quando a sexta tentativa em um minuto receber 429, com teste.\n"
+        "Não mexer: na redefinição de senha.\nPergunte em um comentário antes de incluir uma dependência.",
+        "review": "Revisar: limitar tentativas de login",
+        "review_goal": "Rode os testes, compare o diff com o card e comente o que estiver errado.",
+        "built": "Na branch login-limit. A contagem é por endereço, não por conta.",
     },
 }
 
@@ -113,7 +137,7 @@ def sql_race(tmp):
 
 class Story:
     def __init__(self, lang, tmp):
-        self.text, self.tmp, self.runs, self.tokens = STORIES[lang], tmp, {}, {}
+        self.lang, self.text, self.tmp, self.runs, self.tokens = lang, STORIES[lang], tmp, {}, {}
         self.url = f"http://localhost:{self.text['port']}"
         (tmp / "bin").mkdir()
         (tmp / "bin/feedme").symlink_to(FEEDME)
@@ -164,8 +188,11 @@ class Story:
                     break
                 except OSError:
                     time.sleep(0.1)
+            self.half_done()
+            self.worktrees()
             self.wiki()
             self.board()
+            self.team()
             self.connect()
         finally:
             server.terminate()
@@ -190,7 +217,14 @@ class Story:
 
         tests = self.create(t["tests"])
         self.show("expired", api, f"feedme card claim {tests} --lease 1m")
+        export = self.create(t["export"])
+        self.show("handoff", web, f"feedme card claim {export} --lease 1m")
+        self.show("handoff", web, f"feedme card comment {export} --body {quote(t['left'])}")
         time.sleep(61)
+        self.show("handoff", api, f"feedme card claim {export}")
+        self.show("handoff", api, f"feedme card comments {export}")
+        self.show("handoff", web, f"feedme card heartbeat {export}", code=4)
+        self.quiet(api, f"feedme card done {export}")
         self.show("expired", web, f"feedme card claim {tests}")
         self.show("expired", api, f"feedme card heartbeat {tests}", code=4)
         self.show("expired", web, f"feedme activity --card {tests}")
@@ -220,6 +254,44 @@ class Story:
         self.show("small", web, replace, code=2)
         self.show("restore", docs, f"feedme page restore {slug} 2 --base-version 4 --summary {quote(t['why'])}")
         self.show("restore", docs, f"feedme page versions {slug}")
+
+    def half_done(self):
+        """A repository as an agent that stopped half way leaves it, and the handoff that the guide's script writes."""
+        repo = self.tmp / "invoices"
+        repo.mkdir()
+        (repo / "export.py").write_text("import csv\n")
+        (repo / "test_export.py").write_text(
+            "import unittest\n\nimport export\n\n\nclass Export(unittest.TestCase):\n    def test_lines(self):\n"
+            '        self.assertEqual(export.lines([{"number": 1}]), ["number", "1"])\n'
+        )
+        author = "-c user.name=ana -c user.email=ana@example.com"
+        self.quiet(None, f"cd invoices && git init -q -b invoices && git add . && git {author} commit -qm {quote(self.text['commit'])}")
+        (repo / "export.py").write_text('import csv\n\n\ndef lines(invoices):\n    return ["number"]\n')
+        (repo / "handoff.sh").write_text((ROOT / f"site/handoff/{self.lang}.sh").read_text())
+        (repo / ".git/info/exclude").write_text("handoff.sh\n__pycache__\n")
+        self.show("facts", None, "cd invoices && TEST='python3 -m unittest' sh handoff.sh > HANDOFF.md; cat HANDOFF.md")
+
+    def worktrees(self):
+        """A note in one worktree is not in the other: why a file in git is not a memory that agents share."""
+        author = "-c user.name=ana -c user.email=ana@example.com"
+        self.quiet(None, f"mkdir app && cd app && git init -q -b main && touch NOTES.md && git add . && git {author} commit -qm notes"
+                   " && git worktree add -q ../app-a -b a && git worktree add -q ../app-b -b b")  # fmt: skip
+        self.show("worktrees", "claude-web", f"echo {quote(self.text['fact'])} >> app-a/NOTES.md")
+        self.show("worktrees", "codex-api", f"grep -c {self.text['word']} app-b/NOTES.md", code=1)
+        self.show("shared", "claude-web", f"feedme page create {self.text['word'].capitalize()} --body {quote(self.text['fact'])}")
+        self.show("shared", "codex-api", f"feedme search {self.text['word']}")
+
+    def team(self):
+        """One agent builds and another reviews, with the order kept by the board."""
+        t, api, web = self.text, "codex-api", "claude-web"
+        made = self.show("plan", web, f"feedme card create {quote(t['login'])} --labels build --body {quote(t['goal'])}")
+        build = re.search(r"[A-Z]+-\d+", made)[0]
+        self.show("plan", web, f"feedme card create {quote(t['review'])} --labels review --blocked-by {build} --body {quote(t['review_goal'])}")
+        self.show("roles", api, "feedme card claim --next --label review", code=5)
+        self.show("roles", web, "feedme card claim --next --label build")
+        self.show("roles", web, f"feedme card comment {build} --body {quote(t['built'])}")
+        self.show("roles", web, f"feedme card done {build}")
+        self.show("roles", api, "feedme card claim --next --label review")
 
     def connect(self):
         output = self.show("reach", "codex-api", MCP)

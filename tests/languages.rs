@@ -330,6 +330,9 @@ fn may_be_shared(text: &str) -> bool {
         "Design system",
         // On the tiles of files.
         "TXT",
+        // What is known of a reported one.
+        "SHA-256",
+        "text/plain",
         // A workspace's columns are its own data.
         "To do",
         "In progress",
@@ -358,10 +361,12 @@ fn may_be_shared(text: &str) -> bool {
         .is_ok();
     // Of a suspension.
     let reference = text.len() == 12 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
+    // Of a file that was reported.
+    let hash = text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
     let known = || text.split(" › ").all(|part| SHARED.contains(&part));
     // The start of a token, by which to recognise it.
     let prefix = text.starts_with("fdm_");
-    text.contains("zz") || prefix || short || duration || reference || known()
+    text.contains("zz") || prefix || short || duration || reference || hash || known()
 }
 
 /// A workspace with something for every part of every page to say.
@@ -558,7 +563,13 @@ fn furnish(w: &World) -> Vec<String> {
         let comment = comments::list(app, root, "zz", &main, &Default::default()).unwrap();
         send(root, What::Page, Some(&top));
         send(&bot, What::Comment, Some(&comment.items[0].id));
-        [closed, send(root, What::Card, Some(&main))]
+        let files = attachments::list(app, root, "zz", None, &Default::default()).unwrap();
+        let file = &files.items[0].file;
+        [
+            closed,
+            send(root, What::Card, Some(&main)),
+            send(root, What::File, Some(&file.id)),
+        ]
     };
     for reference in &reported {
         paths.push(format!("/admin/reports/{reference}"));
@@ -655,9 +666,33 @@ async fn every_page_is_whole_in_both_languages() {
     let old = "UPDATE agent_tokens SET last_used_at = unixepoch() * 1000
         WHERE agent_id = (SELECT id FROM agents WHERE name = 'zz-bot')";
     w.raw().execute(old, []).unwrap();
-    for path in ["connect", "connect?agent=zz-bot", "agents"] {
+    for path in [
+        "connect",
+        "connect?agent=zz-bot",
+        "connect?agent=zz-late",
+        "agents",
+    ] {
         visits.push((0, format!("/w/zz/{path}")));
     }
+    let of = |name: &str| {
+        let agent = feedme::service::agents::get(&w.app, &w.root, "zz", name)
+            .unwrap()
+            .id;
+        let all = feedme::service::tokens::list_working(&w.app, &w.root, "zz").unwrap();
+        let token = all.into_iter().find(|token| token.agent_id == agent);
+        (agent, token.unwrap().id)
+    };
+    for name in ["zz-bot", "zz-late"] {
+        let (agent, token) = of(name);
+        for ask in ["revoke", "replace"] {
+            visits.push((
+                0,
+                format!("/w/zz/agents/token?ask={ask}&agent={agent}&token={token}"),
+            ));
+        }
+        visits.push((0, format!("/w/zz/agents?revoked={agent}")));
+    }
+    visits.push((0, "/admin/reports?done=0123456789ab".into()));
     visits.push((3, "/login".into()));
     let mut problems = BTreeSet::new();
     let mut seen = 0;

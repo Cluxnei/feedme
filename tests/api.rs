@@ -168,3 +168,48 @@ async fn lists_page_through_everything_once() {
         assert_eq!(seen.len(), total, "{path}");
     }
 }
+
+#[tokio::test]
+async fn members_are_read_by_all_and_changed_by_admins() {
+    let w = World::new();
+    let viewer = w.agent("casa", "viewer", Role::Viewer).token;
+    let member = w.agent("casa", "member", Role::Member).token;
+    let boss = w.agent("casa", "boss", Role::Admin).token;
+    let spy = w.agent("loja", "spy", Role::Admin).token;
+    let rui = "/workspaces/casa/members/rui";
+    let role = |role: &str| Some(json!({ "role": role }));
+
+    let (status, shown) = w.api(&viewer, "GET", rui, None).await;
+    assert_eq!((status, &shown["role"]), (StatusCode::OK, &json!("viewer")));
+    for token in [&viewer, &member] {
+        assert_eq!(w.api(token, "PATCH", rui, role("member")).await.0, 403);
+    }
+    // To another workspace there is nobody, nor a workspace to be in.
+    for (method, body) in [("GET", None), ("PATCH", role("member"))] {
+        assert_eq!(w.api(&spy, method, rui, body.clone()).await.0, 404);
+        let elsewhere = "/workspaces/loja/members/rui";
+        assert_eq!(w.api(&spy, method, elsewhere, body).await.0, 404);
+    }
+
+    let events = || w.count("SELECT count(*) FROM events WHERE subject_type = 'member'");
+    let before = events();
+    assert_eq!(
+        w.api(&boss, "PATCH", rui, role("member")).await.1["role"],
+        "member"
+    );
+    assert_eq!(events(), before + 1);
+    // What changes nothing is no event.
+    assert_eq!(w.api(&boss, "PATCH", rui, role("member")).await.0, 200);
+    // It never adds, and an account that is not here is as good as none.
+    for nobody in ["outsider", "nobody"] {
+        let path = format!("/workspaces/casa/members/{nobody}");
+        let (status, answer) = w.api(&boss, "PATCH", &path, role("viewer")).await;
+        assert_eq!(status, 404);
+        assert_eq!(answer["error"]["message"], "member not found");
+    }
+    // Who is an admin is for people to say.
+    assert_eq!(w.api(&boss, "PATCH", rui, role("admin")).await.0, 403);
+    let root = "/workspaces/casa/members/root";
+    assert_eq!(w.api(&boss, "PATCH", root, role("viewer")).await.0, 403);
+    assert_eq!(events(), before + 1);
+}

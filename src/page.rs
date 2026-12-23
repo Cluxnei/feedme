@@ -38,6 +38,12 @@ impl PageRequest {
     }
 }
 
+/// Of the page that begins after the item with this key.
+pub fn cursor(key: &impl Serialize) -> String {
+    let json = serde_json::to_vec(key).expect("a cursor key serializes");
+    URL_SAFE_NO_PAD.encode(json)
+}
+
 #[derive(Debug, Serialize)]
 pub struct Page<T> {
     pub items: Vec<T>,
@@ -54,10 +60,7 @@ impl<T> Page<T> {
     ) -> Self {
         let more = rows.len() > request.limit();
         rows.truncate(request.limit());
-        let next_cursor = rows.last().filter(|_| more).map(|last| {
-            let json = serde_json::to_vec(&key(last)).expect("a cursor key serializes");
-            URL_SAFE_NO_PAD.encode(json)
-        });
+        let next_cursor = rows.last().filter(|_| more).map(|last| cursor(&key(last)));
         Self {
             items: rows,
             next_cursor,

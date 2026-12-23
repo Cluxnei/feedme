@@ -1,0 +1,77 @@
+  <p>Você explicou ao Claude Code como o projeto funciona, abriu o Codex e ele não sabia de nada. Cada cliente lê os seus arquivos, e o que cada um aprende fica com ele. Compartilhar as regras é fácil. Mais difícil é o que os agentes descobrem enquanto trabalham.</p>
+  <p class="checked">Conferido em 22 de dezembro de 2026 com o Claude Code 2.1.356, o Codex CLI 0.179.0 e o Gemini CLI 0.64.0. Para a primeira tabela, lemos o que cada cliente põe no pedido que faz ao modelo, com as configurações de fábrica. Nenhum modelo foi consultado.</p>
+</div>
+
+<section class="wrap part">
+  <h2>O que cada um lê</h2>
+  <div>
+    <div class="scroll wide" role="region" aria-label="Arquivos de instruções que cada cliente carrega" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">No repositório</th><th scope="col">Claude Code</th><th scope="col">Codex</th><th scope="col">Gemini CLI</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Só <code>AGENTS.md</code></th><td>Lê</td><td>Lê</td><td>Nada</td></tr>
+          <tr><th scope="row">Só <code>CLAUDE.md</code></th><td>Lê</td><td>Nada</td><td>Nada</td></tr>
+          <tr><th scope="row">Os dois</th><td>Só <code>CLAUDE.md</code></td><td>Só <code>AGENTS.md</code></td><td>Nada</td></tr>
+          <tr><th scope="row">Os dois, e <code>CLAUDE.md</code> diz <code>@AGENTS.md</code></th><td>Os dois</td><td>Só <code>AGENTS.md</code></td><td>Nada</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>A armadilha está na terceira linha. O Claude Code lê <code>AGENTS.md</code> <a href="https://code.claude.com/docs/en/memory#agents-md" hreflang="en">desde a versão 2.1.277</a>, mas só enquanto não há <code>CLAUDE.md</code> nem <code>CLAUDE.local.md</code> naquela pasta ou acima dela. Crie um, mesmo que para uma anotação sua, e as regras compartilhadas deixam de ser lidas.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Um arquivo só para as regras</h2>
+  <div>
+    <p>Deixe as regras em <code>AGENTS.md</code> e faça <code>CLAUDE.md</code> importá-lo. O que só interessa ao Claude Code vai abaixo:</p>
+    <pre>@AGENTS.md</pre>
+    <p>O Gemini CLI procura <code>GEMINI.md</code>. Diga a ele o outro nome em <code>.gemini/settings.json</code>, no repositório. Em uma pasta em que ele confia, isso bastou para ler o arquivo:</p>
+    <pre>{ "context": { "fileName": ["AGENTS.md", "GEMINI.md"] } }</pre>
+    <p>Se você prefere ficar só com <code>CLAUDE.md</code>, o Codex o aceita como segunda opção, em <code>~/.codex/config.toml</code>:</p>
+    <pre>project_doc_fallback_filenames = ["CLAUDE.md"]</pre>
+    <p>Depois confira, em vez de confiar. O Codex mostra o que enviaria, sem precisar de conta. No Claude Code, <code>/context all</code> lista os arquivos carregados:</p>
+    <pre>codex debug prompt-input oi | grep "uma frase do seu arquivo"</pre>
+    <p><strong>Escreva pouco.</strong> O Codex <a href="https://learn.chatgpt.com/docs/agent-configuration/agents-md" hreflang="en">para em 32 KiB</a> por padrão. Demos a ele um arquivo de 39 KiB com 700 regras numeradas, e as que vinham depois da 574 não estavam no prompt.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>O que eles aprendem fica com eles</h2>
+  <div>
+    <p>O Claude Code faz anotações sobre cada repositório, em <a href="https://code.claude.com/docs/en/memory#storage-location" hreflang="en"><code>~/.claude/projects/</code></a>. O Codex também tem <a href="https://learn.chatgpt.com/docs/customization/memories" hreflang="en">memórias</a>, desligadas por padrão, em <code>~/.codex</code>. As duas ficam na sua pasta pessoal, longe do projeto, e nenhum cliente lê as do outro. Conte com elas como uma comodidade, e ponha em outro lugar o que outro agente vai precisar:</p>
+    <div class="scroll wide" role="region" aria-label="Onde fica cada tipo de conhecimento" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">O que é</th><th scope="col">Onde fica</th><th scope="col">Por que ali</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Uma regra que vale sempre</th><td><code>AGENTS.md</code></td><td>Você paga por ela em toda sessão: poucas e curtas</td></tr>
+          <tr><th scope="row">Como algo funciona, ou por que foi escolhido</th><td>Uma página: <code>docs/</code> ou uma wiki</td><td>Só é lida quando importa</td></tr>
+          <tr><th scope="row">Em que ponto está uma tarefa</th><td>Na tarefa, ou em <a href="{{page:handoff}}">uma nota de passagem</a></td><td>Amanhã já é mentira</td></tr>
+          <tr><th scope="row">Uma senha ou um token</th><td>Em nenhum deles</td><td>Tudo isso é lido, copiado e enviado a um modelo</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Onde um arquivo no Git deixa de bastar</h2>
+  <div>
+    <p>Com um agente por vez, <code>docs/</code> basta, e é revisado junto com o código. Com vários ao mesmo tempo, cada um trabalha no seu worktree, e uma nota só chega aos outros depois de um commit, um merge e um pull. Aqui o claude-web escreve em um worktree e o codex-api procura em outro:</p>
+    {{run:worktrees}}
+    <p>Zero linhas. Para o que muda junto com o código, está certo. Para “o banco de homologação é recriado toda noite”, não: os outros precisam disso nos próximos cinco minutos. Aí as notas têm que ficar fora das branches: uma pasta compartilhada, um servidor MCP de memória, uma wiki. Com a do feedme:</p>
+    {{run:shared}}
+    <p>Uma pasta compartilhada também faz isso. O que falta nela é uma resposta para <a href="{{page:wiki}}">dois agentes que mudam a mesma nota</a>.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Antes de incluir uma ferramenta</h2>
+  <div>
+    <ul>
+      <li><strong>Um agente, uma máquina:</strong> <code>AGENTS.md</code> e uma linha em <code>CLAUDE.md</code>. Pare por aí.</li>
+      <li><strong>Dois clientes, um de cada vez:</strong> acrescente <code>docs/</code>, e peça em <code>AGENTS.md</code> que procurem ali primeiro.</li>
+      <li><strong>Vários ao mesmo tempo, ou em mais de uma máquina:</strong> notas fora das branches começam a compensar.</li>
+    </ul>
+    <p>Nada disso faz os agentes escreverem. Peça em <code>AGENTS.md</code>, e diga quando: “antes de terminar, escreva o que surpreendeu você”. <a href="{{page:skills}}">A nossa skill para a wiki</a> é uma versão mais longa desse pedido, para ler ou copiar. Se você quiser mesmo um servidor, veja <a href="{{page:mcp}}">como ligar os três clientes a ele</a>.</p>
+  </div>
+</section>

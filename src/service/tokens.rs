@@ -185,6 +185,15 @@ pub fn list(
     })
 }
 
+/// One token of an agent, revoked or not.
+pub fn get(app: &App, actor: &Actor, slug: &str, agent: &str, token_id: &str) -> Result<Token> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Admin)?;
+        let agent = agents::find(connection, &access, agent)?;
+        find(connection, &agent, token_id)
+    })
+}
+
 /// Every token that works in the workspace, newest first.
 pub fn list_working(app: &App, actor: &Actor, slug: &str) -> Result<Vec<Token>> {
     app.read(|connection| {
