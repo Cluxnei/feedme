@@ -2708,6 +2708,15 @@ id = "Permintaan tidak valid"
 en = "Check the address, or go back and try again."
 id = "Periksa alamatnya, atau kembali dan coba lagi."
 
+[error.workspace_not_available]
+# Title of a page: this one workspace does not open now. The others do.
+en = "This workspace is not available now"
+id = "Ruang kerja ini sedang tidak tersedia"
+
+[error.what_is_in_it_is_not_lost]
+en = "What is in it is not lost. Try again in a minute. If it goes on, tell whoever runs this server."
+id = "Isinya tidak hilang. Coba lagi dalam satu menit. Jika masalah berlanjut, beri tahu pengelola server ini."
+
 [error.go_to_start_page]
 en = "Go to the start page"
 id = "Ke halaman awal"
@@ -4020,7 +4029,8 @@ id = "lebih dari 7\u00a0hari"
 # What the database is doing: for whoever runs the server, who may know SQL. Few people see it.
 
 [database.database]
-# The page “Database” of the administration, and the tab that leads to it. The database is SQLite: one file.
+# The page “Database” of the administration, and the tab that leads to it. The database is SQLite: a file for the
+# instance and one for each workspace.
 en = "Database"
 id = "Database"
 
@@ -4116,8 +4126,8 @@ en = "{size} are kept for what comes next. A VACUUM gives them back to the disk.
 id = "{size} disimpan untuk data berikutnya. VACUUM mengembalikannya ke disk."
 
 [database.the_file]
-# Heading: the file of the database.
-en = "The file"
+# Heading: the files of the database. One is of the whole instance, and each workspace has its own.
+en = "The files"
 id = "File"
 
 [database.size]

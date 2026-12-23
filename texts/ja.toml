@@ -2713,6 +2713,15 @@ ja = "無効なリクエストです"
 en = "Check the address, or go back and try again."
 ja = "アドレスを確認するか、前のページに戻ってもう一度お試しください。"
 
+[error.workspace_not_available]
+# Title of a page: this one workspace does not open now. The others do.
+en = "This workspace is not available now"
+ja = "このワークスペースは現在利用できません"
+
+[error.what_is_in_it_is_not_lost]
+en = "What is in it is not lost. Try again in a minute. If it goes on, tell whoever runs this server."
+ja = "中の内容は失われていません。1分後にもう一度お試しください。解決しない場合は、このサーバーの運営者に知らせてください。"
+
 [error.go_to_start_page]
 en = "Go to the start page"
 ja = "トップページへ移動"
@@ -4025,7 +4034,8 @@ ja = "7日超"
 # What the database is doing: for whoever runs the server, who may know SQL. Few people see it.
 
 [database.database]
-# The page “Database” of the administration, and the tab that leads to it. The database is SQLite: one file.
+# The page “Database” of the administration, and the tab that leads to it. The database is SQLite: a file for the
+# instance and one for each workspace.
 en = "Database"
 ja = "データベース"
 
@@ -4121,8 +4131,8 @@ en = "{size} are kept for what comes next. A VACUUM gives them back to the disk.
 ja = "{size}が次の書き込み用に確保されています。VACUUMを実行すると、ディスクに返却されます。"
 
 [database.the_file]
-# Heading: the file of the database.
-en = "The file"
+# Heading: the files of the database. One is of the whole instance, and each workspace has its own.
+en = "The files"
 ja = "ファイル"
 
 [database.size]
