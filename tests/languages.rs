@@ -216,11 +216,21 @@ async fn a_fragment_keeps_the_language_of_its_page() {
     for (code, words) in [
         (
             "en",
-            ["now", "{count}\u{a0}min ago", "{count}\u{a0}h ago", "{count}\u{a0}d ago"],
+            [
+                "now",
+                "{count}\u{a0}min ago",
+                "{count}\u{a0}h ago",
+                "{count}\u{a0}d ago",
+            ],
         ),
         (
             "pt-BR",
-            ["agora", "há {count}\u{a0}min", "há {count}\u{a0}h", "há {count}\u{a0}d"],
+            [
+                "agora",
+                "há {count}\u{a0}min",
+                "há {count}\u{a0}h",
+                "há {count}\u{a0}d",
+            ],
         ),
     ] {
         // Which plural each number takes, and then the forms of each unit.
