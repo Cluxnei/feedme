@@ -253,7 +253,11 @@ pub fn run(command: Command, client: &Client, output: Output) -> Result<()> {
                 "position": position,
                 "card": card,
             });
-            client.send(Method::POST, &["pages"], new)?
+            let page = client.send(Method::POST, &["pages"], new)?;
+            if let Some(card) = &card {
+                output.note(&format!("linked to {card}"));
+            }
+            page
         }
         Command::Edit {
             page,

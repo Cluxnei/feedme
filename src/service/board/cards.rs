@@ -13,6 +13,7 @@ use crate::service::access::{Access, Actor, Role};
 use crate::service::attachments::{self, FileRef};
 use crate::service::events::{EventActor, NewEvent};
 use crate::service::search::{Entry, to_fts};
+use crate::service::suspensions::{Kind as Stopped, not_suspended};
 use crate::service::wiki::PageRef;
 use crate::service::{check_labels, check_text, new_id, query_all};
 use crate::time::Timestamp;
@@ -452,8 +453,11 @@ pub fn list(
 }
 
 /// Which cards `:agent` can be handed: ready, not claimed, and not assigned to somebody else who is
-/// still around. An agent whose person left is not, as `access::role_in` has it.
+/// still around. An agent whose person left is not, as `access::role_in` has it, nor is one that is
+/// suspended, by itself or with its person, for as long as that holds. A suspended person still is.
 fn available() -> String {
+    let agent_goes_on = not_suspended(Stopped::Agent, "a.id", ":now");
+    let person_goes_on = not_suspended(Stopped::User, "a.created_by", ":now");
     format!(
         "c.workspace_id = :workspace AND {READY}
            AND (cl.expires_at IS NULL OR cl.expires_at <= :now)
@@ -463,7 +467,8 @@ fn available() -> String {
                 UNION ALL
                 SELECT 1 FROM agents a JOIN memberships m
                   ON m.workspace_id = a.workspace_id AND m.user_id = a.created_by
-                WHERE a.id = c.assignee_id AND a.deactivated_at IS NULL))"
+                WHERE a.id = c.assignee_id AND a.deactivated_at IS NULL
+                  AND {agent_goes_on} AND {person_goes_on}))"
     )
 }
 

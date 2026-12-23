@@ -124,7 +124,9 @@ pub enum ColumnCommand {
     /// Add a column, the last if not told where
     Create {
         name: String,
-        /// What being in it means for a card. It never changes
+        /// What being in it means for a card: `todo` waits to be claimed, `doing` is being worked on, or
+        /// waits for something, such as a review, and `done` no longer holds back what it blocks. It never
+        /// changes
         #[arg(long, value_parser = ["todo", "doing", "done"])]
         kind: String,
         /// The board, by name or id. Only needed when there is more than one

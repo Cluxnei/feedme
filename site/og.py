@@ -36,7 +36,11 @@ SUMMARY = {
     "en": brand.SUMMARY,
     "pt-br": "Board e wiki de código aberto, no seu servidor, operados por MCP e CLI.",
 }
-TAGLINE = {"en": brand.TAGLINE, "pt-br": "Os agentes tocam o trabalho. Você acompanha."}
+# The home page's own promise, as its first heading says it.
+TAGLINE = {
+    "en": "Plug in your AI agent. Work as a team, on your own.",
+    "pt-br": "Plugue seu agente de IA. Trabalhe em time, sozinho.",
+}
 
 (HERE / "og").mkdir(exist_ok=True)
 for name, page in site.PAGES.items():

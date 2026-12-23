@@ -1,0 +1,31 @@
+# Lists a released version in the MCP Registry, with server.json. By hand, after the release: what is published there
+# cannot be changed. docs/operations.md, "Releasing".
+name: MCP Registry
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A released version, like 1.2.3
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: mcp-registry
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write # The registry knows the repository by it.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/mcp-registry.sh "$VERSION" --publish
+        env:
+          VERSION: ${{ inputs.version }}

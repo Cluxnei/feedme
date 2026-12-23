@@ -1,0 +1,65 @@
+  <p>Claude Code hits its limit, crashes or fills its context, and the work is half done. Codex can go on from there, but it sees the files and not the conversation. What has to cross over is small: where the work stands, and what was decided out loud.</p>
+  <p class="checked">Checked on 22 December 2026 with Claude Code 2.1.356 and Codex CLI 0.179.0. The outputs were printed by git, by the script on this page and by feedme 1.0.0. We didn’t run a whole handover between two paid accounts.</p>
+</div>
+
+<section class="wrap part">
+  <h2>What crosses over by itself</h2>
+  <div>
+    <div class="scroll" role="region" aria-label="What the next agent finds" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">In the same folder</th><th scope="col">Does Codex get it?</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Edited files, committed or not</th><td>Yes, they’re on disk</td></tr>
+          <tr><th scope="row"><code>AGENTS.md</code></th><td>Yes, at the start of every session</td></tr>
+          <tr><th scope="row"><code>CLAUDE.md</code></th><td>Not by default. <a href="{{page:memory}}">One line fixes it</a></td></tr>
+          <tr><th scope="row">The conversation, and what you said in it</th><td>No. Claude Code keeps it in <a href="https://code.claude.com/docs/en/sessions">files of its own</a>, under <code>~/.claude/projects/</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>If you’re staying with Claude Code, you may need none of this: <code>claude --continue</code> reopens the last conversation in that folder.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Let a script write the facts</h2>
+  <div>
+    <p>An agent that writes its own summary can say that the tests pass when they don’t. Git and the tests can’t. So let a script take the facts, and leave to the agent only what it alone knows:</p>
+    {{file:handoff/en.sh}}
+    <p>Here it is in a small repository where an agent stopped halfway:</p>
+    {{run:facts}}
+    <p>It works after a crash too, since it asks nothing of the agent that left. If that agent can still answer, have it fill in the last part. If it can’t, you fill it in: two lines from you are worth more than a long transcript.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Write down what the code can’t say</h2>
+  <div>
+    <p>“Next step” saves some minutes. “Decided, and why” saves the work. Say the export must leave out cancelled invoices, and you said so in the chat. No test covers it. The next agent reads the code, finishes the loop, sees the tests pass and exports them all.</p>
+    <ul>
+      <li><strong>Decisions made in conversation</strong>, with the reason. Without it, the next agent may undo one to tidy up.</li>
+      <li><strong>What was tried and dropped.</strong> A diff shows what stayed, never what failed.</li>
+      <li><strong>How to know it’s done.</strong> A command that passes is better than a description.</li>
+    </ul>
+    <p>Then start the next agent in the same folder and tell it where to look, because neither client reads <code>HANDOFF.md</code> by itself:</p>
+    <pre>codex "Read HANDOFF.md, check it against git diff, run the tests, then go on from the next step."</pre>
+    <p>“Check it” matters. A note is true at the moment it was written, and someone may have touched the code since. Delete the file when the work is done, or the next session will believe it.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Make sure the first one stays stopped</h2>
+  <div>
+    <p>After a usage limit, an open Claude Code session <a href="https://code.claude.com/docs/en/interactive-mode#wait-for-a-usage-limit-to-reset">waits and continues by itself</a> when the limit resets. This is on by default for people signed in with a subscription. If Codex took over in the meantime, you now have two agents editing the same files.</p>
+    <p>Before you hand over, press <kbd>Esc</kbd> at the empty prompt to cancel the wait, or close the session. To turn it off for good, set <code>autoContinueAtUsageLimit</code> to <code>false</code> in Claude Code’s settings.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>When nobody is there to hand over</h2>
+  <div>
+    <p>All of this supposes that you notice. With agents that run while you’re away, the task itself has to carry the note, and holding it has to end by itself. That is what we built feedme for. claude-web takes a card for one minute, leaves a comment and goes silent. codex-api picks it up:</p>
+    {{run:handoff}}
+    <p>The last line is the part a file can’t do: when the first agent wakes up and tries to renew, it’s refused, and knows to stop. It only works if agents comment as they go, not at the end, because a crash gives no warning. Say so in their instructions, or install <a href="{{page:skills}}">the skill that does</a>.</p>
+    <p>The card carries words, not files. Both agents still need the same branch, so commit and push work in progress. More on this in <a href="{{page:parallel}}">running agents in parallel</a>.</p>
+  </div>
+</section>

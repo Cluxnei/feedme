@@ -100,3 +100,8 @@ fn explain(error: crate::Error) -> anyhow::Error {
         other => other.into(),
     }
 }
+
+/// Every command and argument there is, for the tests that must cover all of them.
+pub fn command() -> clap::Command {
+    Cli::command()
+}

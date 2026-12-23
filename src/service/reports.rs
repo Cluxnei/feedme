@@ -32,6 +32,8 @@ pub enum What {
     Card,
     Comment,
     Page,
+    /// An attached file.
+    File,
     Workspace,
 }
 
@@ -41,6 +43,7 @@ impl What {
             Self::Card => "card",
             Self::Comment => "comment",
             Self::Page => "page",
+            Self::File => "file",
             Self::Workspace => "workspace",
         }
     }
@@ -51,7 +54,7 @@ impl What {
 pub struct NewReport {
     #[serde(rename = "type")]
     pub what: What,
-    /// A card's key, a comment's id, or a page's slug. Nothing for the workspace.
+    /// A card's key, a comment's or a file's id, or a page's slug. Nothing for the workspace.
     pub id: Option<String>,
     pub reason: String,
 }
@@ -69,7 +72,7 @@ pub struct Summary {
     pub id: String,
     pub reference: String,
     pub workspace: String,
-    /// `card`, `comment`, `page` or `workspace`.
+    /// `card`, `comment`, `page`, `file` or `workspace`.
     pub what: String,
     pub reporter: Subject,
     pub author: Option<Subject>,
@@ -83,10 +86,24 @@ pub struct Summary {
 pub struct Report {
     #[serde(flatten)]
     pub summary: Summary,
-    /// What was reported, as it was then. For a comment, the title is its card's. Both are empty once
-    /// the copy was dropped.
+    /// What was reported, as it was then. For a comment, the title is its card's; for a file, its name.
+    /// Both are empty once the copy was dropped.
     pub title: String,
     pub body: String,
+    /// What a file was, in place of a body.
+    pub file: Option<FileFacts>,
+}
+
+/// All that a report has of a file besides its name. Its bytes are never copied, and nothing here leads
+/// to them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileFacts {
+    /// Told from its bytes.
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub size: i64,
+    /// Of the file as it was kept, which for a photo is without its metadata.
+    pub sha256: String,
 }
 
 fn reference(id: &str) -> String {
@@ -200,11 +217,18 @@ fn copy(connection: &Connection, access: &Access, what: What, id: Option<&str>) 
              WHERE n.workspace_id = ?1 AND n.name = ?2",
             "page",
         ),
+        // The columns of `FileFacts`, which `find` reads back.
+        What::File => (
+            "SELECT id, name, json_object('type', type, 'size', size, 'sha256', sha256),
+                    author_kind, author_id
+             FROM attachments WHERE workspace_id = ?1 AND id = ?2",
+            "attachment",
+        ),
     };
     let id = id.ok_or_else(|| {
         Error::invalid(
             "id",
-            "say which: a card's key, a comment's id or a page's slug",
+            "say which: a card's key, a comment's or a file's id, or a page's slug",
         )
     })?;
     connection
@@ -342,11 +366,15 @@ fn find(connection: &Connection, id: &str) -> Result<(Report, Subject)> {
                     id: row.get(15)?,
                     name: summary.workspace.clone(),
                 };
-                let report = Report {
+                let mut report = Report {
                     summary,
                     title: row.get(13)?,
                     body: row.get(14)?,
+                    file: None,
                 };
+                if report.summary.what == What::File.as_str() {
+                    report.file = serde_json::from_str(&std::mem::take(&mut report.body)).ok();
+                }
                 Ok((report, workspace))
             },
         )

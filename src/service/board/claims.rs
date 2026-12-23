@@ -271,6 +271,24 @@ pub(super) fn end(tx: &WriteTx, access: &Access, card: &Card, record: bool) -> R
     Ok(())
 }
 
+fn keys_held(connection: &Connection, access: &Access, agent_id: &str) -> Result<Vec<String>> {
+    query_all(
+        connection,
+        "SELECT c.key FROM card_claims cl JOIN cards c ON c.id = cl.card_id
+         WHERE c.workspace_id = ?1 AND cl.agent_id = ?2 AND cl.expires_at > ?3 ORDER BY c.id",
+        (&access.workspace.id, agent_id, Timestamp::now()),
+        |row| row.get(0),
+    )
+}
+
+/// The keys of the cards that an agent of the workspace, by its id, is working on.
+pub fn cards_held(app: &App, actor: &Actor, slug: &str, agent_id: &str) -> Result<Vec<String>> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        keys_held(connection, &access, agent_id)
+    })
+}
+
 /// Lets go of every card that an agent of the workspace holds, as the actor of `access`, and returns their
 /// keys.
 pub(in crate::service) fn release_all(
@@ -278,13 +296,7 @@ pub(in crate::service) fn release_all(
     access: &Access,
     agent_id: &str,
 ) -> Result<Vec<String>> {
-    let held: Vec<String> = query_all(
-        tx,
-        "SELECT c.key FROM card_claims cl JOIN cards c ON c.id = cl.card_id
-         WHERE c.workspace_id = ?1 AND cl.agent_id = ?2 AND cl.expires_at > ?3 ORDER BY c.id",
-        (&access.workspace.id, agent_id, Timestamp::now()),
-        |row| row.get(0),
-    )?;
+    let held = keys_held(tx, access, agent_id)?;
     for key in &held {
         let card = cards::find(tx, access, key)?;
         end(tx, access, &card, true)?;

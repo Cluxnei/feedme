@@ -14,8 +14,9 @@ use super::activity::role_label;
 use super::{CsrfForm, Cx, WebResult};
 use crate::http::{is_loopback, own_address};
 use crate::service::connect::{self, Progress, Setup, Start};
+use crate::service::suspensions::Refusal;
 use crate::ui::connect::{Access, connected, waiting, ways};
-use crate::ui::form::{Form, field, form, name_input, panel, submit};
+use crate::ui::form::{Form, field, focused_note, form, name_input, panel, submit};
 use crate::ui::shell::{Nav, page_header_with};
 use crate::ui::{Who, avatar, live_region, tag};
 use crate::{App, Error, Language};
@@ -128,6 +129,12 @@ fn explain(lang: Language, error: &Error) -> Option<String> {
                 "Já existe ou existiu um agente com esse nome. Escolha outro, ou gere um token novo para ele em Agentes.",
             )
             .into(),
+        Error::Suspending(Refusal::AgentSuspended) => lang
+            .pick(
+                "That agent is suspended by whoever runs this server, and cannot connect until that ends. Choose another name.",
+                "Esse agente está suspenso por quem administra este servidor, e não consegue se conectar enquanto isso durar. Escolha outro nome.",
+            )
+            .into(),
         Error::RateLimited { retry_after } => {
             let minutes = retry_after.div_ceil(60);
             match lang {
@@ -191,10 +198,10 @@ fn set_up(cx: &Cx, setup: &Setup, url: &str) -> Html {
                     None,
                     html! {
                         p.row { (avatar(lang, Who::Agent(&agent.name))) strong { (agent.name) } (tag(role_label(lang, agent.role.as_str()))) }
-                        p.hint { (lang.pick(
-                            "The token is shown only now. If you leave this page before using it, you get another and this one is revoked.",
-                            "O token só aparece agora. Se você sair desta página antes de usá-lo, vai receber outro, e este será revogado.",
-                        )) }
+                        (focused_note(lang.pick(
+                            html! { "The token of " (agent.name) " is ready, in step 2. It is shown only now: if you leave this page before using it, you get another and this one is revoked." },
+                            html! { "O token de " (agent.name) " está pronto, no passo 2. Ele só aparece agora: se você sair desta página antes de usá-lo, vai receber outro, e este será revogado." },
+                        )))
                     },
                 ))
                 (panel(lang.pick("2. Connect it", "2. Conecte"), None, ways(lang, &access)))
@@ -307,15 +314,15 @@ async fn page(
                 None,
                 html! {
                     p { (lang.pick(
-                        html! { strong { (agent.name) } " has a token that it has not used, and that cannot be shown again. A new one revokes it." },
-                        html! { strong { (agent.name) } " tem um token que ainda não usou, e que não dá para mostrar de novo. Um novo revoga esse." },
+                        html! { strong { (agent.name) } " has a token that it has not used yet. If you have already set it up, start the agent and ask it something: its first call shows below. If you no longer have the token, get another, which revokes this one." },
+                        html! { strong { (agent.name) } " tem um token que ainda não usou. Se você já o configurou, abra o agente e peça algo a ele: a primeira chamada aparece abaixo. Se não tem mais o token, gere outro, que revoga esse." },
                     )) }
                     (form(
                         &Form { to: &path(cx, &agent.id), csrf: &cx.session.csrf, error: message.filter(|_| typed.is_none()) },
                         html! {
                             input type="hidden" name="agent" value=(agent.id);
                             input type="hidden" name="token" value=(token.id);
-                            (submit("again", lang.pick("New token", "Novo token"), true))
+                            (submit("again", lang.pick("New token", "Novo token"), false))
                         },
                     ))
                 },
@@ -331,6 +338,20 @@ async fn page(
             first_call_title(lang),
             None,
             connected(lang, &agent.name, agent.last_seen_at, &cx.path("board")),
+        ),
+        Progress::Suspended { agent } => panel(
+            lang.pick(
+                "It cannot connect now",
+                "Ele não consegue se conectar agora",
+            ),
+            None,
+            html! {
+                p.row { (avatar(lang, Who::Agent(&agent.name))) strong { (agent.name) } }
+                p { (lang.pick(
+                    "This agent is suspended by whoever runs this server. No token or code works for it until that ends, so there is none to give it here.",
+                    "Este agente está suspenso por quem administra este servidor. Nenhum token ou código funciona para ele enquanto isso durar, por isso não há o que passar a ele aqui.",
+                )) }
+            },
         ),
     };
     Ok(whole(cx, content))

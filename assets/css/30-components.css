@@ -43,7 +43,7 @@
 .links a { min-width: 0; overflow-wrap: anywhere; }
 
 .empty { max-width: 380px; margin: 0 auto; padding: 40px 16px; color: var(--muted); text-align: center; text-wrap: balance; }
-.empty-title { margin-bottom: 4px; color: var(--text); font-weight: 600; }
+.empty-title, .empty h1 { margin-bottom: 4px; color: var(--text); font-weight: 600; }
 
 .activity-list { max-width: 760px; }
 .activity { display: flex; align-items: flex-start; gap: 8px; padding: 7px 4px; border-bottom: 1px solid var(--line); }
@@ -76,6 +76,7 @@
 .error:focus-visible { outline: none; }
 
 /* Forms: ui/form.rs */
+.note { padding: 6px 8px; border: 1px solid var(--edge); border-radius: 4px; background: var(--surface); text-wrap: pretty; }
 .panel { max-width: 640px; padding: 16px 0; border-top: 1px solid var(--line); }
 .panel > h2 { margin-bottom: 4px; }
 .panel > h2 ~ * { margin-top: 10px; }
@@ -99,6 +100,7 @@
 
 .facts { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; }
 .admin { max-width: 672px; margin: 0 auto; padding: 20px 16px 48px; }
+.admin .page-header { flex-wrap: wrap; gap: 4px; }
 .admin h1 { margin-right: auto; overflow-wrap: anywhere; }
 .admin .items p { overflow-wrap: anywhere; }
 /* Wider than the rest of its page, and scrolls by itself on a narrow screen. */
@@ -115,7 +117,8 @@
 /* The agents of a workspace: web/agents.rs */
 .agents { max-width: 760px; }
 .agents .form { margin-top: 6px; padding-left: 26px; }
-.agents code, .hint code, .wait + details code { overflow-wrap: anywhere; }
+.agents .note, .error + .note { margin-top: 8px; }
+.agents code, .facts code, .hint code, .wait + details code { overflow-wrap: anywhere; }
 .hint .whole { white-space: nowrap; }
 
 /* Connecting an agent: ui/connect.rs */
