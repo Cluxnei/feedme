@@ -7,7 +7,7 @@ use super::usage::size;
 use super::{Sample, relative_time};
 use crate::Language;
 use crate::db::watch::{BOUNDS, Spread, Statement};
-use crate::service::database::{File, Report, Table, Warning, nine_in_ten};
+use crate::service::database::{Facts, File, Report, Table, Warning, nine_in_ten};
 use crate::texts::{say, say_html};
 use crate::time::Timestamp;
 
@@ -306,6 +306,26 @@ pub fn samples(lang: Language) -> Vec<Sample> {
             before_ns: 3_100_000,
         },
     ];
+    report.files = vec![File {
+        facts: Facts {
+            bytes: 52_428_800,
+            log_bytes: 4_194_304,
+            a_day: Some(1_258_291),
+            ..Facts::default()
+        },
+        ..File::default()
+    }];
+    let mut statement = Statement::new("SELECT id FROM cards WHERE column_id = ?1");
+    statement.rows = 60_200;
+    statement.time = Spread {
+        count: 1_204,
+        total_ns: 2_408_000_000,
+        worst_ns: 38_000_000,
+        times: [0, 1_100, 100, 4, 0, 0],
+        worst_in: Some("GET /w/{ws}/board".into()),
+    };
+    report.statements = vec![statement];
+    report.statement_count = report.statements.len();
     vec![(say!(lang, database::database), database(lang, &report))]
 }
 

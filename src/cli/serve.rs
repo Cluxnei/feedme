@@ -11,7 +11,7 @@ use crate::os::Stops;
 use crate::service::attachments::cleaning;
 use crate::service::board::{claims, mentions};
 use crate::service::usage::{self, Limits};
-use crate::service::{database, reports};
+use crate::service::{database, overview, reports};
 use crate::{App, Config, http};
 
 #[derive(clap::Args)]
@@ -59,6 +59,13 @@ pub struct Args {
     /// Where who is suspended can appeal: an email address, a link, or a few words. They are shown it
     #[arg(long, env = "FEEDME_CONTACT")]
     contact: Option<String>,
+    /// Count how agents use this instance, for its admins to see at /admin/overview
+    ///
+    /// Counts only, never what was asked for or written. They stay in this instance's own database: feedme
+    /// sends nothing to its makers or to anybody else
+    #[arg(long, env = "FEEDME_OVERVIEW", value_name = "BOOL", default_value_t = true,
+          action = clap::ArgAction::Set, value_parser = BoolishValueParser::new())]
+    overview: bool,
     #[command(flatten)]
     limits: LimitArgs,
 }
@@ -107,6 +114,7 @@ pub fn run(args: Args) -> anyhow::Result<()> {
             workspace_writes: args.limits.limit_workspace_writes,
             refused: args.limits.limit_refused,
         },
+        overview: args.overview,
         ..Config::new(database)
     })
     .map_err(super::explain)?;
@@ -124,6 +132,7 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
     if app.watches().settings().on {
         tokio::spawn(watch_database(app.clone()));
     }
+    tokio::spawn(keep_overview(app.clone()));
     // Its own thread, which a server that stops does not wait for.
     let old_texts = app.clone();
     std::thread::spawn(move || {
@@ -153,10 +162,42 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
     if let Err(error) = operation::scope(COUNTS, counted.call(usage::flush)).await {
         tracing::warn!("cannot keep the usage counts: {error}");
     }
+    if let Err(error) = operation::scope(CALLS, counted.call(overview::flush)).await {
+        tracing::warn!("cannot keep the counts of calls: {error}");
+    }
     Ok(())
 }
 
+/// Writes down the calls every minute, and counts what is new in the events every ten.
+async fn keep_overview(app: App) {
+    let mut interval = tokio::time::interval(Duration::from_secs(60));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut turn = 0u64;
+    loop {
+        interval.tick().await;
+        if let Err(error) = operation::scope(CALLS, app.call(overview::flush)).await {
+            tracing::warn!("cannot keep the counts of calls: {error}");
+        }
+        if turn.is_multiple_of(10) {
+            let counted = app.call(|app| {
+                let stop = app.shutdown_signal();
+                overview::tally(app, || {
+                    // The first time there may be years of events: the requests come first.
+                    std::thread::sleep(Duration::from_millis(50));
+                    !*stop.borrow()
+                })?;
+                overview::tidy(app)
+            });
+            if let Err(error) = operation::scope(job("overview"), counted).await {
+                tracing::warn!("cannot count what the agents did: {error}");
+            }
+        }
+        turn += 1;
+    }
+}
+
 const COUNTS: Option<Operation> = job("usage counts");
+const CALLS: Option<Operation> = job("counts of calls");
 
 const fn job(name: &'static str) -> Option<Operation> {
     Some(Operation::job(name))

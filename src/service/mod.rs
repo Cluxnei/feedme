@@ -12,6 +12,7 @@ pub mod connect;
 pub mod database;
 pub mod events;
 pub mod members;
+pub mod overview;
 pub mod reports;
 pub mod search;
 pub mod suspensions;

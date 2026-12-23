@@ -187,3 +187,22 @@
 .swatch.muted { --color: var(--muted); }
 .swatch.accent { --color: var(--accent); }
 .swatch.ok { --color: var(--ok); }
+
+/* How the instance is used: ui/overview.rs */
+.usage .change { display: block; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.usage td.number { white-space: nowrap; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px 24px; margin: 14px 0; }
+.days figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; margin-bottom: 4px; font-size: 13px; }
+.days figcaption span { color: var(--muted); }
+.days svg { display: block; width: 100%; height: 48px; border-bottom: 1px solid var(--edge); fill: var(--muted); }
+.days .hit { fill: transparent; }
+.days g:hover .hit { fill: var(--hover); }
+.days { margin: 0; }
+.overview .panel { max-width: none; margin-top: 20px; }
+.overview .usage th:first-child { min-width: min(230px, 46vw); overflow-wrap: break-word; }
+.overview .usage th .row { flex-wrap: nowrap; align-items: baseline; }
+/* So that two tables of the same, one under the other, line up. */
+.overview .usage th.number { width: 92px; min-width: 76px; }
+.names { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 8px; }
+.overview h3 { margin: 16px 0 4px; font-size: 13px; }
+.overview details { margin-top: 8px; }

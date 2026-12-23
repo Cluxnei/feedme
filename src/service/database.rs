@@ -61,7 +61,7 @@ pub struct Table {
     pub bytes: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct File {
     pub name: String,
     pub facts: Facts,

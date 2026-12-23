@@ -16,6 +16,7 @@
 | `--watch-database` | `FEEDME_WATCH_DATABASE` | `true` | Count what the database does, for [`/admin/database`](operations.md#what-the-database-is-doing). In memory: some hundred KB, and well under 2% of a request |
 | `--slow-query-ms` | `FEEDME_SLOW_QUERY_MS` | `200` | Log a statement that takes this many milliseconds, with what asked for it and none of its values, at most once a minute each. `0` logs none |
 | `--storage` … | `FEEDME_STORAGE` … | `dir` | [Where files are](#where-files-are) |
+| `--overview` | `FEEDME_OVERVIEW` | `true` | Count [how agents use the instance](operations.md#how-the-instance-is-used), for its admins, in its own database. feedme never sends any of it anywhere. `false` counts nothing, and what was counted is deleted as it gets old. The counts of [who uses it how much](moderation.md#seeing-it) go on: the limits need them |
 | | `RUST_LOG` | `info` | Log filter |
 
 The page that connects an agent writes this instance's address into its commands. It is the `Host` that the browser

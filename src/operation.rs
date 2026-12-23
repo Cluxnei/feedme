@@ -19,6 +19,8 @@ use crate::{cli, mcp};
 
 /// The header in which the command line says which of its commands is asking.
 pub const COMMAND_HEADER: &str = "feedme-command";
+/// Beside it, on every request of a run of the command but the first, so that it is counted once.
+pub const AGAIN_HEADER: &str = "feedme-command-again";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "lowercase")]

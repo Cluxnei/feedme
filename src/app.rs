@@ -9,6 +9,7 @@ use crate::db::watch::{Settings, Watches};
 use crate::db::{Db, WriteTx};
 use crate::mcp::upload::Addresses;
 use crate::service::database;
+use crate::service::overview::Counting;
 use crate::service::throttle::Throttle;
 use crate::service::usage::{Limits, Usage};
 use crate::store::{StorageConfig, Store};
@@ -39,6 +40,8 @@ pub struct Config {
     pub limits: Limits,
     /// Whether what the database does is counted, and what the log is told of.
     pub watch: Settings,
+    /// Count how agents use the instance, for its admins (`service::overview`). It stays in the database.
+    pub overview: bool,
 }
 
 impl Config {
@@ -56,6 +59,7 @@ impl Config {
             contact: None,
             limits: Limits::default(),
             watch: Settings::default(),
+            overview: true,
         }
     }
 }
@@ -87,6 +91,7 @@ struct Inner {
     upload_addresses: Addresses,
     usage: Usage,
     watches: Watches,
+    counting: Counting,
     /// Of the tokens that a person asks for, by their id.
     token_throttle: Throttle,
     /// Of the one-time codes that an address tries.
@@ -103,6 +108,7 @@ impl App {
             db: Db::open(&config.database, watches.file(database::FILE))?,
             watches,
             usage: Usage::new(config.limits),
+            counting: Counting::new(config.overview),
             config,
             changes: broadcast::Sender::new(256),
             shutdown: watch::Sender::new(false),
@@ -217,6 +223,10 @@ impl App {
 
     pub(crate) fn usage(&self) -> &Usage {
         &self.0.usage
+    }
+
+    pub(crate) fn counting(&self) -> &Counting {
+        &self.0.counting
     }
 
     pub(crate) fn login_throttle(&self) -> &Throttle {

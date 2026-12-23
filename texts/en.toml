@@ -2143,6 +2143,406 @@ note = "A tab: only workspaces."
 en = "Workspaces"
 
 
+[overview]
+note = "/admin/overview: how agents use the whole server, in numbers, for its admins. Few people see it."
+
+[overview.overview]
+note = "Title and tab: how the whole server is used."
+en = "Overview"
+
+[overview.counts_only]
+note = "At the top of the page."
+en = "Counts only, never what was asked for or written. They stay in this instance: {product} sends nothing to anybody."
+
+[overview.days]
+note = "A period to choose, in a tab."
+en.one = "{count} day"
+en.other = "{count} days"
+
+[overview.how_to_read]
+note = "Explains the small text under each number: “+12%”, or “3 before”."
+en = "Below each number is its change against the same time before: in percent, or as it was then if there were few."
+
+[overview.calls_since]
+note = "{date} is a day."
+en = "Calls are counted since {date}."
+
+[overview.active_since]
+note = "{date} is a day."
+en = "Who is active is counted since {date}."
+
+[overview.cards_since]
+note = "{date} is a day."
+en = "Cards are counted since {date}."
+
+[overview.counting_is_off]
+note = "FEEDME_OVERVIEW is the setting that turned it off."
+en = "This instance counts nothing any more (`FEEDME_OVERVIEW`). What was counted is deleted as it gets old."
+
+[overview.past_still_counted]
+en.one = "Past work is still being counted, in {count} workspace."
+en.other = "Past work is still being counted, in {count} workspaces."
+
+[overview.percent]
+note = "A change against the period before. {number} has its sign: +12, -7."
+en = "{number}%"
+
+[overview.the_same]
+note = "In the place of a change in percent: there was none."
+en = "the same"
+
+[overview.before]
+note = "Under a number: how many there were in the period before."
+en.one = "{count} before"
+en.other = "{count} before"
+
+[overview.needs_attention]
+note = "Heading: what an admin should look at first."
+en = "Needs attention"
+
+[overview.all_is_well]
+en = "All is well"
+
+[overview.nothing_needs_attention]
+note = "Under “All is well”."
+en = "No errors that grew, no agent stuck on a refusal, no workspace near its limits."
+
+[overview.failed_times]
+note = "{operation} is the name of a tool, a command or a route."
+en.one = "<code>{operation}</code> failed {count} time."
+en.other = "<code>{operation}</code> failed {count} times."
+
+[overview.error_is_ours]
+note = "{reason} is the error's code."
+en = "The error is of {product} or of its storage: <code>{reason}</code>. The server's log says more."
+
+[overview.times_before]
+note = "After one of the sentences above it: how often in the period before."
+en.one = "{count} time in the period before."
+en.other = "{count} times in the period before."
+
+[overview.refused_times]
+note = "{operation} is the name of a tool, a command or a route, {reason} an error's code."
+en.one = "<code>{operation}</code> was refused {count} time with <code>{reason}</code>."
+en.other = "<code>{operation}</code> was refused {count} times with <code>{reason}</code>."
+
+[overview.refusals_may_not_help]
+note = "About the message that an agent gets when a tool refuses."
+en = "More of its calls end like this than before: what it says to agents may not help them."
+
+[overview.agent_repeats]
+note = "{agent} is a link to an agent, {operation} and {reason} as in refused_times."
+en.one = "{agent} was refused <code>{operation}</code> with <code>{reason}</code> {count} time in an hour."
+en.other = "{agent} was refused <code>{operation}</code> with <code>{reason}</code> {count} times in an hour."
+
+[overview.it_repeats_what_fails]
+note = "{time} is a date with its time."
+en = "It repeats what does not work. The hour began at {time}."
+
+[overview.nearly_full]
+note = "{workspace} is a link."
+en = "{workspace} uses {percent}% of its room for files."
+
+[overview.size_of_limit]
+note = "Both are sizes: 882.1 MB of 1.0 GB."
+en = "{size} of {limit}."
+
+[overview.told_to_wait]
+note = "{workspace} is a link."
+en.one = "The agents of {workspace} were told to wait {count} time."
+en.other = "The agents of {workspace} were told to wait {count} times."
+
+[overview.see_who_asks]
+note = "A link to the page of who uses the server how much."
+en = "See who asks that much"
+
+[overview.who_uses_it]
+note = "Heading."
+en = "Who uses it"
+
+[overview.active]
+note = "Heading of a column whose rows are workspaces, people and agents."
+en = "Active"
+
+[overview.workspaces]
+note = "A row, beside a number."
+en = "Workspaces"
+
+[overview.people]
+note = "A row, beside a number."
+en = "People"
+
+[overview.agents]
+note = "A row or a heading of a column, beside numbers."
+en = "Agents"
+
+[overview.today]
+note = "Heading of a column."
+en = "Today"
+
+[overview.in_seven_days]
+note = "Heading of a column."
+en = "In 7 days"
+
+[overview.new_in_period]
+note = "Heading of a column."
+en = "New in the period"
+
+[overview.active_workspaces]
+note = "Title of a small chart."
+en = "Active workspaces"
+
+[overview.active_people]
+note = "Title of a small chart."
+en = "Active people"
+
+[overview.active_agents]
+note = "Title of a small chart."
+en = "Active agents"
+
+[overview.calls_of_agents]
+note = "Title of a small chart."
+en = "Calls of agents"
+
+[overview.at_most]
+note = "Beside the title of a small chart: its highest day."
+en = "At most {number}, on {day}"
+
+[overview.nothing_on_these_days]
+note = "In the place of at_most."
+en = "Nothing on these days"
+
+[overview.chart_label]
+note = "For who does not see the chart: {title} is its title, {summary} is at_most."
+en = "{title}. {summary}"
+
+[overview.day_and_number]
+note = "On hover, over a bar: a date and how many."
+en = "{day}: {number}"
+
+[overview.day_by_day]
+note = "Opens a table with the numbers of the charts."
+en = "The same, day by day"
+
+[overview.day]
+note = "Heading of a column of dates."
+en = "Day (UTC)"
+
+[overview.texts_with_history]
+note = "A row: how many bytes all texts take."
+en = "Texts, with their history"
+
+[overview.files]
+note = "A row: how many bytes all files take."
+en = "Files"
+
+[overview.data]
+note = "Heading: how much is stored."
+en = "Data"
+
+[overview.now]
+note = "Heading of a column of sizes."
+en = "Now"
+
+[overview.grew_in_period]
+note = "Heading of a column of sizes."
+en = "Grew in the period"
+
+[overview.steps]
+note = "Heading of a table: created, connected, claimed a card, completed a card."
+en = "How far new agents got"
+
+[overview.steps_are_of]
+en = "Of the agents created in the period, within 30 days from then."
+
+[overview.step]
+note = "Heading of a column."
+en = "Step"
+
+[overview.of_those_created]
+note = "Heading of a column."
+en = "Of those created"
+
+[overview.part_of]
+note = "A part of all: 5 of 6."
+en = "{part} of {all}"
+
+[overview.created]
+note = "A step of new agents."
+en = "Created"
+
+[overview.connected]
+note = "A step of new agents."
+en = "Connected"
+
+[overview.claimed_a_card]
+note = "A step of new agents."
+en = "Claimed a card"
+
+[overview.completed_a_card]
+note = "A step of new agents."
+en = "Completed a card"
+
+[overview.mcp_and_cli]
+note = "Heading."
+en = "MCP and command line"
+
+[overview.what]
+note = "Heading of a column with the names of tools, commands and routes."
+en = "What"
+
+[overview.calls]
+note = "Heading of a column."
+en = "Calls"
+
+[overview.refused]
+note = "Heading of a column."
+en = "Refused"
+
+[overview.failed]
+note = "Heading of a column."
+en = "Failed"
+
+[overview.half_took]
+note = "Heading of a column of times: half of the calls took less than this."
+en = "Half took"
+
+[overview.most_took]
+note = "Heading of a column of times: 95 of 100 calls took less than this."
+en = "95 in 100 took"
+
+[overview.answer_on_average]
+note = "Heading of a column of sizes."
+en = "Answer, on average"
+
+[overview.no_calls]
+note = "Title."
+en = "No calls in this period"
+
+[overview.more]
+note = "Opens the rest of a table."
+en.one = "{count} more"
+en.other = "{count} more"
+
+[overview.slowest]
+note = "Heading of a table."
+en = "The slowest"
+
+[overview.slowest_hint]
+note = "A stream is a connection that stays open."
+en = "However seldom they are used. Of a stream, only the time until it opens."
+
+[overview.refusals_met_most]
+note = "Heading of a table."
+en = "Refusals met most"
+
+[overview.refusals_are_texts]
+en = "One that many agents meet again and again is a text of {product}'s to improve. Agents are counted over 30 days at most."
+
+[overview.reason]
+note = "Heading of a column of error codes."
+en = "Reason"
+
+[overview.times]
+note = "Heading of a column of numbers."
+en = "Times"
+
+[overview.clients]
+note = "Heading: the programs that agents connect with."
+en = "Clients"
+
+[overview.clients_name_themselves]
+en = "As they name themselves."
+
+[overview.client_does_not_say]
+note = "In the place of a client's name."
+en = "does not say"
+
+[overview.other_clients]
+note = "In the place of a client's name."
+en = "others"
+
+[overview.older_command_lines]
+note = "Heading of a list of agents."
+en = "Older command lines"
+
+[overview.older_than_server]
+note = "{version} is a number such as 1.1.0."
+en = "The server is {version}. These agents still ask with an older one."
+
+[overview.nobody_used]
+note = "Opens a list."
+en.one = "{count} tool or command that nobody used"
+en.other = "{count} tools and commands that nobody used"
+
+[overview.work]
+note = "Heading."
+en = "Work"
+
+[overview.work_hint]
+en = "Days are whole, in UTC, and counted every ten minutes. The time is from a card's last claim until it was done."
+
+[overview.workspace]
+note = "Heading of a column."
+en = "Workspace"
+
+[overview.cards_created]
+note = "Heading of a column."
+en = "Cards created"
+
+[overview.claimed]
+note = "Heading of a column: cards."
+en = "Claimed"
+
+[overview.completed]
+note = "Heading of a column: cards."
+en = "Completed"
+
+[overview.claims_expired]
+note = "Heading of a column."
+en = "Claims expired"
+
+[overview.half_done_in]
+note = "Heading of a column of times: half of the cards were done in less than this."
+en = "Half done in"
+
+[overview.no_work]
+note = "Title."
+en = "No work in this period"
+
+[overview.no_work_hint]
+note = "Under no_work."
+en = "Cards that agents claim and complete are counted here."
+
+[overview.under_milliseconds]
+note = "Less than so many milliseconds. In a narrow column, so as short as it can be. The spaces do not break."
+en = "under\u00a0{number}\u00a0ms"
+
+[overview.under_seconds]
+note = "As under_milliseconds."
+en = "under\u00a0{number}\u00a0s"
+
+[overview.under_minutes]
+note = "As under_milliseconds."
+en = "under\u00a0{number}\u00a0min"
+
+[overview.under_hours]
+note = "As under_milliseconds."
+en = "under\u00a0{number}\u00a0h"
+
+[overview.under_days]
+note = "As under_milliseconds."
+en.one = "under\u00a0{count}\u00a0day"
+en.other = "under\u00a0{count}\u00a0days"
+
+[overview.over_five_seconds]
+note = "A length of time."
+en = "over 5\u00a0s"
+
+[overview.over_seven_days]
+note = "A length of time."
+en = "over 7 days"
+
 [design]
 note = "Samples at /design, for whoever works on feedme. Only in English and Portuguese: translators do not get these."
 
@@ -2439,6 +2839,13 @@ en = "commented on {card}"
 [design.publish_image]
 en = "Publish the Docker image"
 
+[design.numbers_with_change]
+note = "Title of a sample: a table."
+en = "Numbers with their change"
+
+[design.chart_of_days]
+note = "Title of a sample: a small chart with a bar for each day."
+en = "Days"
 
 [database]
 note = "What the database is doing: for whoever runs the server, who may know SQL. Few people see it."

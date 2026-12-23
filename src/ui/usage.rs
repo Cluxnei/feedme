@@ -63,7 +63,7 @@ pub fn usage_table(lang: Language, rows: &[Usage]) -> Html {
 }
 
 /// `1.5 MB`, or `1,5 MB`
-pub(super) fn size(lang: Language, bytes: i64) -> String {
+pub fn size(lang: Language, bytes: i64) -> String {
     let (mut value, mut unit) = (bytes as f64, 0);
     while value.abs() >= 1024.0 && unit < 3 {
         (value, unit) = (value / 1024.0, unit + 1);

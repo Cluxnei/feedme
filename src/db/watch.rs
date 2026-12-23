@@ -147,7 +147,7 @@ pub struct Statement {
 }
 
 impl Statement {
-    fn new(sql: &str) -> Self {
+    pub fn new(sql: &str) -> Self {
         Self {
             sql: one_line(sql),
             time: Spread::default(),
