@@ -138,7 +138,7 @@ de = "{hours}\u00a0Std."
 [common.hours_and_minutes]
 # As minutes: 1 h 30 min.
 en = "{hours}\u00a0h\u00a0{minutes}\u00a0min"
-de = "{hours}\u00a0Std. {minutes}\u00a0Min."
+de = "{hours}\u00a0Std.\u00a0{minutes}\u00a0Min."
 
 [common.now]
 # Less than a minute ago. On cards, where there is little room.
@@ -1379,7 +1379,7 @@ de = "Widerrufen"
 [agents.last_use]
 # Sentence that ends revoking_stops and replacing_stops. {at} is a relative time or a date.
 en = "It was last used {at}."
-de = "Zuletzt verwendet: {at}"
+de = "Zuletzt verwendet ({at})."
 
 [agents.no_use]
 # As last_use.
