@@ -131,6 +131,42 @@ fn a_disk_that_fills_up_is_the_first_thing_said() {
     );
 }
 
+#[test]
+fn another_process_says_how_old_the_counts_are_and_what_became_slow() {
+    let w = world(Settings::default());
+    work(&w);
+    // Before the server kept anything, only the sizes are known.
+    let off = Settings {
+        on: false,
+        slow: None,
+    };
+    let command = |w: &World| {
+        let mut config = config(&w.dir);
+        config.watch = off;
+        database::kept(&App::open(config).unwrap(), &Actor::System, false).unwrap()
+    };
+    assert!(!command(&w).counting);
+
+    database::keep(&w.app).unwrap();
+    // As the server left it ten minutes ago, about a statement that is not among those that took the most time.
+    w.raw()
+        .execute(
+            r#"UPDATE database_status SET report = json_set(report,
+                 '$.taken_at', json_extract(report, '$.taken_at') - 600000,
+                 '$.warnings', json('[{"what": "became_slow", "sql": "SELECT 1", "ns": 9, "before_ns": 1},
+                                      {"what": "disk_low", "file": "database", "free": 1}]'))"#,
+            [],
+        )
+        .unwrap();
+    let report = command(&w);
+    assert!(report.counting && (600..660).contains(&report.seconds_old()));
+    assert!(runs(&report, "INSERT INTO search_entries").0 > 0);
+    let slow = |it: &&Warning| matches!(it, Warning::BecameSlow { sql, .. } if sql == "SELECT 1");
+    assert_eq!(report.warnings.iter().filter(slow).count(), 1);
+    let stale = |it: &Warning| matches!(it, Warning::DiskLow { free: 1, .. });
+    assert!(!report.warnings.iter().any(stale), "sizes are of now");
+}
+
 #[tokio::test]
 async fn only_an_instance_admin_sees_it() {
     let w = world(Settings {
@@ -146,6 +182,9 @@ async fn only_an_instance_admin_sees_it() {
             .header(header::COOKIE, format!("feedme_session={session}"));
         let page = w.send(request.body(Body::empty()).unwrap()).await;
         assert_eq!(page.status(), status);
-        assert_eq!(text(page).await.contains("Write-ahead log"), name == "root");
+        let page = text(page).await;
+        for words in ["Write-ahead log", "Numbers from <time"] {
+            assert_eq!(page.contains(words), name == "root", "{words}");
+        }
     }
 }

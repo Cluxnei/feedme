@@ -3,21 +3,26 @@
 
 use maud::{Html, html};
 
-use super::Sample;
-use super::usage::{grouped, size};
+use super::usage::size;
+use super::{Sample, relative_time};
 use crate::Language;
-use crate::db::watch::Statement;
+use crate::db::watch::{BOUNDS, Spread, Statement};
 use crate::service::database::{File, Report, Table, Warning, nine_in_ten};
+use crate::texts::{say, say_html};
+use crate::time::Timestamp;
 
 /// `0.4 ms`, `35 ms`, or `2.1 s`
 fn time(lang: Language, ns: u64) -> String {
     let ms = ns as f64 / 1e6;
-    let words = match ms {
-        ..10.0 => format!("{ms:.1} ms"),
-        ..1000.0 => format!("{ms:.0} ms"),
-        _ => format!("{:.1} s", ms / 1000.0),
+    if ms >= 1000.0 {
+        return say!(lang, database::seconds, number = lang.decimal(ms / 1000.0));
+    }
+    let number = if ms < 10.0 {
+        lang.decimal(ms)
+    } else {
+        lang.number(ms.round() as i64)
     };
-    lang.pick(words.clone(), words.replace('.', ","))
+    say!(lang, database::milliseconds, number = number)
 }
 
 fn bytes(lang: Language, bytes: u64) -> String {
@@ -25,145 +30,96 @@ fn bytes(lang: Language, bytes: u64) -> String {
 }
 
 fn count(lang: Language, count: u64) -> String {
-    grouped(lang, i64::try_from(count).unwrap_or(i64::MAX))
+    lang.number(i64::try_from(count).unwrap_or(i64::MAX))
+}
+
+/// What is ours and in no language: SQL, the name of an operation or of a table.
+fn ours(what: &str) -> Html {
+    html! { code lang="zxx" { (what) } }
 }
 
 /// The one file there is needs no name.
 fn warning(lang: Language, warning: &Warning) -> Html {
     let (what, then) = match warning {
         Warning::DiskFull { days, free, .. } => (
-            lang.pick(
-                format!("The disk will be full in {days} days"),
-                format!("O disco vai encher em {days} dias"),
-            ),
-            lang.pick(
-                format!(
-                    "It has {} left, at the pace of the last weeks.",
-                    bytes(lang, *free)
-                ),
-                format!(
-                    "Restam {}, no ritmo das últimas semanas.",
-                    bytes(lang, *free)
-                ),
-            ),
+            say!(lang, database::disk_will_be_full, count = *days),
+            say!(lang, database::disk_at_this_pace, size = bytes(lang, *free)),
         ),
         Warning::DiskLow { free, .. } => (
-            lang.pick("The disk is almost full", "O disco está quase cheio")
-                .into(),
-            lang.pick(
-                format!(
-                    "It has {} left. When there is none, nothing can be saved.",
-                    bytes(lang, *free)
-                ),
-                format!(
-                    "Restam {}. Quando acabar, nada mais pode ser salvo.",
-                    bytes(lang, *free)
-                ),
-            ),
+            say!(lang, database::disk_almost_full).into(),
+            say!(lang, database::disk_has_left, size = bytes(lang, *free)),
         ),
         Warning::LogLarge { bytes: size, .. } => (
-            lang.pick(
-                "The write-ahead log does not shrink",
-                "O log de escrita não diminui",
-            )
-            .into(),
-            lang.pick(
-                format!(
-                    "It has {}, where 4 MB is usual: something has been reading for very long.",
-                    bytes(lang, *size)
-                ),
-                format!(
-                    "Está com {}, e o normal são 4 MB: alguma leitura não termina.",
-                    bytes(lang, *size)
-                ),
-            ),
+            say!(lang, database::log_does_not_shrink).into(),
+            say!(lang, database::log_has, size = bytes(lang, *size)),
         ),
-        Warning::BecameSlow { sql, ns, before_ns } => (
-            lang.pick("A statement became slow", "Uma consulta ficou lenta")
-                .into(),
-            slower(lang, sql, *ns, *before_ns),
+        Warning::BecameSlow { ns, before_ns, .. } => (
+            say!(lang, database::became_slow).into(),
+            say!(
+                lang,
+                database::takes_and_took,
+                now = time(lang, *ns),
+                before = time(lang, *before_ns)
+            ),
         ),
         Warning::WritersWait { worst_ns, .. } => (
-            lang.pick(
-                "Changes wait for each other",
-                "Mudanças esperam umas pelas outras",
-            )
-            .into(),
-            lang.pick(
-                format!(
-                    "One waited {} in the last minutes. Only one is written at a time.",
-                    time(lang, *worst_ns)
-                ),
-                format!(
-                    "Uma esperou {} nos últimos minutos. Só uma é escrita por vez.",
-                    time(lang, *worst_ns)
-                ),
-            ),
+            say!(lang, database::changes_wait).into(),
+            say!(lang, database::one_waited, time = time(lang, *worst_ns)),
         ),
         Warning::FreePages { bytes: size, .. } => (
-            lang.pick(
-                "Much of the file is empty",
-                "Boa parte do arquivo está vazia",
-            )
-            .into(),
-            lang.pick(
-                format!(
-                    "{} are kept for what comes next. A VACUUM gives them back to the disk.",
-                    bytes(lang, *size)
-                ),
-                format!(
-                    "{} ficam guardados para o que vier. Um VACUUM os devolve ao disco.",
-                    bytes(lang, *size)
-                ),
-            ),
+            say!(lang, database::much_is_empty).into(),
+            say!(lang, database::vacuum_gives_back, size = bytes(lang, *size)),
         ),
     };
-    html! { li { strong { (what) } " " (then) } }
-}
-
-fn slower(lang: Language, sql: &str, ns: u64, before: u64) -> String {
-    let (now, then) = (time(lang, ns), time(lang, before));
-    lang.pick(
-        format!("It takes {now} on average, and took {then}: {sql}"),
-        format!("Leva {now} em média, e levava {then}: {sql}"),
-    )
+    html! { li {
+        strong { (what) } " " (then)
+        @if let Warning::BecameSlow { sql, .. } = warning { " " (ours(sql)) }
+    } }
 }
 
 pub fn database(lang: Language, report: &Report) -> Html {
+    let taken = relative_time(lang, Timestamp(report.taken_at));
     html! {
+        p.notice {
+            @if report.counting {
+                (say_html!(lang, database::numbers_of, time = taken, since = relative_time(lang, Timestamp(report.since))))
+            } @else {
+                (say_html!(lang, database::counting_is_off, time = taken))
+            }
+        }
         section.card-section {
-            h2 { (lang.pick("What is wrong", "O que está errado")) }
+            h2 { (say!(lang, database::what_is_wrong)) }
             @if report.warnings.is_empty() {
-                p { (lang.pick("Nothing that asks for anything.", "Nada que peça alguma coisa.")) }
+                p { (say!(lang, database::nothing_wrong)) }
             } @else {
                 ul.warnings { @for each in &report.warnings { (warning(lang, each)) } }
             }
         }
         section.card-section {
-            h2 { (lang.pick("The file", "O arquivo")) }
+            h2 { (say!(lang, database::the_file)) }
             (files(lang, &report.files))
         }
         @if report.counting {
             section.card-section {
-                h2 { (lang.pick("Statements, by the time they took in all", "Consultas, pelo tempo que levaram no total")) }
+                h2 { (say!(lang, database::statements_by_time)) }
                 (statements(lang, &report.statements))
                 @if report.statements.len() < report.statement_count {
-                    p.hint { (lang.pick(
-                        format!("The first {} of {}.", report.statements.len(), report.statement_count),
-                        format!("As primeiras {} de {}.", report.statements.len(), report.statement_count),
+                    p.hint { (say!(
+                        lang,
+                        database::first_of,
+                        shown = count(lang, report.statements.len() as u64),
+                        all = count(lang, report.statement_count as u64)
                     )) }
                 }
             }
         }
         section.card-section {
-            h2 { (lang.pick("The largest tables and indexes", "As maiores tabelas e índices")) }
-            @if report.tables.is_empty() {
-                p.hint { (lang.pick(
-                    "They are sized once a day, ten minutes after the server starts, up to 2 GB.",
-                    "São medidos uma vez por dia, dez minutos depois que o servidor inicia, até 2 GB.",
-                )) }
-            } @else {
+            h2 { (say!(lang, database::largest_tables)) }
+            @if let Some(at) = report.tables_at {
+                p.hint { (say_html!(lang, database::tables_sized, time = relative_time(lang, Timestamp(at)))) }
                 (tables(lang, &report.tables))
+            } @else {
+                p.hint { (say!(lang, database::tables_not_sized)) }
             }
         }
     }
@@ -171,65 +127,51 @@ pub fn database(lang: Language, report: &Report) -> Html {
 
 /// A row for each thing that is known, and a column for each file.
 fn files(lang: Language, files: &[File]) -> Html {
-    type Cell = fn(Language, &File) -> Option<String>;
+    type Cell = fn(Language, &File) -> Option<Html>;
+    fn text(words: String) -> Option<Html> {
+        Some(html! { (words) })
+    }
     let rows: [(&str, Cell); 11] = [
-        (lang.pick("Size", "Tamanho"), |lang, f| {
-            Some(bytes(lang, f.facts.bytes))
+        (say!(lang, database::size), |lang, f| {
+            text(bytes(lang, f.facts.bytes))
         }),
-        (
-            lang.pick("Growth a day", "Crescimento por dia"),
-            |lang, f| f.facts.a_day.map(|more| size(lang, more)),
-        ),
-        (
-            lang.pick("Empty pages in it", "Páginas vazias nele"),
-            |lang, f| Some(bytes(lang, f.facts.free_bytes)),
-        ),
-        (
-            lang.pick("Left on the disk", "Livre no disco"),
-            |lang, f| f.facts.disk_free.map(|free| bytes(lang, free)),
-        ),
-        (lang.pick("Write-ahead log", "Log de escrita"), |lang, f| {
-            Some(bytes(lang, f.facts.log_bytes))
+        (say!(lang, database::growth_a_day), |lang, f| {
+            text(size(lang, f.facts.a_day?))
         }),
-        (
-            lang.pick("Of it, not in the file yet", "Dele, ainda fora do arquivo"),
-            |lang, f| {
-                f.facts
-                    .log_waiting_bytes
-                    .map(|waiting| bytes(lang, waiting))
-            },
-        ),
-        (
-            lang.pick("Times the log started over", "Vezes que o log recomeçou"),
-            |lang, f| f.facts.log_restarts.map(|times| count(lang, times.into())),
-        ),
-        (
-            lang.pick("Changes written", "Mudanças escritas"),
-            |lang, f| Some(count(lang, f.writer.held.count)),
-        ),
-        (
-            lang.pick("Wait to write", "Espera para escrever"),
-            |lang, f| Some(mean_and_worst(lang, &f.writer.waited)),
-        ),
-        (lang.pick("Time to write", "Tempo escrevendo"), |lang, f| {
+        (say!(lang, database::empty_pages), |lang, f| {
+            text(bytes(lang, f.facts.free_bytes))
+        }),
+        (say!(lang, database::left_on_disk), |lang, f| {
+            text(bytes(lang, f.facts.disk_free?))
+        }),
+        (say!(lang, database::write_ahead_log), |lang, f| {
+            text(bytes(lang, f.facts.log_bytes))
+        }),
+        (say!(lang, database::log_not_in_file), |lang, f| {
+            text(bytes(lang, f.facts.log_waiting_bytes?))
+        }),
+        (say!(lang, database::log_started_over), |lang, f| {
+            text(count(lang, f.facts.log_restarts?.into()))
+        }),
+        (say!(lang, database::changes_written), |lang, f| {
+            text(count(lang, f.writer.held.count))
+        }),
+        (say!(lang, database::wait_to_write), |lang, f| {
+            Some(mean_and_worst(lang, &f.writer.waited))
+        }),
+        (say!(lang, database::time_to_write), |lang, f| {
             Some(mean_and_worst(lang, &f.writer.held))
         }),
-        (
-            lang.pick("Reading now, and at most", "Lendo agora, e no máximo"),
-            |lang, f| {
-                Some(format!(
-                    "{} / {}",
-                    count(lang, f.reading as u64),
-                    count(lang, f.most_reading as u64)
-                ))
-            },
-        ),
+        (say!(lang, database::reading_now), |lang, f| {
+            let (now, most) = (f.reading as u64, f.most_reading as u64);
+            text(format!("{} / {}", count(lang, now), count(lang, most)))
+        }),
     ];
     html! {
-        div.usage tabindex="0" role="region" aria-label=(lang.pick("The file", "O arquivo")) {
+        div.usage tabindex="0" role="region" aria-label=(say!(lang, database::the_file)) {
             table {
                 @if files.len() > 1 {
-                    thead { tr { th {} @for file in files { th.number scope="col" { (file.name) } } } }
+                    thead { tr { th {} @for file in files { th.number scope="col" { (ours(&file.name)) } } } }
                 }
                 tbody {
                     @for (title, cell) in rows {
@@ -237,7 +179,7 @@ fn files(lang: Language, files: &[File]) -> Html {
                         @if cells.iter().any(Option::is_some) {
                             tr {
                                 th scope="row" { (title) }
-                                @for cell in cells { td.number { (cell.unwrap_or_default()) } }
+                                @for cell in cells { td.number { @if let Some(cell) = cell { (cell) } } }
                             }
                         }
                     }
@@ -247,47 +189,42 @@ fn files(lang: Language, files: &[File]) -> Html {
     }
 }
 
-fn mean_and_worst(lang: Language, spread: &crate::db::watch::Spread) -> String {
+fn mean_and_worst(lang: Language, spread: &Spread) -> Html {
     let (mean, worst) = (time(lang, spread.mean_ns()), time(lang, spread.worst_ns));
-    let who = spread
-        .worst_in
-        .as_ref()
-        .map(|name| format!(" ({name})"))
-        .unwrap_or_default();
-    lang.pick(
-        format!("{mean} on average, {worst} at worst{who}"),
-        format!("{mean} em média, {worst} no pior caso{who}"),
-    )
+    html! {
+        (say!(lang, database::mean_and_worst, mean = mean, worst = worst))
+        @if let Some(who) = &spread.worst_in { p.hint { (slowest_in(lang, who)) } }
+    }
+}
+
+fn slowest_in(lang: Language, who: &str) -> Html {
+    say_html!(lang, database::slowest_in, operation = ours(who))
 }
 
 fn statements(lang: Language, rows: &[Statement]) -> Html {
     let titles = [
-        lang.pick("Times", "Vezes"),
-        lang.pick("In all", "No total"),
-        lang.pick("Average", "Média"),
-        lang.pick("9 in 10 under", "9 em 10 abaixo de"),
-        lang.pick("Worst", "Pior"),
-        lang.pick("Rows each", "Linhas cada"),
+        say!(lang, database::times),
+        say!(lang, database::in_all),
+        say!(lang, database::average),
+        say!(lang, database::nine_in_ten),
+        say!(lang, database::worst),
+        say!(lang, database::rows_each),
     ];
     html! {
-        div.usage tabindex="0" role="region" aria-label=(lang.pick("Statements", "Consultas")) {
+        div.usage.statements tabindex="0" role="region" aria-label=(say!(lang, database::statements)) {
             table {
                 thead { tr {
-                    th scope="col" { (lang.pick("Statement", "Consulta")) }
+                    th scope="col" { (say!(lang, database::statement)) }
                     @for title in titles { th.number scope="col" { (title) } }
                 } }
                 tbody { @for row in rows { tr {
                     th scope="row" {
-                        @if row.sql.chars().count() > SHORT {
-                            details { summary { code lang="zxx" { (row.sql.chars().take(SHORT).collect::<String>()) "…" } } code lang="zxx" { (row.sql) } }
-                        } @else { code lang="zxx" { (row.sql) } }
-                        @if let Some(who) = &row.time.worst_in {
-                            p.hint { (lang.pick(html! { "Slowest in " code lang="zxx" { (who) } }, html! { "Mais lenta em " code lang="zxx" { (who) } })) }
-                        }
+                        (statement(lang, row))
                         @if row.scanned >= SCANNED_MANY {
-                            p.unusual { (lang.pick(
-                                format!("goes through {} rows of a table each time", count(lang, row.scanned)),
-                                format!("percorre {} linhas de uma tabela a cada vez", count(lang, row.scanned)),
+                            p.unusual { (say!(
+                                lang,
+                                database::goes_through,
+                                count = i64::try_from(row.scanned).unwrap_or(i64::MAX)
                             )) }
                         }
                     }
@@ -307,14 +244,46 @@ fn statements(lang: Language, rows: &[Statement]) -> Html {
 const SHORT: usize = 90;
 const SCANNED_MANY: u64 = 1000;
 
+/// Its start. Opened, all of it, how long it took how often, and what it was slowest in.
+fn statement(lang: Language, row: &Statement) -> Html {
+    let long = row.sql.chars().count() > SHORT;
+    let short: String = row.sql.chars().take(SHORT).collect();
+    html! {
+        details {
+            summary { code lang="zxx" { (short) @if long { "…" } } }
+            @if long { p { (ours(&row.sql)) } }
+            p.hint { (say!(lang, database::how_long)) }
+            ul.hint { @for words in spread(lang, &row.time) { li { (words) } } }
+            @if let Some(who) = &row.time.worst_in { p.hint { (slowest_in(lang, who)) } }
+        }
+    }
+}
+
+/// `under 1 ms: 40`, for each length of time that something took.
+fn spread(lang: Language, spread: &Spread) -> Vec<String> {
+    let words = |(slot, times): (usize, &u64)| {
+        let limit = |us: u64| time(lang, us * 1000);
+        let counted = count(lang, *times);
+        match BOUNDS.get(slot) {
+            Some(us) => say!(lang, database::under, time = limit(*us), times = counted),
+            None => {
+                let last = limit(BOUNDS[BOUNDS.len() - 1]);
+                say!(lang, database::or_more, time = last, times = counted)
+            }
+        }
+    };
+    let all = spread.times.iter().enumerate();
+    all.filter(|(_, times)| **times > 0).map(words).collect()
+}
+
 fn tables(lang: Language, rows: &[Table]) -> Html {
     html! {
-        div.usage tabindex="0" role="region" aria-label=(lang.pick("Tables and indexes", "Tabelas e índices")) {
+        div.usage tabindex="0" role="region" aria-label=(say!(lang, database::tables_and_indexes)) {
             table { tbody { @for row in rows { tr {
                 th scope="row" {
-                    code lang="zxx" { (row.name) }
+                    (ours(&row.name))
                     @if let Some(table) = &row.index_of {
-                        " " (lang.pick(html! { "index of " code lang="zxx" { (table) } }, html! { "índice de " code lang="zxx" { (table) } }))
+                        " " (say_html!(lang, database::index_of, table = ours(table)))
                     }
                 }
                 td.number { (bytes(lang, row.bytes)) }
@@ -337,10 +306,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
             before_ns: 3_100_000,
         },
     ];
-    vec![(
-        lang.pick("Database", "Banco de dados"),
-        database(lang, &report),
-    )]
+    vec![(say!(lang, database::database), database(lang, &report))]
 }
 
 #[cfg(test)]
@@ -350,8 +316,18 @@ mod tests {
     #[test]
     fn times_are_as_exact_as_is_of_use() {
         let (en, pt) = (Language::English, Language::Portuguese);
-        assert_eq!(time(en, 430_000), "0.4 ms");
-        assert_eq!(time(en, 35_400_000), "35 ms");
-        assert_eq!(time(pt, 2_140_000_000), "2,1 s");
+        assert_eq!(time(en, 430_000), "0.4\u{a0}ms");
+        assert_eq!(time(en, 35_400_000), "35\u{a0}ms");
+        assert_eq!(time(pt, 2_140_000_000), "2,1\u{a0}s");
+    }
+
+    #[test]
+    fn only_the_lengths_that_were_seen_are_told() {
+        let seen = Spread {
+            times: [0, 40, 0, 0, 0, 2],
+            ..Spread::default()
+        };
+        let words = spread(Language::English, &seen);
+        assert_eq!(words, ["under 1.0\u{a0}ms: 40", "1.0\u{a0}s or more: 2"]);
     }
 }

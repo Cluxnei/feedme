@@ -267,8 +267,9 @@ impl Watch {
                     let at = sql.as_ptr() as usize;
                     let rows = running.iter().rposition(|(other, _)| *other == at);
                     let rows = rows.map_or(0, |index| running.swap_remove(index).1);
-                    // What a search runs on its own tables, some thousand times: that is in its own time.
-                    if sql.contains("'main'.'") {
+                    // What a search runs on its own tables, some thousand times: that is in its own time. Only SQLite
+                    // writes the name of the file like this, as in `PRAGMA 'main'.data_version`.
+                    if sql.contains("'main'.") {
                         return;
                     }
                     let runs = u64::try_from(statement.get_status(Run)).unwrap_or(0).max(1);

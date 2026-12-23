@@ -26,16 +26,22 @@ pub fn router() -> Router<App> {
     Router::new().route("/login/language", post(choose))
 }
 
+/// One that is offered. It may have been, when it was chosen.
+fn chosen_from(code: &str) -> Option<Language> {
+    let language: Language = code.parse().ok()?;
+    language.is_offered().then_some(language)
+}
+
 /// The page's own, for a fragment; then the person's choice; then the browser's; then English.
 impl<S: Sync> FromRequestParts<S> for Language {
     type Rejection = Infallible;
 
     async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Infallible> {
         let text = |name| parts.headers.get(name)?.to_str().ok();
-        let page = text(PAGE_LANGUAGE).and_then(|code| code.parse().ok());
+        let page = text(PAGE_LANGUAGE).and_then(chosen_from);
         let chosen = || {
             let jar = CookieJar::from_headers(&parts.headers);
-            jar.get(COOKIE)?.value().parse().ok()
+            chosen_from(jar.get(COOKIE)?.value())
         };
         let accepted = || Language::accepted(text(header::ACCEPT_LANGUAGE.as_str())?);
         Ok(page

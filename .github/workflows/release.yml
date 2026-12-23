@@ -18,6 +18,7 @@ on:
       - Cargo.toml
       - Cargo.lock
       - build.rs
+      - build/**
       - rust-toolchain.toml
       - scripts/build-macos.sh
       - scripts/build-windows.sh

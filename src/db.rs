@@ -7,7 +7,7 @@ pub mod watch;
 use std::cell::RefCell;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
@@ -116,6 +116,21 @@ impl Db {
         }
         self.tell();
         done
+    }
+
+    /// How many pages of the write-ahead log are not in the file yet. Asks, and does nothing about it. SQLite
+    /// answers only outside of transactions and on a connection that can write, which is not waited for: None if
+    /// something is being written.
+    pub fn log_waiting(&self) -> Option<u64> {
+        let writer = match self.writer.try_lock() {
+            Ok(writer) => writer,
+            Err(TryLockError::Poisoned(writer)) => writer.into_inner(),
+            Err(TryLockError::WouldBlock) => return None,
+        };
+        let counts = |row: &rusqlite::Row| Ok((row.get::<_, i64>(1)?, row.get::<_, i64>(2)?));
+        let found = writer.query_row("PRAGMA wal_checkpoint(NOOP)", [], counts);
+        let (all, done) = found.ok()?;
+        u64::try_from(all - done).ok()
     }
 
     fn tell(&self) {

@@ -188,10 +188,14 @@ fn last(connection: &Connection) -> Result<Option<Report>> {
 fn take(app: &App) -> Result<Report> {
     let settings = app.watches().settings();
     let path = &app.config().database;
+    let waiting = app.log_waiting();
     let (facts, tables) = app.read(|connection| {
         let before = last(connection)?;
         let tables = before.map(|report| (report.tables, report.tables_at));
-        Ok((facts(connection, path, FILE)?, tables.unwrap_or_default()))
+        Ok((
+            facts(connection, path, FILE, waiting)?,
+            tables.unwrap_or_default(),
+        ))
     })?;
     let counted = app.watches().counted();
     let mut statements = merged(&counted);
@@ -287,7 +291,7 @@ fn worst(mut files: Vec<File>) -> Vec<File> {
     files
 }
 
-fn facts(connection: &Connection, path: &Path, name: &str) -> Result<Facts> {
+fn facts(connection: &Connection, path: &Path, name: &str, waiting: Option<u64>) -> Result<Facts> {
     let number = |pragma: &str| -> Result<u64> {
         let value: i64 = connection.pragma_query_value(None, pragma, |row| row.get(0))?;
         Ok(value.unsigned_abs())
@@ -305,7 +309,7 @@ fn facts(connection: &Connection, path: &Path, name: &str) -> Result<Facts> {
         free_bytes: number("freelist_count")? * page,
         log_bytes: std::fs::metadata(log).map_or(0, |log| log.len()),
         log_restarts: restarts(log),
-        log_waiting_bytes: waiting(connection)?.map(|pages| pages * page),
+        log_waiting_bytes: waiting.map(|pages| pages * page),
         disk_free: os::free_space(folder.unwrap_or(Path::new("."))).ok(),
         a_day: growth(connection, name, bytes)?,
     })
@@ -319,15 +323,6 @@ fn restarts(log: &Path) -> Option<u32> {
         .read_exact(&mut header)
         .ok()?;
     Some(u32::from_be_bytes(header[12..].try_into().ok()?))
-}
-
-/// How many pages of the log are not in the file yet. Asks, and does nothing about it.
-fn waiting(connection: &Connection) -> Result<Option<u64>> {
-    let counts = |row: &rusqlite::Row| Ok((row.get::<_, i64>(1)?, row.get::<_, i64>(2)?));
-    let found = connection.query_row("PRAGMA wal_checkpoint(NOOP)", [], counts);
-    Ok(found
-        .ok()
-        .and_then(|(all, done)| u64::try_from(all - done).ok()))
 }
 
 /// Bytes a day, over the days that are known. None: they are too few.

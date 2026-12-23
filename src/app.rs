@@ -132,6 +132,11 @@ impl App {
             .map_err(|error| self.say_whom_to_ask(error))
     }
 
+    /// See `Db::log_waiting`.
+    pub(crate) fn log_waiting(&self) -> Option<u64> {
+        self.0.db.log_waiting()
+    }
+
     /// Runs `f` in one write transaction, then announces the events it recorded.
     pub fn write<T>(&self, f: impl FnOnce(&WriteTx) -> Result<T>) -> Result<T> {
         let (value, committed) = self

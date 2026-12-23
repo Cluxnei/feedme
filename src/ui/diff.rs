@@ -5,6 +5,7 @@ use similar::{ChangeTag, TextDiff};
 
 use super::Sample;
 use crate::Language;
+use crate::texts::say;
 
 /// What changed between two versions of a text: changed lines with some context, and the changed
 /// words within them marked.
@@ -15,7 +16,7 @@ pub fn diff(lang: Language, old: &str, new: &str) -> Html {
     let groups = diff.grouped_ops(3);
     html! {
         @if groups.is_empty() {
-            p.muted { (lang.pick("The text did not change.", "O texto não mudou.")) }
+            p.muted { (say!(lang, wiki::text_did_not_change)) }
         } @else {
             div.diff {
                 table {
@@ -51,16 +52,10 @@ fn line_number(index: Option<usize>) -> String {
 }
 
 pub fn samples(lang: Language) -> Vec<Sample> {
-    let old = lang.pick(
-        "# Events\n\nEvery change records an event.\nThe client reconnects in 10 seconds.\n\nSee also: Authentication.\n",
-        "# Eventos\n\nCada mudança grava um evento.\nO cliente reconecta em 10 segundos.\n\nVeja também: Autenticação.\n",
-    );
-    let new = lang.pick(
-        "# Events\n\nEvery change records an event in the same transaction.\nThe client reconnects by itself.\nNothing is lost on the way.\n\nSee also: Authentication.\n",
-        "# Eventos\n\nCada mudança grava um evento na mesma transação.\nO cliente reconecta sozinho.\nNada se perde no caminho.\n\nVeja também: Autenticação.\n",
-    );
+    let old = say!(lang, design::events_every_change_records_event);
+    let new = say!(lang, design::events_every_change_records_event_in);
     vec![(
-        lang.pick("Difference between versions", "Diferença entre versões"),
+        say!(lang, design::difference_between_versions),
         diff(lang, old, new),
     )]
 }

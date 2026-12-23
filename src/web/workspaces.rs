@@ -6,9 +6,10 @@ use serde::Deserialize;
 use super::{Session, WebResult};
 use crate::page::PageRequest;
 use crate::service::{Actor, connect, workspaces};
+use crate::texts::{say, say_html};
+use crate::ui::empty_state;
 use crate::ui::layout::{Document, document};
 use crate::ui::shell::{csrf_field, language_switch};
-use crate::ui::{PRODUCT, empty_state};
 use crate::{App, Error, Language};
 
 /// Straight into the only workspace, or to the picker.
@@ -85,21 +86,15 @@ pub async fn picker(
         false => format!("/w/{slug}/board"),
     };
     Ok(document(
-        Document::new(lang, "Workspaces"),
+        Document::new(lang, say!(lang, workspaces::title)),
         html! {
             main.single {
                 div.picker {
-                    h1 { "Workspaces" }
+                    h1 { (say!(lang, workspaces::title)) }
                     @if list.items.is_empty() {
                         (empty_state(
-                            lang.pick(
-                                "You are not in any workspace yet",
-                                "Você ainda não está em nenhum workspace",
-                            ),
-                            lang.pick(
-                                html! { "Ask whoever administers " (PRODUCT) " to add you to one." },
-                                html! { "Peça a quem administra o " (PRODUCT) " para adicionar você a um." },
-                            ),
+                            say!(lang, workspaces::you_not_in_any_workspace),
+                            say_html!(lang, workspaces::ask_whoever_administers_to_add),
                         ))
                     } @else {
                         ul {
@@ -116,8 +111,8 @@ pub async fn picker(
                     form.row method="post" action="/logout" {
                         (csrf_field(&session.csrf))
                         span.muted { (session.user.display_name) }
-                        @if session.user.is_admin { a href="/admin" { (lang.pick("Administration", "Administração")) } }
-                        button.quiet { (lang.pick("Log out", "Sair")) }
+                        @if session.user.is_admin { a href="/admin" { (say!(lang, workspaces::administration)) } }
+                        button.quiet { (say!(lang, workspaces::log_out)) }
                     }
                     (language_switch(lang, &session.csrf, "/workspaces"))
                 }

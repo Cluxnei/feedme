@@ -39,7 +39,7 @@ Suspending and banning, for people, agents and workspaces that misuse the instan
 `/admin/database`, for the instance's admins, and `feedme admin database`, for who is at the server, say what is wrong
 first and then the numbers. There is nothing to install. The page reads the server's memory. The command is another
 process: it shows the sizes as they are now, and the counts that the server saves every minute, and says how old
-those are. `--json` gives a script all of it.
+those are. The page says when its numbers are from too, for when it stays open. `--json` gives a script all of it.
 
 The counts are kept in memory, and begin again when the server starts. Only the last saved report and one size a day are
 in the database. Statements are shown as the code has them, with `?1` or `:name` where a value goes: what people wrote is
@@ -66,8 +66,12 @@ Of the numbers:
 - **Wait to write** is from when a change wants the writer to when it has it. **Time to write** is how long it keeps it.
 - **9 in 10 under** is the limit that nine in ten runs stayed below, out of 0.1, 1, 10 and 100 ms and 1 s. A dash means that
   more than one in ten took longer than a second.
+- **A statement opened** shows all of it, how many times it took how long, and what the server was doing when it was slowest.
+- **Of it, not in the file yet** is what the write-ahead log has that the next checkpoint copies. The row is missing if
+  something was being written at that moment.
 - **Goes through *n* rows of a table each time** is a statement without an index for what it asks. Harmless on a small table.
-- The tables and indexes are sized once a day, which reads the whole file: not over 2 GB, where
+- The tables and indexes are sized ten minutes after the server starts and then once a day, which reads the
+  whole file: not over 2 GB, where
   `feedme admin database --tables` does it when you choose.
 
 Counting costs well under 2% of a request and some hundred KB. `FEEDME_WATCH_DATABASE=false` turns it off.

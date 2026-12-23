@@ -4,6 +4,7 @@ use super::brand::symbol;
 use super::shell::csrf_field;
 use super::{PRODUCT, Sample};
 use crate::Language;
+use crate::texts::say;
 
 /// `unsent` is a comment that the end of the session kept from being posted, as its author's id, its
 /// text, and whether it had images. The first two go along with the form, so that the text is still there
@@ -22,10 +23,7 @@ pub fn login_form(
             @if let Some(error) = error { p.error role="alert" { (error) } }
             @if let Some((author, body, lost_images)) = unsent {
                 p.notice role="status" {
-                    (lang.pick(
-                        "Your session ended before your comment was sent. Log in, and it will be back in its box.",
-                        "Sua sessão terminou antes de o comentário ser enviado. Entre, e ele estará de volta na caixa de texto.",
-                    ))
+                    (say!(lang, login::your_session_ended_before_your))
                 }
                 input type="hidden" name="author" value=(author);
                 input type="hidden" name="body" value=(body);
@@ -34,25 +32,22 @@ pub fn login_form(
             (csrf_field(csrf))
             input type="hidden" name="next" value=(next);
             label {
-                (lang.pick("Username", "Usuário"))
+                (say!(lang, login::username))
                 input name="username" value=(username) required autocomplete="username"
                       autocapitalize="none" spellcheck="false" autofocus[username.is_empty()];
             }
             label {
-                (lang.pick("Password", "Senha"))
+                (say!(lang, login::password))
                 input name="password" type="password" required autocomplete="current-password"
                       autofocus[!username.is_empty()];
             }
-            button.primary { (lang.pick("Log in", "Entrar")) }
+            button.primary { (say!(lang, login::log_in)) }
         }
     }
 }
 
 pub fn wrong_login(lang: Language) -> &'static str {
-    lang.pick(
-        "Wrong username or password.",
-        "Usuário ou senha incorretos.",
-    )
+    say!(lang, login::wrong_username_or_password)
 }
 
 pub fn samples(lang: Language) -> Vec<Sample> {

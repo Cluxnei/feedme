@@ -6,6 +6,7 @@ use maud::{Html, html};
 
 use super::{Sample, shell::csrf_field, tag};
 use crate::Language;
+use crate::texts::say;
 
 /// A titled part of a page of settings.
 pub fn panel(title: &str, hint: Option<&str>, content: Html) -> Html {
@@ -123,8 +124,8 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         // Without the focus that a refusal takes on a real page.
         html! { fieldset.bare disabled { (form(&to, content)) } }
     };
-    let name = lang.pick("Name", "Nome");
-    let review = lang.pick("In review", "Em revisão");
+    let name = say!(lang, design::name);
+    let review = say!(lang, design::in_review);
     let arrow = |action, arrow, label, possible| {
         move_button(&Move {
             action,
@@ -135,47 +136,44 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         })
     };
     vec![(
-        lang.pick("Settings forms", "Formulários de configuração"),
+        say!(lang, design::settings_forms),
         html! {
             (panel(
-                lang.pick("New column", "Nova coluna"),
-                Some(lang.pick("It can be moved later.", "Dá para mudar de lugar depois.")),
+                say!(lang, design::new_column),
+                Some(say!(lang, design::can_moved_later)),
                 sample(None, html! {
                     (field(name, None, name_input(None, review, 60)))
                     (field(
-                        lang.pick("Kind", "Tipo"),
-                        Some(lang.pick("It never changes.", "Não muda depois.")),
+                        say!(lang, design::kind),
+                        Some(say!(lang, design::never_changes)),
                         select("kind", "doing", &[
-                            ("todo", lang.pick("To do", "A fazer")),
-                            ("doing", lang.pick("In progress", "Em andamento")),
+                            ("todo", say!(lang, design::to_do)),
+                            ("doing", say!(lang, design::in_progress_2)),
                         ]),
                     ))
-                    (submit("", lang.pick("Create", "Criar"), true))
+                    (submit("", say!(lang, design::create), true))
                 }),
             ))
-            (panel(lang.pick("List with actions", "Lista com ações"), None, html! {
+            (panel(say!(lang, design::list_with_actions), None, html! {
                 ul.items {
                     li {
                         (sample(None, html! {
                             div.row {
                                 (name_input(Some(name), review, 60))
-                                (submit("", lang.pick("Rename", "Renomear"), false))
+                                (submit("", say!(lang, design::rename), false))
                                 div.row.end {
-                                    (tag(lang.pick("in progress", "em andamento")))
-                                    (arrow("", "↑", lang.pick("Move up", "Subir"), false))
-                                    (arrow("", "↓", lang.pick("Move down", "Descer"), true))
+                                    (tag(say!(lang, design::in_progress_3)))
+                                    (arrow("", "↑", say!(lang, design::move_up), false))
+                                    (arrow("", "↓", say!(lang, design::move_down), true))
                                 }
                             }
                         }))
                     }
                 }
             }))
-            p.error { (lang.pick(
-                "The column has 3 cards. Ask an agent to move them, then delete it.",
-                "A coluna tem 3 cards. Peça a um agente para movê-los e depois exclua.",
-            )) }
+            p.error { (say!(lang, design::column_has_3_cards_ask)) }
             // `focused_note`, also without the focus.
-            p.note { (lang.pick("The token was revoked.", "O token foi revogado.")) }
+            p.note { (say!(lang, design::token_was_revoked)) }
         },
     )]
 }
