@@ -273,22 +273,10 @@ fn nobody_waits_for_each_other() {
     let (stop, done) = (AtomicBool::new(false), AtomicUsize::new(0));
     let (ended, wait) = mpsc::channel();
     std::thread::scope(|scope| {
-        let start = |name: &'static str, work: Box<dyn Fn(usize) + Send + '_>| {
-            let (stop, done, ended) = (&stop, &done, ended.clone());
-            scope.spawn(move || {
-                let mut n = 0;
-                while !stop.load(Ordering::Relaxed) {
-                    work(n);
-                    n += 1;
-                }
-                assert!(n > 1, "{name} did nothing");
-                done.fetch_add(n, Ordering::Relaxed);
-                ended.send(name).unwrap();
-            });
-        };
         let w = &w;
+        let mut works: Vec<(&str, Box<dyn Fn(usize) + Send>)> = Vec::new();
         for slug in ["casa", "loja"] {
-            start(
+            works.push((
                 "cards",
                 Box::new(move |n| {
                     let new = NewCard {
@@ -297,17 +285,17 @@ fn nobody_waits_for_each_other() {
                     };
                     cards::create(app, &w.root, slug, new).unwrap();
                 }),
-            );
-            start(
+            ));
+            works.push((
                 "agents",
                 Box::new(move |n| {
                     let name = format!("agent-{n}");
                     agents::create(app, &w.root, slug, &name, Role::Member).unwrap();
                     agents::deactivate(app, &w.root, slug, &name).unwrap();
                 }),
-            );
+            ));
         }
-        start(
+        works.push((
             "roles",
             Box::new(move |n| {
                 let role = if n % 2 == 0 {
@@ -317,8 +305,8 @@ fn nobody_waits_for_each_other() {
                 };
                 members::set(app, &w.root, "casa", "ana", role).unwrap();
             }),
-        );
-        start(
+        ));
+        works.push((
             "suspensions",
             Box::new(move |_| {
                 let new = NewSuspension {
@@ -329,8 +317,8 @@ fn nobody_waits_for_each_other() {
                 suspensions::reinstate(app, &w.root, Via::Web, Kind::Agent, "casa/bot", "no")
                     .unwrap();
             }),
-        );
-        start(
+        ));
+        works.push((
             "reports",
             Box::new(move |_| {
                 let new = reports::NewReport {
@@ -340,8 +328,8 @@ fn nobody_waits_for_each_other() {
                 };
                 reports::create(app, &w.root, "casa", new).unwrap();
             }),
-        );
-        start(
+        ));
+        works.push((
             "the server's own",
             Box::new(move |_| {
                 tasks::run_due(app).unwrap();
@@ -349,9 +337,9 @@ fn nobody_waits_for_each_other() {
                 usage::measure(app).unwrap();
                 app.workspaces().close_idle();
             }),
-        );
+        ));
         // Another process, which shares no lock of ours but SQLite's.
-        start(
+        works.push((
             "feedme admin",
             Box::new(move |n| {
                 let role = if n % 2 == 0 { "viewer" } else { "member" };
@@ -371,10 +359,24 @@ fn nobody_waits_for_each_other() {
                     .unwrap();
                 assert!(ran.status.success(), "{ran:?}");
             }),
-        );
+        ));
+        let started = works.len();
+        for (name, work) in works {
+            let (stop, done, ended) = (&stop, &done, ended.clone());
+            scope.spawn(move || {
+                let mut n = 0;
+                while !stop.load(Ordering::Relaxed) {
+                    work(n);
+                    n += 1;
+                }
+                assert!(n > 1, "{name} did nothing");
+                done.fetch_add(n, Ordering::Relaxed);
+                ended.send(name).unwrap();
+            });
+        }
         std::thread::sleep(Duration::from_secs(4));
         stop.store(true, Ordering::Relaxed);
-        for _ in 0..9 {
+        for _ in 0..started {
             let ended = wait.recv_timeout(Duration::from_secs(60));
             if ended.is_err() {
                 // A thread that never ends would keep the test from failing.
