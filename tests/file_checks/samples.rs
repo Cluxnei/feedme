@@ -129,6 +129,50 @@ pub fn tar(files: &[(&str, &[u8])]) -> Vec<u8> {
     out
 }
 
+/// A tar of records as they are given, each with its kind, for what `tar` does not write.
+pub fn tar_records(records: &[(&str, &[u8], u8)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (name, bytes, kind) in records {
+        out.extend(tar_header(name, bytes.len(), *kind));
+        out.extend(*bytes);
+        out.resize(out.len().next_multiple_of(512), 0);
+    }
+    out.resize(out.len() + 1024, 0);
+    out
+}
+
+/// A line of the longer header of a file in a tar, which begins with its own length.
+pub fn pax(key: &str, value: &str) -> Vec<u8> {
+    let rest = format!(" {key}={value}\n");
+    let mut length = rest.len();
+    while length != rest.len() + length.to_string().len() {
+        length = rest.len() + length.to_string().len();
+    }
+    format!("{length}{rest}").into_bytes()
+}
+
+/// The same zip with the larger form of the record at its end, which has room for more files and bytes.
+pub fn zip64(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut out = zip(files);
+    let end = out.split_off(out.len() - 22);
+    let field = |at: usize| u64::from(u32::from_le_bytes(end[at..at + 4].try_into().unwrap()));
+    let (count, size, list) = (files.len() as u64, field(12), field(16));
+    let start = out.len() as u64;
+    out.extend(b"PK\x06\x06");
+    out.extend(44u64.to_le_bytes());
+    out.extend([45, 0, 45, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    for number in [count, count, size, list] {
+        out.extend(number.to_le_bytes());
+    }
+    out.extend(b"PK\x06\x07\0\0\0\0");
+    out.extend(start.to_le_bytes());
+    out.extend(1u32.to_le_bytes());
+    out.extend(b"PK\x05\x06\0\0\0\0");
+    out.extend([0xff; 12]);
+    out.extend([0; 2]);
+    out
+}
+
 /// The container of old Office files, with these folders and files in it, and one with content, if any.
 pub fn compound(names: &[&str], class: Option<u8>, stream: Option<(&str, &[u8])>) -> Vec<u8> {
     const FREE: u32 = 0xffff_ffff;

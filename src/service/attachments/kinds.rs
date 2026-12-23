@@ -490,11 +490,8 @@ pub fn examine(name: &str, bytes: &[u8], shown: Option<&'static str>) -> Examine
         look.add(Finding::new(Concern::UnknownType));
         UNKNOWN
     };
-    // A PDF that is a program for Java too, and the like.
-    if kind != "application/zip"
-        && family(kind) != Some(Family::NewOffice)
-        && archives::ends_as_zip(bytes)
-    {
+    // A PDF that is a program for Java too, and the like: it begins as one thing and ends as a zip.
+    if container(head) != Some(Container::Zip) && archives::ends_as_zip(bytes) {
         let _ = archives::zip(bytes, &mut look, 0);
         look.add(Finding::new(Concern::Disguised));
     }

@@ -14,7 +14,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use common::{PASSWORD, World, text};
 use feedme::service::attachments::checking::{self, Checking};
-use feedme::service::attachments::rules::{Concern, Policy, parse_allow};
+use feedme::service::attachments::rules::{Concern, Finding, Group, Policy, Refusal, parse_allow};
 use feedme::service::attachments::scanner::{Address, ScannerConfig, WhenDown};
 use feedme::service::attachments::{
     self, Attachment, Owner, Upload, Withheld, cleaning, kinds, records,
@@ -343,6 +343,172 @@ fn archives_are_looked_into_and_one_that_cannot_be_is_refused() {
     // A PDF to who looks at its start, and a zip to who looks at its end.
     let both = [pdf(&[]), zip(&[("a.class", b"\xca\xfe\xba\xbe")])].concat();
     finds("a.pdf", &both, &["program", "disguised"]);
+}
+
+#[test]
+fn the_larger_forms_of_archives_are_read_too() {
+    let exe = exe();
+    finds("a.zip", &zip64(&[("a.txt", b"abc")]), &[]);
+    finds(
+        "a.zip",
+        &zip64(&[("a.txt", b"abc"), ("b", &exe)]),
+        &["program"],
+    );
+    // Where the larger record should be, there is something else.
+    let mut broken = zip64(&[("a.txt", b"abc")]);
+    let at = broken
+        .windows(4)
+        .position(|part| part == b"PK\x06\x06")
+        .unwrap();
+    broken[at] = b'X';
+    finds("a.zip", &broken, &["damaged"]);
+
+    // A name that is only in the longer header, and one that is only for all files.
+    let long = pax("path", "folder/setup.exe");
+    finds(
+        "a.tar",
+        &tar_records(&[("x", &long, b'x'), ("notes", b"a", b'0')]),
+        &["program"],
+    );
+    let all = pax("comment", "setup.exe");
+    finds(
+        "a.tar",
+        &tar_records(&[("x", &all, b'g'), ("notes", b"a", b'0')]),
+        &[],
+    );
+    // The size there is the one that counts: with the other, what follows is read as something else.
+    let size = pax("size", "3");
+    finds(
+        "a.tar",
+        &tar_records(&[("x", &size, b'x'), ("notes", b"abc", b'0')]),
+        &[],
+    );
+    for wrong in [&b"no length"[..], b"99 path=a\n", b"9 size=x\n"] {
+        finds(
+            "a.tar",
+            &tar_records(&[("x", wrong, b'x'), ("a", b"a", b'0')]),
+            &["damaged"],
+        );
+    }
+    let huge = vec![b'a'; 70_000];
+    finds(
+        "a.tar",
+        &tar_records(&[("x", &huge, b'L'), ("a", b"a", b'0')]),
+        &["damaged"],
+    );
+}
+
+#[test]
+fn a_tar_that_is_cut_or_followed_by_something_is_damaged() {
+    let whole = tar(&[("a.txt", &[b'a'; 700]), ("b.txt", b"b")]);
+    finds("a.tar", &whole, &[]);
+    // In the middle of a file, and of the header of the next.
+    for length in [900, 512 + 1024 + 100] {
+        finds("a.tar", &whole[..length], &["damaged"]);
+    }
+    // Without the zeros at its end, as some programs write it.
+    finds("a.tar", &whole[..whole.len() - 1024], &[]);
+    finds("a.tar", &[&whole[..], b"more"].concat(), &["damaged"]);
+    let mut other = whole.clone();
+    other[512 + 1024] ^= 1;
+    finds("a.tar", &other, &["damaged"]);
+}
+
+#[test]
+fn other_kinds_are_known_by_what_is_in_them() {
+    let office = |folder: &str| zip(&[("[Content_Types].xml", b"<Types/>"), (folder, b"<a/>")]);
+    let open = |kind: &'static str| zip(&[("mimetype", kind.as_bytes()), ("content.xml", b"<a/>")]);
+    for (name, bytes, kind) in [
+        (
+            "a.xlsx",
+            office("xl/workbook.xml"),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ),
+        (
+            "a.pptx",
+            office("ppt/presentation.xml"),
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ),
+        ("a.nupkg", office("lib/a.txt"), "application/zip"),
+        (
+            "a.ods",
+            open("application/vnd.oasis.opendocument.spreadsheet"),
+            "application/vnd.oasis.opendocument.spreadsheet",
+        ),
+        (
+            "a.odp",
+            open("application/vnd.oasis.opendocument.presentation"),
+            "application/vnd.oasis.opendocument.presentation",
+        ),
+        (
+            "a.epub",
+            open("application/epub+zip"),
+            "application/epub+zip",
+        ),
+        ("a.wav", b"RIFF\0\0\0\0WAVE".to_vec(), "audio/wav"),
+        ("a.avi", b"RIFF\0\0\0\0AVI ".to_vec(), "video/x-msvideo"),
+        ("a.webm", b"\x1a\x45\xdf\xa3\0\0webm".to_vec(), "video/webm"),
+        (
+            "a.mkv",
+            b"\x1a\x45\xdf\xa3\0\0matroska".to_vec(),
+            "video/x-matroska",
+        ),
+        ("a.ogg", b"OggS\0\0vorbis".to_vec(), "audio/ogg"),
+        (
+            "a.mov",
+            b"\0\0\0\x14ftypqt  \0\0".to_vec(),
+            "video/quicktime",
+        ),
+        ("a.mp3", b"\xff\xfb\x90\0\0".to_vec(), "audio/mpeg"),
+        ("a.bmp", b"BM\x46\0\0\0\0\0\0\0\x36".to_vec(), "image/bmp"),
+        (
+            "a.db",
+            b"SQLite format 3\0".to_vec(),
+            "application/vnd.sqlite3",
+        ),
+    ] {
+        assert_eq!(examine(name, &bytes), (kind, vec![]), "{name}");
+    }
+    let locked = b"<manifest:encryption-data/>";
+    let odt = b"application/vnd.oasis.opendocument.text";
+    let locked = zip(&[("mimetype", odt), ("META-INF/manifest.xml", locked)]);
+    finds("a.odt", &locked, &["encrypted"]);
+    // An electronic mail, which has its attachments in it.
+    let mail = compound(&["__properties_version1.0"], None, None);
+    finds("a.msg", &mail, &["embedded"]);
+    let mut broken = compound(&["WordDocument"], None, None);
+    broken[30] = 3;
+    finds("a.doc", &broken, &["damaged"]);
+}
+
+#[test]
+fn every_refusal_says_what_is_wrong_and_what_to_do() {
+    let mut said = std::collections::BTreeSet::new();
+    let all = Concern::ALL.map(|concern| Refusal::Found(Finding::new(concern)));
+    let groups = Group::ALL.map(Refusal::Group);
+    for refusal in all.iter().chain(&groups) {
+        let text = refusal.to_string();
+        let (problem, advice) = text.split_once(". ").expect("two sentences");
+        assert!(problem.starts_with("file: refused, since "), "{text}");
+        assert!(advice.len() > 20, "{text}");
+        assert!(said.insert(problem.to_owned()), "twice: {text}");
+    }
+    // Each group is one that an instance can refuse, by its own name.
+    for (group, kind) in [
+        ("pdf", "application/pdf"),
+        ("office", "application/msword"),
+        ("office", "application/vnd.ms-excel"),
+        ("archive", "application/x-tar"),
+        ("video", "video/mp4"),
+        ("audio", "audio/mpeg"),
+    ] {
+        let policy = Policy::new(Vec::new(), vec![group.parse().unwrap()]);
+        assert_eq!(
+            policy.check(kind, &[]).unwrap_err().code(),
+            "type_not_allowed"
+        );
+        policy.check("text/plain", &[]).unwrap();
+    }
 }
 
 #[test]
