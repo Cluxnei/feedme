@@ -10,7 +10,8 @@ It downloads the release's own binary, checks it against the checksum below, and
     journal.json.gz  every request, in order, with its answer; the tokens; and the files, if it had any
 
 The tests open that database with today's code, and make the same requests again. It is all made up here, tokens
-included, and compressed so that nothing takes those for secrets of somebody: `zcat … | python3 -m json.tool`.
+included. Being compressed, scripts/guard.py cannot read it and refuses it: look yourself before you add it to
+.guard-exceptions. `zcat …/journal.json.gz | python3 -m json.tool > it && scripts/guard.sh text it` may only find tokens.
 
 `--binary target/debug/feedme` records that one instead, to try a change of this script; do not commit it.
 """
