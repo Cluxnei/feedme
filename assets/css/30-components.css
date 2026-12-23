@@ -183,7 +183,7 @@
 /* How the instance is used: ui/overview.rs */
 .usage .change { display: block; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .usage td.number { white-space: nowrap; }
-.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px 24px; margin: 14px 0; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px 24px; margin: 14px 0; }
 .days figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; margin-bottom: 4px; font-size: 13px; }
 .days figcaption span { color: var(--muted); }
 .days svg { display: block; width: 100%; height: 48px; border-bottom: 1px solid var(--edge); fill: var(--muted); }

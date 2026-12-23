@@ -118,7 +118,14 @@ fn change(number: Number) -> Change {
 }
 
 fn count(lang: Language, number: Number) -> Cell {
-    Cell::count(lang, number.now, change(number))
+    match number {
+        // None now and none then: a zero says it all.
+        Number {
+            now: 0,
+            before: Some(0),
+        } => Cell::words("0"),
+        _ => Cell::count(lang, number.now, change(number)),
+    }
 }
 
 fn surface(name: &str) -> &'static str {
