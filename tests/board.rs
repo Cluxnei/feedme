@@ -76,7 +76,7 @@ fn get(w: &World, card: &str) -> Card {
 
 /// Makes the lease of every claim end a minute ago, as if time had passed.
 fn run_out(w: &World) {
-    let changed = w.raw().execute(
+    let changed = w.execute(
         "UPDATE card_claims SET expires_at = unixepoch() * 1000 - 60000",
         [],
     );
@@ -642,12 +642,11 @@ fn cards_are_ordered_filtered_and_paged() {
     ] {
         assert_eq!(keys(&w, filter.clone()), expected, "{filter:?}");
     }
-    w.raw()
-        .execute(
-            "UPDATE users SET display_name = 'Ana Lima' WHERE username = 'ana'",
-            [],
-        )
-        .unwrap();
+    w.execute(
+        "UPDATE users SET display_name = 'Ana Lima' WHERE username = 'ana'",
+        [],
+    )
+    .unwrap();
     for name in ["ana", "Ana Lima"] {
         let patch = CardPatch {
             assignee: Some(Some(name.into())),
@@ -1938,7 +1937,7 @@ async fn the_last_sign_of_life_survives_another_lease() {
     // As if claimed ten minutes ago.
     let past =
         "UPDATE card_claims SET claimed_at = claimed_at - 600000, expires_at = expires_at - 600000";
-    w.raw().execute(past, []).unwrap();
+    w.execute(past, []).unwrap();
     let board = ana.get("/w/casa/board").await;
     let shown = on_the_board(&board, &card);
     assert!(
@@ -1949,8 +1948,7 @@ async fn the_last_sign_of_life_survives_another_lease() {
     assert_eq!(page.matches(">há 10 min<").count(), 2, "{page}");
 
     for lease in [Some(4 * 60 * 60), Some(60), None] {
-        w.raw()
-            .execute("UPDATE card_claims SET expires_at = expires_at - 1000", [])
+        w.execute("UPDATE card_claims SET expires_at = expires_at - 1000", [])
             .unwrap();
         let before = feedme::time::Timestamp::now();
         let sign = claims::heartbeat(&w.app, &bot, "casa", "CAS-1", lease)

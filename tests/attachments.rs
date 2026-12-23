@@ -233,7 +233,7 @@ fn objects(app: &App, workspace: &str) -> Vec<String> {
 fn age_removed_files(w: &World, days: i64) {
     let sql = "UPDATE unattached_files
                SET delete_after = delete_after - ?1, uploading = uploading - ?1";
-    w.raw().execute(sql, [days * 24 * 60 * 60 * 1000]).unwrap();
+    w.execute(sql, [days * 24 * 60 * 60 * 1000]).unwrap();
 }
 
 #[test]
@@ -284,11 +284,11 @@ fn what_nothing_refers_to_is_deleted_only_after_as_long() {
     .unwrap();
     // As a restored database would be: it does not know of a file, or has it again.
     let unknown = attach(app, &w.ana, &owner, "b.txt", b"b").unwrap().file.id;
-    let raw = w.raw();
+    let raw = w.raw_of("casa");
     raw.execute("DELETE FROM attachments WHERE id = ?1", [&unknown])
         .unwrap();
     raw.execute(
-        "INSERT INTO unattached_files SELECT id, workspace_id, size, 1, NULL FROM attachments WHERE id = ?1",
+        "INSERT INTO unattached_files SELECT id, project_id, size, 1, NULL FROM attachments WHERE id = ?1",
         [&kept.file.id],
     )
     .unwrap();
@@ -370,7 +370,7 @@ fn an_upload_is_known_before_its_bytes_are_stored() {
     let w = World::new();
     let app = &w.app;
     // The row cannot be written, as if feedme had been killed there.
-    w.raw()
+    w.raw_of("casa")
         .execute_batch(
             "CREATE TRIGGER cut BEFORE INSERT ON attachments BEGIN SELECT RAISE(ABORT, 'cut'); END",
         )
@@ -383,7 +383,10 @@ fn an_upload_is_known_before_its_bytes_are_stored() {
     let stored = objects(app, "casa");
     assert_eq!(stored.len(), 1);
     let sql = "SELECT id FROM unattached_files WHERE size = 3 AND delete_after > unixepoch() * 1000 + 29 * 86400000";
-    let known: String = w.raw().query_row(sql, [], |row| row.get(0)).unwrap();
+    let known: String = w
+        .raw_of("casa")
+        .query_row(sql, [], |row| row.get(0))
+        .unwrap();
     assert_eq!(stored, [known]);
     age_removed_files(&w, 30);
     assert_eq!(cleaning::delete_due(app, false).unwrap(), 1);
@@ -512,18 +515,17 @@ fn files_count_in_what_is_archived_at_once() {
     let mut add = |more: i64| {
         // Rows are what it is about, and there can be 100 on a page.
         let sql = "WITH RECURSIVE n (n) AS (SELECT ?1 UNION ALL SELECT n + 1 FROM n WHERE n < ?2)
-             INSERT INTO attachments (id, workspace_id, page_id, name, type, size, sha256, author_kind,
+             INSERT INTO attachments (id, project_id, page_id, name, type, size, sha256, author_kind,
                                       author_id, created_at)
-             SELECT 'f' || n, workspace_id, id, 'f', 'text/plain', 1, 'x', 'user', 'x', 1
-             FROM pages, n WHERE slug = 'below'";
-        w.raw().execute(sql, (files + 1, files + more)).unwrap();
+             SELECT 'f' || n, project_id, pages.id, 'f', 'text/plain', 1, 'x', 'user', actors.id, 1
+             FROM pages, actors, n WHERE slug = 'below'";
+        w.execute(sql, (files + 1, files + more)).unwrap();
         files += more;
     };
     let archive = || code(wiki::archive(&w.app, &w.root, "casa", &top));
     add(499);
     assert_eq!(archive(), "conflict");
-    w.raw()
-        .execute("DELETE FROM attachments WHERE id = 'f1'", [])
+    w.execute("DELETE FROM attachments WHERE id = 'f1'", [])
         .unwrap();
     assert_eq!(archive(), "ok");
 }
@@ -1311,8 +1313,7 @@ fn a_restored_database_finds_the_files_of_its_time() {
     let data = w.dir.path().join("data");
     std::fs::create_dir(&data).unwrap();
     let live = data.join("feedme.db");
-    w.raw()
-        .execute("VACUUM INTO ?1", [live.to_str().unwrap()])
+    w.execute("VACUUM INTO ?1", [live.to_str().unwrap()])
         .unwrap();
     let app = App::open(Config::new(&live)).unwrap();
     let photo = picture(900, 600, ImageFormat::Jpeg);
@@ -1433,7 +1434,7 @@ async fn comes_back_through_the_login(body: &str) {
     let w = World::new();
     card(&w, "casa");
     let (token, author) = comment_fields(&w, &session(&w, "ana")).await;
-    w.raw().execute("DELETE FROM sessions", []).unwrap();
+    w.execute("DELETE FROM sessions", []).unwrap();
 
     let sent = written(&token, &author, body);
     let answer = multipart(&w, "same-origin", "", &sent).await;

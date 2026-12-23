@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::process::Stdio;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use axum::body::Body;
@@ -23,13 +23,6 @@ use crate::sides::{self, Caller, Copy, Credential, Rows, SECRET, Side, Template,
 /// with invitations.
 const ADDS_AN_ACCOUNT: (&str, &str) =
     ("PUT /api/v1/workspaces/{ws}/members/{username}", "username");
-
-/// Order is not compared yet: it will be once each workspace has its own file.
-const SEARCHES: [&str; 3] = [
-    "GET /api/v1/workspaces/{ws}/search",
-    "GET /w/{ws}/search",
-    "search",
-];
 
 /// The parameters of commands that are not tried one by one, and why. Any other is.
 const ELSEWHERE: [(&str, &str); 16] = [
@@ -334,21 +327,6 @@ pub async fn cursors(copy: &Copy, side: &Side) -> Vec<String> {
     found.into_iter().map(|(_, cursor)| cursor).collect()
 }
 
-/// Where a list goes on: in JSON, in a link, or in the words of a tool.
-fn next_cursor(body: &str) -> Option<String> {
-    // A page has its own address in it, before the list.
-    let body = match body.starts_with("<!DOCTYPE") {
-        true => body.rsplit_once("</ol>")?.1,
-        false => body,
-    };
-    let after = body
-        .split_once("\"next_cursor\":\"")
-        .or_else(|| body.split_once("cursor="))?
-        .1;
-    let end = after.find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_')));
-    Some(after[..end.unwrap_or(after.len())].to_owned())
-}
-
 /// What is inside a cursor (src/page.rs), if this is one.
 fn decoded(run: &str) -> Option<Value> {
     let bytes = URL_SAFE_NO_PAD.decode(run).ok()?;
@@ -523,7 +501,6 @@ pub fn leaks(side: &Side, caller: &Caller, sent: &Values, text: &str) -> Option<
 #[derive(Default)]
 pub struct Report {
     found: Mutex<Vec<String>>,
-    reordered: AtomicBool,
     /// By operation without its action, and parameter: what it said when it did not work, or None
     /// once it has.
     tried: Mutex<BTreeMap<(String, String), Option<String>>>,
@@ -565,17 +542,6 @@ impl Report {
             .collect::<Vec<_>>()
             .join("\n");
         assert!(found.is_empty(), "{} found, such as:\n{shown}", found.len());
-    }
-
-    /// `finish`, for the test that has a search among its operations.
-    #[track_caller]
-    pub fn finish_with_searches(self) {
-        let reordered = self.reordered.load(Ordering::Relaxed);
-        self.finish();
-        assert!(
-            reordered,
-            "searches come in the same order now: take SEARCHES out of tests/isolation/oracle.rs"
-        );
     }
 
     /// `a` was asked about the other side and `b` about nothing.
@@ -697,8 +663,6 @@ pub struct Bench<'a> {
     busy: Option<Copy>,
     /// The rows that the last request wrote.
     came: Rows,
-    /// What the last two searches found, in order.
-    searches: Mutex<Vec<Vec<String>>>,
 }
 
 impl<'a> Bench<'a> {
@@ -710,7 +674,6 @@ impl<'a> Bench<'a> {
             copy: template.copy(),
             busy: None,
             came: Rows::default(),
-            searches: Mutex::default(),
         }
     }
 
@@ -843,40 +806,6 @@ impl<'a> Bench<'a> {
         self.report.tried(op, param, (!answer.ok).then(refused));
     }
 
-    /// The answer; of a search, those of all its pages, with the results sorted.
-    async fn answer(&self, copy: &Copy, caller: &Caller, request: &Values, search: bool) -> Answer {
-        if !search {
-            return call(copy, caller, self.op, request).await;
-        }
-        let mut request = request.clone();
-        request.remove("cursor");
-        request.entry("limit".into()).or_insert(json!(5));
-        let mut parts: Vec<String> = Vec::new();
-        loop {
-            let mut answer = call(copy, caller, self.op, &request).await;
-            let next = next_cursor(&answer.body);
-            // Each result is one part, whatever is between them another.
-            let body = answer
-                .body
-                .replace("{\"kind\"", "\n{\"kind\"")
-                .replace("}]", "},\n]");
-            let body = body
-                .replace("<li class=\"result\"", "\n<li")
-                .replace("</ol>", "\n</ol>");
-            parts.extend(body.replace("\n  ", " ").lines().map(str::to_owned));
-            let Some(next) = next else {
-                let known = &self.template.known;
-                let as_found = parts.iter().map(|part| settled(part, known)).collect();
-                self.searches.lock().unwrap().push(as_found);
-                parts.sort();
-                answer.body = parts.join("\n");
-                return answer;
-            };
-            assert!(parts.len() < 10_000, "{}: no last page", self.op.name);
-            request.insert("cursor".into(), json!(next));
-        }
-    }
-
     async fn works(&mut self, side: &Side, caller: &Caller, request: &Values) -> Answer {
         let template = self.template;
         if side.word == template.other.word {
@@ -893,7 +822,6 @@ impl<'a> Bench<'a> {
         if self.op.surface == Surface::Command {
             return answer;
         }
-        let search = SEARCHES.contains(&self.op.name.as_str());
         let mut a = answer.clone();
         let mut found = None;
         // Twice, as in `probe`.
@@ -901,18 +829,9 @@ impl<'a> Bench<'a> {
             if again {
                 a = self.ask(caller, request).await;
             }
-            if search {
-                a = self.answer(&self.copy, caller, request, search).await;
-            }
             let mut busy = self.busy.take().unwrap_or_else(|| template.busy_copy());
-            let b = self.answer(&busy, caller, request, search).await;
+            let b = call(&busy, caller, self.op, request).await;
             found = differ(template, &template.other, &a, &b);
-            let searches = std::mem::take(&mut *self.searches.lock().unwrap());
-            if let [a, b] = &searches[..]
-                && a != b
-            {
-                self.report.reordered.store(true, Ordering::Relaxed);
-            }
             let changes = busy.changes();
             if changes.is_none() {
                 self.busy = Some(busy);

@@ -473,7 +473,7 @@ fn a_page_whose_session_ended_says_so() {
     browser.follow(&site.url("/w/casa/board"));
     browser.run("fetch('/w/casa/board').then(() => { window.ready = true; })");
     browser.wait("an answer", "window.ready");
-    site.w.raw().execute("DELETE FROM sessions", []).unwrap();
+    site.w.execute("DELETE FROM sessions", []).unwrap();
     // The stream is refused from then on, so no event says that there is something to ask for.
     site.card("Not for you");
     browser.wait("the login page", "location.pathname === '/login'");
@@ -672,7 +672,7 @@ fn times_are_counted_as_the_server_counts_them() {
     for age in minutes {
         let (_, id) = site.card(&format!("Of {age}"));
         let sql = "UPDATE cards SET updated_at = (unixepoch() - ?1 * 60 - 10) * 1000 WHERE id = ?2";
-        site.w.raw().execute(sql, (age, id)).unwrap();
+        site.w.execute(sql, (age, id)).unwrap();
     }
     let browser = Browser::of(&site);
     // The page counts every 30 seconds. Here, when it is told to.

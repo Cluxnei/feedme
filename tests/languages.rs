@@ -423,8 +423,7 @@ fn furnish(w: &World) -> Vec<String> {
         claims::claim(app, actor, "zz", request).unwrap();
     };
     claim(&late, &lost);
-    w.raw()
-        .execute("UPDATE card_claims SET expires_at = 1", [])
+    w.execute("UPDATE card_claims SET expires_at = 1", [])
         .unwrap();
     claim(&bot, &base);
     claim(&bot, &done);
@@ -606,12 +605,11 @@ fn furnish(w: &World) -> Vec<String> {
     }
     paths.push("/w/loja/board".into());
     // Every flag there is.
-    w.raw()
-        .execute(
-            "INSERT INTO usage SELECT unixepoch() / 3600, 'address', 'zz', 100000, 100000, 100, 100",
-            [],
-        )
-        .unwrap();
+    w.execute(
+        "INSERT INTO usage SELECT unixepoch() / 3600, 'address', 'zz', 100000, 100000, 100, 100",
+        [],
+    )
+    .unwrap();
     w.raw()
         .execute_batch(
             "INSERT INTO usage_storage SELECT id, 1, 0 FROM workspaces;
@@ -665,7 +663,7 @@ async fn every_page_is_whole_in_both_languages() {
     // Its newest agent was given a token, and never came. This one did.
     let old = "UPDATE agent_tokens SET last_used_at = unixepoch() * 1000
         WHERE agent_id = (SELECT id FROM agents WHERE name = 'zz-bot')";
-    w.raw().execute(old, []).unwrap();
+    w.execute(old, []).unwrap();
     for path in [
         "connect",
         "connect?agent=zz-bot",
@@ -945,12 +943,12 @@ async fn activity_sentences_are_whole_in_each_language() {
         ("page", "archived", json!({"title": "P", "descendants": 1}), "archived P and one page below it", "arquivou P e uma página abaixo dela"),
         ("page", "unarchived", json!({"title": "P", "descendants": 2}), "unarchived P and 2 pages below it", "desarquivou P e 2 páginas abaixo dela"),
     ];
-    let raw = w.raw();
+    let raw = w.raw_of("casa");
     let mut expected = Vec::new();
     for (kind, verb, payload, english, portuguese) in &cases {
         raw.execute(
-            "INSERT INTO events (workspace_id, actor_kind, verb, subject_type, subject_id, payload, created_at)
-             SELECT id, 'system', ?1, ?2, 'subject', ?3, unixepoch() * 1000 FROM workspaces WHERE slug = 'casa'",
+            "INSERT INTO events (project_id, actor_kind, verb, subject_type, subject_id, payload, created_at)
+             SELECT workspace_id, 'system', ?1, ?2, 'subject', ?3, unixepoch() * 1000 FROM meta",
             (verb, kind, payload.to_string()),
         )
         .unwrap();

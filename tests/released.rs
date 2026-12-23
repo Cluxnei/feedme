@@ -15,6 +15,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use common::{PASSWORD, config, text};
+use feedme::db::Home;
 use feedme::service::board::comments;
 use feedme::service::usage::Limits;
 use feedme::service::{Actor, Role, agents, auth, members, tokens, users, workspaces};
@@ -129,13 +130,16 @@ fn rows(db: &Connection, table: &str, columns: &[String]) -> Rows {
     rows.unwrap().map(Result::unwrap).collect()
 }
 
-fn assert_sound(db: &Connection, name: &str) {
+fn assert_sound(db: &Connection, name: &str, searched: bool) {
     let problems: String = db
         .query_row("PRAGMA integrity_check", [], |row| row.get(0))
         .unwrap();
     assert_eq!(problems, "ok", "{name}: integrity_check");
     let mut orphans = db.prepare("PRAGMA foreign_key_check").unwrap();
     assert!(!orphans.exists([]).unwrap(), "{name}: foreign_key_check");
+    if !searched {
+        return;
+    }
     // Compares the index with the texts it is of.
     db.execute(
         "INSERT INTO search_fts (search_fts, rank) VALUES ('integrity-check', 1)",
@@ -150,6 +154,36 @@ const CHANGED_ON_PURPOSE: &[(&str, &str)] = &[
     // before are made again below, and find the same.
     ("search_entries", "body"),
 ];
+
+/// The rows of a table of 1.x wherever 2.x has them, as 1.x had them. Not by asking src/split, which says so itself.
+fn rows_now(folder: &Path, table: &str, columns: &[String]) -> Rows {
+    let mut found = Rows::new();
+    for file in common::databases(folder) {
+        let db = Connection::open(file).unwrap();
+        let there = tables(&db);
+        let of_accounts = table == "events" && there.contains_key("account_events");
+        let name = if of_accounts { "account_events" } else { table };
+        let Some(now) = there.get(name) else {
+            continue;
+        };
+        let renamed = |column: &String| match column.as_str() {
+            "workspace_id" if of_accounts => "NULL".to_owned(),
+            "workspace_id" if !now.contains(column) => "project_id".to_owned(),
+            _ => column.clone(),
+        };
+        let columns: Vec<String> = columns.iter().map(renamed).collect();
+        found.extend(rows(&db, name, &columns));
+    }
+    found
+}
+
+/// Whether two lists have the same rows as often, whatever their order.
+fn assert_same_rows(mut is: Rows, was: &Rows, what: &str) {
+    let mut was = was.clone();
+    is.sort_by_cached_key(|row| format!("{row:?}"));
+    was.sort_by_cached_key(|row| format!("{row:?}"));
+    assert_eq!(is, was, "{what}");
+}
 
 #[test]
 fn a_database_of_every_release_is_upgraded_with_everything_in_it() {
@@ -176,16 +210,34 @@ fn a_database_of_every_release_is_upgraded_with_everything_in_it() {
         // Twice: starting again changes nothing.
         for _ in 0..2 {
             drop(App::open(config.clone()).unwrap_or_else(|e| panic!("{name}: {e:?}")));
-            let new = Connection::open(&config.database).unwrap();
-            assert_sound(&new, name);
+            for (n, file) in common::databases(dir.path()).iter().enumerate() {
+                assert_sound(&Connection::open(file).unwrap(), name, n > 0);
+            }
             for (table, columns, was) in &before {
-                let is = rows(&new, table, columns);
-                // A migration adds its own name, and may add entries to the index.
-                if matches!(table.as_str(), "schema_migrations" | "search_entries") {
-                    assert!(was.iter().all(|row| is.contains(row)), "{name}: {table}");
-                } else {
-                    assert_eq!(&is, was, "{name}: {table}");
+                let is = rows_now(dir.path(), table, columns);
+                match table.as_str() {
+                    // Of the database of 1.x, which is looked at below.
+                    "schema_migrations" => {}
+                    // A migration may add entries to the index.
+                    "search_entries" => {
+                        assert!(was.iter().all(|row| is.contains(row)), "{name}: {table}");
+                    }
+                    _ => assert_same_rows(is, was, &format!("{name}: {table}")),
                 }
+            }
+        }
+
+        // And back: the last 1.x has all of it again.
+        feedme::split::undo(&Home::new(&config.database)).unwrap();
+        let back = Connection::open(&config.database).unwrap();
+        assert_sound(&back, name, true);
+        for (table, columns, was) in &before {
+            let is = rows(&back, table, columns);
+            // A migration adds its own name, and may add entries to the index.
+            if matches!(table.as_str(), "schema_migrations" | "search_entries") {
+                assert!(was.iter().all(|row| is.contains(row)), "{name}: {table}");
+            } else {
+                assert_eq!(&is, was, "{name}: {table}");
             }
         }
     }

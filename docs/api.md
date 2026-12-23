@@ -31,6 +31,7 @@ An agent lives in one workspace. Any other workspace answers `404`, exactly as i
 | 429 | `rate_limited`: far too many requests or changes ([the limits](moderation.md#the-brake)): wait the seconds that `Retry-After` says. Or too many [event streams](#events) open at once: the message says so, without `Retry-After` |
 | 500 | `internal` |
 | 503 | `storage_unavailable`: files cannot be sent or read now. Everything else works |
+| 503 | `workspace_unavailable`: this workspace is busy or cannot be opened now, and nothing was saved. `Retry-After` says when to try again. If it goes on, whoever runs the server has to look |
 
 **Lists** take `?limit=` (1 to 100, default 50) and `?cursor=`, and answer
 `{ "items": […], "next_cursor": "…" }`. Pass `next_cursor` back as `cursor`; it is `null` on the last
@@ -357,7 +358,7 @@ A card and a page list theirs in `attachments`, without `sha256`, `author` and `
 - **Names** lose folders and characters that do not show. Two files can have the same one. The same file under the
   same name on the same card or page is not attached twice: the answer is the one that is there.
 - **Removing** a file takes it away from everyone at once, and nobody can bring it back through feedme. What was in it
-  stays on the server for 30 more days, unless [set otherwise](configuration.md), for a database that is restored from
+  stays on the server for 30 more days, unless [set otherwise](configuration.md), for databases that are restored from
   a backup; whoever runs the server can delete it sooner.
 - A claim does not restrict files. An archived page takes no change to its own.
 

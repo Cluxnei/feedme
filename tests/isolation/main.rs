@@ -77,7 +77,7 @@ fn api() {
         }
         bench.refuses_like_a_stranger().await;
     });
-    report.finish_with_searches();
+    report.finish();
 }
 
 #[test]

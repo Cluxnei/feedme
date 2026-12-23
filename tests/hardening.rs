@@ -329,7 +329,7 @@ fn an_agent_left_behind_by_an_older_version_stays_stopped() {
     let (old, actor, _) = with_anas_agent(&w);
     let gone =
         "DELETE FROM memberships WHERE user_id = (SELECT id FROM users WHERE username = 'ana')";
-    w.raw().execute(gone, []).unwrap();
+    w.execute(gone, []).unwrap();
     let workspaces = || {
         let list = workspaces::list(&w.app, &actor, &Default::default());
         list.unwrap().items.len()
@@ -403,7 +403,7 @@ fn every_way_to_a_token_takes_over_an_agent_left_behind() {
         suspend(&w, "ana");
         let gone =
             "DELETE FROM memberships WHERE user_id = (SELECT id FROM users WHERE username = 'ana')";
-        w.raw().execute(gone, []).unwrap();
+        w.execute(gone, []).unwrap();
         assert_eq!(authenticates(&w, &old), "unauthenticated", "{name}");
 
         let new = way(&w, &old_id);

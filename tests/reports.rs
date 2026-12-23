@@ -136,9 +136,7 @@ fn an_admin_reads_a_copy_of_what_was_reported_and_that_is_recorded() {
     reports::forget(&w.app).unwrap();
     let copy = || w.count("SELECT count(*) FROM reports WHERE body <> ''");
     assert_eq!(copy(), 1);
-    w.raw()
-        .execute("UPDATE reports SET closed_at = 1", [])
-        .unwrap();
+    w.execute("UPDATE reports SET closed_at = 1", []).unwrap();
     reports::forget(&w.app).unwrap();
     assert_eq!(copy(), 0);
 }
@@ -298,9 +296,7 @@ async fn a_file_is_reported_by_what_is_known_about_it() {
     );
     assert_eq!(read.summary.author.unwrap().name, "ana");
 
-    w.raw()
-        .execute("UPDATE reports SET closed_at = 1", [])
-        .unwrap();
+    w.execute("UPDATE reports SET closed_at = 1", []).unwrap();
     reports::forget(&w.app).unwrap();
     let read = reports::read(&w.app, &w.root, Via::Web, reference).unwrap();
     assert!(!serde_json::to_string(&read).unwrap().contains(&file.sha256));

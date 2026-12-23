@@ -4,12 +4,12 @@ mod common;
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::process::Child;
+use std::process::{Child, Command};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
-use common::{World, serve_file};
+use common::{World, databases, serve_file};
 use feedme::service::Role;
 use feedme::{App, Config};
 use rusqlite::{Connection, OptionalExtension};
@@ -164,22 +164,32 @@ fn count(db: &Connection, sql: &str) -> i64 {
 fn assert_whole(folder: &Path, saved: &[Saved]) {
     // Opening it is what a new start does first.
     drop(App::open(Config::new(folder.join("test.db"))).unwrap());
-    let db = Connection::open(folder.join("test.db")).unwrap();
-    let sound: String = db
-        .query_row("PRAGMA integrity_check", [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(sound, "ok");
-    assert!(
-        !db.prepare("PRAGMA foreign_key_check")
-            .unwrap()
-            .exists([])
-            .unwrap()
-    );
-    db.execute(
-        "INSERT INTO search_fts (search_fts, rank) VALUES ('integrity-check', 1)",
-        [],
-    )
-    .unwrap();
+    for (n, file) in databases(folder).iter().enumerate() {
+        let db = Connection::open(file).unwrap();
+        let sound: String = db
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(sound, "ok");
+        assert!(
+            !db.prepare("PRAGMA foreign_key_check")
+                .unwrap()
+                .exists([])
+                .unwrap()
+        );
+        // The first is the platform, which has nothing to search.
+        if n > 0 {
+            db.execute(
+                "INSERT INTO search_fts (search_fts, rank) VALUES ('integrity-check', 1)",
+                [],
+            )
+            .unwrap();
+        }
+    }
+    // Everybody writes to one workspace.
+    let platform = Connection::open(folder.join("platform.db")).unwrap();
+    let sql = "SELECT id FROM workspaces WHERE slug = 'casa'";
+    let casa: String = platform.query_row(sql, [], |row| row.get(0)).unwrap();
+    let db = Connection::open(folder.join(format!("workspaces/{casa}.db"))).unwrap();
 
     // Only a row that is not there is a loss: anything else that goes wrong is a mistake in this test.
     let find = |sql: &str, id: &str| -> Option<String> {
@@ -196,7 +206,7 @@ fn assert_whole(folder: &Path, saved: &[Saved]) {
                 body.is_some_and(|body| body.trim_end().ends_with(text.as_str()))
             }
             Saved::File(id, bytes) => {
-                let workspace = find("SELECT workspace_id FROM attachments WHERE id = ?1", id);
+                let workspace = find("SELECT project_id FROM attachments WHERE id = ?1", id);
                 workspace.is_some_and(|workspace| {
                     let file = folder.join("files").join(workspace).join(id);
                     std::fs::read(file).is_ok_and(|content| content == *bytes)
@@ -237,7 +247,7 @@ fn assert_whole(folder: &Path, saved: &[Saved]) {
     }
     // The bytes were there before their row was.
     let mut files = db
-        .prepare("SELECT workspace_id, id, sha256 FROM attachments")
+        .prepare("SELECT project_id, id, sha256 FROM attachments")
         .unwrap();
     let files = files.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)));
     for (workspace, id, sha256) in files
@@ -277,23 +287,25 @@ fn a_backup_made_while_agents_write_restores_whole() {
     let w = World::new();
     let tokens = agents(&w);
     let (server, address) = serve(&w.dir.path().join("test.db"));
-    let restored = tempfile::tempdir().unwrap();
+    let place = tempfile::tempdir().unwrap();
+    let restored = place.path().join("restored");
 
-    // As docs/operations.md says: the database with SQLite's own backup, and then the directory of the files.
+    // As docs/operations.md says: the databases with `feedme admin backup`, and then the directory of the files.
     let (_, before) = while_writing(&address, &tokens, 0, |saved| {
         let before: Vec<Saved> = std::mem::take(&mut *saved.lock().unwrap());
-        let live = w.raw();
-        live.backup(
-            "main",
-            restored.path().join("test.db"),
-            None::<fn(rusqlite::backup::Progress)>,
-        )
-        .unwrap();
+        let made = Command::new(env!("CARGO_BIN_EXE_feedme"))
+            .args(["admin", "--db"])
+            .arg(w.dir.path().join("test.db"))
+            .args(["backup", "--to"])
+            .arg(&restored)
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "{made:?}");
         // Agents go on writing between the two, and during them.
         std::thread::sleep(Duration::from_millis(50));
         for workspace in std::fs::read_dir(w.dir.path().join("files")).unwrap() {
             let workspace = workspace.unwrap();
-            let to = restored.path().join("files").join(workspace.file_name());
+            let to = restored.join("files").join(workspace.file_name());
             std::fs::create_dir_all(&to).unwrap();
             for file in std::fs::read_dir(workspace.path())
                 .unwrap()
@@ -311,63 +323,91 @@ fn a_backup_made_while_agents_write_restores_whole() {
     drop(server);
 
     assert!(before.len() >= ENOUGH);
-    assert_whole(restored.path(), &before);
+    assert_whole(&restored, &before);
     // And it is a feedme that works, for the same agents.
-    let (server, address) = serve(&restored.path().join("test.db"));
+    let (server, address) = serve(&restored.join("test.db"));
     let card = Writer::new(&address, &tokens[0]).send("POST", "/cards", br#"{"title": "after"}"#);
     drop(server);
     assert!(card.is_some());
 }
 
-/// The upgrade of a server that is killed while it starts, and starts again.
+/// The upgrade of a server that is killed while it starts, and starts again: from each release, of which 2.x converts
+/// the one database to a file for each workspace.
 #[test]
 fn an_upgrade_that_is_killed_goes_on_where_it_was() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/released/v0.1.0/feedme.db.gz");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/released");
+    let releases = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path());
+    let releases: Vec<_> = releases.filter(|path| path.is_dir()).collect();
+    assert!(releases.len() >= 3);
+    std::thread::scope(|scope| {
+        for release in &releases {
+            scope.spawn(|| kill_an_upgrade_of(release));
+        }
+    });
+}
+
+fn kill_an_upgrade_of(release: &Path) {
+    let name = release.file_name().unwrap().to_string_lossy();
     let mut old = Vec::new();
-    let mut packed = flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap());
-    std::io::Read::read_to_end(&mut packed, &mut old).unwrap();
+    let file = std::fs::File::open(release.join("feedme.db.gz")).unwrap();
+    std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(file), &mut old).unwrap();
 
     let dir = tempfile::tempdir().unwrap();
-    let whole = dir.path().join("whole.db");
-    std::fs::write(&whole, &old).unwrap();
+    let start = dir.path().join("start.db");
+    std::fs::write(&start, &old).unwrap();
     // Its claims last hours, and a server that finds one that ran out records it, whether it upgrades or not.
-    let db = Connection::open(&whole).unwrap();
+    let db = Connection::open(&start).unwrap();
     let sql = "UPDATE card_claims SET expires_at = 4102444800000";
-    assert_eq!(db.execute(sql, []).unwrap(), 1);
+    assert!(db.execute(sql, []).unwrap() >= 1, "{name}");
     drop(db);
-    let old = std::fs::read(&whole).unwrap();
+    let old = std::fs::read(&start).unwrap();
 
-    /// What the database is made of, and how many rows each table has.
-    fn contents(file: &Path) -> BTreeSet<String> {
-        let db = Connection::open(file).unwrap();
-        let sound: String = db
-            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
-            .unwrap();
-        assert_eq!(sound, "ok");
-        let list = |sql: &str| -> Vec<String> {
-            let mut statement = db.prepare(sql).unwrap();
-            let all = statement.query_map([], |row| row.get(0)).unwrap();
-            all.map(Result::unwrap).collect()
-        };
-        // What the server counts of its own use depends on how long it ran.
-        let tables = list(
-            "SELECT name FROM sqlite_master
-             WHERE type = 'table' AND name NOT LIKE 'usage%' AND name NOT LIKE 'sqlite_%'",
-        );
-        let rows = |table: String| {
-            let rows = count(&db, &format!("SELECT count(*) FROM {table}"));
-            format!("{table}: {rows} rows")
-        };
-        let mut contents: BTreeSet<String> = tables.into_iter().map(rows).collect();
-        contents.extend(list(
-            "SELECT name || coalesce(sql, '') FROM sqlite_master
-             UNION ALL SELECT name FROM schema_migrations",
-        ));
+    /// What the databases are made of, and how many rows each table has.
+    fn contents(folder: &Path) -> BTreeSet<String> {
+        let mut contents = BTreeSet::new();
+        for file in databases(folder) {
+            let name = file.file_name().unwrap().to_string_lossy().into_owned();
+            let db = Connection::open(&file).unwrap();
+            let sound: String = db
+                .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(sound, "ok");
+            let list = |sql: &str| -> Vec<String> {
+                let mut statement = db.prepare(sql).unwrap();
+                let all = statement.query_map([], |row| row.get(0)).unwrap();
+                all.map(Result::unwrap).collect()
+            };
+            // What the server counts of its own use depends on how long it ran.
+            let tables = list(
+                "SELECT name FROM sqlite_master
+                 WHERE type = 'table' AND name NOT LIKE 'usage%' AND name NOT LIKE 'sqlite_%'",
+            );
+            let rows = |table: String| {
+                let rows = count(&db, &format!("SELECT count(*) FROM {table}"));
+                format!("{name} {table}: {rows} rows")
+            };
+            contents.extend(tables.into_iter().map(rows));
+            contents.extend(list(
+                "SELECT name || coalesce(sql, '') FROM sqlite_master
+                 UNION ALL SELECT name FROM schema_migrations",
+            ));
+        }
+        let kept = std::fs::read(folder.join("feedme.v1.db")).expect("the old database");
+        assert!(kept.starts_with(b"SQLite format 3"));
         contents
     }
+    let place = |n: &str| {
+        let folder = dir.path().join(n);
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("feedme.db"), &old).unwrap();
+        folder
+    };
 
+    let whole = place("whole");
     let start = Instant::now();
-    let (server, _) = serve(&whole);
+    let (server, _) = serve(&whole.join("feedme.db"));
     let time = start.elapsed();
     drop(server);
     let expected = contents(&whole);
@@ -375,8 +415,8 @@ fn an_upgrade_that_is_killed_goes_on_where_it_was() {
     // At a different moment of the start each time, from before the first migration to after the last.
     const MOMENTS: u32 = 12;
     for moment in 0..=MOMENTS {
-        let file = dir.path().join(format!("{moment}.db"));
-        std::fs::write(&file, &old).unwrap();
+        let folder = place(&moment.to_string());
+        let file = folder.join("feedme.db");
         if moment < MOMENTS {
             let server = Server(common::server(&file, "127.0.0.1:0").spawn().unwrap());
             std::thread::sleep(time * moment / MOMENTS);
@@ -386,6 +426,10 @@ fn an_upgrade_that_is_killed_goes_on_where_it_was() {
             drop(serve(&file));
         }
         drop(App::open(Config::new(&file)).unwrap());
-        assert_eq!(contents(&file), expected, "killed at {moment} of {MOMENTS}");
+        assert_eq!(
+            contents(&folder),
+            expected,
+            "{name}, killed at {moment} of {MOMENTS}"
+        );
     }
 }

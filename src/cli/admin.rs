@@ -8,7 +8,7 @@ use super::storage::{Backend, Storage};
 use crate::db::Home;
 use crate::service::attachments::cleaning;
 use crate::service::{Actor, Role, agents, members, tasks, tokens, upkeep, users, workspaces};
-use crate::{App, Config, Language, split};
+use crate::{App, Config, Language, backup, split};
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -123,6 +123,23 @@ enum Command {
         #[arg(long = "as", value_name = "USERNAME")]
         acting: String,
     },
+    /// Copy the databases to a new folder while feedme runs, and check each copy
+    ///
+    /// The folder can take the place of the data of an instance, with the attached files, which are not in it. If a
+    /// workspace cannot be copied, the others are, and this exits with 1.
+    Backup {
+        #[arg(long, value_name = "DIR")]
+        to: PathBuf,
+    },
+    /// Put a backup in the place of the databases, with the server stopped
+    ///
+    /// What was there goes to the folder `replaced` beside them. Everything written since the backup is only there from
+    /// then on, and what was revoked since is valid again: look through members, agents and tokens.
+    Restore {
+        /// A folder that `backup` made, or a database of feedme 1, which is converted at the next start
+        #[arg(long, value_name = "PATH")]
+        from: PathBuf,
+    },
     /// Open every workspace, and list what needs somebody: files that do not open, and changes that wait for one
     ///
     /// Exits with 1 if there is any.
@@ -168,6 +185,15 @@ pub fn run(args: Args) -> anyhow::Result<()> {
             let report = split::check(file.as_ref().unwrap_or(&database));
             print_report(&report.map_err(super::explain)?);
             println!("it can be converted: every row is accounted for. Nothing was changed");
+            return Ok(());
+        }
+        Command::Restore { from } => {
+            let home = Home::new(&database);
+            let restored = backup::restore(&home, from).map_err(super::explain)?;
+            println!("restored {} databases", restored.databases);
+            if let Some(replaced) = restored.replaced {
+                println!("what was there before is in {}", replaced.display());
+            }
             return Ok(());
         }
         Command::Split(Split::Forget { yes }) => return forget(&Home::new(&database), *yes),
@@ -304,7 +330,22 @@ pub fn run(args: Args) -> anyhow::Result<()> {
             eprintln!("created agent {name}. Its token, which will not be shown again:");
             println!("{}", created.secret);
         }
+        Command::Backup { to } => {
+            let made = backup::make(&app, &to).map_err(super::explain)?;
+            println!("copied {} databases to {}", made.files.len(), to.display());
+            for failed in &made.failed {
+                eprintln!(
+                    "workspace {} was not copied: {}",
+                    failed.workspace, failed.why
+                );
+            }
+            if !made.failed.is_empty() {
+                bail!("{} workspaces are not in this backup", made.failed.len());
+            }
+        }
         Command::Status { json } => return status(&app, json),
+        // Done above.
+        Command::Restore { .. } => {}
         Command::Split(_) => {
             // What still waits for a file is done first, or refused.
             tasks::run_due(&app).map_err(super::explain)?;

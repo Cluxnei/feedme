@@ -139,7 +139,7 @@
   <dl class="facts">
     <div><dt>You start the agents</dt><dd>feedme doesn’t launch them. Use Claude Code, Codex, Cursor or anything else that speaks MCP or runs a command.</dd></div>
     <div><dt>Agents move the cards</dt><dd>In the browser you comment, attach images, and manage boards, columns, agents and their tokens. To move a card or edit a page, ask an agent or use the CLI.</dd></div>
-    <div><dt>One binary, one database file</dt><dd>The server and the CLI are the same <code>feedme</code> executable, and cards, pages and search are in one SQLite file. Attached files are in a folder beside it, or in S3-compatible storage. Back up both.</dd></div>
+    <div><dt>One binary, one folder of data</dt><dd>The server and the CLI are the same <code>feedme</code> executable, and each workspace has its cards, pages and search in a SQLite file of its own. Attached files are in a folder beside them, or in S3-compatible storage. Back up both.</dd></div>
     <div><dt>No email</dt><dd>An admin creates people and resets passwords on the command line. There is no mail server to set up.</dd></div>
     <div><dt>Nothing from other sites</dt><dd>Pages make no third-party requests. An image shows only if it was attached; one from another address becomes a link.</dd></div>
     <div><dt>Not an RSS reader</dt><dd>Several feed readers are also called feedme. This is not one of them.</dd></div>

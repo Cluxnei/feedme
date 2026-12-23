@@ -93,7 +93,7 @@ fn wrong(what: impl std::fmt::Display) -> Error {
 }
 
 /// Whether there is a SQLite database here. The text that takes a converted one's place is none.
-fn is_database(path: &Path) -> Result<bool> {
+pub(crate) fn is_database(path: &Path) -> Result<bool> {
     let mut start = [0; 16];
     match fs::File::open(path).and_then(|mut file| file.read_exact(&mut start)) {
         Ok(()) => Ok(&start == b"SQLite format 3\0"),
@@ -105,7 +105,7 @@ fn is_database(path: &Path) -> Result<bool> {
 }
 
 /// Opens a database that nobody else may have open, for as long as this has it, with all of it in its one file.
-fn hold(path: &Path) -> Result<Connection> {
+pub(crate) fn hold(path: &Path) -> Result<Connection> {
     let refused = |error: rusqlite::Error| match error.sqlite_error_code() {
         Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => wrong(format_args!(
             "{} is open in another process: stop every feedme that uses it, and start again. Nothing was changed",
@@ -243,7 +243,7 @@ fn leave_a_note(home: &Home, kept_as: &str) -> Result<()> {
     os::sync_directory(&home.folder()).map_err(Error::internal)
 }
 
-fn size_of(path: &Path) -> u64 {
+pub(crate) fn size_of(path: &Path) -> u64 {
     if path.is_dir() {
         let files = fs::read_dir(path).into_iter().flatten().flatten();
         return files.map(|file| size_of(&file.path())).sum();
@@ -531,4 +531,412 @@ pub fn forget(home: &Home) -> Result<()> {
         deleted.map_err(|error| wrong(format_args!("{}: {error}", path.display())))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::io::Read;
+
+    use super::*;
+    use crate::db::WriteTx;
+    use crate::service::board::cards::{self, NewCard};
+    use crate::service::{Actor, Role, agents, events, workspaces};
+    use crate::{App, Config};
+
+    /// The databases that the binaries of the releases made, oldest first.
+    fn released() -> Vec<(String, Vec<u8>)> {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/released");
+        let folders = fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().path());
+        let mut found: Vec<_> = folders
+            .filter(|path| path.is_dir())
+            .map(|path| {
+                let file = fs::File::open(path.join("feedme.db.gz")).unwrap();
+                let mut bytes = Vec::new();
+                flate2::read::GzDecoder::new(file)
+                    .read_to_end(&mut bytes)
+                    .unwrap();
+                (
+                    path.file_name().unwrap().to_string_lossy().into_owned(),
+                    bytes,
+                )
+            })
+            .collect();
+        found.sort();
+        assert!(found.len() >= 3);
+        found
+    }
+
+    fn put(bytes: &[u8]) -> (tempfile::TempDir, Home) {
+        let folder = tempfile::tempdir().unwrap();
+        let first = folder.path().join("feedme.db");
+        fs::write(&first, bytes).unwrap();
+        (folder, Home::new(&first))
+    }
+
+    /// Every row of the files of 2.x, and the names of what is beside them.
+    fn everything(home: &Home) -> BTreeSet<String> {
+        let mut all = BTreeSet::new();
+        let mut files = vec![home.platform()];
+        for file in fs::read_dir(home.workspaces()).unwrap() {
+            files.push(file.unwrap().path());
+        }
+        for file in files {
+            let name = file.file_name().unwrap().to_string_lossy().into_owned();
+            let db = Connection::open(&file).unwrap();
+            for (table, columns) in tables::columns(&db).unwrap() {
+                // When it was converted.
+                if matches!(table.as_str(), "schema_migrations" | "settings") {
+                    continue;
+                }
+                let mut tally = tables::Tally::default();
+                let list = columns.join(", ");
+                tally
+                    .count(&db, &format!("SELECT {list} FROM {table}"))
+                    .unwrap();
+                all.insert(format!("{name} {table} {tally:?}"));
+            }
+        }
+        for file in fs::read_dir(home.folder()).unwrap() {
+            let name = file.unwrap().file_name().to_string_lossy().into_owned();
+            if !name.ends_with("-shm") && !name.ends_with("-wal") {
+                all.insert(name);
+            }
+        }
+        all
+    }
+
+    /// Runs `f` with steps that end at the `stop`th, and says whether they got that far.
+    fn stopped_at(stop: usize, f: impl FnOnce(Steps) -> Result<()>) -> Option<String> {
+        let mut at = 0;
+        let mut last = None;
+        let mut steps = |name: &str| {
+            if at == stop {
+                last = Some(name.to_owned());
+                return Err(wrong("killed"));
+            }
+            at += 1;
+            Ok(())
+        };
+        let ended = f(&mut steps);
+        assert_eq!(ended.is_err(), last.is_some(), "{ended:?}");
+        last
+    }
+
+    #[test]
+    fn a_conversion_killed_after_any_step_ends_the_same_when_it_starts_again() {
+        for (name, bytes) in released() {
+            let (_folder, home) = put(&bytes);
+            convert_if_needed(&home).unwrap();
+            let expected = everything(&home);
+            assert!(expected.contains("feedme.v1.db"), "{expected:?}");
+            assert_eq!(
+                fs::read(home.join("feedme.v1.db")).unwrap(),
+                bytes,
+                "{name}: it was written to"
+            );
+            convert_if_needed(&home).unwrap();
+            assert_eq!(
+                everything(&home),
+                expected,
+                "{name}: starting again changes something"
+            );
+
+            let mut stops = 0;
+            loop {
+                let (_folder, home) = put(&bytes);
+                let step = stopped_at(stops, |steps| convert_in_steps(&home, steps));
+                let Some(step) = step else { break };
+                // Before the platform is there, the old database is, untouched. After, one of its names is.
+                let kept = home.join("feedme.v1.db");
+                let old = if kept.exists() { &kept } else { &home.first };
+                assert_eq!(fs::read(old).unwrap(), bytes, "{name}, after: {step}");
+                convert_if_needed(&home).unwrap_or_else(|e| panic!("{name}, after: {step}: {e:?}"));
+                assert_eq!(everything(&home), expected, "{name}, after: {step}");
+                stops += 1;
+            }
+            assert!(stops > 9, "only {stops} steps");
+        }
+    }
+
+    fn open(home: &Home) -> App {
+        App::open(Config::new(&home.first)).unwrap()
+    }
+
+    /// One more card, agent and account event, which 1.x then has to have too.
+    fn go_on(app: &App) {
+        let actor = Actor::System;
+        let new = |title: &str| NewCard {
+            title: title.into(),
+            ..NewCard::default()
+        };
+        for slug in ["casa", "loja", "casa"] {
+            cards::create(app, &actor, slug, new("since the conversion")).unwrap();
+        }
+        let ana = crate::service::users::by_username(app, &actor, "ana").unwrap();
+        crate::service::members::set(app, &actor, "loja", "ana", Role::Admin).unwrap();
+        agents::create(app, &Actor::user(ana.id), "loja", "since", Role::Member).unwrap();
+        crate::service::users::reset_password(app, &actor, "ana", "another long password").unwrap();
+    }
+
+    fn rows(path: &Path) -> Tallies {
+        let db = Connection::open(path).unwrap();
+        tables::tally_first(&db, &tables::columns_of_first().unwrap(), false).unwrap()
+    }
+
+    #[test]
+    fn going_back_killed_after_any_step_ends_the_same_when_it_is_run_again() {
+        for (name, bytes) in released() {
+            let make = || {
+                let (folder, home) = put(&bytes);
+                go_on(&open(&home));
+                (folder, home)
+            };
+            let (folder, home) = make();
+            let before = everything(&home);
+            undo(&home).unwrap();
+            let expected = rows(&home.first);
+            assert!(expected["cards"].rows >= 3);
+            assert!(!home.platform().exists() && !home.workspaces().exists());
+            // What 2.x had is all there, out of the way.
+            let undone = Home::new(&folder.path().join("undone/feedme.db"));
+            let kept = everything(&undone);
+            let rows_of = |all: &BTreeSet<String>| -> BTreeSet<String> {
+                all.iter()
+                    .filter(|line| line.contains(" Tally "))
+                    .cloned()
+                    .collect()
+            };
+            assert_eq!(rows_of(&kept), rows_of(&before), "{name}");
+            // And it can be converted again, beside the database that was kept the first time.
+            convert_if_needed(&home).unwrap();
+            assert!(home.join("feedme.v1-2.db").exists());
+            assert_eq!(
+                events_of(&open(&home), "casa").len(),
+                events_of_first(&home, "casa")
+            );
+
+            let mut stops = 0;
+            loop {
+                let (_folder, home) = make();
+                let step = stopped_at(stops, |steps| undo_steps(&home, steps));
+                let Some(step) = step else { break };
+                if is_database(&home.first).unwrap() {
+                    // 1.x may have been started already: what it wrote stays.
+                    let first = Connection::open(&home.first).unwrap();
+                    let sql = "UPDATE workspaces SET name = 'since' WHERE slug = 'casa'";
+                    first.execute(sql, []).unwrap();
+                    drop(first);
+                    if home.platform().exists() {
+                        let refused = format!("{:?}", convert_if_needed(&home).unwrap_err());
+                        assert!(refused.contains("split undo"), "{refused}");
+                    }
+                    let _ = undo(&home);
+                    let first = Connection::open(&home.first).unwrap();
+                    let sql = "SELECT name FROM workspaces WHERE slug = 'casa'";
+                    let is: String = first.query_row(sql, [], |row| row.get(0)).unwrap();
+                    assert_eq!(is, "since", "{name}, after: {step}");
+                } else {
+                    // Nothing happened yet, and 2.x goes on as well as going back does.
+                    drop(open(&home));
+                    undo(&home).unwrap_or_else(|e| panic!("{name}, after: {step}: {e:?}"));
+                    assert_eq!(rows(&home.first)["cards"].rows, expected["cards"].rows);
+                    assert_eq!(rows(&home.first)["events"].rows, expected["events"].rows);
+                }
+                assert!(!home.platform().exists(), "{name}, after: {step}");
+                stops += 1;
+            }
+            assert!(stops > 6, "only {stops} steps");
+        }
+    }
+
+    fn undo_steps(home: &Home, steps: Steps) -> Result<()> {
+        undo::undo_in_steps(home, steps).map(drop)
+    }
+
+    fn events_of(app: &App, slug: &str) -> Vec<events::Event> {
+        events::since(app, &Actor::System, slug, 0, 100_000).unwrap()
+    }
+
+    fn events_of_first(home: &Home, slug: &str) -> usize {
+        let db = Connection::open(home.join("feedme.v1-2.db")).unwrap();
+        let sql = "SELECT count(*) FROM events e JOIN workspaces w ON w.id = e.workspace_id WHERE slug = ?1";
+        db.query_row(sql, [slug], |row| row.get::<_, i64>(0))
+            .unwrap() as usize
+    }
+
+    /// What a client that follows a workspace sees, with the last id that it saw as all it knows.
+    #[test]
+    fn who_follows_a_workspace_misses_nothing_through_it_all() {
+        let (_, bytes) = released().pop().unwrap();
+        let (_folder, home) = put(&bytes);
+        let db = Connection::open(&home.first).unwrap();
+        let sql = "SELECT max(e.id) FROM events e JOIN workspaces w ON w.id = e.workspace_id WHERE slug = ?1";
+        let last = |slug: &str| -> i64 { db.query_row(sql, [slug], |row| row.get(0)).unwrap() };
+        let (casa, loja) = (last("casa"), last("loja"));
+        drop(db);
+
+        // Converted: nothing again, and what comes next has a higher id in each.
+        let app = open(&home);
+        for (slug, last) in [("casa", casa), ("loja", loja)] {
+            let news = |after| events::since(&app, &Actor::System, slug, after, 1000).unwrap();
+            assert!(news(last).is_empty(), "{slug} repeats something");
+            assert_eq!(news(last - 1).len(), 1);
+        }
+        go_on(&app);
+        let since = |app: &App, slug: &str, after| -> Vec<(i64, String)> {
+            let events = events::since(app, &Actor::System, slug, after, 1000).unwrap();
+            let seen = |event: events::Event| {
+                (
+                    event.id,
+                    format!("{} {} {}", event.verb, event.subject.id, event.payload),
+                )
+            };
+            events.into_iter().map(seen).collect()
+        };
+        let new = [since(&app, "casa", casa), since(&app, "loja", loja)];
+        assert!(new.iter().all(|new| new.len() >= 2));
+        drop(app);
+
+        // Back in 1.x, whoever saw all of them is sent them again, in order, and none is missing. In between
+        // is another conversion, which keeps the ids of 1.x.
+        undo(&home).unwrap();
+        let app = open(&home);
+        for (slug, first, was) in [("casa", casa, &new[0]), ("loja", loja, &new[1])] {
+            let what = |list: &[(i64, String)]| -> Vec<String> {
+                list.iter().map(|(_, what)| what.clone()).collect()
+            };
+            let seen = was.last().unwrap().0;
+            assert_eq!(what(&since(&app, slug, seen)), what(was), "{slug}");
+            assert_eq!(what(&since(&app, slug, first)), what(was), "{slug}");
+        }
+    }
+
+    #[test]
+    fn what_cannot_be_converted_is_left_as_it_was() {
+        let (_, bytes) = released().pop().unwrap();
+        let refused = |home: &Home, why: &str| {
+            let error = format!("{:?}", convert_if_needed(home).unwrap_err());
+            assert!(error.contains(why), "{error}");
+            assert!(!home.platform().exists() && !home.join(SCRATCH).exists());
+        };
+        // Somebody has it open, though they do nothing: a server of 1.x.
+        let (_folder, home) = put(&bytes);
+        let other = Connection::open(&home.first).unwrap();
+        other
+            .query_row("SELECT count(*) FROM users", [], |_| Ok(()))
+            .unwrap();
+        refused(&home, "open in another process");
+        // It has something that nobody knows.
+        other.execute_batch("CREATE TABLE notes (x)").unwrap();
+        drop(other);
+        refused(&home, "table notes");
+        let db = Connection::open(&home.first).unwrap();
+        db.execute_batch("DROP TABLE notes").unwrap();
+        drop(db);
+        convert_if_needed(&home).unwrap();
+
+        // Another database of 1.x beside an instance that is converted: which one is right is not for us to say.
+        fs::write(&home.first, &bytes).unwrap();
+        let error = format!("{:?}", convert_if_needed(&home).unwrap_err());
+        assert!(error.contains("which of them is the right one"), "{error}");
+        assert_eq!(fs::read(&home.first).unwrap(), bytes);
+
+        // An instance that lost its platform.db is no new one.
+        let (_folder, home) = put(b"");
+        drop(open(&home));
+        workspaces::create(
+            &open(&home),
+            &Actor::System,
+            "casa",
+            "Casa",
+            crate::Language::English,
+        )
+        .unwrap();
+        crate::db::remove(&home.platform()).unwrap();
+        let error = home.open_platform().map(drop).unwrap_err();
+        assert!(format!("{error:?}").contains("put it back from a backup"));
+    }
+
+    #[test]
+    fn a_trial_changes_nothing_and_what_is_left_goes_when_it_is_asked_for() {
+        let (_, bytes) = released().pop().unwrap();
+        let (_folder, home) = put(&bytes);
+        let names = || -> BTreeSet<_> {
+            let files = fs::read_dir(home.folder()).unwrap();
+            files.map(|file| file.unwrap().file_name()).collect()
+        };
+        let before = names();
+        let report = check(&home.first).unwrap();
+        assert_eq!(report.workspaces, 2);
+        assert!(
+            report
+                .rows
+                .iter()
+                .all(|(table, rows)| *rows > 0 || panic!("{table}"))
+        );
+        // SQLite's own, for who reads, may stay.
+        let new: Vec<_> = names().difference(&before).cloned().collect();
+        assert!(
+            new.iter()
+                .all(|name| name.to_string_lossy().ends_with("-shm")
+                    || name.to_string_lossy().ends_with("-wal")),
+            "{new:?}"
+        );
+        assert_eq!(fs::read(&home.first).unwrap(), bytes);
+
+        convert_if_needed(&home).unwrap();
+        assert_eq!(forgettable(&home).unwrap().len(), 2);
+        forget(&home).unwrap();
+        assert!(forgettable(&home).unwrap().is_empty());
+        convert_if_needed(&home).unwrap();
+        // Going back does not need them.
+        undo(&home).unwrap();
+        assert!(is_database(&home.first).unwrap());
+    }
+
+    /// A row that is lost, changed, doubled or in another's file is found.
+    #[test]
+    fn a_conversion_that_goes_wrong_is_noticed() {
+        let (_, bytes) = released().pop().unwrap();
+        let sabotages: [&dyn Fn(&WriteTx, &str) -> Result<()>; 3] = [
+            &|tx, _| {
+                Ok(tx.execute_batch(
+                    "DELETE FROM card_comments WHERE id = (SELECT min(id) FROM card_comments)",
+                )?)
+            },
+            &|tx, _| Ok(tx.execute_batch("UPDATE page_versions SET body = body || ' '")?),
+            &|tx, _| Ok(tx.execute_batch("UPDATE boards SET project_id = 'another'")?),
+        ];
+        let columns = tables::columns_of_first().unwrap();
+        for sabotage in sabotages {
+            let (_folder, home) = put(&bytes);
+            let app = open(&home);
+            let old = Connection::open(home.join(SCRATCH).join("copy.db")).unwrap();
+            let before = tables::tally_first(&old, &columns, true).unwrap();
+            let casa = workspaces::get(&app, &Actor::System, "casa")
+                .unwrap()
+                .workspace
+                .id;
+            let compare = || {
+                let mut after = Tallies::new();
+                app.platform_read(|db| tables::tally_platform(&mut after, db, &columns, true))?;
+                for id in app.platform_read(|db| {
+                    query_all(db, "SELECT id FROM workspaces", [], |row| {
+                        row.get::<_, String>(0)
+                    })
+                })? {
+                    app.upkeep_read(&id, |db| {
+                        tables::tally_workspace(&mut after, db, &id, &columns, true)
+                    })?;
+                }
+                tables::check_same(&before, &after)
+            };
+            compare().unwrap();
+            app.upkeep_write(&casa, |tx| sabotage(tx, &casa)).unwrap();
+            compare().unwrap_err();
+        }
+    }
 }

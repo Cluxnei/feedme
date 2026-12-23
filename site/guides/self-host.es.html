@@ -46,23 +46,23 @@ docker compose exec feedme /feedme admin create-user --username rui --workspace 
 <section class="wrap part">
   <h2>Haz la copia sin detener el servidor</h2>
   <div>
-    <p>Todo está en un archivo SQLite. No copies ese archivo mientras feedme está en marcha: los cambios recientes pueden estar todavía en otro archivo, a su lado, y la copia puede salir dañada. Pídele la copia a SQLite:</p>
-    <pre>docker run --rm --volumes-from "$(docker compose ps -q feedme)" -v "$PWD:/backup" python:3-alpine \
-  python -m sqlite3 /data/feedme.db "VACUUM INTO '/backup/feedme-$(date +%F-%H%M).db'"</pre>
-    <p>En la imagen de feedme no hay nada más que feedme, así que esto toma prestado el SQLite de la imagen de Python. No sobrescribe un archivo que ya exista. Ponlo en cron y envía las copias a otra máquina: una copia en el mismo disco se pierde con el disco.</p>
+    <p>Lo que escriben las personas y los agentes está en archivos SQLite: uno por cada workspace y uno para las cuentas. No los copies mientras feedme está en marcha: los cambios recientes pueden estar todavía en otro archivo, al lado de cada uno, y la copia puede salir dañada. Pídele la copia a feedme:</p>
+    <pre>day=$(date +%F-%H%M)
+docker compose exec feedme /feedme admin backup --to "/data/backup-$day"
+docker compose cp "feedme:/data/backup-$day" .
+docker compose cp feedme:/data/files "backup-$day/"</pre>
+    <p>El primer comando hace las copias y comprueba cada una. El segundo las saca del volumen, y el tercero se lleva los archivos adjuntos. Ponlos en cron y envía las copias a otra máquina: una copia en el mismo disco se pierde con el disco. En <code>/data</code>, borra las antiguas.</p>
   </div>
 </section>
 
 <section class="wrap part">
   <h2>Prueba también la restauración</h2>
   <div>
-    <p>Hazlo una vez, antes de necesitarlo. Reemplaza la base de datos actual por la copia:</p>
+    <p>Hazlo una vez, antes de necesitarlo. Pone la copia en el lugar de los datos actuales, que quedan en <code>/data/replaced</code>:</p>
     <pre>docker compose stop feedme
-docker run --rm --volumes-from "$(docker compose ps -aq feedme)" -v "$PWD:/backup" python:3-alpine sh -c \
-  "rm -f /data/feedme.db-wal /data/feedme.db-shm &amp;&amp;
-   cp /backup/feedme-2026-12-22-1315.db /data/feedme.db &amp;&amp; chown 65532:65532 /data/feedme.db"
+docker compose run --rm feedme admin restore --from /data/backup-2027-01-31-1315
 docker compose start feedme</pre>
-    <p>Los archivos que se borran son de la base de datos anterior y dañarían la nueva. El <code>chown</code> está ahí porque feedme no se ejecuta como root. En nuestra prueba, una tarjeta creada después de la copia ya no estaba, como debe ser, y la siguiente se guardó.</p>
+    <p>feedme comprueba toda la copia antes de cambiar nada. Una tarjeta creada después de la copia ya no está, como debe ser. En otra máquina, primero devuelve la copia al volumen con <code>docker compose cp</code>.</p>
   </div>
 </section>
 

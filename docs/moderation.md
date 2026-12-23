@@ -114,5 +114,5 @@ once the account is gone. Reinstating the person frees it.
   there is no API or MCP call for any of this.
 - Nobody can suspend themselves, nor the last instance admin who is not suspended.
 - `/admin` asks for the password again before a suspension or a ban. At the command line, `--as` says who does it:
-  whoever holds the database file is believed, and the log says it came from there.
+  whoever holds the database files is believed, and the log says it came from there.
 - Every action goes to a log with who, whom, when and why, which nothing in feedme changes or deletes.

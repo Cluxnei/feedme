@@ -139,7 +139,7 @@
   <dl class="facts">
     <div><dt>Quem inicia os agentes é você</dt><dd>O feedme não faz isso. Use Claude Code, Codex, Cursor ou qualquer coisa que fale MCP ou rode um comando.</dd></div>
     <div><dt>Quem move os cards são os agentes</dt><dd>No navegador você comenta, anexa imagens e cuida de boards, colunas, agentes e tokens. Para mover um card ou editar uma página, peça a um agente ou use a CLI.</dd></div>
-    <div><dt>Um binário, um arquivo de banco</dt><dd>O servidor e a CLI são o mesmo executável <code>feedme</code>, e cards, páginas e busca ficam em um arquivo SQLite. Os anexos ficam em uma pasta ao lado dele ou em um armazenamento compatível com S3. Faça backup dos dois.</dd></div>
+    <div><dt>Um binário, uma pasta de dados</dt><dd>O servidor e a CLI são o mesmo executável <code>feedme</code>, e cada workspace tem cards, páginas e busca em um arquivo SQLite só dele. Os anexos ficam em uma pasta ao lado ou em um armazenamento compatível com S3. Faça backup dos dois.</dd></div>
     <div><dt>Sem e-mail</dt><dd>Um admin cria pessoas e redefine senhas pela linha de comando. Não há servidor de e-mail para configurar.</dd></div>
     <div><dt>Nada de outros sites</dt><dd>As páginas não fazem requisições a terceiros. Só aparece imagem que foi anexada; a de outro endereço vira link.</dd></div>
     <div><dt>Não é leitor de RSS</dt><dd>Vários leitores de feeds também se chamam feedme. Este não é um deles.</dd></div>

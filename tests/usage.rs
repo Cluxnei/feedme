@@ -279,9 +279,7 @@ fn what_is_out_of_the_ordinary_is_first() {
     let hour = "unixepoch() / 3600";
     let add = |kind: &str, id: &str, ago: i64, requests: i64, writes: i64| {
         let sql = format!("INSERT INTO usage SELECT {hour} - ?1, ?2, ?3, ?4, ?5, 0, 0");
-        w.raw()
-            .execute(&sql, (ago, kind, id, requests, writes))
-            .unwrap();
+        w.execute(&sql, (ago, kind, id, requests, writes)).unwrap();
     };
     let ids = [&w.ana, &w.rui, &w.outsider].map(|actor| actor.id().unwrap().to_owned());
     let [ana, rui, outsider] = &ids;
@@ -302,7 +300,7 @@ fn what_is_out_of_the_ordinary_is_first() {
     add("workspace", &casa, 0, 10, 1);
     for (ago, bytes) in [(48, 1_000_000), (1, 60_000_000)] {
         let sql = format!("INSERT INTO usage_storage SELECT ?1, {hour} - ?2, ?3");
-        w.raw().execute(&sql, (&casa, ago, bytes)).unwrap();
+        w.execute(&sql, (&casa, ago, bytes)).unwrap();
     }
     let rows = usage::report(&w.app, &w.root, Window::Day, None).unwrap();
     let said: Vec<_> = rows
@@ -332,7 +330,7 @@ fn old_counts_are_forgotten() {
     let add = |kind: &str, days: i64| {
         let sql =
             "INSERT INTO usage SELECT unixepoch() / 3600 - ?2 * 24 - 1, ?1, ?1 || ?2, 1, 1, 1, 1";
-        w.raw().execute(sql, (kind, days)).unwrap();
+        w.execute(sql, (kind, days)).unwrap();
     };
     for days in [6, 7, 29, 30] {
         add("agent", days);

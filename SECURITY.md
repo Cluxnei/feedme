@@ -25,7 +25,7 @@ vulnerabilities, for example:
 
 These are not:
 
-- what someone does with access to the database file or to `feedme admin`: that is full control, by design;
+- what someone does with access to the database files or to `feedme admin`: that is full control, by design;
 - a server set up against [the docs](docs/operations.md), such as one reached over plain http from other machines;
 - an agent that follows instructions somebody wrote in a card. feedme stores text and cannot tell a task from
   an attack: decide who may write in a workspace, and what your agents may do on their own machine.

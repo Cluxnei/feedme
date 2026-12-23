@@ -4,7 +4,7 @@
 
 | Option | Environment | Default | |
 |---|---|---|---|
-| `--db` | `FEEDME_DB` | `data/feedme.db` | The database file. In the image, `/data/feedme.db` |
+| `--db` | `FEEDME_DB` | `data/feedme.db` | Where the data is: `platform.db` and `workspaces/` are in the directory of this path. The file itself was the one database of feedme 1, and is [converted](operations.md#from-1x-to-2) if it is still there. In the image, `/data/feedme.db` |
 | `--listen` | `FEEDME_LISTEN` | `127.0.0.1:3000` | In the image, `0.0.0.0:3000` |
 | `--secure-cookies` | `FEEDME_SECURE_COOKIES` | off | **Set it when people reach feedme over https.** It also sends `Strict-Transport-Security`: browsers then refuse plain http for this host, not its subdomains, for two years after their last visit |
 | `--trust-proxy` | `FEEDME_TRUST_PROXY` | off | Read client addresses from `X-Forwarded-For`, for login throttling and the limits. Set it behind a reverse proxy, and only there |
@@ -12,7 +12,7 @@
 | `--limit-…` | `FEEDME_LIMIT_…` | generous | [How many requests and changes a minute](moderation.md#the-brake) are far too many. `0` is no limit |
 | `--max-file-mb` | `FEEDME_MAX_FILE_MB` | `10` | The most that one attached file can have, from 1 to 100. A reverse proxy has a limit too: give it four times this and 1 MB, for the images of a comment |
 | `--max-files-total-mb` | `FEEDME_MAX_FILES_TOTAL_MB` | `1024` | The most that a workspace's files can have together. `0` takes none. Those removed lately count apart, up to as much again |
-| `--keep-removed-files-days` | `FEEDME_KEEP_REMOVED_FILES_DAYS` | `30` | How long after a file is removed what was in it is deleted. A database restored from an older backup than this misses files |
+| `--keep-removed-files-days` | `FEEDME_KEEP_REMOVED_FILES_DAYS` | `30` | How long after a file is removed what was in it is deleted. What is restored from an older backup than this misses files |
 | `--storage` … | `FEEDME_STORAGE` … | `dir` | [Where files are](#where-files-are) |
 | | `RUST_LOG` | `info` | Log filter |
 
@@ -28,7 +28,7 @@ The bytes of attached files are not in the database. `serve` takes these, and so
 | Option | Environment | Default | |
 |---|---|---|---|
 | `--storage` | `FEEDME_STORAGE` | `dir` | `dir`, a directory on this machine, or `s3` |
-| `--files-dir` | `FEEDME_FILES_DIR` | `files`, beside the database | In the image, `/data/files`, which is in the same volume |
+| `--files-dir` | `FEEDME_FILES_DIR` | `files`, beside `platform.db` | In the image, `/data/files`, which is in the same volume |
 | `--s3-endpoint` | `FEEDME_S3_ENDPOINT` | | The service's address, without the bucket |
 | `--s3-region` | `FEEDME_S3_REGION` | `us-east-1` | `auto` for Cloudflare R2 |
 | `--s3-bucket` | `FEEDME_S3_BUCKET` | | It must exist already, and be private |

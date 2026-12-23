@@ -50,12 +50,12 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 
 | | |
 |---|---|
-| `src/service/` | The domain. Independent of HTTP, synchronous, checks every permission |
+| `src/service/` | The domain. Independent of HTTP, synchronous, checks every permission. `tasks.rs` is what the platform decides and a workspace's file has to hear of, `upkeep.rs` the server's own rounds |
 | `src/api/` | JSON under `/api/v1`, bearer tokens |
 | `src/web/` | Pages under `/w/{ws}/`, session cookie |
 | `src/mcp/` | MCP server at `/mcp`: `tools.rs` over `service`, answers in `text.rs`. docs/mcp.md |
 | `src/files.rs` | Receiving and serving attached files over HTTP, for `api`, `web` and `mcp/upload.rs` |
-| `src/cli/` | `serve`, `admin` on the database file, and `mcp`, a stdio bridge to a server's `/mcp` |
+| `src/cli/` | `serve`, `admin` on the databases, and `mcp`, a stdio bridge to a server's `/mcp` |
 | `src/cli/remote/` | The commands for agents, over the API: `http.rs` is the client. Prints the API's JSON as it is |
 | `src/ui/` | Design system: functions from data to markup, no database |
 | `src/store/` | Where the bytes of attached files are: a directory or S3, behind one trait. Only `service/attachments` uses it |
@@ -63,8 +63,9 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 | `src/http.rs` | Joins the surfaces; the SSE stream both `api` and `web` serve |
 | `src/operation.rs` | The name of what is being done (route, tool, command, job), out of a fixed list, wherever `App::call` goes |
 | `src/os/` | What Unix and Windows do differently, behind the same functions. No `cfg` for a system elsewhere in `src/` |
-| `src/db.rs`, `src/app.rs` | Transactions; `App`, which every service function takes |
-| `migrations/`, `assets/css/` | Embedded by `build.rs` in name order: add a file, edit no list |
+| `src/db/`, `src/app.rs` | One SQLite file and its connections, the open files of the workspaces; `App`, which every service function takes |
+| `src/split/`, `src/backup.rs` | From a database of 1.x to `platform.db` and a file per workspace, and back; copies and restores |
+| `migrations/platform/`, `migrations/workspace/`, `assets/css/` | Embedded by `build.rs` in name order: add a file, edit no list. `migrations/*.sql` are of 1.x, for the conversion |
 | `skills/`, `.claude-plugin/` | What people install in their own agents, and the Claude Code plugin made of it. `tests/skills.rs` fails when a tool or command they name is gone. The site shows their text |
 | `tests/common/` | `World`: two workspaces and someone in each role |
 | `tests/isolation/` | No workspace reaches another's, on every surface. docs/architecture.md, "Isolation" |
@@ -95,17 +96,18 @@ p { (lang.pick("No cards", "Nenhum card")) }
 `board` and `wiki` already have their files, registered everywhere. Fill them in; the shared files
 should not need to change.
 
-1. **Migration**: `migrations/01xx_board.sql`, `migrations/02xx_wiki.sql`. They are tracked by name,
-   so ranges may grow independently. Never edit one that has been merged. A table that spans modules
-   (linking pages to cards) belongs to the later range.
+1. **Migration**: content in `migrations/workspace/`, accounts and what the instance's admins see in
+   `migrations/platform/`, numbered from the last one. The count of them is the file's version, so two branches
+   that add one are put in order by who merges second. Never edit one that has been merged. A column that names who did
+   something refers to `actors`. No table of a workspace names an account's, nor the other way round.
+   `src/split/undo.rs` refuses what 1.x has no place for, until `split/tables.rs` says otherwise.
 2. **Service**: `src/service/board.rs`, or a directory when it grows. Every public function:
    ```rust
    pub fn create(app: &App, actor: &Actor, slug: &str, new: NewCard) -> Result<Card> {
-       app.write(|tx| {
-           let access = Access::require(tx, actor, slug, Role::Member)?;   // first, always
-           // … SQL, scoped by access.workspace.id, never by an id the caller sent …
-           tx.index(&access, Entry { kind: "card", … })?;                  // if it can be searched
-           tx.record(&access, NewEvent { verb: "created", subject_type: "card", … })?;
+       app.write(actor, slug, Role::Member, |tx, access| {       // the only way to a workspace's file
+           // … SQL, scoped by access.project_id(), never by an id the caller sent …
+           tx.index(access, Entry { kind: "card", … })?;         // if it can be searched
+           tx.record(access, NewEvent { verb: "created", subject_type: "card", … })?;
            Ok(card)
        })
    }
@@ -113,6 +115,8 @@ should not need to change.
    One event per change, with a payload that reads without a lookup (`{"title", "from", "to"}`). A change
    that changes nothing records nothing. Pagination: `PageRequest` in, `Page::build` out.
    Never do slow work (hashing, network) inside `app.write`: there is one writer.
+   What is about members, agents or tokens is `app.platform_write(|tx| { let access = Access::require(tx, …)?; … })`, and its
+   `tx.record`, `tx.index` and `tx.release_all` are tasks, done in the workspace's file after the commit.
 3. **API**: `src/api/board.rs`, `router()`. Extractors: `Caller`, `Params<T>`, `Body<T>`. Go through
    `app.call(move |app| …)`, since services block. Document it in docs/api.md.
 4. **Web**: `src/web/board.rs`: `router()`, `describe()` (its events, in the feed, in both languages) and `link()` (its
@@ -142,6 +146,10 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 ## Rules that are easy to break
 
 - A file with secrets or people's content is made with `os::private_file`, never with a mode of its own: Windows has none.
+- No query of one workspace needs another's file, and no workspace's file says who may do what. Inside `app.read` and
+  `app.write` the platform may be read (`service/directory.rs`), and nothing else: not written to, and no other workspace.
+- `app.upkeep_read` and `upkeep_write` open a file for nobody. They are for the server's own rounds, listed in
+  `tests/files.rs`, one workspace at a time and never all open.
 - `Actor::System` is for `cli::admin` and `cli::moderation` only. Never build it from a request. (`suspensions::suspend`
   releases claims in its name, once it was allowed.)
 - A request with a credential comes in through `auth::admit`, which counts it and may answer 429; `authenticate` is for
@@ -160,7 +168,7 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   in `tests/released/breaking.txt`, and the pull request's title has a `!`.
 - Pages linked to cards (`service/board/pages.rs`) are the card's events, never the page's.
 - A report never has a file's bytes, nor a way to them: name, type, size and hash (`reports::FileFacts`).
-- No call to `app.store()` inside `app.read` or `app.write`: it may be a network away. The object goes in before its
+- No call to `app.store()` inside a transaction: it may be a network away. The object goes in before its
   row and out long after it (`attachments::cleaning`); delete one in no other way.
 - A file's bytes leave only through `files::serve`, which has the headers that keep them from running. Its type
   comes from `attachments::content`, never from who sent it.

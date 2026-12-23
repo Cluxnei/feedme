@@ -96,13 +96,38 @@ impl World {
         }
     }
 
-    /// Another connection to the same file, as another process would have.
+    /// Another connection to `platform.db`, as another process would have.
     pub fn raw(&self) -> rusqlite::Connection {
-        rusqlite::Connection::open(self.dir.path().join("test.db")).unwrap()
+        rusqlite::Connection::open(self.dir.path().join("platform.db")).unwrap()
     }
 
+    /// And to the file of a workspace.
+    pub fn raw_of(&self, slug: &str) -> rusqlite::Connection {
+        let sql = "SELECT id FROM workspaces WHERE slug = ?1";
+        let id: String = self.raw().query_row(sql, [slug], |row| row.get(0)).unwrap();
+        let file = self.dir.path().join(format!("workspaces/{id}.db"));
+        rusqlite::Connection::open(file).unwrap()
+    }
+
+    /// Runs a statement on every database that has the tables it is about, and returns how many rows it changed.
+    pub fn execute(
+        &self,
+        sql: &str,
+        params: impl rusqlite::Params + Clone,
+    ) -> rusqlite::Result<usize> {
+        let mut changed = 0;
+        for database in having(self.dir.path(), sql) {
+            changed += database.execute(sql, params.clone())?;
+        }
+        Ok(changed)
+    }
+
+    /// The sum of what a query answers on each database that has its tables.
     pub fn count(&self, sql: &str) -> i64 {
-        self.raw().query_row(sql, [], |row| row.get(0)).unwrap()
+        let databases = having(self.dir.path(), sql).into_iter();
+        let answers =
+            databases.map(|db| db.query_row(sql, [], |row| row.get::<_, i64>(0)).unwrap());
+        answers.sum()
     }
 
     pub fn router(&self) -> Router {
@@ -138,6 +163,40 @@ impl World {
         };
         (status, json)
     }
+}
+
+/// `platform.db`, and the file of each workspace.
+pub fn databases(folder: &Path) -> Vec<std::path::PathBuf> {
+    let mut found = vec![folder.join("platform.db")];
+    let files = std::fs::read_dir(folder.join("workspaces"));
+    let files = files.into_iter().flatten().map(|file| file.unwrap().path());
+    found.extend(files.filter(|file| file.extension().is_some_and(|kind| kind == "db")));
+    found[1..].sort();
+    found
+}
+
+/// All that is in them, as it is on the disk.
+pub fn all_bytes(folder: &Path) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for file in databases(folder) {
+        let db = rusqlite::Connection::open(&file).unwrap();
+        db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+            .unwrap();
+        bytes.extend(std::fs::read(&file).unwrap());
+    }
+    bytes
+}
+
+/// The databases on which a statement means something.
+fn having(folder: &Path, sql: &str) -> Vec<rusqlite::Connection> {
+    let all = databases(folder).into_iter();
+    let open = all.map(|file| rusqlite::Connection::open(file).unwrap());
+    let found: Vec<_> = open.filter(|db| db.prepare(sql).is_ok()).collect();
+    assert!(
+        !found.is_empty(),
+        "no database has what this is about: {sql}"
+    );
+    found
 }
 
 pub struct TestAgent {

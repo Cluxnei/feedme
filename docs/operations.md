@@ -2,7 +2,7 @@
 
 ## Administering
 
-These work directly on the database, with or without the server running. Passwords are prompted for, or
+These work directly on the databases, with or without the server running. Passwords are prompted for, or
 read from stdin when it is not a terminal; they are never arguments.
 
 ```sh
@@ -44,7 +44,8 @@ Suspending and banning, for people, agents and workspaces that misuse the instan
 - feedme gives up on a body slower than 64 KB a second. Buffering request bodies in front of it, as nginx does unless
   told not to, spares slow senders of images in comments that.
 - Let bodies of 41 MB in, for the images of a comment: four times `FEEDME_MAX_FILE_MB`, and 1 MB more.
-- `/healthz` answers 200 while the database does.
+- `/healthz` answers 200 while `platform.db` does, once the workspaces used last were opened
+  ([architecture](architecture.md#migrations)). One workspace that does not open does not show there.
 - Every answer says `X-Robots-Tag: noindex`, so search engines leave an instance out. Do not add a `robots.txt` that
   keeps them away: they would never read that, and could still list an address they saw linked.
 
@@ -58,19 +59,98 @@ Suspending and banning, for people, agents and workspaces that misuse the instan
   force, what was saved stays saved: every change is in SQLite's log before it is answered.
 - It is not a Windows service: it lasts as long as its window or the session it runs in. To have it always on, use the
   image on a server, or a task in Task Scheduler that starts it, which stops it by force.
-- Only the user who runs it can read the database's files, on NTFS or ReFS. `feedme admin` has to run as that same user.
-  A database that was copied there has the permissions of its folder instead.
+- Only the user who runs it can read the databases, on NTFS or ReFS. `feedme admin` has to run as that same user.
+  One that was copied there has the permissions of its folder instead.
 - The deploy below is for Linux.
 
 ## Upgrades
 
 A new version applies its migrations when it starts. They only go forward, so back up first; the deploy
-below does. Run one server per database: throttling and live updates live in its memory.
+below does. Run one server per data directory: throttling and live updates live in its memory.
 
-Without the deploy below, back up the database first and then the directory `files` beside it. For the database,
-use `sqlite3 feedme.db ".backup copy.db"`, never by copying the file
-while the server runs. If `cp` says that a file in `files` is not there any more, it was an upload on its way, and the
-backup is whole.
+The data is `platform.db` and a file for each workspace in `workspaces/`, in one directory: that of `FEEDME_DB`, `/data` in
+the image ([what is in which](architecture.md#where-the-data-is)).
+
+### Backing up by hand
+
+Without the deploy below, back up the databases first and then the directory `files` beside them:
+
+```sh
+feedme admin backup --to /backups/2027-01-31     # a new directory, while the server runs
+cp -r data/files /backups/2027-01-31/            # not needed with files in S3
+```
+
+Never copy the databases while the server runs: a change may still be in the `-wal` beside a file. `backup` takes each
+as it is at one moment, `platform.db` first, and checks it. One workspace whose file is damaged does not stop the
+others: the command names it and exits with 1. If `cp` says that a file in `files` is not there any more, it was an upload on
+its way, and the backup is whole.
+
+To go back to it, stop the server, and:
+
+```sh
+feedme admin restore --from /backups/2027-01-31
+cp -rn /backups/2027-01-31/files data/
+```
+
+`restore` checks the whole backup first, and that nobody has the data open. What was there goes to `data/replaced`. If it is
+killed, run it again: no server starts on half a backup. It takes a database of 1.x too. Everything written since the backup
+is only in `replaced` then, and what was revoked since is valid again: check members, agents and tokens. Delete
+`data/replaced` when you are sure.
+
+To look into a database with `sqlite3`, open the workspace's own. Its name is its id:
+
+```sh
+sqlite3 -readonly data/platform.db "SELECT id, slug, name FROM workspaces"
+sqlite3 -readonly data/workspaces/<id>.db "SELECT key, title FROM cards LIMIT 10"
+```
+
+### From 1.x to 2
+
+2.0.0 keeps each workspace in a file of its own, where 1.x had one database for everything. The first start converts it:
+there is nothing to run and nothing changes for people and agents, whose addresses, sessions, tokens and ids stay.
+
+1. **Try it on a backup**, some day before: `feedme admin split check backup.db`, with the binary of 2.0.0. It makes the whole
+   conversion beside that file, compares every row, prints how many there are, and deletes what it made.
+2. **See that there is room**: three times the size of `feedme.db` free where it is. Otherwise 2.0.0 does not start, and says
+   how much it wants.
+3. **Stop 1.x and start 2.0.0.** It does not convert a database that something else has open. A large one takes a while,
+   some seconds for each 100 MB, and the server listens only afterwards.
+4. **Look**: `feedme admin status` opens every workspace.
+
+`feedme.db` is then `feedme.v1.db`, as 1.x left it, and a text file has its name. If the conversion is refused or killed, nothing has
+changed: 1.x still starts, and 2.0.0 starts over. What it says:
+
+| | |
+|---|---|
+| *is open in another process* | A server of 1.x still runs, or a `sqlite3` |
+| *it does not know the table …* | Somebody added it, or it is from a later 1.x than this 2.x knows. Move your own table elsewhere, or take a later 2.x |
+| *needs … MB free* | On the volume of the database |
+| *the rows of … are not the same* | It was going to lose something, and stopped. Please [report it](https://github.com/Cluxnei/feedme/issues) |
+
+**The way back** to 1.x keeps what was written since. Stop the server, then:
+
+```sh
+feedme admin split undo          # with 2.x, and then start 1.x
+```
+
+It writes one database of 1.x as `feedme.db`, compares every row again, and moves what 2.x had to `undone/`. If it is cut short, run it
+again. It refuses if a workspace's file does not open or a server runs. Agents that follow a workspace's events are sent
+the ones since the conversion once more, because 1.x numbers them again. Going back only to what 1.x had, without what was
+written since, is putting `feedme.v1.db` back under its name, with `platform.db` and `workspaces/` moved away.
+
+**When you are sure**, `feedme admin split forget` deletes `feedme.v1.db` and `split.tmp`, a copy that the conversion worked on.
+It says what it deletes, and asks. Until then they take twice the size of the old database.
+
+### A workspace that does not open
+
+Its people see that it is not available, its agents get `503 workspace_unavailable`, and everyone else goes on.
+`feedme admin status` says which it is and why, and lists changes that wait for a file: what was decided about members,
+agents or tokens holds already, and only its event, or cards to be released, are late.
+
+- **It is damaged, or gone**: put its file from a backup in its place, `workspaces/<id>.db`, with the server stopped, and delete
+  the `-wal` and `-shm` beside it. Who is in the workspace, and which tokens work, is as it is today: that is in `platform.db`.
+- **It is from a later version**: the server is older than one that ran before.
+- **Another process keeps writing to it**: end it. What waits is done by itself.
 
 ## Releasing
 

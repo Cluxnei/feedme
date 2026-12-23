@@ -350,9 +350,7 @@ fn others_take_the_cards_of_an_agent_that_is_suspended() {
     }
     // One that ended by the clock is over here, too.
     suspend(&w, Kind::Agent, "casa/helper");
-    w.raw()
-        .execute("UPDATE suspensions SET until = 1", [])
-        .unwrap();
+    w.execute("UPDATE suspensions SET until = 1", []).unwrap();
     assert_eq!(ready(), 0);
 }
 
@@ -421,9 +419,7 @@ async fn it_ends_by_the_clock() {
         answer["error"]["suspension"]["until"],
         "2999-01-01T00:00:00Z"
     );
-    w.raw()
-        .execute("UPDATE suspensions SET until = 1", [])
-        .unwrap();
+    w.execute("UPDATE suspensions SET until = 1", []).unwrap();
     assert_eq!(w.api(&agent.token, "GET", "/me", None).await.0, 200);
     let all = suspensions::list(&w.app, &w.root, &Default::default()).unwrap();
     assert!(all.items.is_empty());
@@ -685,7 +681,7 @@ fn everything_is_in_an_audit_log_that_does_not_change() {
         3
     );
     for sql in ["UPDATE audit SET reason = 'x'", "DELETE FROM audit"] {
-        let error = w.raw().execute(sql, []).unwrap_err();
+        let error = w.execute(sql, []).unwrap_err();
         assert!(error.to_string().contains("append-only"), "{error}");
     }
     // The workspaces' own logs do not tell.
