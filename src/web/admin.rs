@@ -20,7 +20,10 @@ use crate::service::suspensions::{
 };
 use crate::service::usage::{self, Flag, LISTED, Window};
 use crate::ui::activity::{activity_item, activity_list};
-use crate::ui::form::{Form, field, form, panel, refusal, select, submit, text_input};
+use crate::ui::files::file_size;
+use crate::ui::form::{
+    Form, field, focused_note, form, panel, refusal, select, submit, text_input,
+};
 use crate::ui::layout::{Document, document};
 use crate::ui::shell::{language_switch, page_header_with};
 use crate::ui::usage::{Usage, usage_table};
@@ -188,6 +191,7 @@ async fn overview_page(
                         )))
                     }
                     div.row {
+                        label.unseen for="kind" { (lang.pick("What to find", "O que encontrar")) }
                         (select("kind", kind.as_str(), &[
                             (Kind::User.as_str(), lang.pick("Person", "Pessoa")),
                             (Kind::Agent.as_str(), lang.pick("Agent", "Agente")),
@@ -232,7 +236,7 @@ async fn overview_page(
             ))
         }
     };
-    let title = lang.pick("Administration", "Administração");
+    let title = lang.pick("Suspensions", "Suspensões");
     Ok(admin.page(title, Some(Tab::Suspensions), content))
 }
 
@@ -440,6 +444,8 @@ fn explain(lang: Language, error: &Error) -> Option<String> {
                 "This agent was deactivated, and can never act again.",
                 "Este agente foi desativado e nunca mais poderá agir.",
             ),
+            // Of connecting an agent, not of a form here.
+            Refusal::AgentSuspended => return None,
         },
         Error::Invalid { field, .. } => match *field {
             "password" => lang.pick(
@@ -816,12 +822,14 @@ fn usage_row<'a>(lang: Language, row: &'a usage::Row) -> Usage<'a> {
 struct ReportsQuery {
     #[serde(default)]
     closed: bool,
+    /// The reference of the one that was just dealt with.
+    done: Option<String>,
 }
 
 async fn list_reports(
     State(app): State<App>,
     admin: Superadmin,
-    Query(ReportsQuery { closed }): Query<ReportsQuery>,
+    Query(ReportsQuery { closed, done }): Query<ReportsQuery>,
     Query(page): Query<PageRequest>,
 ) -> WebResult<Html> {
     let lang = admin.lang;
@@ -846,6 +854,15 @@ async fn list_reports(
             @for (this, href, words) in tabs {
                 a href=(href) aria-current=[(this == closed).then_some("true")] { (words) }
             }
+        }
+        // An address can have anything in it.
+        @if let Some(done) = done.filter(|done| done.len() == 12 && done.bytes().all(|b| b.is_ascii_hexdigit())) {
+            (focused_note(html! {
+                (lang.pick(
+                    html! { "The report " code { (done) } " was dealt with." },
+                    html! { "A denúncia " code { (done) } " foi resolvida." },
+                ))
+            }))
         }
         @if list.items.is_empty() {
             (empty_state(lang.pick("No reports here", "Nenhuma denúncia aqui"), html! {
@@ -877,6 +894,7 @@ fn what_words(lang: Language, what: &str) -> &'static str {
         "card" => lang.pick("a card", "um card"),
         "comment" => lang.pick("a comment", "um comentário"),
         "page" => lang.pick("a page", "uma página"),
+        "file" => lang.pick("a file", "um arquivo"),
         _ => lang.pick("a whole workspace", "um workspace inteiro"),
     }
 }
@@ -888,6 +906,10 @@ fn parties(lang: Language, report: &Summary) -> Html {
         html! { a href={ "/admin/workspaces/" (report.workspace) } { (report.workspace) } };
     let reporter = link(&report.reporter);
     match &report.author {
+        Some(author) if report.what == "file" => lang.pick(
+            html! { "Reported by " (reporter) ", attached by " (link(author)) ", in " (workspace) },
+            html! { "Denúncia de " (reporter) ", arquivo de " (link(author)) ", em " (workspace) },
+        ),
         Some(author) => lang.pick(
             html! { "Reported by " (reporter) ", written by " (link(author)) ", in " (workspace) },
             html! { "Denúncia de " (reporter) ", texto de " (link(author)) ", em " (workspace) },
@@ -925,7 +947,11 @@ async fn close_report(
             .await
     };
     let (status, message) = match done {
-        Ok(_) => return Ok(Redirect::to("/admin/reports").into_response()),
+        Ok(closed) => {
+            // It is not in the list any more: the page opens right before the ones that are.
+            let to = format!("/admin/reports?done={}", closed.reference);
+            return Ok(Redirect::to(&to).into_response());
+        }
         Err(Error::Invalid { .. }) => (
             StatusCode::UNPROCESSABLE_ENTITY,
             lang.pick(
@@ -972,13 +998,25 @@ async fn report_page(
         }))
         (panel(
             lang.pick("What was reported", "O que foi denunciado"),
-            Some(lang.pick(
-                "A copy from when it was reported, as plain text: it may have changed since.",
-                "Uma cópia de quando foi denunciado, em texto puro: pode ter mudado depois.",
-            )),
+            Some(match report.file {
+                Some(_) => lang.pick(
+                    "What the file was when it was reported. The file itself is not in the report, and only the workspace can open it.",
+                    "O que o arquivo era quando foi denunciado. O arquivo em si não vem na denúncia, e só o workspace pode abri-lo.",
+                ),
+                None => lang.pick(
+                    "A copy from when it was reported, as plain text: it may have changed since.",
+                    "Uma cópia de quando foi denunciado, em texto puro: pode ter mudado depois.",
+                ),
+            }),
             html! {
                 div.row { (tag(what_words(lang, &summary.what))) strong { (report.title) } }
-                @if !report.body.is_empty() {
+                @if let Some(file) = &report.file {
+                    div.facts {
+                        span.muted { (lang.pick("Type", "Tipo")) } span { (file.kind) }
+                        span.muted { (lang.pick("Size", "Tamanho")) } span { (file_size(lang, file.size)) " (" (file.size) " bytes)" }
+                        span.muted { "SHA-256" } code { (file.sha256) }
+                    }
+                } @else if !report.body.is_empty() {
                     pre.reported tabindex="0" { (report.body) }
                 } @else if report.title.is_empty() {
                     p { (lang.pick("The copy was dropped, 30 days after the report was dealt with.", "A cópia foi descartada, 30 dias depois de a denúncia ser resolvida.")) }

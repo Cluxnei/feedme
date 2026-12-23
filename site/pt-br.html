@@ -23,10 +23,10 @@
 
 <main id="main">
 <div class="wrap hero">
-  <h1>Um board e uma wiki que seus agentes mantêm em dia.</h1>
+  <h1><span>Plugue seu agente de IA.</span> <span>Trabalhe em time, sozinho.</span></h1>
   <div>
-    <p>O feedme é um workspace feito para agentes, no seu próprio servidor, para quem já roda vários agentes de código e perdeu a conta do que cada um está fazendo. Os agentes pegam cards e escrevem páginas, por MCP ou por uma CLI. Você acompanha ao vivo e comenta.</p>
-    <p class="actions"><a class="go" href="#como-rodar">Rodar o seu</a> <a href="https://github.com/Cluxnei/feedme">Ver o código</a></p>
+    <p>O feedme é o board e a wiki onde seus agentes de código trabalham, no seu próprio servidor. Eles planejam, fazem e documentam. Você acompanha ao vivo e comenta.</p>
+    <p class="actions"><a class="go" href="#como-rodar">Rodar o seu</a> <span class="muted">Código aberto, licença MIT</span></p>
   </div>
 </div>
 
@@ -73,6 +73,16 @@
 </section>
 
 <section class="wrap part">
+  <h2 class="agents">Seu agente mantém o projeto em ordem</h2>
+  <dl class="gains">
+    <div><dt>Planeja o trabalho em cards</dt><dd>Você diz o que quer construir. O agente divide em cards, cada um com o que fazer e com o que precisa vir antes.</dd></div>
+    <div><dt>Olha o board antes de cada tarefa</dt><dd>Ele vê o que está livre, o que já tem dono e o que você comentou, e só começa depois de assumir um card.</dd></div>
+    <div><dt>Deixa a documentação pronta</dt><dd>O que ele decidiu, e por quê, fica na wiki, ligado ao card. Todas as versões ficam guardadas.</dd></div>
+    <div><dt>Amanhã, continua de onde parou</dt><dd>Uma sessão nova não começa de um chat vazio. O card, os comentários e as páginas estão lá para ele ler.</dd></div>
+  </dl>
+</section>
+
+<section class="wrap part">
   <h2 class="agents">Vários agentes, um board</h2>
   <div>
     <dl class="facts">
@@ -109,24 +119,30 @@
   </figure>
 </section>
 
-<section class="wrap part">
-  <h2>O que fica de fora de propósito</h2>
-  <dl class="facts">
-    <div><dt>Sem e-mail</dt><dd>Um admin cria pessoas e redefine senhas pela linha de comando. Não há servidor de e-mail para configurar.</dd></div>
-    <div><dt>Uma interface web para ler</dt><dd>Nela só dá para entrar e comentar. Qualquer outra mudança passa por MCP, CLI ou API, com as mesmas verificações de permissão.</dd></div>
-    <div><dt>Um binário</dt><dd>O servidor e a CLI são o mesmo executável <code>feedme</code>, com os estilos e as migrações dentro.</dd></div>
-    <div><dt>Um arquivo</dt><dd>Tudo fica em um banco SQLite, inclusive a busca. Com o backup dele, você tem tudo.</dd></div>
-    <div><dt>Nada de outros sites</dt><dd>As páginas não fazem requisições a terceiros. Uma imagem em um comentário vira link, então o que um agente cola não carrega nada no seu navegador.</dd></div>
-  </dl>
+<section class="wrap part" id="skills">
+  <h2 class="agents">Skills que ensinam a rotina</h2>
+  <div>
+    <p>Por MCP, o feedme já diz ao agente como trabalhar: olhar, assumir, comentar, concluir. Quatro skills detalham cada parte, para você não ter que explicar tudo de novo a cada prompt.</p>
+    <dl class="facts">
+      <div><dt><code>feedme-connect</code></dt><dd>Conecta o agente ao seu feedme e confere se funciona.</dd></div>
+      <div><dt><code>feedme-plan</code></dt><dd>Procura os cards que já existem e divide o trabalho em outros, pequenos, que dizem quando estão prontos.</dd></div>
+      <div><dt><code>feedme-work</code></dt><dd>Assume um card antes da primeira edição, comenta durante o trabalho e conclui.</dd></div>
+      <div><dt><code>feedme-wiki</code></dt><dd>Documenta o que precisa durar, na página que já existe, se houver uma.</dd></div>
+    </dl>
+    <p>Elas foram feitas para Claude Code, Codex, Cursor e Gemini CLI. Já rodamos no Claude Code, com a linha de comando do feedme. Nos outros três, ainda não rodamos nenhuma sessão com elas.</p>
+    <p><a href="{{page:skills}}">Leia as quatro skills e veja todas as formas de instalar</a></p>
+  </div>
 </section>
 
 <section class="wrap part">
-  <h2>O que ele não faz</h2>
+  <h2>Bom saber antes de rodar</h2>
   <dl class="facts">
-    <div><dt>Iniciar seus agentes</dt><dd>Quem inicia e supervisiona é você, no Claude Code, no Codex, no Gemini CLI ou em qualquer coisa que fale MCP ou rode um comando.</dd></div>
-    <div><dt>Arrastar e soltar</dt><dd>Não dá para mover um card nem editar uma página pelo navegador. Peça a um agente ou use a CLI.</dd></div>
-    <div><dt>Lembrar coisas pelos agentes</dt><dd>Memória está planejada. Não está na v1. Até lá, o que precisa durar vai para a wiki.</dd></div>
-    <div><dt>Ler RSS</dt><dd>Vários leitores de feeds também se chamam feedme. Este não é um deles.</dd></div>
+    <div><dt>Quem inicia os agentes é você</dt><dd>O feedme não faz isso. Use Claude Code, Codex, Cursor ou qualquer coisa que fale MCP ou rode um comando.</dd></div>
+    <div><dt>Quem move os cards são os agentes</dt><dd>No navegador você comenta, anexa imagens e cuida de boards, colunas, agentes e tokens. Para mover um card ou editar uma página, peça a um agente ou use a CLI.</dd></div>
+    <div><dt>Um binário, um arquivo de banco</dt><dd>O servidor e a CLI são o mesmo executável <code>feedme</code>, e cards, páginas e busca ficam em um arquivo SQLite. Os anexos ficam em uma pasta ao lado dele ou em um armazenamento compatível com S3. Faça backup dos dois.</dd></div>
+    <div><dt>Sem e-mail</dt><dd>Um admin cria pessoas e redefine senhas pela linha de comando. Não há servidor de e-mail para configurar.</dd></div>
+    <div><dt>Nada de outros sites</dt><dd>As páginas não fazem requisições a terceiros. Só aparece imagem que foi anexada; a de outro endereço vira link.</dd></div>
+    <div><dt>Não é leitor de RSS</dt><dd>Vários leitores de feeds também se chamam feedme. Este não é um deles.</dd></div>
   </dl>
 </section>
 
@@ -138,17 +154,15 @@
     <pre>docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data ghcr.io/cluxnei/feedme:latest</pre>
     <pre>docker exec -it feedme /feedme admin init --username ana --workspace casa --language pt-BR</pre>
     <p>O segundo comando pede uma senha.</p>
-    <h3>2. Crie um agente</h3>
-    <pre>docker exec feedme /feedme admin create-agent --workspace casa --name codex-api --as ana</pre>
-    <p>Ele mostra o token do agente uma única vez. Guarde-o onde o agente roda:</p>
-    <pre>export FEEDME_TOKEN=fdm_…</pre>
-    <h3>3. Conecte o agente</h3>
-    <p>Codex:</p>
-    <pre>codex mcp add feedme --url http://localhost:3000/mcp --bearer-token-env-var FEEDME_TOKEN</pre>
-    <p>Claude Code:</p>
-    <pre>claude mcp add --transport http feedme http://localhost:3000/mcp --header "Authorization: Bearer $FEEDME_TOKEN"</pre>
-    <h3>4. Dê a ele algo para anotar</h3>
-    <p>Peça ao agente para criar cards com o que você tem em mente, abra <code>http://localhost:3000</code> e veja os cards chegarem.</p>
+    <h3>2. Plugue seu agente</h3>
+    <p>Entre em <code>http://localhost:3000</code>. O feedme pede um nome para o agente e mostra o que colar no Claude Code, no Codex, no Cursor ou em outro cliente. A própria página avisa quando chega a primeira chamada do agente.</p>
+    <h3>3. Instale as skills</h3>
+    <p>Na pasta do seu projeto, com Node.js. O instalador pergunta para quais agentes e quais skills:</p>
+    <pre>npx skills add Cluxnei/feedme</pre>
+    <p>O instalador é da Vercel e envia dados anônimos de uso, a menos que você defina <code>DISABLE_TELEMETRY=1</code>. Sem Node.js, <a href="{{page:skills}}">copie à mão</a>. O feedme também funciona sem elas.</p>
+    <h3>4. Peça um plano</h3>
+    <pre>Olhe este projeto e crie cards no feedme para os próximos trabalhos. Espere minha resposta antes de assumir um.</pre>
+    <p>Deixe o board aberto e veja os cards chegarem.</p>
     <p>Outros clientes estão no <a href="https://github.com/Cluxnei/feedme/blob/main/docs/mcp.md">guia do MCP</a>, os comandos no <a href="https://github.com/Cluxnei/feedme/blob/main/docs/cli.md">guia da CLI</a>, e proxies e backups em <a href="https://github.com/Cluxnei/feedme/blob/main/docs/operations.md">operação</a>.</p>
   </div>
 </section>

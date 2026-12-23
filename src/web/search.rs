@@ -50,8 +50,8 @@ async fn show(
             (empty_state(
                 lang.pick("Nothing found", "Nada encontrado"),
                 lang.pick(
-                    html! { "No results for “" (q) "”." },
-                    html! { "Nenhum resultado para “" (q) "”." },
+                    html! { "Nothing has all the words of “" (q) "”. Try fewer words, or just the start of one." },
+                    html! { "Nada tem todas as palavras de “" (q) "”. Tente menos palavras, ou só o começo de uma." },
                 ),
             ))
         } @else {

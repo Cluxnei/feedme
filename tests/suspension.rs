@@ -320,6 +320,42 @@ async fn an_agent_is_told_to_stop_on_every_surface() {
     assert_ne!(answer["result"]["isError"], true);
 }
 
+/// Its claims were released: what was meant for it must not wait for it, either.
+#[test]
+fn others_take_the_cards_of_an_agent_that_is_suspended() {
+    let w = World::new();
+    members::set(&w.app, &w.root, "casa", "ana", Role::Admin).unwrap();
+    agent_of(&w, &w.ana, "casa", "helper");
+    let bot = w.agent("casa", "bot", Role::Member);
+    let assigned = |to: &str| {
+        let card = NewCard {
+            title: format!("For {to}"),
+            assignee: Some(to.into()),
+            ..NewCard::default()
+        };
+        cards::create(&w.app, &w.root, "casa", card).unwrap().key
+    };
+    let (helpers, _anas) = (assigned("helper"), assigned("ana"));
+    let ready = || cards::count_available(&w.app, &bot.actor, "casa").unwrap();
+    assert_eq!(ready(), 0);
+    // It alone; or with its person, whose own cards stay theirs.
+    for (kind, name) in [(Kind::Agent, "casa/helper"), (Kind::User, "ana")] {
+        suspend(&w, kind, name);
+        assert_eq!(ready(), 1, "{name}");
+        let next = claims::claim(&w.app, &bot.actor, "casa", ClaimRequest::default());
+        assert_eq!(next.unwrap().unwrap().key, helpers, "{name}");
+        claims::release(&w.app, &bot.actor, "casa", &helpers).unwrap();
+        reinstate(&w, kind, name);
+        assert_eq!(ready(), 0, "{name}");
+    }
+    // One that ended by the clock is over here, too.
+    suspend(&w, Kind::Agent, "casa/helper");
+    w.raw()
+        .execute("UPDATE suspensions SET until = 1", [])
+        .unwrap();
+    assert_eq!(ready(), 0);
+}
+
 #[tokio::test]
 async fn a_workspace_stops_for_everyone_in_it_and_shows_nobody_else() {
     let w = World::new();
@@ -505,12 +541,16 @@ fn one_time_codes_end_with_a_suspension() {
         reinstate(&w, kind, name);
         assert!(!codes.iter().any(|code| works(code)), "{name}");
     }
-    // One that somebody else makes while it holds is worth nothing either.
+    // Nobody else makes one while it holds, either.
+    let refused = |agent: &str| {
+        let made = codes::create(&w.app, &w.root, "casa", agent);
+        matches!(made, Err(Error::Suspending(Refusal::AgentSuspended)))
+    };
     suspend(&w, Kind::Agent, "casa/theirs");
-    assert!(!works(&code(&w.root, "theirs")));
+    assert!(refused("theirs"));
     reinstate(&w, Kind::Agent, "casa/theirs");
     suspend(&w, Kind::User, "ana");
-    assert!(!works(&code(&w.root, "helper")));
+    assert!(refused("helper"));
     // And others are as good as ever.
     assert!(works(&code(&w.root, "theirs")));
 }

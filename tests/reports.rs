@@ -5,6 +5,7 @@ mod common;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use common::{PASSWORD, World, text};
+use feedme::service::attachments::{self, Attachment, Owner, Upload};
 use feedme::service::audit::{self, Via};
 use feedme::service::board::cards::{self, CardPatch, NewCard};
 use feedme::service::board::comments;
@@ -236,8 +237,73 @@ async fn agents_report_over_the_api_and_mcp() {
         said.contains("comment not found") && said.contains("get_card"),
         "{said}"
     );
+    let file = attach(&w, &Owner::Card(key.clone()), "pills.txt", b"pills").file;
+    let id = format!("attachment:{}", file.id);
+    let said = mcp(json!({ "file": id, "reason": "spam" })).await;
+    assert!(said.contains("reported to whoever"), "{said}");
+    let of_file =
+        "SELECT count(*) FROM reports WHERE subject_type = 'file' AND title = 'pills.txt'";
+    assert_eq!(w.count(of_file), 1);
+    let said = mcp(json!({ "file": "nothing", "reason": "spam" })).await;
+    assert!(said.contains("list the files"), "{said}");
+    let said = mcp(json!({ "card": key, "file": id, "reason": "spam" })).await;
+    assert!(said.contains("report one thing"), "{said}");
     let said = mcp(json!({ "card": key, "page": "x", "reason": "spam" })).await;
     assert!(said.contains("report one thing"), "{said}");
+}
+
+fn attach(w: &World, owner: &Owner, name: &str, bytes: &[u8]) -> Attachment {
+    let upload = Upload::new(name, bytes.to_vec()).unwrap();
+    attachments::attach(&w.app, &w.ana, "casa", owner, &upload).unwrap()
+}
+
+/// What is said of the file, and never the file.
+#[tokio::test]
+async fn a_file_is_reported_by_what_is_known_about_it() {
+    let w = World::new();
+    let agent = w.agent("casa", "bot", Role::Viewer);
+    let key = card(&w, "casa", "innocent");
+    let file = attach(
+        &w,
+        &Owner::Card(key.clone()),
+        "bad <b>.txt",
+        b"zz secret bytes",
+    );
+    let send = async |slug: &str, id: &str| {
+        let body = json!({ "type": "file", "id": id, "reason": "stolen" });
+        let path = format!("/workspaces/{slug}/reports");
+        w.api(&agent.token, "POST", &path, Some(body)).await
+    };
+    let (status, answer) = send("casa", &file.file.id).await;
+    assert_eq!(status, 201, "{answer}");
+    assert_eq!(send("casa", "nothing").await.0, 404);
+    // Of another workspace.
+    let spy = w.agent("loja", "spy", Role::Member);
+    let body = json!({ "type": "file", "id": file.file.id, "reason": "x" });
+    let elsewhere = w.api(&spy.token, "POST", "/workspaces/loja/reports", Some(body));
+    assert_eq!(elsewhere.await.0, 404);
+
+    // It is still told once the file is gone.
+    attachments::remove(&w.app, &w.ana, "casa", &file.file.id).unwrap();
+    let reference = answer["reference"].as_str().unwrap();
+    let read = reports::read(&w.app, &w.root, Via::Web, reference).unwrap();
+    assert_eq!(read.title, "bad <b>.txt");
+    let told = serde_json::to_string(&read).unwrap();
+    for part in ["text/plain", "15", &file.sha256] {
+        assert!(told.contains(part), "{part} in {told}");
+    }
+    assert!(
+        !told.contains("zz secret") && !told.contains("innocent"),
+        "{told}"
+    );
+    assert_eq!(read.summary.author.unwrap().name, "ana");
+
+    w.raw()
+        .execute("UPDATE reports SET closed_at = 1", [])
+        .unwrap();
+    reports::forget(&w.app).unwrap();
+    let read = reports::read(&w.app, &w.root, Via::Web, reference).unwrap();
+    assert!(!serde_json::to_string(&read).unwrap().contains(&file.sha256));
 }
 
 #[tokio::test]
@@ -316,6 +382,58 @@ async fn a_person_reports_on_the_web_and_an_admin_deals_with_it() {
         send(&root, "POST", &path, &done).await.0,
         StatusCode::CONFLICT
     );
+    // Back to those that wait, with the focus right before them.
+    let (_, page) = send(
+        &root,
+        "GET",
+        &format!("/admin/reports?done={reference}"),
+        &[],
+    )
+    .await;
+    assert_eq!(page.matches(" autofocus").count(), 1);
+    let (_, said) = page.split_once(" autofocus").unwrap();
+    assert!(
+        said.split("</p>").next().unwrap().contains(&reference),
+        "{page}"
+    );
+    let (_, page) = send(&root, "GET", "/admin/reports?done=%3Cb%3E", &[]).await;
+    assert!(!page.contains(" autofocus"), "{page}");
     let (_, page) = send(&root, "GET", "/admin/log", &[]).await;
     assert!(page.contains("dealt with the report"));
+
+    // A file of the card, or of a page: the admin is told what it is, with no way to it.
+    let new = wiki::NewPage {
+        title: "Offer".into(),
+        ..Default::default()
+    };
+    let offer = wiki::create(&w.app, &w.ana, "casa", new).unwrap().slug;
+    let on_page = attach(
+        &w,
+        &Owner::Page(offer.clone()),
+        "leaflet.txt",
+        b"zz leaflet",
+    );
+    let on_card = attach(&w, &Owner::Card(key.clone()), "bad <i>.txt", b"zz bytes");
+    let (_, page) = send(&rui, "GET", &format!("/w/casa/report?page={offer}"), &[]).await;
+    assert!(page.contains(&format!("value=\"file:{}\"", on_page.file.id)));
+    let (_, page) = send(&rui, "GET", &form, &[]).await;
+    let what = format!("file:{}", on_card.file.id);
+    assert!(page.contains(&format!("value=\"{what}\"")) && !page.contains("leaflet"));
+    let filled = [("csrf", &*token), ("what", &*what), ("reason", "stolen")];
+    assert_eq!(send(&rui, "POST", &form, &filled).await.0, StatusCode::OK);
+    let waiting = reports::list(&w.app, &w.root, false, &Default::default()).unwrap();
+    let path = format!("/admin/reports/{}", waiting.items[0].reference);
+    let (_, page) = send(&root, "GET", &path, &[]).await;
+    for part in [
+        "bad &lt;i&gt;.txt",
+        "text/plain",
+        "8 bytes",
+        &on_card.sha256,
+    ] {
+        assert!(page.contains(part), "{part} in {page}");
+    }
+    assert!(
+        !page.contains(&on_card.file.id) && !page.contains("zz bytes"),
+        "{page}"
+    );
 }

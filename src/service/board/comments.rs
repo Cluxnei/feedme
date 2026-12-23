@@ -10,7 +10,7 @@ use serde_json::json;
 use super::cards::Card;
 use super::{Person, cards, open};
 use crate::db::WriteTx;
-use crate::page::{Page, PageRequest};
+use crate::page::{self, Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
 use crate::service::attachments::{self, FileRef, Owner, SCHEME, Upload};
 use crate::service::search::Entry;
@@ -117,6 +117,39 @@ pub fn list(
             from_row,
         )?;
         Ok(Page::build(rows, page, |comment| comment.id.clone()))
+    })
+}
+
+/// The cursor of the page of `list` that has this comment, for who follows the pages of `limit` from the
+/// latest one. None: it is on that one.
+pub fn cursor_to(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    card: &str,
+    comment: &str,
+    limit: usize,
+) -> Result<Option<String>> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        let card = cards::find(connection, &access, card)?;
+        let comment = find(connection, &card.id, comment)?;
+        let newer: i64 = connection.query_row(
+            "SELECT count(*) FROM card_comments WHERE card_id = ?1 AND id > ?2",
+            (&card.id, &comment.id),
+            |row| row.get(0),
+        )?;
+        let limit = limit as i64;
+        let before = newer / limit * limit;
+        if before == 0 {
+            return Ok(None);
+        }
+        let last: String = connection.query_row(
+            "SELECT id FROM card_comments WHERE card_id = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2",
+            (&card.id, before - 1),
+            |row| row.get(0),
+        )?;
+        Ok(Some(page::cursor(&last)))
     })
 }
 

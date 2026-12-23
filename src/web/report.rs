@@ -10,6 +10,7 @@ use serde::Deserialize;
 
 use super::{CsrfForm, Cx, WebResult};
 use crate::page::PageRequest;
+use crate::service::attachments::FileRef;
 use crate::service::board::{cards, comments};
 use crate::service::reports::{self, NewReport, REASON_MAX, Receipt, What};
 use crate::service::wiki;
@@ -30,7 +31,7 @@ struct From {
 
 #[derive(Deserialize)]
 struct Sent {
-    /// `card:FM-1`, `comment:<id>`, `page:slug` or `workspace:`.
+    /// `card:FM-1`, `comment:<id>`, `page:slug`, `file:<id>` or `workspace:`.
     what: String,
     reason: String,
 }
@@ -51,6 +52,7 @@ async fn send(
         "card" => What::Card,
         "comment" => What::Comment,
         "page" => What::Page,
+        "file" => What::File,
         "workspace" => What::Workspace,
         _ => return Err(Error::BadRequest("unknown subject".into()).into()),
     };
@@ -108,6 +110,7 @@ async fn form_page(
                 let card = cards::get(app, &actor, &slug, &card)?;
                 let words = format!("{}: {} {}", lang.pick("Card", "Card"), card.key, card.title);
                 options.push((format!("card:{}", card.key), words));
+                options.extend(card.attachments.iter().map(|file| of_file(lang, file)));
                 let page = PageRequest {
                     limit: Some(50),
                     cursor: None,
@@ -126,6 +129,7 @@ async fn form_page(
                 let view = wiki::get(app, &actor, &slug, &page, wiki::View::default())?;
                 let words = format!("{}: {}", lang.pick("Page", "Página"), view.info.title);
                 options.push((format!("page:{}", view.info.slug), words));
+                options.extend(view.attachments.iter().map(|file| of_file(lang, file)));
             }
             Ok(options)
         })
@@ -153,8 +157,8 @@ async fn form_page(
     let chosen = refused.map_or("", |(sent, _)| sent.what.as_str());
     let typed = refused.map_or("", |(sent, _)| sent.reason.as_str());
     let hint = lang.pick(
-        "It goes to whoever runs this server, with a copy of what you report and your name. Nobody in the workspace is told, its admins included.",
-        "Vai para quem administra este servidor, com uma cópia do que você denuncia e o seu nome. Ninguém do workspace fica sabendo, nem os admins dele.",
+        "It goes to whoever runs this server, with a copy of what you report and your name. Of a file, only its name, type, size and SHA-256 go. Nobody in the workspace is told, its admins included.",
+        "Vai para quem administra este servidor, com uma cópia do que você denuncia e o seu nome. De um arquivo, vão só o nome, o tipo, o tamanho e o SHA-256. Ninguém do workspace fica sabendo, nem os admins dele.",
     );
     let content = html! {
         (page_header(lang, title(lang), false))
@@ -169,6 +173,11 @@ async fn form_page(
         })))
     };
     Ok(cx.page(title(lang), nav(&from), content))
+}
+
+fn of_file(lang: Language, file: &FileRef) -> (String, String) {
+    let words = format!("{}: {}", lang.pick("File", "Arquivo"), file.name);
+    (format!("file:{}", file.id), words)
 }
 
 fn nav(from: &From) -> Nav {

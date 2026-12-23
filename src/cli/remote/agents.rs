@@ -3,12 +3,14 @@
 use serde_json::{Value, json};
 use ureq::http::Method;
 
-use super::failure::Result;
+use super::failure::{CONFLICT, Failure, NOT_FOUND, Result};
 use super::http::{Client, Paging};
 use super::output::{Output, text, when};
 use super::show_list;
+use crate::Language;
+use crate::ui::connect::{Access, instructions};
 
-const ROLES: [&str; 3] = ["viewer", "member", "admin"];
+pub const ROLES: [&str; 3] = ["viewer", "member", "admin"];
 
 #[derive(clap::Subcommand)]
 pub enum Command {
@@ -22,6 +24,19 @@ pub enum Command {
         /// viewer reads, member also writes, admin also manages agents and members
         #[arg(long, default_value = "member", value_parser = ROLES)]
         role: String,
+    },
+    /// Create an agent and print what to paste into its conversation, so that it connects itself
+    ///
+    /// The text has a one-time code, good for 10 minutes, and never a token. `feedme agent show` says
+    /// when the agent was first seen. Run again for an agent that never connected, it gives a new code.
+    Connect {
+        name: String,
+        /// viewer reads, member also writes, admin also manages agents and members [default: member]
+        #[arg(long, value_parser = ROLES)]
+        role: Option<String>,
+        /// For an agent that has connected before: on another machine, or after its token was lost
+        #[arg(long, conflicts_with = "role")]
+        again: bool,
     },
     /// Change an agent's role
     SetRole {
@@ -45,6 +60,9 @@ pub fn run(command: Command, client: &Client, output: Output) -> Result<()> {
             output.show(&done, |_| format!("deactivated {agent}"));
             return Ok(());
         }
+        Command::Connect { name, role, again } => {
+            return connect(client, output, &name, role.as_deref(), again);
+        }
         Command::Show { agent } => client.fetch(&["agents", &agent])?,
         Command::Create { name, role } => {
             let new = json!({ "name": name, "role": role });
@@ -55,6 +73,59 @@ pub fn run(command: Command, client: &Client, output: Output) -> Result<()> {
         }
     };
     output.show(&agent, line);
+    Ok(())
+}
+
+fn connect(
+    client: &Client,
+    output: Output,
+    name: &str,
+    role: Option<&str>,
+    again: bool,
+) -> Result<()> {
+    let agent = match client.fetch(&["agents", name]) {
+        Ok(agent) => {
+            let has = text(&agent, "/role");
+            if !again && !agent["last_seen_at"].is_null() {
+                let message = format!("{name} has connected before. --again gives it a new code");
+                return Err(Failure::new(CONFLICT, "conflict", message));
+            }
+            if role.is_some_and(|role| role != has) {
+                let message = format!("{name} is there already, as {has}: see `agent set-role`");
+                return Err(Failure::new(CONFLICT, "conflict", message));
+            }
+            agent
+        }
+        Err(failure) if failure.exit == NOT_FOUND && !again => {
+            let new = json!({ "name": name, "role": role.unwrap_or("member") });
+            client.send(Method::POST, &["agents"], new)?
+        }
+        Err(failure) => return Err(failure),
+    };
+    let code = client.ask(Method::POST, &["agents", name, "codes"], &[], None)?;
+    let instructions = instructions(
+        Language::English,
+        &Access {
+            url: client.base(),
+            exposed: client.is_exposed(),
+            // It is for a conversation, which is no place for one.
+            token: "",
+            code: text(&code, "/code"),
+        },
+    );
+    if !output.json {
+        output.note(&format!(
+            "paste this into {name}'s conversation. Its code works once, until {}:",
+            when(&code, "/expires_at")
+        ));
+    }
+    let answer = json!({
+        "agent": agent,
+        "code": code["code"],
+        "expires_at": code["expires_at"],
+        "instructions": instructions,
+    });
+    output.show(&answer, |_| instructions.clone());
     Ok(())
 }
 
