@@ -993,6 +993,37 @@ fn the_next_card_goes_by_priority_then_position() {
 }
 
 #[test]
+fn a_deactivated_agent_lets_go_of_its_cards() {
+    let w = World::new();
+    let gone = w.agent("casa", "gone", Role::Member);
+    let bot = w.agent("casa", "bot", Role::Member);
+    let card = add(&w, "Login");
+    claim(&w, &gone.actor, this(&card.key)).unwrap();
+    agents::deactivate(&w.app, &w.root, "casa", "gone").unwrap();
+    assert!(get(&w, &card.key).claim.is_none());
+    assert_eq!(verbs(&w, &card).last().unwrap(), "released");
+    assert_eq!(next(&w, &bot.actor), Some(card.key));
+}
+
+#[test]
+fn a_card_of_an_agent_whose_person_left_is_for_anyone() {
+    let w = World::new();
+    members::set(&w.app, &w.root, "casa", "ana", Role::Admin).unwrap();
+    agents::create(&w.app, &w.ana, "casa", "anas", Role::Member).unwrap();
+    let bot = w.agent("casa", "bot", Role::Member);
+    let card = NewCard {
+        assignee: Some("anas".into()),
+        ..new("Login")
+    };
+    let card = cards::create(&w.app, &w.root, "casa", card).unwrap();
+    // It is hers while she is there, and may be given a token.
+    assert_eq!(next(&w, &bot.actor), None);
+    members::remove(&w.app, &w.root, "casa", "ana").unwrap();
+    let ready = cards::count_available(&w.app, &bot.actor, "casa").unwrap();
+    assert_eq!((ready, next(&w, &bot.actor)), (1, Some(card.key)));
+}
+
+#[test]
 fn an_expired_claim_is_taken_over() {
     let w = World::new();
     let a = w.agent("casa", "first", Role::Member).actor;
@@ -1376,6 +1407,21 @@ async fn pages_follow_the_work() {
     claims::log_expired(&w.app).unwrap();
     let history = ana.get("/w/casa/cards/CAS-1/history").await;
     assert_eq!(history.matches(expired).count(), 1);
+}
+
+#[tokio::test]
+async fn an_open_page_hears_that_its_board_was_archived() {
+    let w = World::new();
+    let ana = Browser::new(&w, "ana");
+    let old = boards::create(&w.app, &w.root, "casa", "Old").unwrap();
+    // What the page asks for again as things happen.
+    let live = format!("/w/casa/board/columns?board={}", old.id);
+    let notice = "Este board está arquivado";
+    assert!(!ana.get(&live).await.contains(notice));
+    boards::set_archived(&w.app, &w.root, "casa", &old.id, true).unwrap();
+    assert!(ana.get(&live).await.contains(notice));
+    let page = ana.get(&format!("/w/casa/board?board={}", old.id)).await;
+    assert_eq!(page.matches(notice).count(), 1);
 }
 
 #[tokio::test]
