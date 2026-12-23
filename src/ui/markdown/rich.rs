@@ -1,6 +1,7 @@
 //! What a text has besides its words: code in colours, formulas, alerts, footnotes, and headings with an
 //! address. Everything here becomes HTML of ours, and whatever HTML the text has of its own becomes text.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ops::Range;
 
@@ -50,6 +51,7 @@ pub fn events<'a>(
         out: Vec::new(),
     };
     // Footnotes go last, wherever they were written.
+    let (mut named, mut again) = (Vec::new(), Vec::new());
     let mut text = Events::new();
     while let Some((event, range)) = parsed.pop_front() {
         let Event::Start(Tag::FootnoteDefinition(name)) = event else {
@@ -63,9 +65,30 @@ pub fn events<'a>(
             }
             note.push((event, range));
         }
-        rich.notes.entry(name).or_insert(note);
+        // The second of a name is never the one that is meant.
+        match rich.notes.entry(name) {
+            Entry::Occupied(first) => again.push((first.key().clone(), note)),
+            Entry::Vacant(free) => {
+                named.push(free.key().clone());
+                free.insert(note);
+            }
+        }
     }
     rich.walk(text);
+    // One that nothing leads to shows as it was written, after the text.
+    let (mut reached, mut looked) = (HashSet::new(), 0);
+    for name in named {
+        rich.reach(looked, &mut reached);
+        looked = rich.order.len();
+        if !reached.contains(&name)
+            && let Some(note) = rich.notes.remove(&name)
+        {
+            rich.loose(&name, note);
+        }
+    }
+    for (name, note) in again {
+        rich.loose(&name, note);
+    }
     rich.footnotes();
     rich.out.into_iter()
 }
@@ -162,7 +185,7 @@ impl<'a> Rich<'a> {
                     let (before, after) = (&self.source[..range.start], &self.source[range.end..]);
                     self.out.push(
                         if word(before.chars().next_back()) || word(after.chars().next()) {
-                            Event::Text(format!("${latex}$").into())
+                            written(&format!("${latex}$"))
                         } else {
                             Event::InlineMath(latex)
                         },
@@ -306,7 +329,7 @@ impl<'a> Rich<'a> {
 
     fn refer(&mut self, name: CowStr<'a>) {
         if !self.notes.contains_key(&name) && !self.order.contains(&name) {
-            return self.out.push(Event::Text(format!("[^{name}]").into()));
+            return self.out.push(written(&format!("[^{name}]")));
         }
         let known = self.order.iter().position(|known| *known == name);
         let number = known.unwrap_or(self.order.len()) + 1;
@@ -320,6 +343,28 @@ impl<'a> Rich<'a> {
                 .into_string()
                 .into(),
         ));
+    }
+
+    /// Adds the footnotes that the text refers to, from one of them on, and those that these refer to.
+    fn reach(&self, from: usize, reached: &mut HashSet<CowStr<'a>>) {
+        let mut next: Vec<_> = self.order[from..].to_vec();
+        while let Some(name) = next.pop() {
+            if let Some(note) = self.notes.get(&name)
+                && reached.insert(name)
+            {
+                next.extend(note.iter().filter_map(|(event, _)| match event {
+                    Event::FootnoteReference(name) => Some(name.clone()),
+                    _ => None,
+                }));
+            }
+        }
+    }
+
+    fn loose(&mut self, name: &str, mut note: Events<'a>) {
+        let name = Event::InlineHtml(format!("[^{name}]: ").into());
+        let within = matches!(note.first(), Some((Event::Start(Tag::Paragraph), _)));
+        note.insert(usize::from(within), (name, 0..0));
+        self.walk(note);
     }
 
     fn footnotes(&mut self) {

@@ -1137,6 +1137,24 @@ mod tests {
     }
 
     #[test]
+    fn a_footnote_that_nothing_leads_to_is_not_lost() {
+        let shown = html(
+            "One[^a]\n\n[^a]: First, see[^b]\n\n[^b]: Second\n\n[^c]: Third, with[^d]\n\n[^d]: Fourth\n\n[^a]: Again\n\n[^e]: [^e]",
+        );
+        for part in [
+            "<p>[^c]: Third, with<sup",
+            "<p>[^a]: Again</p>",
+            "<p>[^e]: [^e]</p>",
+        ] {
+            assert!(shown.contains(part), "{part} in {shown}");
+        }
+        assert_eq!(shown.matches("<li id=").count(), 3, "{shown}");
+        assert_eq!(shown.matches("Fourth").count(), 1, "{shown}");
+        let many: String = (0..5_000).map(|i| format!("[^{i}]: x\n\n")).collect();
+        assert_eq!(html(&many).matches("]: x</p>").count(), 5_000);
+    }
+
+    #[test]
     fn headings_have_the_address_of_the_outline() {
         let source = "# Notas É\n\n> ## Notes\n\n## Notes\n\n## Notes\n\n## Costs $5\n\n\
                       [a](#notes-2) [b](#Notas-%C3%89) [c](#gone)";
