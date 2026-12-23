@@ -22,7 +22,7 @@ UI is in the language of whoever reads it, whatever the workspace's.
 In a container, run them with `docker exec -it <container> /feedme admin …` (`-i` alone to pipe a password).
 
 An agent that is an admin of its workspace can also manage members who are not admins, agents and tokens through the
-[API](api.md), which is where tokens are revoked.
+[API](api.md). People do the same for agents and tokens in the web UI, under "Agents".
 
 Whoever creates an agent answers for it: the person named in `--as`, here. It never has more than the role that
 person has in the workspace, and stops when they are removed from it: its tokens are revoked and its cards
@@ -103,6 +103,10 @@ install, only move forward: a release of an older line leaves them.
 
 A pull request that touches how releases are built runs all of it except publishing.
 
+What is published is built from nothing: no job of release.yml reads a cache. CI does, for the dependencies of its
+tests and of the image it tests on a pull request, which is hardly optimised. Only `main` writes those caches, and on
+`main` and in a release CI tests the image as it is released.
+
 ### Who built it
 
 Archives and image carry a provenance attestation, which says which workflow run built them from which commit. Ask for
@@ -151,7 +155,7 @@ approved a release pull request, a collaborator can press the button; a push aft
 | Repository variable | `RELEASE_APP_CLIENT_ID`, which is no secret. While it is empty, *Release please* makes nothing, and says so |
 | Ruleset on creating tags | Every tag, not only `v*`. May bypass it: the admin and the app |
 | Ruleset on moving and deleting tags | Every tag. May bypass it: the admin |
-| Ruleset on `main` | A pull request, one approval, code owners, the checks `check`, `image`, `scripts` and `title`. *Dismiss stale pull request approvals when new commits are pushed* and *Require approval of the most recent reviewable push*: without them, a collaborator could change a release pull request after its approval |
+| Ruleset on `main` | A pull request, one approval, code owners, the checks `check`, `image`, `scripts`, `title` and `leaks`. *Dismiss stale pull request approvals when new commits are pushed* and *Require approval of the most recent reviewable push*: without them, a collaborator could change a release pull request after its approval |
 | Squash merges | Title: the pull request's. Message: blank |
 | Labels | `autorelease: pending` and `autorelease: tagged` exist |
 | *Allow GitHub Actions to create and approve pull requests* | Off |
@@ -202,8 +206,38 @@ MIT, crates.io only) of `main` and of the last release; the published image and 
 use (high or critical, with a fix); the whole history for secrets; and the workflows. A red run says in its summary
 what to do.
 
+[guard.yml](../.github/workflows/guard.yml) runs on every pull request, on every edit of its title or description, and on
+every push to `main`. Its job `leaks` is a required check, so no path filter may ever skip it. It reads every commit of the
+pull request by itself, since something added and then removed is public all the same, and the commit messages, the title
+and the description. It refuses:
+
+| | |
+|---|---|
+| Secrets | What gitleaks knows, and feedme's own tokens, codes, sessions and S3 keys: `.gitleaks.toml` |
+| Internal data | Public addresses, private ones outside tests and docs, names of machines, `user@host`, home directories, e-mail addresses outside example domains, except in a trailer of a commit message (`Signed-off-by:`, `Co-authored-by:`) |
+| Files | Keys, `.env`, databases, dumps, backups, logs, archives, other binaries; images and videos that say where, by whom or with what they were made |
+| Changes | A merged migration edited or deleted; the changelog, the manifest or the version outside the release pull request; a file over 512 KB (2 MB for images where they belong); conflict markers; a `Cargo.lock` without a dependency of `Cargo.toml` |
+
+Its summary lists the dependencies, actions and images that are new. All but the secrets is in
+[guard.py](../scripts/guard.py), and [test-guard.py](../scripts/test-guard.py) tests it, on Linux, macOS and Windows.
+`scripts/guard.sh install` runs the same before every commit and every push ([CONTRIBUTING.md](../CONTRIBUTING.md#set-up)).
+The log is public: a finding has the file, the line and the rule, never what was found.
+
+When it finds something:
+
+1. If it is a real secret, revoke it first. It is known from the moment it was pushed.
+2. Take it out of the commit that added it, not in a later one, and push with `--force-with-lease`. GitHub still serves
+   the old commit to whoever has its id, and keeps the old revisions of a description until they are deleted.
+3. If it is something else that has to be there, add an exception to `.guard-exceptions`, or to `.gitleaks.toml` for a rule
+   of gitleaks: one file, one line, and a reason that does not tell what the thing is, if it is internal.
+
+The rules are generic on purpose. Never write in them, nor in an exception, the address or the name to protect, or its
+hash: there are few enough addresses to try them all. A pull request can change the guard that checks it, so its files
+belong to the maintainer in [CODEOWNERS](../.github/CODEOWNERS). After changing a rule, `scripts/guard.sh range --all`
+looks at the whole history again.
+
 An exception says why and `until YYYY-MM-DD`, and the run fails after that day: `deny.toml`, `.grype.yaml`,
-`.gitleaks.toml`, `.github/zizmor.yml`. The scanners' versions and checksums are in
+`.gitleaks.toml`, `.guard-exceptions`, `.github/zizmor.yml`. In `.guard-exceptions` it also stops counting. The scanners' versions and checksums are in
 [security-tools.sh](../scripts/security-tools.sh), and nothing updates them by itself. GitHub stops a schedule after 60
 days without activity in the repository, and says so by email to whoever last changed it.
 
@@ -583,4 +617,5 @@ FROM attachments a JOIN workspaces w ON w.id = a.workspace_id GROUP BY w.slug;
 
 On a new server: steps 3 and 4 with the version in the backup's name, or a later one; then restore.
 
-`scripts/test-deploy.sh <image>` tests all of this against containers, and CI runs it.
+`scripts/test-deploy.sh <image>` tests all of this against containers, and CI runs it. It is in three parts that run at the
+same time; with the name of one, only that one runs.

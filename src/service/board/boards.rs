@@ -592,3 +592,15 @@ pub fn set_card_prefix(app: &App, actor: &Actor, slug: &str, prefix: &str) -> Re
         Ok(prefix)
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::COLUMN;
+    use crate::service::plan;
+
+    #[test]
+    fn cards_are_counted_without_reading_them() {
+        let plan = plan(&format!("{COLUMN} WHERE col.board_id = ?1"), ["b"]);
+        assert!(plan.contains("c USING COVERING INDEX"), "{plan}");
+    }
+}
