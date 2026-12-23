@@ -250,17 +250,19 @@ fn let_go(tx: &WriteTx, access: &Access, card: &Card) -> Result<()> {
     cards::touch(tx, &card.id, back.is_some())
 }
 
+/// The last event of a card that says where it was put.
+const LAST_PLACED: &str = "
+    SELECT actor_id, payload ->> 'from_id', payload ->> 'to_id', payload ->> 'from_position'
+    FROM events
+    WHERE workspace_id = ?1 AND subject_id = ?2 AND verb IN ('claimed', 'moved', 'completed')
+    ORDER BY id DESC LIMIT 1";
+
 /// Moves a card to the column and the place that its claim took it from, and says which. Not if it was in a
 /// `doing` column already, nor if it was moved since, nor if that column is gone or no longer a `todo` one.
 /// What the claim did is in its event, by id: a column may have another name by now.
 fn put_back(tx: &WriteTx, access: &Access, card: &Card, claim: &Claim) -> Result<Option<Column>> {
     let last = tx
-        .prepare_cached(
-            "SELECT actor_id, payload ->> 'from_id', payload ->> 'to_id', payload ->> 'from_position'
-             FROM events
-             WHERE workspace_id = ?1 AND subject_id = ?2 AND verb IN ('claimed', 'moved', 'completed')
-             ORDER BY id DESC LIMIT 1",
-        )?
+        .prepare_cached(LAST_PLACED)?
         .query_row((&access.workspace.id, &card.id), |row| {
             Ok((
                 row.get::<_, Option<String>>(0)?,
@@ -430,5 +432,21 @@ pub fn log_expired(app: &App) -> Result<usize> {
         app.write(|tx| log_expired_in(tx, None))
     } else {
         Ok(0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::service::plan;
+
+    #[test]
+    fn where_a_card_was_is_read_from_its_own_events() {
+        let last = plan(LAST_PLACED, ("w", "c"));
+        assert!(
+            last.contains("events_by_subject (workspace_id=? AND subject_id=?)"),
+            "{last}"
+        );
+        assert!(!last.contains("TEMP B-TREE"), "{last}");
     }
 }

@@ -690,6 +690,128 @@ fn cards_are_ordered_filtered_and_paged() {
     assert_eq!(seen, ["CAS-4", "CAS-1", "CAS-2", "CAS-3"]);
 }
 
+/// A listing is found column by column, or from what is searched or claimed: with any filter, pages that
+/// end anywhere add up to the whole, in the order of the board.
+#[test]
+fn pages_of_any_listing_add_up_to_the_whole() {
+    let w = World::new();
+    boards::create(&w.app, &w.root, "casa", "Second").unwrap();
+    let bot = w.agent("casa", "bot", Role::Member);
+    let mut made = Vec::new();
+    for n in 0..24 {
+        let card = NewCard {
+            board: Some(if n % 3 == 0 { "Second" } else { "Board" }.into()),
+            column: Some(["A fazer", "Em andamento", "Feito"][n % 4 % 3].into()),
+            labels: vec![["even", "odd"][n % 2].into()],
+            description: "um texto com arroz".into(),
+            ..new(&format!("Card {n}"))
+        };
+        made.push(cards::create(&w.app, &w.ana, "casa", card).unwrap());
+    }
+    for card in made.iter().filter(|card| card.ready).take(5) {
+        claim(&w, &bot.actor, this(&card.key)).unwrap();
+    }
+    let archive = CardPatch {
+        archived: Some(true),
+        ..CardPatch::default()
+    };
+    update(&w, &w.ana, &made[9].key, archive).unwrap();
+    let any = CardFilter::default;
+    let filters = [
+        (any(), 23),
+        (
+            CardFilter {
+                archived: true,
+                ..any()
+            },
+            1,
+        ),
+        (
+            CardFilter {
+                board: Some("Second".into()),
+                ..any()
+            },
+            7,
+        ),
+        (
+            CardFilter {
+                label: Some("odd".into()),
+                ..any()
+            },
+            11,
+        ),
+        (
+            CardFilter {
+                claimed: Some(true),
+                ..any()
+            },
+            5,
+        ),
+        (
+            CardFilter {
+                claimed: Some(false),
+                ..any()
+            },
+            18,
+        ),
+        (
+            CardFilter {
+                q: Some("arroz".into()),
+                ..any()
+            },
+            23,
+        ),
+        (
+            CardFilter {
+                q: Some("arroz".into()),
+                claimed: Some(true),
+                ..any()
+            },
+            5,
+        ),
+        (
+            CardFilter {
+                q: Some("feijao".into()),
+                ..any()
+            },
+            0,
+        ),
+    ];
+    let held = cards::held(&w.app, &bot.actor, "casa").unwrap();
+    let claimed = CardFilter {
+        claimed: Some(true),
+        ..any()
+    };
+    let held: Vec<_> = held.into_iter().map(|card| card.key).collect();
+    assert_eq!(held, keys(&w, claimed));
+    let other = w.agent("casa", "other", Role::Member);
+    assert!(
+        cards::held(&w.app, &other.actor, "casa")
+            .unwrap()
+            .is_empty()
+    );
+    for (filter, count) in filters {
+        let whole = keys(&w, filter.clone());
+        assert_eq!(whole.len(), count, "{filter:?}");
+        for limit in [1, 4, 5] {
+            let mut request = PageRequest {
+                limit: Some(limit),
+                cursor: None,
+            };
+            let mut paged = Vec::new();
+            loop {
+                let page = cards::list(&w.app, &w.rui, "casa", &filter, &request).unwrap();
+                paged.extend(page.items.into_iter().map(|card| card.key));
+                request.cursor = page.next_cursor;
+                if request.cursor.is_none() {
+                    break;
+                }
+            }
+            assert_eq!(paged, whole, "{limit} at a time, {filter:?}");
+        }
+    }
+}
+
 #[test]
 fn a_stale_version_is_refused() {
     let w = World::new();
