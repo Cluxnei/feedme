@@ -7,7 +7,7 @@ The floors are in .github/coverage.json, in percent of lines. They are there so 
 not to be chased: a test that only runs lines is worse than none. With --base, the same file from before the change,
 a floor may only go down with a reason, which stays in the file:
 
-    "lowered": [{"folder": "src/web", "to": 90.0, "reason": "the new page is tested in a browser, which is not counted"}]
+    "lowered": [{"folder": "src/web", "from": 92.0, "to": 90.0, "reason": "the new page is tested in a browser, which is not counted"}]
 """
 
 import argparse
@@ -45,7 +45,7 @@ def percent(pair):
 
 def problems(folders, now, base):
     found = []
-    reasons = {(entry["folder"], entry["to"]): entry.get("reason", "") for entry in now.get("lowered", [])}
+    reasons = {(entry["folder"], entry.get("from"), entry["to"]): entry.get("reason", "") for entry in now.get("lowered", [])}
     for folder, floor in now["floors"].items():
         if folder not in folders:
             found.append(f"{folder} has a floor in {FLOORS}, and no code. Take its line away.")
@@ -56,14 +56,14 @@ def problems(folders, now, base):
             found.append(
                 f"{folder}: tests run {percent(folders[folder]):.1f}% of its lines, and the floor is {floor}%. That is {short} "
                 f"lines that no test runs. Test what they do; or, if a test would prove nothing, lower the floor in "
-                f'{FLOORS} and add to its "lowered" list the folder, the new floor and the reason.'
+                f'{FLOORS} and add to its "lowered" list the folder, the floor it had, the new one and the reason.'
             )
     for folder, was in base.get("floors", {}).items():
         floor = now["floors"].get(folder, 0)
-        if floor < was and folder in folders and not reasons.get((folder, floor), "").strip():
+        if floor < was and folder in folders and not reasons.get((folder, was, floor), "").strip():
             found.append(
                 f'The floor of {folder} goes from {was}% down to {floor}%, without a reason. Add {{"folder": "{folder}", '
-                f'"to": {floor}, "reason": "…"}} to "lowered" in {FLOORS}.'
+                f'"from": {was}, "to": {floor}, "reason": "…"}} to "lowered" in {FLOORS}.'
             )
     return found
 
