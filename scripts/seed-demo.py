@@ -11,8 +11,8 @@ admin agent's, since the script creates the other agents:
     scripts/seed-demo.py            # FEEDME_URL is http://localhost:3000 unless set
 
 The content is in the workspace's language (`--language` of `admin init`), or in the one that
-`--language en` or `--language pt-BR` asks for here. On purpose, some of it is hard on a layout: long
-titles, words that do not break, wide tables and code, empty columns. One claim runs out a minute
+`--language en`, `pt-BR` or `es` asks for here. A workspace cannot be made in Spanish, so there the
+script also renames the columns. On purpose, some of it is hard on a layout: long titles, words that do not break, wide tables and code, empty columns. One claim runs out a minute
 after the script ends, and the others last four hours. The API gives everything the current time.
 
 `--small` is a calm board instead, for recordings (scripts/video/): a few cards in the default columns,
@@ -30,9 +30,11 @@ import urllib.request
 
 sys.dont_write_bytecode = True  # Nothing is left beside the script.
 
+import demo_language  # noqa: E402
+
 URL = os.environ.get("FEEDME_URL", "http://localhost:3000").rstrip("/") + "/api/v1"
 HOLD = 4 * 60 * 60
-CONTENT = {"en": "demo_content.en", "pt-BR": "demo_content.pt_br"}
+CONTENT = {"en": "demo_content.en", "pt-BR": "demo_content.pt_br", "es": "demo_content.es"}
 
 
 class Client:
@@ -203,6 +205,11 @@ def main():
     text = importlib.import_module(CONTENT[language])
     if admin("GET", "/cards?limit=1")["items"] or admin("GET", "/pages?limit=1")["items"]:
         sys.exit(f"{workspace} already has content: use a new workspace")
+    main_board = admin("GET", "/boards")["items"][0]
+    name = demo_language.NAMES.get(language, {}).get("board", main_board["name"])
+    if name != main_board["name"]:
+        admin("PATCH", f"/boards/{main_board['id']}", {"name": name})
+    demo_language.rename_over(admin, main_board, language)
     if arguments.small:
         return seed_small(admin, text)
 
@@ -215,17 +222,16 @@ def main():
         clients[agent] = Client(secret, workspace)
     api, web, qa, _ = clients.values()
 
-    boards = admin("GET", "/boards")["items"]
-    main_board = boards[0]["id"]
     # By id, since the names are in the workspace's language.
-    columns = {column["kind"]: column["id"] for column in boards[0]["columns"]}
+    columns = {column["kind"]: column["id"] for column in main_board["columns"]}
+
     def add_column(name, kind, after):
         new = {"name": name, "kind": kind, "place": {"after": after}}
-        return admin("POST", f"/boards/{main_board}/columns", new)["id"]
+        return admin("POST", f"/boards/{main_board['id']}/columns", new)["id"]
 
     columns["review"] = add_column(text.REVIEW, "doing", columns["doing"])
     add_column(text.WAITING, "todo", columns["todo"])
-    admin("POST", "/boards", {"name": text.SECOND_BOARD})
+    demo_language.rename_over(admin, admin("POST", "/boards", {"name": text.SECOND_BOARD}), language)
 
     slugs = {}
     writers = [api, web, qa]

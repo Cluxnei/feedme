@@ -6,7 +6,7 @@ Records feedme's videos from the real product, so that a new version can be reco
 cargo build --release                                           # or --feedme with the binary of a release
 uv run --with playwright==1.61.0 playwright install chromium    # once
 uv run scripts/video/record.py                                  # everything, or: record.py main --language en
-cp target/video/feedme-readme-en-light.webp docs/images/demo-light.webp     # and the other three
+cp target/video/feedme-readme-en-light.webp docs/images/demo-light.webp     # and the other five
 ```
 
 | Film | | |
@@ -16,13 +16,14 @@ cp target/video/feedme-readme-en-light.webp docs/images/demo-light.webp     # an
 | `reply` | 1080×1920, 21 to 23 s | You comment, the agent answers |
 | `readme` | Animated WebP, 1600 px wide, about 13 s, light and dark | The README's animation |
 
-Each is made in English and in Portuguese, in `target/video/`, which git ignores: the video, a poster and a
+Each is made in English, Portuguese and Spanish, in `target/video/`, which git ignores: the video, a poster and a
 contact sheet (not for `readme`). The site shows the MP4s from its server ([how](../../site/README.md)): commit only the README's animations:
 
 | `target/video/` | `docs/images/` |
 |---|---|
 | `feedme-readme-en-light.webp`, `…-dark.webp` | `demo-light.webp`, `demo-dark.webp` |
 | `feedme-readme-pt-BR-light.webp`, `…-dark.webp` | `demo-light.pt-BR.webp`, `demo-dark.pt-BR.webp` |
+| `feedme-readme-es-light.webp`, `…-dark.webp` | `demo-light.es.webp`, `demo-dark.es.webp` |
 
 ## How it works
 
@@ -31,7 +32,7 @@ contact sheet (not for `readme`). The site shows the MP4s from its server ([how]
   agent's token, and what they print is what `feedme` printed. The browser is used with the display's mouse and
   keyboard. Playwright only says where things are and when they have appeared, and in `reply` scrolls once, by
   less than the wheel can.
-- `record.py` has the stories, the layouts and when each caption is said. `texts/` has the words of both languages.
+- `record.py` has the stories, the layouts and when each caption is said. `texts/` has the words of each language.
 - `compose.py` lays the filmed windows out, moves the camera, and draws captions and the end card in the brand's
   font and colours. No part is faster than another, and nothing on the windows is drawn.
 

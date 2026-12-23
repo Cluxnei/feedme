@@ -13,7 +13,7 @@
 """Makes the pictures that site/build.py does not make itself, into site/press/ and site/posters/.
 
     uv run site/press.py logos                               # PNGs of assets/brand's SVGs
-    cargo build && uv run site/press.py screenshots          # of the story that capture.py plays
+    uv run site/press.py screenshots [path/to/feedme]        # of the story that capture.py plays; or target/debug/feedme
     uv run site/press.py posters <folder with the videos>    # light ones, for the pages
 
 The videos' folder is what scripts/video/record.py leaves in target/video. They are not in git: README.md.
@@ -21,6 +21,7 @@ The videos' folder is what scripts/video/record.py leaves in target/video. They 
 
 import importlib.util
 import json
+import os
 import re
 import sys
 import tempfile
@@ -61,7 +62,7 @@ def logos():
 def shoot(lang):
     from playwright.sync_api import sync_playwright  # noqa: PLC0415
 
-    sys.argv[1:] = []  # capture.py reads the binary's path there.
+    sys.argv[1:] = sys.argv[2:]  # capture.py reads the binary's path there.
     sys.path.insert(0, str(HERE))
     import capture  # noqa: PLC0415
 
@@ -94,14 +95,16 @@ def shoot(lang):
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as driver:
         capture.OUT = Path(tmp) / "captured"
         chromium = driver.chromium.launch(
-            executable_path="/usr/bin/chromium", args=["--no-sandbox", "--disable-gpu"], timeout=90_000
-        )
+            executable_path="/usr/bin/chromium", args=["--no-sandbox", "--disable-gpu"], timeout=90_000,
+            env=os.environ | capture.demo_language.browser_env(capture.STORIES[lang]["language"]),
+        )  # fmt: skip
         Shots(lang, Path(tmp)).play(chromium)
 
 
 def screenshots():
-    with ProcessPoolExecutor() as pool:
-        list(pool.map(shoot, ("en", "pt-br")))
+    # Each in a process of its own, for Playwright and for `sys.argv`; one at a time, for the memory.
+    with ProcessPoolExecutor(max_workers=1, max_tasks_per_child=1) as pool:
+        list(pool.map(shoot, ("en", "pt-br", "es")))
 
 
 def posters():

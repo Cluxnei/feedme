@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["pillow==13.0.0", "playwright==1.61.0"]
 # ///
-"""Takes the READMEs' still pictures, docs/images/{en,pt-br}/, of the workspace that seed-demo.py makes.
+"""Takes the READMEs' still pictures, docs/images/{en,pt-br,es}/, of the workspace that seed-demo.py makes.
 
     uv run scripts/readme-images.py [path/to/feedme]
 
@@ -25,6 +25,9 @@ from pathlib import Path
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
+sys.dont_write_bytecode = True
+import demo_language  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 FEEDME = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "target/release/feedme").resolve()
 PASSWORD = "only for these pictures"
@@ -33,6 +36,7 @@ PASSWORD = "only for these pictures"
 STORIES = {
     "en": ("en", "bookshop", "Bookshop", "Hide the button where Apple Pay is not available, instead of showing an error."),
     "pt-br": ("pt-BR", "livraria", "Livraria", "Se o Pix estiver fora do ar, esconda a opção em vez de mostrar um erro."),
+    "es": ("es", "libreria", "Librería", "Si Apple Pay no está disponible, oculta el botón en lugar de mostrar un error."),
 }
 
 
@@ -49,7 +53,8 @@ def take(folder, chromium, home):
         return subprocess.run([FEEDME, "admin", *arguments], env=env, input=stdin, text=True, check=True, stdout=subprocess.PIPE).stdout
 
     admin("init", "--username", "ana", "--display-name", "Ana Lima", "--workspace", workspace, "--workspace-name", name,
-          "--language", language, stdin=PASSWORD + "\n")  # fmt: skip
+          "--language", demo_language.founded_in(language), stdin=PASSWORD + "\n")  # fmt: skip
+    demo_language.rename_in(home / "feedme.db", language)
     made = admin("create-agent", "--workspace", workspace, "--name", "maestro", "--role", "admin", "--as", "ana")
     server = subprocess.Popen([FEEDME, "serve", "--listen", listen], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -60,7 +65,7 @@ def take(folder, chromium, home):
             except OSError:
                 time.sleep(0.1)
         seed_env = env | {"FEEDME_URL": url, "FEEDME_TOKEN": re.search(r"fdm_\S+", made)[0]}
-        subprocess.run([sys.executable, ROOT / "scripts/seed-demo.py"], env=seed_env, check=True)
+        subprocess.run([sys.executable, ROOT / "scripts/seed-demo.py", "--language", language], env=seed_env, check=True)
 
         def picture(page, shot, path):
             assert page.goto(f"{url}/w/{workspace}/{path}").ok, path
@@ -68,6 +73,7 @@ def take(folder, chromium, home):
                 page.emulate_media(color_scheme=theme)
                 image = Image.open(BytesIO(page.screenshot())).convert("RGB")
                 file = ROOT / f"docs/images/{folder}/{shot}-{theme}.webp"
+                file.parent.mkdir(exist_ok=True)
                 image.save(file, quality=82, method=6)
                 print(f"{file.stat().st_size:>7}  {file.relative_to(ROOT)}")
 

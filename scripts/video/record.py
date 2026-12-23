@@ -23,7 +23,7 @@ from stage import FPS, ROOT, Stage, clock  # noqa: E402
 OUT = ROOT / "target/video"
 STEADY = 0.02  # More frames than this coming late, on a busy machine, and the film is made again.
 MAIN_AGENT = "ana-agent"  # The name that the page suggests to Ana.
-TEXTS = {"en": "texts.en", "pt-BR": "texts.pt_br"}
+TEXTS = {"en": "texts.en", "pt-BR": "texts.pt_br", "es": "texts.es"}
 
 
 @dataclass
@@ -445,7 +445,7 @@ def finish(name, language, theme, _):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("films", nargs="*", metavar="FILM", help=f"{', '.join(FILMS)} [default: all]")
-    parser.add_argument("--language", choices=TEXTS, help="[default: both]")
+    parser.add_argument("--language", choices=TEXTS, help="[default: all]")
     parser.add_argument("--theme", choices=("light", "dark"), help="of the README's [default: both]")
     parser.add_argument("--feedme", default=ROOT / "target/release/feedme", type=lambda path: Path(path).resolve())
     parser.add_argument("--slow", type=int, default=1, metavar="N", help="on a busy machine: play and film the scene N times slower")

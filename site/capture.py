@@ -10,9 +10,10 @@
 Agents act through the CLI and the person comments in the web UI. What is kept, in site/captured/:
 the board and the comments' HTML after each step, the activity feed, what the agent typed and read,
 the product's CSS, and screenshots. Nothing in there is written by hand: run this again when the
-product's look changes. The server runs under libfaketime, so that a story of a day takes seconds.
+product's look changes. The server runs under libfaketime, so that a story of a day takes seconds. A
+static binary, as the released ones are, does not obey it, and the script stops.
 
-Needs Debian's `faketime` and `chromium`.
+Needs Debian's `faketime`, `chromium` and `chromium-l10n`.
 """
 
 import json
@@ -20,6 +21,7 @@ import os
 import re
 import shlex
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -33,6 +35,10 @@ from PIL import Image
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "scripts"))
+import demo_language  # noqa: E402
+
 OUT = ROOT / "site/captured"
 FEEDME = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "target/debug/feedme").resolve()
 FAKETIME = "/usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1"
@@ -99,6 +105,36 @@ STORIES = {
         "backups": "Backups",
         "runbook": "Operação",
     },
+    "es": {
+        "port": 3203,
+        "language": "es",
+        "workspace": ("casa", "Casa"),
+        "comments": "Comentarios",
+        "limit": "Limitar los intentos de inicio de sesión por dirección",
+        "limit_body": "`POST /login` acepta tantos intentos como alguien quiera enviar.\n\n"
+        "- Responder `429` con `Retry-After` al pasar el límite\n- Anotar los números en [[limites-de-inicio-de-sesion]]",
+        "labels": "api,seguridad",
+        "accents": "La búsqueda debe ignorar los acentos",
+        "export": "Exportar una página en Markdown",
+        "image": "Publicar la imagen de Docker en cada versión",
+        "migrations": "Controlar las migraciones por nombre",
+        "question": "Cuenta también por usuario, o una oficina entera detrás de la misma dirección se queda fuera.",
+        "answer": "Listo: 5 intentos por usuario y dirección, 30 por dirección. Los números están en [[limites-de-inicio-de-sesion]].",
+        "architecture": "Arquitectura",
+        "architecture_body": "Una capa de servicio debajo de la API, las páginas web, el MCP y la CLI.\n\n"
+        "Los límites de inicio de sesión están en [[limites-de-inicio-de-sesion]].",
+        "page": "Límites de inicio de sesión",
+        "page_body": "Los intentos fallidos se cuentan en una ventana móvil de 15 minutos. "
+        "Al pasar el límite, el servidor responde `429` y dice cuándo volver a intentarlo.\n\n"
+        "| Se cuenta por | Intentos |\n|---|---|\n| Usuario y dirección | 5 |\n| Dirección | 30 |\n\n"
+        "## Por qué los dos\n\nSolo por dirección, una oficina que comparte una sola se deja fuera a sí misma. "
+        "Solo por usuario, cualquiera puede dejar fuera a otra persona.\n\n"
+        "## Detrás de un proxy\n\nLa dirección viene de `X-Forwarded-For`, y solo cuando el servidor está "
+        "configurado para confiar en él. Consulta [[arquitectura]].",
+        "decisions": "Decisiones",
+        "backups": "Copias de seguridad",
+        "runbook": "Operación",
+    },
 }
 
 # What a page that is not the app has no use for: links to nowhere, ids that would repeat, and scripts' hooks.
@@ -144,6 +180,14 @@ class Story:
         if run.returncode:
             raise SystemExit(f"admin {args}: {run.stderr}")
         return run.stdout
+
+    def check_clock(self):
+        """Without the story's clock, everything on the page would have happened "now"."""
+        db = sqlite3.connect(self.tmp / "feedme.db")
+        [made] = db.execute("SELECT created_at FROM users").fetchone()
+        db.close()
+        if time.time() - made / 1000 < 1500 * 60:
+            raise SystemExit(f"{FEEDME} does not obey libfaketime: is it a static binary?")
 
     def cli(self, agent, *args):
         """What `agent` runs. Answers with what it printed."""
@@ -197,7 +241,9 @@ class Story:
         self.base = f"/w/{slug}"
         self.at(1570)
         self.admin("init", "--username", "ana", "--display-name", "Ana Lima", "--workspace", slug,
-                   "--workspace-name", name, "--language", t["language"], stdin=PASSWORD + "\n")  # fmt: skip
+                   "--workspace-name", name, "--language", demo_language.founded_in(t["language"]), stdin=PASSWORD + "\n")  # fmt: skip
+        self.check_clock()
+        demo_language.rename_in(self.tmp / "feedme.db", t["language"])
         for agent in ("codex-api", "claude-web", "gemini-docs"):
             role = "admin" if agent == "gemini-docs" else "member"
             printed = self.admin("create-agent", "--workspace", slug, "--name", agent, "--as", "ana", "--role", role)
@@ -286,17 +332,18 @@ class Story:
 
 
 def play(lang):
-    # Each language in a process of its own, as Playwright's driver does not share threads.
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as driver:
         chromium = driver.chromium.launch(
-            executable_path="/usr/bin/chromium", args=["--no-sandbox", "--disable-gpu"], timeout=90_000
-        )
+            executable_path="/usr/bin/chromium", args=["--no-sandbox", "--disable-gpu"], timeout=90_000,
+            env=os.environ | demo_language.browser_env(STORIES[lang]["language"]),
+        )  # fmt: skip
         Story(lang, Path(tmp)).play(chromium)
 
 
 if __name__ == "__main__":
     shutil.rmtree(OUT, ignore_errors=True)
-    with ProcessPoolExecutor() as pool:
+    # One at a time, since each has a browser, and not in this process, which Playwright's driver would stay in.
+    with ProcessPoolExecutor(max_workers=1) as pool:
         list(pool.map(play, STORIES))
     # The styles that go with the captured markup, so that a page never mixes two versions.
     names = ("30-components.css", "40-board.css")
