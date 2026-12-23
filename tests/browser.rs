@@ -1068,7 +1068,7 @@ fn times_are_counted_as_the_server_counts_them() {
         let words = "[...document.querySelectorAll('.card time')].map((time) => time.textContent)";
         let server = browser.see(words);
         assert_eq!(server.as_array().unwrap().len(), minutes.len());
-        browser.run("for (const time of document.querySelectorAll('.card time')) if (/\\d+ (min|h|d)|now|agora|⟦/.test(time.textContent)) time.textContent = '?'; tick()");
+        browser.run("for (const time of document.querySelectorAll('.card time')) if (/\\d+\\s(min|h|d)|now|agora|⟦/.test(time.textContent)) time.textContent = '?'; tick()");
         assert_eq!(browser.see(words), server, "{language}");
     }
 }

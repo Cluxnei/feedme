@@ -2135,11 +2135,11 @@ async fn the_last_sign_of_life_survives_another_lease() {
     let board = ana.get("/w/casa/board").await;
     let shown = on_the_board(&board, &card);
     assert!(
-        shown.contains("Último sinal de vida") && shown.contains(">há 10 min<"),
+        shown.contains("Último sinal de vida") && shown.contains(">há 10\u{a0}min<"),
         "{shown}"
     );
     let page = ana.get("/w/casa/cards/CAS-1/content").await;
-    assert_eq!(page.matches(">há 10 min<").count(), 2, "{page}");
+    assert_eq!(page.matches(">há 10\u{a0}min<").count(), 2, "{page}");
 
     for lease in [Some(4 * 60 * 60), Some(60), None] {
         w.raw()
@@ -2157,7 +2157,7 @@ async fn the_last_sign_of_life_survives_another_lease() {
         assert!(on_the_board(&board, &card).contains(">agora<"));
         // The claim is still ten minutes old.
         let page = ana.get("/w/casa/cards/CAS-1/content").await;
-        assert_eq!(page.matches(">há 10 min<").count(), 1, "{page}");
+        assert_eq!(page.matches(">há 10\u{a0}min<").count(), 1, "{page}");
     }
 }
 
