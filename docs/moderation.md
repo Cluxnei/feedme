@@ -20,7 +20,7 @@ workspace, also the size of its cards, comments, pages with every version and at
   Out of the ordinary is any limit reached, 20 refusals, 20 MB of growth, or at least three times the requests or
   changes that are usual for it, once they are many. One with no past to compare with has to use a lot more.
 - They are written once a minute, so a crash loses a minute of them, and the command line is that far behind.
-  Sizes are measured every hour.
+  Sizes are measured every ten minutes, and every minute in the first hour after a start.
 
 ## The brake
 

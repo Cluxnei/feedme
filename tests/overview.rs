@@ -6,10 +6,10 @@ use std::time::Instant;
 
 use axum::body::Body;
 use axum::http::{Request, Response, header};
-use common::{TestAgent, World, text};
+use common::{PASSWORD, TestAgent, World, text};
 use feedme::operation::{AGAIN_HEADER, COMMAND_HEADER};
 use feedme::service::overview::{self, Attention, Report, Whose};
-use feedme::service::{Actor, Role, usage};
+use feedme::service::{Actor, Role, auth, usage};
 use feedme::{App, Config, Error};
 use serde_json::{Value, json};
 
@@ -579,6 +579,27 @@ async fn whoever_is_deleted_leaves_no_count_behind() {
         .unwrap();
     let all = everything(&w);
     assert!(!all.contains(&as_bytes(&loja)) && !all.contains(&as_bytes(&other.id)));
+}
+
+/// The jobs that count come every ten minutes: until then, a new instance would show nobody.
+#[tokio::test]
+async fn the_page_counts_who_was_here_until_now() {
+    let w = World::new();
+    let bot = w.agent("casa", "bot", Role::Member);
+    assert_eq!(command(&w, &bot.token, "/me", &[]).await, 200);
+    let session = auth::log_in(&w.app, "root", PASSWORD, "test").unwrap();
+    for _ in 0..2 {
+        let request = Request::get("/admin/overview")
+            .header(header::COOKIE, format!("feedme_session={session}"))
+            .body(Body::empty());
+        assert_eq!(w.send(request.unwrap()).await.status(), 200);
+    }
+    let seen = overview::report(&w.app, &w.root, 7, ROOM).unwrap();
+    let today = |kind| {
+        let row = seen.active.iter().find(|row| row.kind == kind);
+        row.map(|row| row.today)
+    };
+    assert_eq!((today("agents"), today("users")), (Some(1), Some(1)));
 }
 
 #[test]

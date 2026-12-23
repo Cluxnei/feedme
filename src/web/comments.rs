@@ -35,6 +35,8 @@ use crate::{App, Error, Language, files};
 /// How many images a comment can bring.
 const MOST: usize = 10;
 
+const MB: u64 = 1024 * 1024;
+
 /// The most that the text fields of a multipart form have together, when its images are not taken.
 const TEXT: u64 = 256 * 1024;
 
@@ -143,6 +145,40 @@ pub(super) fn why_refused(
     })
 }
 
+/// Why an image was not taken, for the page that has the text back.
+pub(super) struct NotTaken {
+    pub status: StatusCode,
+    pub why: String,
+    /// Whether the page has to say that the images are to be chosen again: `why` does not.
+    pub lost_images: bool,
+}
+
+impl NotTaken {
+    fn new(status: StatusCode, why: impl Into<String>) -> Self {
+        Self {
+            status,
+            why: why.into(),
+            lost_images: true,
+        }
+    }
+
+    /// None if it is nothing that the person can put right.
+    fn from_error(lang: Language, error: &Error) -> Option<Self> {
+        let status = StatusCode::from_u16(error.status()).ok()?;
+        if let Error::Invalid { field: "file", .. } = error {
+            // The one thing left that `attachments::receive` has against an image: its measures.
+            return Some(Self::new(
+                status,
+                say!(lang, comment::image_too_many_pixels),
+            ));
+        }
+        Some(Self {
+            lost_images: false,
+            ..Self::new(status, why_refused(lang, error, "", true)?)
+        })
+    }
+}
+
 /// Browsers send a form's line breaks as CRLF.
 fn lines(sent: &str) -> String {
     sent.replace("\r\n", "\n")
@@ -170,8 +206,7 @@ pub(super) struct Posted {
     pub expired: bool,
     /// Images came with a form that is `expired`, and were not kept.
     pub lost_images: bool,
-    /// Why one of the images was not taken, for the page that has the text back.
-    pub refused: Option<Error>,
+    pub refused: Option<NotTaken>,
 }
 
 impl FromRequest<App> for Posted {
@@ -397,7 +432,7 @@ struct Fields {
     /// Images came that were not held.
     lost_images: bool,
     /// Why one of them was not taken. Those after it were not looked at.
-    refused: Option<Error>,
+    refused: Option<NotTaken>,
 }
 
 struct FieldReader {
@@ -445,27 +480,17 @@ impl FieldReader {
                     let file = field.file_name().unwrap_or_default().to_owned();
                     let bytes = self.bytes(&mut field).await?;
                     // What a browser sends when none was chosen.
-                    if bytes.is_empty() {
+                    if bytes.is_empty() && file.is_empty() {
                         continue;
                     }
-                    if bytes.len() as u64 > app.config().max_file {
-                        return Err(attachments::too_large(app));
-                    }
-                    if fields.images.len() == MOST {
-                        let message = format!("at most {MOST} in a comment");
-                        return Err(Error::invalid("images", message));
-                    }
                     let cx = cx.ok_or_else(invalid_token)?;
-                    let (actor, ws) = (cx.session.actor.clone(), cx.slug().to_owned());
-                    let upload =
-                        app.call(move |app| attachments::receive(app, &actor, &ws, &file, bytes));
-                    match upload.await {
+                    match self
+                        .image(app, cx, file, bytes, fields.images.len())
+                        .await?
+                    {
                         Ok(image) => fields.images.push(image),
                         // The text goes back to who wrote it. It may be yet to come.
-                        Err(error @ (Error::File(_) | Error::ScannerDown(_))) => {
-                            fields.refused = Some(error);
-                        }
-                        Err(error) => return Err(error),
+                        Err(why) => fields.refused = Some(why),
                     }
                 }
                 name => {
@@ -477,6 +502,41 @@ impl FieldReader {
             }
         }
         Ok(fields)
+    }
+
+    /// An image that was sent after `before` others, or why it is not taken.
+    async fn image(
+        &self,
+        app: &App,
+        cx: &Cx,
+        file: String,
+        bytes: Vec<u8>,
+        before: usize,
+    ) -> Result<Result<Upload, NotTaken>, Error> {
+        let lang = cx.lang;
+        let max = app.config().max_file;
+        let refused = StatusCode::UNPROCESSABLE_ENTITY;
+        if bytes.is_empty() {
+            return Ok(Err(NotTaken::new(
+                refused,
+                say!(lang, comment::image_empty),
+            )));
+        }
+        if bytes.len() as u64 > max {
+            let (mb, all) = (max / MB, form_limit(app) / MB);
+            let why = say!(lang, comment::each_image_can_have_up, mb = mb, all = all);
+            return Ok(Err(NotTaken::new(StatusCode::PAYLOAD_TOO_LARGE, why)));
+        }
+        if before == MOST {
+            let why = say!(lang, comment::up_to_images, most = MOST);
+            return Ok(Err(NotTaken::new(refused, why)));
+        }
+        let (actor, ws) = (cx.session.actor.clone(), cx.slug().to_owned());
+        let received = app.call(move |app| attachments::receive(app, &actor, &ws, &file, bytes));
+        match received.await {
+            Ok(image) => Ok(Ok(image)),
+            Err(error) => NotTaken::from_error(lang, &error).map(Err).ok_or(error),
+        }
     }
 
     /// The next piece of a field, counted.

@@ -8,6 +8,7 @@ use super::failure::Result;
 use super::http::{Client, Paging};
 use super::output::{Output, text};
 use super::show_list;
+use crate::service::attachments;
 
 #[derive(clap::Subcommand)]
 pub enum Command {
@@ -98,10 +99,10 @@ pub fn limits(client: &Client, output: Output) -> Result<()> {
         };
         let mb = |what: &str| {
             let bytes = limits["files"][what].as_u64().unwrap_or_default();
-            bytes.div_ceil(1024 * 1024)
+            attachments::megabytes(bytes)
         };
-        let removed = match mb("removed") {
-            0 => String::new(),
+        let removed = match mb("removed").as_str() {
+            "0" => String::new(),
             removed => format!(", and removed ones that are still to be deleted {removed} MB"),
         };
         format!(

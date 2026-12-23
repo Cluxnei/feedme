@@ -268,6 +268,14 @@ pub(super) fn tidy_at(app: &App, hour: i64) -> Result<()> {
     })
 }
 
+/// Brings the numbers of today up to now, for who looks at them.
+pub fn today(app: &App) -> Result<()> {
+    if app.counting().is_on() {
+        write_days(app, hour_now())?;
+    }
+    Ok(())
+}
+
 /// Read beside the writer, and written in one go.
 fn write_days(app: &App, hour: i64) -> Result<()> {
     let today = hour.div_euclid(24);

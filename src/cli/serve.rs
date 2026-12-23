@@ -228,7 +228,13 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Writes down the calls every minute, and counts what is new in the events every ten.
+/// Whether to count and measure in this minute since the start: every ten, and each of the first hour, when
+/// a new instance has everything to show and little to go through.
+fn is_time(minute: u64) -> bool {
+    minute < 60 || minute.is_multiple_of(10)
+}
+
+/// Writes down the calls every minute, and counts what is new in the events when `is_time`.
 async fn keep_overview(app: App) {
     let mut interval = tokio::time::interval(Duration::from_secs(60));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -238,7 +244,7 @@ async fn keep_overview(app: App) {
         if let Err(error) = operation::scope(CALLS, app.call(overview::flush)).await {
             tracing::warn!("cannot keep the counts of calls: {error}");
         }
-        if turn.is_multiple_of(10) {
+        if is_time(turn) {
             let counted = app.call(|app| {
                 let stop = app.shutdown_signal();
                 overview::tally(app, || {
@@ -286,29 +292,29 @@ async fn watch_database(app: App) {
     }
 }
 
-/// Writes the usage counts down every minute, and measures what grew every hour.
+/// Writes the usage counts down every minute, and measures what grew when `is_time`.
 async fn keep_usage(app: App) {
     let mut interval = tokio::time::interval(Duration::from_secs(60));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let mut measured: Option<Instant> = None;
+    let mut minute = 0u64;
     loop {
         interval.tick().await;
         if let Err(error) = operation::scope(COUNTS, app.call(usage::flush)).await {
             tracing::warn!("cannot keep the usage counts: {error}");
         }
-        if measured.is_none_or(|at| at.elapsed() >= Duration::from_secs(60 * 60)) {
-            measured = Some(Instant::now());
-            if let Err(error) =
+        if is_time(minute)
+            && let Err(error) =
                 operation::scope(job("sizes of workspaces"), app.call(usage::measure)).await
-            {
-                tracing::warn!("cannot measure the workspaces: {error}");
-            }
-            if let Err(error) =
-                operation::scope(job("old reports"), app.call(reports::forget)).await
-            {
-                tracing::warn!("cannot drop the copies of old reports: {error}");
-            }
+        {
+            tracing::warn!("cannot measure the workspaces: {error}");
         }
+        if minute.is_multiple_of(60)
+            && let Err(error) =
+                operation::scope(job("old reports"), app.call(reports::forget)).await
+        {
+            tracing::warn!("cannot drop the copies of old reports: {error}");
+        }
+        minute += 1;
     }
 }
 

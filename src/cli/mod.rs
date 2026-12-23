@@ -105,9 +105,21 @@ pub fn run() -> ExitCode {
     }
 }
 
-/// An internal error's own message says nothing: show its cause.
+/// An internal error's own message says nothing: show its cause. And the one for who is suspended is written for
+/// their agents, where whoever runs the instance named them.
 fn explain(error: crate::Error) -> anyhow::Error {
     match error {
+        crate::Error::Suspended(notice) => {
+            let until = notice.until.map(|at| format!(" until {}", at.rfc3339()));
+            let reason = notice.reason.as_deref().unwrap_or("not given");
+            anyhow::anyhow!(
+                "who was named with --as is suspended{}. The reason: {}. The reference: {}. Name \
+                 another admin of the instance",
+                until.unwrap_or_default(),
+                reason.trim_end_matches('.'),
+                notice.reference
+            )
+        }
         crate::Error::Internal(cause) | crate::Error::StorageDown(cause) => cause,
         other => other.into(),
     }

@@ -9,9 +9,8 @@
   const states = new WeakMap(); // region -> { timer, loading, stale }
   const stateOf = (region) => states.get(region) ?? states.set(region, {}).get(region);
 
-  // Do not pull the page from under someone: a field in use or filled in, an open dialog or menu,
-  // text being selected.
-  // Disabled ones are the checkboxes of a task list, whose value never equals its default.
+  // Do not pull the page from under someone. Disabled fields are the checkboxes of a task list, whose
+  // value never equals its default.
   const inUse = (region) =>
     region.querySelector('dialog[open], :popover-open') ||
     (!getSelection().isCollapsed && getSelection().containsNode(region, true)) ||
@@ -104,9 +103,9 @@
     source.onopen = () => { root.dataset.stream = 'on'; retry = 0; };
     source.onerror = () => {
       root.dataset.stream = 'off';
-      // The browser reconnects by itself, resuming with Last-Event-ID, unless it was refused.
+      // The browser reconnects by itself unless it was refused.
       if (source.readyState !== EventSource.CLOSED) return;
-      // No event will come to say why: asking does, if the session ended. Once, as the server may be busy.
+      // Asking says why, if the session ended. Once, as the server may be busy.
       if (!retry) regions().forEach(refresh);
       retry = setTimeout(connect, 5000);
     };
@@ -137,7 +136,7 @@
 
   // ---- Images ----
 
-  // One opens larger in the page's dialog. Without this, or with a key for another tab, it is a link.
+  // One opens larger in the page's dialog. With a key for another tab, it is a link.
   const viewer = document.querySelector('.viewer');
   document.addEventListener('click', (event) => {
     const link = event.target.closest('a[data-image]');
@@ -152,7 +151,6 @@
     viewer.onclose = () => {
       image.removeAttribute('src');
       // The browser gives the focus back, unless a live update replaced the link meanwhile.
-      // The same image may be in the list of files too: look where it was opened from.
       if (!link.isConnected) {
         (document.getElementById(line) ?? document).querySelector(`a[data-image][href="${CSS.escape(href)}"]`)?.focus();
       }
@@ -183,7 +181,7 @@
     form.addEventListener('paste', (event) => {
       if (!event.clipboardData.types.includes('text/plain')) take(event, event.clipboardData);
     });
-    // On the whole page: next to the form, the browser would open the file in place of what was typed.
+    // On the whole page: next to the form, the browser would open the file.
     document.addEventListener('dragover', (event) => {
       if (event.dataTransfer.types.includes('Files')) event.preventDefault();
     });
@@ -196,9 +194,25 @@
     check(); // The browser may have kept the files of a page that was left and come back to.
   }
 
+  // ---- Forms ----
+
+  // A form on its way is not sent again, unless the page is still here after 10 s: the load was stopped.
+  let sent;
+  const free = () => { sent = 0; };
+  document.addEventListener('submit', (event) => {
+    if (event.target === sent) {
+      event.preventDefault();
+      event.stopPropagation();
+    } else if (event.target.method === 'post') {
+      sent = event.target;
+      setTimeout(free, 10000);
+    }
+  }, true);
+  addEventListener('pagehide', free);
+
   // ---- Copying, and choices that are kept ----
 
-  // This page shows something once. Loading it again must not send the form that made it again.
+  // What is shown once: loading the page again must not make another.
   const once = document.querySelector('[data-once]');
   if (once) history.replaceState(null, '', once.dataset.once);
 
@@ -210,7 +224,7 @@
     try {
       await navigator.clipboard.writeText(text.textContent);
     } catch {
-      // Browsers only have a clipboard for pages over https. This way is old, and works.
+      // Over plain http there is no clipboard.
       getSelection().selectAllChildren(text);
       if (!document.execCommand('copy')) return;
     }
@@ -230,8 +244,8 @@
 
   // ---- Drafts ----
 
-  // A comment being written stays in this browser, by person and address, until it is posted or
-  // someone logs out. One sent without a session comes back from the server (web/comments.rs).
+  // A comment being written stays in this browser until it is posted or someone logs out. One sent
+  // without a session comes back from the server (web/comments.rs).
   function drafts() {
     // The server says which one it took. NUL ends what was sent: written in since, it stays.
     const posted = document.cookie.match(/feedme_posted=([^;]+)/)?.[1];

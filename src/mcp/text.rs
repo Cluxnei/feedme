@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::Result;
 use crate::page::Page;
 use crate::service::agents::Agent;
-use crate::service::attachments::{FileRef, SCHEME};
+use crate::service::attachments::{self, FileRef, SCHEME};
 use crate::service::board::Priority;
 use crate::service::board::boards::Board;
 use crate::service::board::cards::{Card, Link};
@@ -153,7 +153,7 @@ pub fn standing(standing: &Standing) -> String {
         }
     };
     let (own, all, files) = (&standing.own, &standing.workspace, &standing.files);
-    let mb = |bytes: u64| bytes.div_ceil(1024 * 1024);
+    let mb = attachments::megabytes;
     format!(
         "limits: {}, {} now; files take {} of {} MB, up to {} MB each\n",
         words(own.requests, all.requests, "calls"),

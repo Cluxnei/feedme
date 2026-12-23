@@ -1446,7 +1446,8 @@ fn view_file(call: &Call, args: ViewFile) -> Result<Answer> {
         head += "\ntoo large to be shown here";
     } else if kinds::is_text(&found.file.kind) {
         let bytes = attachments::content(app, actor, ws, id, None)?;
-        return Ok(with_text(&head, &String::from_utf8_lossy(&bytes), args.offset).into());
+        let text = kinds::decode(&bytes).unwrap_or_else(|| String::from_utf8_lossy(&bytes));
+        return Ok(with_text(&head, &text, args.offset).into());
     }
     write!(
         head,

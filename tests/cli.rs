@@ -16,6 +16,8 @@ use std::time::{Duration, Instant};
 
 use common::{World, serve_file};
 use feedme::service::Role;
+use feedme::service::attachments::{self, Owner, Upload};
+use feedme::service::board::cards;
 use serde_json::{Value, json};
 #[cfg(unix)]
 use unix as os;
@@ -1443,6 +1445,19 @@ fn the_workspace_its_people_and_the_limits() {
     assert!(matches!(changes, Some(598..=600)), "{limits}");
     assert!(limits.contains("files: 0 of 1024 MB, up to 10 MB each\n"));
     assert!(viewer.json(&["limits"])["files"]["used"] == 0);
+    // Half of one is not all of it.
+    let half = Upload::new("a.txt", vec![b'a'; 512 * 1024]).unwrap();
+    let new = cards::NewCard {
+        title: "With a file".into(),
+        ..Default::default()
+    };
+    let card = Owner::Card(cards::create(&s.w.app, &s.w.ana, "casa", new).unwrap().key);
+    attachments::attach(&s.w.app, &s.w.ana, "casa", &card, &half).unwrap();
+    let limits = viewer.ok(&["limits"]);
+    assert!(
+        limits.contains("files: 0.5 of 1024 MB, up to 10 MB each\n"),
+        "{limits}"
+    );
 }
 
 #[test]

@@ -7,7 +7,7 @@ use axum::{Router, routing::get};
 use maud::{Html, html};
 use serde::Deserialize;
 
-use super::comments::{Back, Posted, posted, why_refused};
+use super::comments::{Back, NotTaken, Posted, posted, why_refused};
 use super::files;
 use super::{Cx, WebResult, activity, board_settings, wiki};
 use crate::page::{Page, PageRequest};
@@ -604,36 +604,38 @@ async fn post_comment(
     let had_images = !images.is_empty();
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
     let (card, text) = (reference.clone(), body.clone());
-    let created = match refused {
-        Some(error) => Err(error),
+    let refused = match refused {
+        Some(refused) => refused,
         None => {
-            app.call(move |app| {
-                comments::create_with_images(app, &actor, &slug, &card, text, &images)
-            })
-            .await
+            let created = app.call(move |app| {
+                comments::create_from_form(app, &actor, &slug, &card, text, &images)
+            });
+            let error = match created.await {
+                Ok(created) => {
+                    let to = format!("{path}#comment-{}", created.id);
+                    return Ok(posted(&app, &cx, &path, &to));
+                }
+                Err(error) => error,
+            };
+            let Some(why) = why_refused(cx.lang, &error, &body, true) else {
+                return Err(error.into());
+            };
+            NotTaken {
+                status: StatusCode::from_u16(error.status()).expect("a valid status"),
+                why: why.into(),
+                // A text about the images says so itself.
+                lost_images: had_images && matches!(&error, Error::Invalid { field: "body", .. }),
+            }
         }
-    };
-    let error = match created {
-        Ok(created) => {
-            let to = format!("{path}#comment-{}", created.id);
-            return Ok(posted(&app, &cx, &path, &to));
-        }
-        Err(error) => error,
     };
     // Back to the form, with what was written still in it.
-    let Some(why) = why_refused(cx.lang, &error, &body, true) else {
-        return Err(error.into());
-    };
-    // One about the images says so itself.
-    let about_text = matches!(&error, Error::Invalid { field: "body", .. });
     let back = Back::Refused {
         text: &body,
-        why,
-        lost_images: had_images && about_text,
+        why: &refused.why,
+        lost_images: refused.lost_images,
     };
     let page = card_page(&app, &cx, &reference, None, Some(back)).await?;
-    let status = StatusCode::from_u16(error.status()).expect("a valid status");
-    Ok((status, page).into_response())
+    Ok((refused.status, page).into_response())
 }
 
 // ---- The comment form ----

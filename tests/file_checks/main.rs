@@ -99,6 +99,95 @@ fn what_agents_attach_every_day_is_taken_without_a_mark() {
     }
 }
 
+fn utf16(text: &str) -> Vec<u8> {
+    let units = std::iter::once(0xfeff).chain(text.encode_utf16());
+    units.flat_map(u16::to_le_bytes).collect()
+}
+
+/// As Windows and older programs write it.
+#[test]
+fn text_is_text_in_the_encodings_of_before() {
+    let big: Vec<u8> = utf16("não").chunks(2).flat_map(|c| [c[1], c[0]]).collect();
+    for (name, bytes, kind) in [
+        ("notes.txt", utf16("olá, 你好 🎉\r\n"), "text/plain"),
+        ("notes.txt", big, "text/plain"),
+        ("a.csv", utf16("a,b\r\n1,2\r\n"), "text/csv"),
+        ("a.json", utf16("{\"a\": 1}"), "application/json"),
+        ("setup.ps1", utf16("Write-Host olá"), "text/plain"),
+        (
+            "a.txt",
+            b"N\xe3o h\xe1 sess\xe3o\r\n".to_vec(),
+            "text/plain",
+        ),
+        // Quotes and a dash of Windows.
+        (
+            "a.txt",
+            b"He said \x93so\x94 \x96 for 5 \x80".to_vec(),
+            "text/plain",
+        ),
+        ("a.csv", b"pre\xe7o;1\n".to_vec(), "text/csv"),
+        ("run.bat", b"@echo ol\xe1\r\n".to_vec(), "text/plain"),
+    ] {
+        assert_eq!(examine(name, &bytes), (kind, vec![]), "{name}");
+    }
+    // Longer than what is looked at first, which ends in the middle of a character.
+    for n in 0..4 {
+        let long = format!("{}{}", "a".repeat(n), "🎉".repeat(300_000));
+        assert_eq!(examine("a.ts", &utf16(&long)), ("text/plain", vec![]));
+    }
+}
+
+#[test]
+fn nothing_else_passes_for_text_in_another_encoding() {
+    // What is looked for in UTF-8 is found all the same.
+    for page in [
+        "<!doctype html><script>1</script>",
+        "<?xml version='1.0'?><svg/>",
+    ] {
+        finds("a.txt", &utf16(page), &["web_page"]);
+    }
+    finds("a.html", b"<p>ol\xe1", &["web_page"]);
+    finds(
+        "a.hta",
+        &utf16("<script>1</script>"),
+        &["program", "web_page"],
+    );
+    finds(
+        "a.hta",
+        b"<script>'\xe1'</script>",
+        &["program", "web_page"],
+    );
+    finds("invoice.pdf.js", &utf16("1"), &["double_extension"]);
+    finds("a.scr", b"ol\xe1, tudo bem", &["program"]);
+    finds("photo.png", &utf16("text"), &["disguised"]);
+    finds(
+        "a.zip",
+        &zip(&[("a.pdf.js", &utf16("1"))]),
+        &["double_extension"],
+    );
+
+    // Bytes that no text has, whatever they begin with.
+    let mut odd = utf16("hello");
+    odd.push(1);
+    let lone = [utf16("a"), vec![0x00, 0xd8], vec![b'b', 0]].concat();
+    for bytes in [
+        &odd[..],
+        &lone,
+        &utf16("a\0b"),
+        &utf16("a\u{1}b"),
+        &utf16("a\u{ffff}b"),
+        b"\xff\xfe\0\0a\0\0\0",
+        b"caf\xe9\0",
+        b"caf\xe9\x01 with a control",
+        b"caf\xe9 and \x81 which is nothing",
+        b"\xcf\xf0\xe8\xe2\xe5\xf2 \xec\xe8\xf0",
+    ] {
+        finds("a.bin", bytes, &["unknown_type"]);
+    }
+    // Without a mark at its start, UTF-16 is what it was.
+    finds("a.txt", &utf16("hello")[2..], &["unknown_type"]);
+}
+
 #[test]
 fn what_would_run_is_found_by_its_bytes_and_by_its_name() {
     finds("setup.exe", &exe(), &["program"]);
@@ -658,7 +747,7 @@ async fn a_program_is_refused_on_every_way_in_and_told_what_to_do() {
 
     // A comment, with a program that is called an image.
     let images = [Upload::new("a.png", exe()).unwrap()];
-    let refused = comments::create_with_images(&w.app, &w.ana, "casa", &card, "a".into(), &images);
+    let refused = comments::create_from_form(&w.app, &w.ana, "casa", &card, "a".into(), &images);
     assert!(refused.unwrap_err().to_string().contains("program"));
     assert_eq!(counts(&w), [("program".into(), 2)]);
 
@@ -792,7 +881,7 @@ fn old_files_are_marked_and_still_there() {
     assert_eq!(get(&page).kind, "text/html");
     let content = attachments::content(&w.app, &w.ana, "casa", &program, None);
     assert_eq!(content.unwrap(), exe());
-    let done = w.count("SELECT count(*) FROM attachments WHERE checked = 1");
+    let done = w.count("SELECT count(*) FROM attachments WHERE checked = 2");
     assert!(done >= 2);
 }
 
@@ -1096,7 +1185,7 @@ fn a_server_takes_the_settings_and_works_through_old_files() {
         let start = std::time::Instant::now();
         let done = |sql: &str| w.count(sql) == 2;
         let sql = match settings[0].1 {
-            "" => "SELECT count(*) FROM attachments WHERE checked = 1",
+            "" => "SELECT count(*) FROM attachments WHERE checked = 2",
             _ => "SELECT count(*) FROM attachments WHERE scan IN ('clean', 'infected')",
         };
         while !done(sql) {

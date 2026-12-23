@@ -1,5 +1,7 @@
 //! What a file is, from its bytes, and what there is to say against it. The name is only compared with that.
 
+use std::borrow::Cow;
+
 use serde::de::IgnoredAny;
 
 use super::archives::{self, HEAD, Look, Stop};
@@ -8,7 +10,7 @@ use super::{compound, pdf};
 
 /// The version of what is looked for. One more, and the files that are here are looked at again, little by
 /// little (`checking`).
-pub const VERSION: i64 = 1;
+pub const VERSION: i64 = 2;
 
 pub const TEXT: &str = "text/plain";
 pub const UNKNOWN: &str = "application/octet-stream";
@@ -53,10 +55,67 @@ pub(super) fn container(head: &[u8]) -> Option<Container> {
     }
 }
 
+/// What a text says, in one of the ways that editors save it: UTF-8, UTF-16 with its mark, or the Latin-1 of
+/// Windows. None if it is no text: every byte has to be of one, or programs would pass for it.
+pub fn decode(bytes: &[u8]) -> Option<Cow<'_, str>> {
+    match bytes {
+        [0xff, 0xfe, rest @ ..] => utf16(rest, u16::from_le_bytes),
+        [0xfe, 0xff, rest @ ..] => utf16(rest, u16::from_be_bytes),
+        _ if bytes.contains(&0) => None,
+        _ => match std::str::from_utf8(bytes) {
+            Ok(text) => Some(text.into()),
+            Err(_) => latin1(bytes),
+        },
+    }
+}
+
+fn is_written(c: char) -> bool {
+    matches!(c, '\t' | '\n' | '\r' | '\x0c')
+        || !(c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}'))
+}
+
+fn utf16(bytes: &[u8], unit: fn([u8; 2]) -> u16) -> Option<Cow<'_, str>> {
+    let (pairs, []) = bytes.as_chunks::<2>() else {
+        return None;
+    };
+    let text = char::decode_utf16(pairs.iter().map(|pair| unit(*pair)));
+    let text = text.map(|c| c.ok().filter(|c| is_written(*c)));
+    text.collect::<Option<String>>().map(Cow::Owned)
+}
+
+/// Windows-1252 from 0x80 to 0x9f, where Latin-1 has nothing to write. A space where it has nothing either.
+const WINDOWS: &str = "€ ‚ƒ„…†‡ˆ‰Š‹Œ Ž  ‘’“”•–—˜™š›œ žŸ";
+
+fn latin1(bytes: &[u8]) -> Option<Cow<'_, str>> {
+    // A language written in it has some letters of its own among many of ASCII.
+    if bytes.iter().filter(|byte| !byte.is_ascii()).count() > bytes.len() / 3 {
+        return None;
+    }
+    let windows: Vec<char> = WINDOWS.chars().collect();
+    let letter = |byte: &u8| match byte {
+        0x80..=0x9f => Some(windows[usize::from(byte - 0x80)]).filter(|c| *c != ' '),
+        _ => Some(char::from(*byte)).filter(|c| is_written(*c)),
+    };
+    bytes
+        .iter()
+        .map(letter)
+        .collect::<Option<String>>()
+        .map(Cow::Owned)
+}
+
 /// Whether the first bytes of a file are text. They may end in the middle of a character.
 pub(super) fn starts_as_text(head: &[u8]) -> bool {
-    let cut = |error: std::str::Utf8Error| error.error_len().is_none();
-    !head.contains(&0) && std::str::from_utf8(head).map_or_else(cut, |_| true)
+    if !head.contains(&0) && std::str::from_utf8(head).is_err_and(|e| e.error_len().is_none()) {
+        return true;
+    }
+    if !head.starts_with(b"\xff\xfe") && !head.starts_with(b"\xfe\xff") {
+        return decode(head).is_some();
+    }
+    // A character is two bytes, or four.
+    let whole = head.len() & !1;
+    [whole, whole - 2]
+        .iter()
+        .any(|end| decode(&head[..*end]).is_some())
 }
 
 /// The type of a whole container, with what is inside of it looked at.
@@ -487,11 +546,8 @@ pub fn examine(name: &str, bytes: &[u8], shown: Option<&'static str>) -> Examine
     } else if let Some((kind, finding)) = recognise(head, tail) {
         look.found.extend(finding);
         kind
-    } else if let Some(text) = std::str::from_utf8(bytes)
-        .ok()
-        .filter(|_| !bytes.contains(&0))
-    {
-        kind_of_text(text, name)
+    } else if let Some(text) = decode(bytes) {
+        kind_of_text(&text, name)
     } else {
         look.add(Finding::new(Concern::UnknownType));
         UNKNOWN

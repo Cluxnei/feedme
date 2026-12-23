@@ -822,6 +822,16 @@ en = "Images: choose, paste or drop them"
 note = "{mb} and {all} are numbers."
 en = "Each image can have up to {mb} MB, and all of them {all} MB."
 
+[comment.image_empty]
+en = "An image is empty: its file has 0 bytes."
+
+[comment.up_to_images]
+note = "{most} is a number, always more than one."
+en = "A comment can have up to {most} images."
+
+[comment.image_too_many_pixels]
+en = "An image is too large: it can have up to 50 megapixels, and 30,000 pixels on a side."
+
 [comment.write_something_or_choose_image]
 en = "Write something, or choose an image."
 

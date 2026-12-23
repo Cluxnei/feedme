@@ -182,9 +182,13 @@ impl Browser {
 
     /// Signed in as ana, in English.
     fn of(site: &Site) -> Self {
+        Self::signed_in(site, "ana")
+    }
+
+    fn signed_in(site: &Site, username: &str) -> Self {
         let browser = Self::new();
         browser.open(&site.url("/healthz"));
-        let session = auth::log_in(&site.w.app, "ana", PASSWORD, "test").unwrap();
+        let session = auth::log_in(&site.w.app, username, PASSWORD, "test").unwrap();
         let cookie =
             json!({"name": "feedme_session", "value": session, "path": "/", "httpOnly": true});
         browser.post("cookie", &json!({ "cookie": cookie }));
@@ -272,6 +276,32 @@ impl Browser {
         self.post(&format!("element/{}/click", self.find(css)), &json!({}));
     }
 
+    /// Twice, 150 ms apart, as people do when nothing seems to happen.
+    fn click_twice(&self, css: &str) {
+        let at = json!({ ELEMENT: self.find(css) });
+        let (down, up) = (
+            json!({"type": "pointerDown", "button": 0}),
+            json!({"type": "pointerUp", "button": 0}),
+        );
+        let clicks = json!([{"type": "pointer", "id": "mouse", "actions": [
+            {"type": "pointerMove", "origin": at, "x": 0, "y": 0, "duration": 0},
+            down, up, {"type": "pause", "duration": 150}, down, up,
+        ]}]);
+        self.post("actions", &json!({ "actions": clicks }));
+    }
+
+    /// How long each answer takes to come, in milliseconds.
+    fn slow(&self, latency: u32) {
+        self.chrome("Network.enable", json!({}));
+        let conditions = json!({"offline": false, "latency": latency, "downloadThroughput": -1, "uploadThroughput": -1});
+        self.chrome("Network.emulateNetworkConditions", conditions);
+    }
+
+    fn width(&self, width: u32) {
+        let phone = json!({"width": width, "height": 800, "deviceScaleFactor": 1, "mobile": false});
+        self.chrome("Emulation.setDeviceMetricsOverride", phone);
+    }
+
     fn type_in(&self, css: &str, text: &str) {
         self.post(
             &format!("element/{}/value", self.find(css)),
@@ -313,8 +343,7 @@ fn a_board_follows_the_agents_and_stays_where_it_was() {
     let (key, id) = site.card("Move me");
     let browser = Browser::of(&site);
     // A phone, where a column fills the screen: a swap once took people back to the first one.
-    let phone = json!({"width": 390, "height": 800, "deviceScaleFactor": 1, "mobile": false});
-    browser.chrome("Emulation.setDeviceMetricsOverride", phone);
+    browser.width(390);
     browser.follow(&site.url("/w/casa/board"));
     browser.mark();
     browser.run("const b = document.querySelector('#columns'); b.scrollTo({left: b.scrollWidth, behavior: 'instant'})");
@@ -667,6 +696,118 @@ fn a_comment_that_was_not_posted_is_kept() {
     browser.open(&site.url("/w/casa/board"));
     browser.open(&url);
     assert_box(&browser, "Not sent, and more of it", true);
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_form_on_its_way_is_not_sent_again() {
+    let site = Site::new();
+    let (key, _) = site.card("Discuss");
+    let browser = Browser::signed_in(&site, "root");
+    let boards = || {
+        site.w.count("SELECT count(*) FROM boards b JOIN workspaces w ON w.id = b.workspace_id WHERE slug = 'casa'")
+    };
+    let sql =
+        "SELECT b.id FROM boards b JOIN workspaces w ON w.id = b.workspace_id WHERE slug = 'casa'";
+    let board: String = site.w.raw().query_row(sql, [], |row| row.get(0)).unwrap();
+    let before = boards();
+
+    // What the button says goes along: without it there is nothing to do.
+    let settings = site.url(&format!("/w/casa/boards/{board}"));
+    let (button, name) = (
+        "button[value=create_board]",
+        "form:has(button[value=create_board]) [name=name]",
+    );
+    browser.open(&settings);
+    browser.type_in(name, "Site");
+    browser.slow(500);
+    browser.click_twice(button);
+    browser.wait(
+        "the new board",
+        &format!("!location.pathname.endsWith('{board}')"),
+    );
+    assert!(!browser.holds("document.querySelector('[role=alert]')"));
+    assert_eq!(boards(), before + 1);
+
+    // Back on the page, it can be sent once more.
+    browser.slow(0);
+    browser.run("history.back()");
+    browser.wait(
+        "the form",
+        &format!("location.pathname.endsWith('{board}') && document.readyState === 'complete'"),
+    );
+    browser.type_in(name, " two");
+    browser.click(button);
+    browser.wait(
+        "the other board",
+        &format!("!location.pathname.endsWith('{board}')"),
+    );
+    assert_eq!(boards(), before + 2);
+
+    // A comment, too, and what is written after it was sent stays.
+    browser.open(&site.url(&format!("/w/casa/cards/{key}")));
+    browser.type_in(".comment-form textarea", "Only once");
+    browser.slow(500);
+    browser.click_twice(".comment-form button.primary");
+    browser.wait("the comment", POSTED);
+    let shown = "document.querySelectorAll('.comment').length";
+    assert_eq!(browser.see(shown), 1);
+    assert_box(&browser, "", false);
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_administration_fits_a_phone() {
+    let site = Site::new();
+    let title = format!("Revert {} on main", "9f2c4e7a1b8d3f60".repeat(4));
+    let (key, _) = site.card(&title);
+    let report = json!({ "type": "card", "id": key, "reason": "9f2c4e7a1b8d3f60".repeat(4) });
+    let reference = site.agent("POST", "/reports", report)["reference"].clone();
+    let browser = Browser::signed_in(&site, "root");
+    let fits = "document.documentElement.scrollWidth <= innerWidth";
+    let (report, usage) = (
+        format!("/admin/reports/{}", reference.as_str().unwrap()),
+        "/admin/usage",
+    );
+    browser.width(320);
+    for path in [
+        "/admin",
+        "/admin/reports",
+        &report,
+        "/admin/files",
+        "/admin/overview",
+        usage,
+        "/admin/database",
+        "/admin/log",
+    ] {
+        browser.open(&site.url(path));
+        assert!(browser.holds(fits), "{path} is wider than the screen");
+        if path == report {
+            continue;
+        }
+        // Where the person is shows, without a scroll.
+        let tab = "document.querySelector('nav.tabs [aria-current=page]').getBoundingClientRect()";
+        assert!(
+            browser.holds(&format!("{tab}.left >= 0 && {tab}.right <= innerWidth")),
+            "the tab of {path} is off the screen"
+        );
+    }
+
+    // Japanese and Chinese may break between any two characters: a head of one to a line is not read.
+    browser.chrome("Network.enable", json!({}));
+    for language in ["ja", "zh-Hans", "zh-Hant", "ko"] {
+        let headers = json!({"headers": {"Accept-Language": language}});
+        browser.chrome("Network.setExtraHTTPHeaders", headers);
+        for width in [320, 390] {
+            browser.width(width);
+            browser.open(&site.url(usage));
+            assert_eq!(browser.see("document.documentElement.lang"), language);
+            let tallest = "Math.max(...[...document.querySelectorAll('.usage thead th')].map((head) => head.offsetHeight))";
+            let tallest = browser.see(tallest).as_f64().unwrap();
+            assert!(tallest < 60.0, "{language} at {width}: {tallest}");
+            assert!(browser.holds(fits), "{language} at {width}");
+        }
+    }
 }
 
 #[test]

@@ -104,14 +104,16 @@
 .admin { max-width: 672px; margin: 0 auto; padding: 20px 16px 48px; }
 .admin .page-header { flex-wrap: wrap; gap: 4px; }
 .admin h1 { margin-inline-end: auto; overflow-wrap: anywhere; }
-.admin .items p { overflow-wrap: anywhere; }
+.admin .items p, .panel > p, .panel > .row strong { overflow-wrap: anywhere; }
+/* All of them in sight on a phone, the open one too. */
+.admin .tabs { flex-wrap: wrap; }
 /* Wider than the rest of its page, and scrolls by itself on a narrow screen. */
 .usage { overflow-x: auto; }
 .usage table { width: 100%; border-collapse: collapse; }
 .usage tr { border-bottom: 1px solid var(--line); }
 .usage th, .usage td { padding: 7px 8px; text-align: start; vertical-align: top; }
 .usage th:first-child { position: sticky; inset-inline-start: 0; min-width: 150px; padding-inline-start: 0; background: var(--bg); overflow-wrap: anywhere; }
-.usage thead th { color: var(--muted); font-size: 12px; font-weight: 400; vertical-align: bottom; }
+.usage thead th { color: var(--muted); font-size: 12px; font-weight: 400; vertical-align: bottom; word-break: keep-all; }
 .usage .number { font-variant-numeric: tabular-nums; text-align: end; }
 .usage .unusual { max-width: 260px; color: var(--accent); font-size: 12px; font-weight: 400; }
 .admin.wide { max-width: 960px; }

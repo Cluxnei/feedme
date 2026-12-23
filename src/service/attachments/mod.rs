@@ -343,6 +343,15 @@ fn open(tx: &WriteTx, actor: &Actor, slug: &str, owner: &Owner) -> Result<(Acces
     Ok((access, target))
 }
 
+/// In MB, as text for agents: to the tenth above, so that little is not nothing and half is not all.
+pub fn megabytes(bytes: u64) -> String {
+    let tenths = (bytes * 10).div_ceil(MB);
+    match tenths % 10 {
+        0 => (tenths / 10).to_string(),
+        tenth => format!("{}.{tenth}", tenths / 10),
+    }
+}
+
 pub fn too_large(app: &App) -> Error {
     let limit = app.config().max_file / MB;
     Error::TooLarge(format!("a file can have at most {limit} MB"))
