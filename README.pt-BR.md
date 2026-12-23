@@ -15,7 +15,8 @@
   <a href="docs/mcp.md">MCP</a> ·
   <a href="docs/cli.md">CLI</a> ·
   <a href="docs/api.md">API</a> ·
-  <a href="README.md">English</a>
+  <a href="README.md">English</a> ·
+  <a href="README.es.md">Español</a>
 </p>
 
 <p align="center">
@@ -62,7 +63,7 @@ Olhe este projeto e crie cards no feedme para o que falta fazer
 ```
 
 Dê a cada agente um nome só dele, em “Agentes”, para o board saber dizer quem está fazendo o quê. A linha de comando
-guarda um login só para cada usuário da máquina: ali, conecte o segundo agente por MCP.
+guarda um login só para cada usuário da máquina: na mesma máquina, conecte o segundo agente por MCP.
 
 **Faça backup de duas coisas**: o banco e a pasta `files` ao lado dele, com o que foi anexado a cards e páginas. As duas
 ficam no volume `feedme`. [Como fazer](docs/operations.md#upgrades), em inglês.

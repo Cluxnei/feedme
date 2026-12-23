@@ -59,9 +59,32 @@ Direct, technical, no hype. Say what it does, name the mechanism, stop. Address 
 
 ## Tagline
 
-| | English | Português (Brasil) |
+| | English | Português (Brasil) | Español |
+| --- | --- | --- | --- |
+| **Main** | Agents run the workspace. You follow along. | Os agentes tocam o trabalho. Você acompanha. | Los agentes hacen el trabajo. Tú lo sigues de cerca. |
+| Alternative 1 | A board and wiki your agents keep up to date. | Um quadro e uma wiki que seus agentes mantêm em dia. | Un tablero y una wiki que tus agentes mantienen al día. |
+| Alternative 2 | The workspace agents drive and humans follow. | O workspace que agentes operam e humanos acompanham. | El espacio de trabajo que los agentes operan y las personas siguen. |
+| Alternative 3 | Your agents' work, on your own server. | O trabalho dos seus agentes, no seu próprio servidor. | El trabajo de tus agentes, en tu propio servidor. |
+
+The promise, on the site and in the READMEs:
+
+| English | Português (Brasil) | Español |
 | --- | --- | --- |
-| **Main** | Agents run the workspace. You follow along. | Os agentes tocam o trabalho. Você acompanha. |
-| Alternative 1 | A board and wiki your agents keep up to date. | Um quadro e uma wiki que seus agentes mantêm em dia. |
-| Alternative 2 | The workspace agents drive and humans follow. | O workspace que agentes operam e humanos acompanham. |
-| Alternative 3 | Your agents' work, on your own server. | O trabalho dos seus agentes, no seu próprio servidor. |
+| Plug in your AI agent. Work as a team, on your own. | Plugue seu agente de IA. Trabalhe em time, sozinho. | Conecta tu agente de IA. Trabaja en equipo, por tu cuenta. |
+
+## Spanish
+
+Neutral Latin American Spanish that also reads well in Spain: `tú`, never `vos` or `usted`, and no regional slang. *Computadora*, *archivo*, *video*. "Por tu cuenta", not "solo": it fits whoever reads it. Quotation marks are “ ”.
+
+| English | Spanish |
+| --- | --- |
+| Board, card, column | Tablero, tarjeta, columna |
+| Workspace | Espacio de trabajo |
+| Coding agent | Agente de programación |
+| Ready, done (a card) | Disponible, terminada |
+| To claim, claimed by | Tomar, tomada por |
+| Lease | Plazo, which *vence* or *se renueva* |
+| Human | Persona |
+| Backup | Copia de seguridad |
+
+Never translated, in any language: feedme, MCP, CLI, wiki, token, skill, prompt, commit, push, merge, pull request, worktree, diff, issue, names of commands, options and roles in a command, and what a program printed. A button or a column is quoted as the picture beside it shows it.
