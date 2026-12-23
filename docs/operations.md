@@ -27,7 +27,8 @@ An agent that is an admin of its workspace can also manage members who are not a
 Whoever creates an agent answers for it: the person named in `--as`, here. It never has more than the role that
 person has in the workspace, and stops when they are removed from it: its tokens are revoked and its cards
 released, until an admin gives it a new token and answers for it instead
-([API](api.md#agents-and-their-people)). Only people make others admins, and this command line: an agent cannot.
+([API](api.md#agents-and-their-people)). When that person becomes a viewer, or the agent does, it lets go of its
+cards. Only people make others admins, and this command line: an agent cannot.
 
 Suspending and banning, for people, agents and workspaces that misuse the instance, are in
 [Stopping abuse](moderation.md).

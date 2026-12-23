@@ -212,6 +212,8 @@ pub(super) fn insert(tx: &WriteTx, access: &Access, name: &str, role: Role) -> R
     Ok(agent)
 }
 
+/// Changes the most that an agent may do. One that becomes a viewer lets go of its cards, which it could
+/// neither complete nor release any more.
 pub fn set_role(
     app: &App,
     actor: &Actor,
@@ -227,6 +229,9 @@ pub fn set_role(
                 "UPDATE agents SET role = ?1 WHERE id = ?2",
                 (role, &agent.id),
             )?;
+            if role < Role::Member {
+                claims::release_all(tx, &access, &agent.id)?;
+            }
             tx.record(
                 &access,
                 NewEvent {

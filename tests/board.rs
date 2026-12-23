@@ -1005,6 +1005,50 @@ fn a_deactivated_agent_lets_go_of_its_cards() {
     assert_eq!(next(&w, &bot.actor), Some(card.key));
 }
 
+/// A viewer could neither complete nor release what it holds.
+#[test]
+fn an_agent_that_becomes_a_viewer_lets_go_of_its_cards() {
+    let w = World::new();
+    members::set(&w.app, &w.root, "casa", "ana", Role::Admin).unwrap();
+    let agent = |name: &str, role| {
+        let agent = agents::create(&w.app, &w.ana, "casa", name, role).unwrap();
+        Actor::agent(agent.id)
+    };
+    let (boss, bot) = (agent("boss", Role::Admin), agent("bot", Role::Member));
+    let other = w.agent("casa", "other", Role::Member);
+    let cards = ["One", "Two", "Three"].map(|title| add(&w, title));
+    for (actor, card) in [&boss, &bot, &other.actor].into_iter().zip(&cards) {
+        claim(&w, actor, this(&card.key)).unwrap();
+    }
+    let holds = || {
+        cards
+            .each_ref()
+            .map(|card| get(&w, &card.key).claim.is_some())
+    };
+    let released = |card: &Card, by: &str| {
+        let events = history(&w, card);
+        let last = events.last().unwrap();
+        assert_eq!(
+            (last.verb.as_str(), last.actor.name.as_str()),
+            ("released", by)
+        );
+    };
+
+    // Less than before, and still enough to work.
+    agents::set_role(&w.app, &w.root, "casa", "boss", Role::Member).unwrap();
+    members::set(&w.app, &w.root, "casa", "ana", Role::Member).unwrap();
+    assert_eq!(holds(), [true, true, true]);
+
+    agents::set_role(&w.app, &w.root, "casa", "boss", Role::Viewer).unwrap();
+    assert_eq!(holds(), [false, true, true]);
+    released(&cards[0], "root");
+    // Those of a person who becomes one can do no more than they.
+    members::set(&w.app, &w.root, "casa", "ana", Role::Viewer).unwrap();
+    assert_eq!(holds(), [false, false, true]);
+    released(&cards[1], "root");
+    assert_eq!(next(&w, &other.actor), Some(cards[0].key.clone()));
+}
+
 #[test]
 fn a_card_of_an_agent_whose_person_left_is_for_anyone() {
     let w = World::new();

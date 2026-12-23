@@ -112,6 +112,8 @@ their id.
 
 - **An agent never has more than its person's role** in the workspace, as it is now. Its `role` is the most it
   may do; `GET /me` says the one it has.
+- **An agent that becomes a viewer lets go of its cards**, whether its own `role` changes or its person's: in the same
+  change, with a `released` event for each. It could neither complete nor release them any more.
 - **Removing a person stops their agents**: in the same change, their tokens are revoked, the cards they were
   working on are released, and the one-time codes made by that person or for those agents end. The agents stay, and the answer names them, with those cards:
   `{"agents": [{"name": "codex-api", "released": ["FM-12"]}]}`.
