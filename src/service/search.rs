@@ -413,6 +413,15 @@ impl Plain {
             is_image.then(|| ("".into(), "".into()))
         };
         let events = Parser::new_with_broken_link_callback(markdown, OPTIONS, Some(&mut image));
+        // `[TODO]: fix` defines a link and shows nothing, even if its author did not mean that.
+        let definitions = events.reference_definitions().iter();
+        let mut definitions: Vec<_> = definitions.collect();
+        definitions.sort_by_key(|(_, link)| link.span.start);
+        for (label, link) in definitions {
+            plain.keep_unseen(label);
+            plain.keep_unseen(&link.dest);
+            plain.keep_unseen(link.title.as_deref().unwrap_or_default());
+        }
         for event in events {
             match event {
                 // Tags are shown as they were typed, like the UI does.
@@ -462,20 +471,25 @@ impl Plain {
                         | LinkType::WikiLink { has_pothole: false }
                 );
                 for text in [dest_url, title] {
-                    if !same && !text.starts_with(SCHEME) {
-                        self.unseen += text;
-                        self.unseen.push(' ');
+                    if !same {
+                        self.keep_unseen(text);
                     }
                 }
             }
             Tag::CodeBlock(kind) => {
                 self.line();
                 if let CodeBlockKind::Fenced(language) = kind {
-                    self.unseen += language;
-                    self.unseen.push(' ');
+                    self.keep_unseen(language);
                 }
             }
             _ => self.line(),
+        }
+    }
+
+    fn keep_unseen(&mut self, text: &str) {
+        if !text.starts_with(SCHEME) {
+            self.unseen += text;
+            self.unseen.push(' ');
         }
     }
 
@@ -560,7 +574,8 @@ impl Snippet {
             }
         };
         before(&mut start, end, ROOM - left + left / 3);
-        while end < doc.words.len() && taken(start, end + 1) <= ROOM {
+        // One word at least, however long it is.
+        while end < doc.words.len() && (end == start || taken(start, end + 1) <= ROOM) {
             end += 1;
         }
         before(&mut start, end, ROOM);
@@ -918,6 +933,32 @@ mod tests {
         );
         let unseen: Vec<&str> = plain.unseen.split_whitespace().collect();
         assert_eq!(unseen, ["https://e.example/f", "g", "rust", "q"]);
+    }
+
+    #[test]
+    fn a_line_that_defines_a_link_is_found() {
+        let plain = Plain::of("Text\n\n[TODO]: fix \"soon\"\n[shot]: attachment:0197\n");
+        assert_eq!(plain.shown, "Text\n");
+        let unseen: Vec<&str> = plain.unseen.split_whitespace().collect();
+        assert_eq!(unseen, ["TODO", "fix", "soon", "shot"]);
+    }
+
+    #[test]
+    fn a_word_longer_than_an_excerpt_is_shown_whole() {
+        let excerpt = |text: &str, query: &str| -> String {
+            let snippet = Snippet::of(text, &Query::new(query).unwrap());
+            snippet.parts().map(|(_, text)| text).collect()
+        };
+        let long = "a1".repeat(500);
+        // Found in it, beside it, and only in the title or where a link leads.
+        for query in ["a1a1", "end", "elsewhere"] {
+            assert_eq!(excerpt(&long, query), long);
+        }
+        let text = format!("{long} end");
+        assert_eq!(excerpt(&text, "elsewhere"), format!("{long}…"));
+        assert_eq!(excerpt(&text, "a1a1"), format!("{long}…"));
+        assert_eq!(excerpt(&text, "end"), "…end");
+        assert_eq!(excerpt(&format!("start {long}"), "elsewhere"), "start…");
     }
 
     #[test]

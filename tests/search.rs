@@ -280,6 +280,14 @@ fn an_excerpt_shows_the_text_and_not_its_marks() {
 }
 
 #[test]
+fn a_text_that_begins_with_a_very_long_word_is_found_by_its_title() {
+    let w = World::new();
+    let hash = "0a1b2c3d".repeat(200);
+    put(&w.app, &w, "p", "Checksum", &format!("{hash} of the file"));
+    assert_eq!(find(&w.app, &w, "checksum"), [format!("{hash}…")]);
+}
+
+#[test]
 fn a_word_beside_another_does_not_split_a_character() {
     let w = World::new();
     let text = format!("{0}東\u{e0100}京{0}", "é\u{301}がｶﾞ𠮷".repeat(60));
