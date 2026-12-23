@@ -13,7 +13,7 @@
 | `--max-file-mb` | `FEEDME_MAX_FILE_MB` | `10` | The most that one attached file can have, from 1 to 100. A reverse proxy has a limit too: give it four times this and 1 MB, for the images of a comment |
 | `--max-files-total-mb` | `FEEDME_MAX_FILES_TOTAL_MB` | `1024` | The most that a workspace's files can have together. `0` takes none. Those removed lately count apart, up to as much again |
 | `--keep-removed-files-days` | `FEEDME_KEEP_REMOVED_FILES_DAYS` | `30` | How long after a file is removed what was in it is deleted. A database restored from an older backup than this misses files |
-| `--watch-database` | `FEEDME_WATCH_DATABASE` | `true` | Count what the database does, for [`/admin/database`](operations.md#what-the-database-is-doing). In memory: some hundred KB, and well under 2% of a request |
+| `--watch-database` | `FEEDME_WATCH_DATABASE` | `true` | Count what the database does, for [`/admin/database`](operations.md#what-the-database-is-doing). In memory: one or two MB, and [0% to 4% of a request](operations.md#what-the-database-is-doing) |
 | `--slow-query-ms` | `FEEDME_SLOW_QUERY_MS` | `200` | Log a statement that takes this many milliseconds, with what asked for it and none of its values, at most once a minute each. `0` logs none |
 | `--files-allow`, `--files-refuse` | `FEEDME_FILES_ALLOW`, `FEEDME_FILES_REFUSE` | | [Which files are taken](#which-files-are-taken) |
 | `--clamav`, `--clamav-down` | `FEEDME_CLAMAV`, `FEEDME_CLAMAV_DOWN` | off, `refuse` | [An antivirus](#an-antivirus) that sees every file first |

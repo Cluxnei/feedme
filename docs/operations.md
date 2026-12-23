@@ -74,7 +74,9 @@ Of the numbers:
   whole file: not over 2 GB, where
   `feedme admin database --tables` does it when you choose.
 
-Counting costs well under 2% of a request and some hundred KB. `FEEDME_WATCH_DATABASE=false` turns it off.
+Counting takes about 0.4 µs for each statement: nothing that can be measured in a list of cards, 1% to 2% of a search or
+a change, and 4% of the smallest requests, such as reading one card in 0.4 ms. It takes one or two MB of memory, and no
+more however long the server runs. `FEEDME_WATCH_DATABASE=false` turns it off.
 ## How the instance is used
 
 `/admin/overview`, and `feedme admin overview [--since 7d] [--json]`, tell the instance's admins how agents use it: what

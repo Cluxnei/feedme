@@ -68,7 +68,7 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 | `src/http.rs` | Joins the surfaces; the SSE stream both `api` and `web` serve |
 | `src/operation.rs` | The name of what is being done (route, tool, command, job), out of a fixed list, wherever `App::call` goes |
 | `src/os/` | What Unix and Windows do differently, behind the same functions. No `cfg` for a system elsewhere in `src/` |
-| `src/db/watch.rs` | Counts statements, waits and readers of each file, for `service/database.rs` and `/admin/database` |
+| `src/db/watch.rs`, `src/db/trace.rs` | Counts statements, waits and readers of each file, for `service/database.rs` and `/admin/database` |
 | `src/db.rs`, `src/app.rs` | Transactions; `App`, which every service function takes |
 | `migrations/`, `assets/css/` | Embedded by `build.rs` in name order: add a file, edit no list |
 | `skills/`, `.claude-plugin/` | What people install in their own agents, and the Claude Code plugin made of it. `tests/skills.rs` fails when a tool or command they name is gone. The site shows their text |
