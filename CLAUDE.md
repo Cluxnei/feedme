@@ -109,7 +109,7 @@ title=(say!(lang, board::went_silent, name = agent))              // text: a Str
   wrong, and what each language lacks. Do not add to `texts/required.txt`: a language that lacks one is no longer offered.
 - A date is `Timestamp::date(lang)`, a relative time `relative_time(lang, at)`, a number `lang.number(n)`. `live.js` has no
   words and no rules: it gets them from the page.
-- CSS says `inline-start` and `inline-end`, never `left` and `right`. What is typed (`code`, `pre`, `.key`) stays left to
+- CSS says `inline-start` and `inline-end`, never `left` and `right` (but a column that its author aligned to the right). What is typed (`code`, `pre`, `.key`) stays left to
   right, and what people wrote takes the direction it has (`dir="auto"`, `unicode-bidi: plaintext`).
 - English follows docs/brand.md, with these terms: Board, Wiki, Activity, Search, claimed by, To do, In progress,
   Done. "Human", not "user".

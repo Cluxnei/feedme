@@ -39,7 +39,7 @@
 /* Words stay whole: a wide table scrolls. */
 .markdown :is(th, td) { padding: 4px 8px; overflow-wrap: break-word; border: 1px solid var(--line); text-align: start; }
 .markdown [align="center"] { text-align: center; }
-.markdown [align="right"] { text-align: end; }
+.markdown [align="right"] { text-align: right; }
 .markdown hr { border: 0; border-top: 1px solid var(--line); }
 
 .diff { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }

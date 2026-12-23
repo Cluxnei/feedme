@@ -673,7 +673,7 @@ English with عربي in it.
     ));
     assert!(browser.holds("parseFloat(style(all('li p')[1]).marginTop) > 0"));
     assert_eq!(browser.see("style(all('td')[0]).textAlign"), "start");
-    assert_eq!(browser.see("style(all('td')[1]).textAlign"), "end");
+    assert_eq!(browser.see("style(all('td')[1]).textAlign"), "right");
     // The smaller headings are no smaller than the text, and as close to what follows as the others.
     assert!(browser.holds(
         "all('h4, h5').every((h) => style(h).fontSize === '13px' && style(h).marginBottom === '0px')"
