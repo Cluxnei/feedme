@@ -37,6 +37,10 @@ pt-BR = "concluído"
 en = "archived"
 pt-BR = "arquivado"
 
+[common.cited_card_archived]
+en = "{card} — {column} (archived)"
+pt-BR = "{card} — {column} (arquivado)"
+
 [common.page_archived]
 en = "archived"
 pt-BR = "arquivada"
@@ -507,6 +511,14 @@ pt-BR = "desvinculou a página {page} de {card}"
 en = "unlinked the page {page} from the card"
 pt-BR = "desvinculou a página {page} do card"
 
+[activity.card_mentioned]
+en = "mentioned {card} in {place}"
+pt-BR = "mencionou {card} em {place}"
+
+[activity.this_card_mentioned]
+en = "mentioned the card in {place}"
+pt-BR = "mencionou o card em {place}"
+
 [activity.card_file_attached]
 en = "attached {file} to {card}"
 pt-BR = "anexou {file} a {card}"
@@ -698,6 +710,14 @@ pt-BR = "Páginas"
 [board.comments]
 en = "Comments"
 pt-BR = "Comentários"
+
+[board.mentioned_in]
+en = "Mentioned in"
+pt-BR = "Mencionado em"
+
+[board.search_all_mentions]
+en = "Search for all of them"
+pt-BR = "Buscar todos"
 
 [board.earlier_comments]
 en = "Earlier comments"
@@ -916,6 +936,14 @@ pt-BR = "e outras"
 [wiki.cards]
 en = "Cards"
 pt-BR = "Cards"
+
+[wiki.mentioned_in_the_text]
+en = "Mentioned in the text"
+pt-BR = "Mencionados no texto"
+
+[wiki.and_other_cards]
+en = "and others"
+pt-BR = "e outros"
 
 [wiki.report_abuse]
 en = "Report abuse"
@@ -2542,6 +2570,14 @@ pt-BR = "Veja [[auth]], [[auth|como entrar]] e [[limites]]."
 [design.links_between_pages]
 en = "Links between pages"
 pt-BR = "Links entre páginas"
+
+[design.goes_on_from_waits_for]
+en = "Goes on from FM-9, and waits for FM-12. There is no FM-99."
+pt-BR = "Continua o FM-9 e espera o FM-12. Não existe FM-99."
+
+[design.cards_in_a_text]
+en = "Cards in a text"
+pt-BR = "Cards em um texto"
 
 [design.counts_login_attempts_per_address]
 en = "…counts the [login] attempts per address, in memory…"

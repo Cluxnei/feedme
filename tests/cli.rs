@@ -733,6 +733,29 @@ fn pages_from_files_and_back() {
 }
 
 #[test]
+fn cards_say_what_mentions_them() {
+    let s = Server::new();
+    let cli = s.agent("bot", Role::Member);
+    cli.ok(&["card", "create", "Load test"]);
+    let shown = cli.ok(&["card", "show", "CAS-1"]);
+    assert!(!shown.contains("mentioned in"), "{shown}");
+    assert_eq!(cli.ok(&["card", "mentions", "CAS-1"]), "not mentioned\n");
+    cli.ok(&["card", "create", "Report it", "--body", "After CAS-1"]);
+    cli.ok(&["page", "create", "Load", "--body", "As CAS-1 asks"]);
+    let shown = cli.ok(&["card", "show", "CAS-1"]);
+    assert!(
+        shown.contains("\nmentioned in: page load, CAS-2\n"),
+        "{shown}"
+    );
+    assert_eq!(
+        cli.ok(&["card", "mentions", "CAS-1"]),
+        "page load: Load\nCAS-2: Report it\n"
+    );
+    let first = cli.json(&["card", "mentions", "CAS-1", "--limit", "1"]);
+    assert_eq!(first["items"][0]["kind"], "page");
+}
+
+#[test]
 fn pages_are_linked_to_cards() {
     let s = Server::new();
     let cli = s.agent("bot", Role::Member);

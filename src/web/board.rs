@@ -15,6 +15,7 @@ use crate::service::board::boards::{self, Board};
 use crate::service::board::cards::{self, Card, Link};
 use crate::service::board::claims::Claim;
 use crate::service::board::comments::{self, Comment};
+use crate::service::board::mentions::{self, Mention};
 use crate::service::board::{Kind, Person, Priority};
 use crate::service::events::{self, Event, Filter};
 use crate::service::{Role, connect};
@@ -198,17 +199,20 @@ pub(super) fn card_path(ws: &str, reference: &str) -> String {
 pub(super) fn card_links(lang: Language, ws: &str, links: &[Link]) -> Html {
     html! {
         ul.links {
-            @for link in links {
-                (card_link(lang, &CardLink {
-                    key: &link.key,
-                    title: &link.title,
-                    href: &card_path(ws, &link.key),
-                    done: link.done,
-                    archived: link.archived,
-                }))
-            }
+            @for link in links { (linked_card(lang, ws, link)) }
         }
     }
+}
+
+fn linked_card(lang: Language, ws: &str, link: &Link) -> Html {
+    let card = CardLink {
+        key: &link.key,
+        title: &link.title,
+        href: &card_path(ws, &link.key),
+        done: link.done,
+        archived: link.archived,
+    };
+    card_link(lang, &card)
 }
 
 fn board_card(lang: Language, ws: &str, card: &Card) -> Html {
@@ -251,6 +255,9 @@ fn board_card(lang: Language, ws: &str, card: &Card) -> Html {
 
 /// How many comments a card shows at a time.
 const COMMENTS: usize = 50;
+
+/// How many of the cards and pages that mention it a card shows.
+const MENTIONS: usize = 20;
 
 /// The address of a comment, on whichever page of its card's comments has it now.
 pub(super) async fn comment_path(
@@ -359,6 +366,7 @@ struct Loaded {
     description: Html,
     comments: Page<Comment>,
     bodies: Vec<Html>,
+    mentions: Page<Mention>,
 }
 
 async fn load_card(
@@ -377,6 +385,10 @@ async fn load_card(
     let loaded = app.call(move |app| {
         let card = cards::get(app, &actor, &slug, &reference)?;
         let comments = comments::list(app, &actor, &slug, &card.id, &page)?;
+        let some = PageRequest {
+            limit: Some(MENTIONS),
+            cursor: None,
+        };
         // One by one: an unclosed code block in one must not swallow the links of the next.
         let render = |text: &str| wiki::render_body(lang, app, &actor, &slug, text);
         Ok(Loaded {
@@ -386,6 +398,7 @@ async fn load_card(
                 .iter()
                 .map(|item| render(&item.body))
                 .collect::<Result<_>>()?,
+            mentions: mentions::of_card(app, &actor, &slug, &card.id, &some)?,
             card,
             comments,
         })
@@ -400,6 +413,7 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
         description,
         comments,
         bodies,
+        mentions,
     } = loaded;
     let lang = cx.lang;
     let links = |title: &str, links: &[Link]| {
@@ -478,6 +492,7 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
                 }
             }
         }
+        (mentioned_in(cx, card, mentions))
         @let title = say!(lang, board::comments);
         section.card-section aria-label=(title) {
             h2 { (title) span.count { (card.comments) } }
@@ -491,6 +506,29 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
                 (comment(lang, &item.id, &person(cx.slug(), &item.author, card.claim.as_ref()), body.clone(), item.created_at, item.edited_at.is_some(), edit.as_deref()))
             }
             @if comments.items.is_empty() { p.muted { (say!(lang, board::no_comments_yet)) } }
+        }
+    }
+}
+
+/// What cites the card in a text, which is not to be taken for what somebody linked to it.
+fn mentioned_in(cx: &Cx, card: &Card, mentions: &Page<Mention>) -> Html {
+    let lang = cx.lang;
+    html! {
+        @if !mentions.items.is_empty() {
+            section.card-section {
+                h2 { (say!(lang, board::mentioned_in)) }
+                ul.links {
+                    @for mention in &mentions.items {
+                        @match mention {
+                            Mention::Card { card, .. } => (linked_card(lang, cx.slug(), card)),
+                            Mention::Page(page) => (page_link(lang, &page.title, &wiki::page_url(cx.slug(), &page.slug), page.archived)),
+                        }
+                    }
+                }
+                @if mentions.next_cursor.is_some() {
+                    p { a href={ (cx.path("search")) "?q=" (card.key) } { (say!(lang, board::search_all_mentions)) } }
+                }
+            }
         }
     }
 }
@@ -789,6 +827,22 @@ fn describe_card(lang: Language, ws: &str, event: &Event, card: Option<&Html>) -
                     page = page
                 )
             }
+        }
+        "mentioned" => {
+            let part = |key: &str| payload["in"][key].as_str().unwrap_or("?");
+            let place = match part("kind") {
+                "page" => html! { a href=(wiki::page_url(ws, part("id"))) { (part("title")) } },
+                _ => {
+                    html! { a href=(card_path(ws, part("key"))) { (part("key")) " " (part("title")) } }
+                }
+            };
+            of_card!(
+                lang,
+                card,
+                card_mentioned,
+                this_card_mentioned,
+                place = place
+            )
         }
         "file_attached" => of_card!(
             lang,

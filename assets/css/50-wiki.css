@@ -53,6 +53,9 @@
 .diff .del mark { background: color-mix(in srgb, var(--accent) 28%, transparent); }
 .diff .ins mark { background: color-mix(in srgb, var(--ok) 32%, transparent); }
 .diff tbody + tbody td { border-top: 1px solid var(--line); }
+/* A card by its key. The line through it says done, without its colour. */
+.markdown .cited { white-space: nowrap; }
+.markdown .cited.done { color: var(--muted); text-decoration: underline line-through; }
 .markdown .missing { color: var(--muted); border-bottom: 1px dashed currentColor; cursor: help; }
 
 .wiki { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; gap: 24px; }

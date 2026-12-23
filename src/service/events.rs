@@ -128,6 +128,8 @@ fn narrowed(filter: &Filter, after: bool) -> String {
         (filter.actor.is_some(), " AND e.actor_id = ?3"),
         (filter.subject_type.is_some(), " AND e.subject_type = ?4"),
         (filter.subject_id.is_some(), " AND e.subject_id = ?5"),
+        // Told in the history of the card that is cited. Here, the text that cites it is told already.
+        (filter.subject_id.is_none(), " AND e.verb <> 'mentioned'"),
     ];
     let asked: String = conditions
         .into_iter()
