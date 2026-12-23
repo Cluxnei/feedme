@@ -326,7 +326,7 @@ def readme_film(take):
 class Film:
     layout: object
     story: object
-    poster: tuple  # The poster frame: so many seconds after the caption of this number.
+    poster: tuple  # The poster frame: so many seconds after the caption of this number, -1 for the last.
     full: bool = True  # The card has a text, a label and a priority.
     crop: tuple = None  # Instead of all the page: its width, and the elements that are shown.
     end: float = 3.5  # Seconds of the end card.
@@ -336,7 +336,7 @@ class Film:
 
 FIRST_TWO, ALL = ([f".column:nth-child({n})" for n in numbers] for numbers in ((1, 2), (1, 2, 3)))
 FILMS = {
-    "main": Film(main_layout, main_film, (4, 2.2), end=4, sheet={"columns": 4, "every": 3, "width": 480}),
+    "main": Film(main_layout, main_film, (-1, 3), end=4, sheet={"columns": 4, "every": 3, "width": 480}),
     "race": Film(race_layout, race_film, (1, 1.5), full=False, crop=(960, FIRST_TWO), end=3, sheet={"columns": 6, "every": 2, "width": 270}),
     "reply": Film(reply_layout, reply_film, (3, 4.6), end=3, sheet={"columns": 6, "every": 2, "width": 270}),
     "readme": Film(readme_layout, readme_film, (1, 1), full=False, crop=(972, ALL), end=0, themes=("light", "dark")),
