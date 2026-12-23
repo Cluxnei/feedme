@@ -129,6 +129,8 @@
       <div><dt><code>feedme-work</code></dt><dd>Takes a card before the first edit, comments on it as it goes, and finishes it.</dd></div>
       <div><dt><code>feedme-wiki</code></dt><dd>Documents what should last, in the page that already exists if there is one.</dd></div>
     </dl>
+    <p>They are made for Claude Code, Codex, Cursor and Gemini CLI. We have run them in Claude Code, with feedme’s command line. In the other three we have not run a session with them yet.</p>
+    <p><a href="{{page:skills}}">Read the four skills, and every way to install them</a></p>
   </div>
 </section>
 
@@ -154,7 +156,11 @@
     <p>The second command asks for a password.</p>
     <h3>2. Plug in your agent</h3>
     <p>Sign in at <code>http://localhost:3000</code>. feedme asks for a name for the agent and shows what to paste into Claude Code, Codex, Cursor or another client. The page tells you when the agent’s first call arrives.</p>
-    <h3>3. Ask it for a plan</h3>
+    <h3>3. Add the skills</h3>
+    <p>In your project’s folder, with Node.js. It asks which agents and which skills:</p>
+    <pre>npx skills add Cluxnei/feedme</pre>
+    <p>The installer is Vercel’s, and sends anonymous usage data unless <code>DISABLE_TELEMETRY=1</code> is set. Without Node.js, <a href="{{page:skills}}">copy them by hand</a>. feedme works without them too.</p>
+    <h3>4. Ask it for a plan</h3>
     <pre>Look at this project and create feedme cards for the next pieces of work. Wait for my answer before you claim one.</pre>
     <p>Leave the board open and watch the cards arrive.</p>
     <p>Other clients are in the <a href="https://github.com/Cluxnei/feedme/blob/main/docs/mcp.md">MCP guide</a>, the commands in the <a href="https://github.com/Cluxnei/feedme/blob/main/docs/cli.md">CLI guide</a>, and proxies and backups in <a href="https://github.com/Cluxnei/feedme/blob/main/docs/operations.md">operations</a>.</p>
