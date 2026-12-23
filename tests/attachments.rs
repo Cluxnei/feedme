@@ -339,7 +339,7 @@ fn what_is_refused_leaves_nothing_in_the_store() {
     let upload = |bytes: &[u8]| Upload::new("a.png", bytes.to_vec()).unwrap();
     let (good, bad) = (upload(&png()), upload(b"text"));
     let comment = |body: &str, images: &[Upload]| {
-        code(comments::create_with_images(
+        code(comments::create_from_form(
             app,
             &w.ana,
             "casa",
@@ -433,7 +433,7 @@ async fn without_the_store_only_the_files_stop() {
     };
     comments::create(&app, &w.ana, "casa", key, "oi".into()).unwrap();
     let images = [Upload::new("c.png", png()).unwrap()];
-    let refused = comments::create_with_images(&app, &w.ana, "casa", key, "oi".into(), &images);
+    let refused = comments::create_from_form(&app, &w.ana, "casa", key, "oi".into(), &images);
     assert_eq!(code(refused), "storage_unavailable");
     assert_eq!(w.count("SELECT count(*) FROM card_comments"), 1);
 
@@ -554,7 +554,7 @@ fn a_comment_with_images_is_found_as_its_card() {
     comments::create(&w.app, &w.ana, "casa", &key, "an ibis".into()).unwrap();
     let images = [Upload::new("heron.png", png()).unwrap()];
     let made =
-        comments::create_with_images(&w.app, &w.ana, "casa", &key, "look".into(), &images).unwrap();
+        comments::create_from_form(&w.app, &w.ana, "casa", &key, "look".into(), &images).unwrap();
     let find = |words: &str| {
         let kind = Some("card");
         let found = search::search(&w.app, &w.rui, "casa", words, kind, &PageRequest::default());
@@ -1234,6 +1234,135 @@ async fn people_comment_with_images() {
     assert_eq!(refused.status(), StatusCode::FORBIDDEN);
     assert_eq!(w.count("SELECT count(*) FROM attachments"), before);
     assert_eq!(w.count("SELECT count(*) FROM card_comments"), 2);
+}
+
+/// Two clicks on a slow network, or a form that is sent again without a script to stop it.
+#[tokio::test]
+async fn a_comment_sent_twice_is_posted_once() {
+    let w = World::new();
+    card(&w, "casa");
+    let commented = || w.count("SELECT count(*) FROM events WHERE verb = 'commented'");
+    let ana = session(&w, "ana");
+    let (token, author) = comment_fields(&w, &ana).await;
+    let sent = written(&token, &author, "Olha");
+    let to = async |parts: &[Vec<u8>]| {
+        let posted = comment(&w, &ana, parts).await;
+        assert_eq!(posted.status(), StatusCode::SEE_OTHER);
+        posted.headers()["location"].to_str().unwrap().to_owned()
+    };
+    let first = to(&sent).await;
+    assert_eq!(to(&sent).await, first);
+    assert_eq!(commented(), 1);
+    assert_eq!(w.count("SELECT count(*) FROM attachments"), 1);
+    assert_eq!(objects(&w.app, "casa").len(), 1);
+
+    // Another text, or another image, is another comment.
+    assert_ne!(to(&sent[..3]).await, first);
+    let image = part("images", Some("b.png"), &picture(9, 9, ImageFormat::Png));
+    assert_ne!(to(&[&sent[..3], &[image]].concat()).await, first);
+    assert_eq!(commented(), 3);
+    // So is the same one from somebody else, on another card, or later.
+    members::set(&w.app, &w.root, "casa", "rui", Role::Member).unwrap();
+    let rui = session(&w, "rui");
+    let (theirs, them) = comment_fields(&w, &rui).await;
+    comment(&w, &rui, &written(&theirs, &them, "Olha")).await;
+    assert_eq!(commented(), 4);
+    let new = cards::NewCard {
+        title: "Another".into(),
+        ..Default::default()
+    };
+    cards::create(&w.app, &w.ana, "casa", new).unwrap();
+    let form = [("csrf", &*token), ("author", &author), ("body", "Olha")];
+    urlencoded(&w, "/w/casa/cards/CAS-2", &ana, &form).await;
+    assert_eq!(commented(), 5);
+    w.raw()
+        .execute(
+            "UPDATE card_comments SET created_at = created_at - 60000",
+            [],
+        )
+        .unwrap();
+    assert_ne!(to(&sent).await, first);
+    assert_eq!(commented(), 6);
+
+    // One that was corrected meanwhile is not what was sent.
+    let was = to(&[&sent[..2], &[part("body", None, b"Before")]].concat()).await;
+    let id = was.split_once("#comment-").unwrap().1;
+    comments::edit(&w.app, &w.ana, "casa", "CAS-1", id, "After".into()).unwrap();
+    comments::edit(&w.app, &w.ana, "casa", "CAS-1", id, "Before".into()).unwrap();
+    assert_ne!(
+        to(&[&sent[..2], &[part("body", None, b"Before")]].concat()).await,
+        was
+    );
+    assert_eq!(commented(), 8);
+
+    // An agent that says the same twice means it.
+    let bot = w.agent("casa", "bot", Role::Member);
+    for _ in 0..2 {
+        let body = json!({ "body": "Still going" });
+        let path = "/workspaces/casa/cards/CAS-1/comments";
+        let (status, _) = w.api(&bot.token, "POST", path, Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+    assert_eq!(commented(), 10);
+}
+
+#[tokio::test]
+async fn an_image_that_a_comment_cannot_have_says_why() {
+    let w = World::new();
+    card(&w, "casa");
+    let ana = session(&w, "ana");
+    let (token, author) = comment_fields(&w, &ana).await;
+    let start = &written(&token, &author, "Keep this")[..3];
+    let mut huge = png();
+    huge[16..24].copy_from_slice(&[0, 1, 0, 0, 0, 1, 0, 0]);
+    let image = part("images", Some("a.png"), &png());
+    let large = vec![1; 10 * MB as usize + 1];
+    for (images, status, reason) in [
+        (
+            vec![part("images", Some("a.png"), &huge)],
+            422,
+            "50 megapixels",
+        ),
+        (vec![part("images", Some("a.png"), b"")], 422, "is empty"),
+        // Whatever comes with it.
+        (
+            vec![image.clone(), part("images", Some("b.png"), b"")],
+            422,
+            "is empty",
+        ),
+        (vec![image; 11], 422, "up to 10 images"),
+        (
+            vec![part("images", Some("a.png"), &large)],
+            413,
+            "can have up to 10 MB",
+        ),
+        (
+            vec![part("images", Some("a.txt"), b"text")],
+            422,
+            "Only PNG, JPEG, WebP and GIF",
+        ),
+    ] {
+        let refused = comment(&w, &ana, &[start, &images].concat()).await;
+        assert_eq!(refused.status(), status, "{reason}");
+        let page = text(refused).await;
+        let (_, form) = page.split_once("class=\"comment-form\"").expect(reason);
+        assert!(form.contains(">\nKeep this</textarea>"), "{form}");
+        let (_, alert) = form.split_once("role=\"alert\"").expect(reason);
+        let (alert, _) = alert.split_once("</form>").unwrap();
+        assert!(alert.contains(reason), "{reason}: {alert}");
+        assert!(
+            form.contains("hoose the images again") || form.contains(LOST),
+            "{form}"
+        );
+    }
+    assert_eq!(w.count("SELECT count(*) FROM card_comments"), 0);
+    nothing_was_kept(&w);
+    // None chosen is no image.
+    let none = [start, &[part("images", Some(""), b"")]].concat();
+    assert_eq!(
+        comment(&w, &ana, &none).await.status(),
+        StatusCode::SEE_OTHER
+    );
 }
 
 #[tokio::test]

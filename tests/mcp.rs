@@ -10,6 +10,7 @@ use axum::http::{Request, Response, StatusCode, header};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use common::{TestAgent, World, text as body_text};
 use feedme::App;
+use feedme::service::attachments::{self, Owner, Upload};
 use feedme::service::audit::Via;
 use feedme::service::board::{boards, cards, claims, comments};
 use feedme::service::suspensions::{self, NewSuspension};
@@ -909,6 +910,11 @@ async fn files_are_sent_from_a_shell_and_seen_as_images() {
     assert_eq!(view(small_id).await, ("image/png".into(), small));
     let text = viewer.ok("view_file", json!({ "file": log_id })).await;
     has(&text, &["on CAS-1", "line one\nline two"]);
+    let old = Upload::new("old.txt", b"\xff\xfeo\0l\0\xe1\0".to_vec()).unwrap();
+    let on = Owner::Card("CAS-1".into());
+    let old = attachments::attach(&s.w.app, &s.w.ana, "casa", &on, &old).unwrap();
+    let text = viewer.ok("view_file", json!({ "file": old.file.id })).await;
+    has(&text, &["on CAS-1", "olá"]);
 
     viewer
         .refused("attach_file", json!({ "card": "CAS-1" }), &["member role"])
@@ -953,7 +959,7 @@ async fn files_are_sent_from_a_shell_and_seen_as_images() {
     tokens::revoke(&s.w.app, &s.w.root, "casa", "bot", &agent.token_id).unwrap();
     let revoked = run_upload(&s, &given, "a.txt", b"x").await;
     has(&revoked, &["authentication required"]);
-    assert_eq!(s.w.count("SELECT count(*) FROM attachments"), 2);
+    assert_eq!(s.w.count("SELECT count(*) FROM attachments"), 3);
 }
 
 /// A server whose brake has these limits.
@@ -1964,6 +1970,15 @@ async fn the_people_and_agents_of_the_workspace_and_nobody_else() {
             "0 of 1024 MB",
         ],
     );
+    let new = cards::NewCard {
+        title: "With a file".into(),
+        ..Default::default()
+    };
+    let card = Owner::Card(cards::create(&s.w.app, &s.w.ana, "casa", new).unwrap().key);
+    let half = Upload::new("a.txt", vec![b'a'; 512 * 1024]).unwrap();
+    attachments::attach(&s.w.app, &s.w.ana, "casa", &card, &half).unwrap();
+    let after = bot.ok("overview", json!({})).await;
+    has(&after, &["files take 0.5 of 1024 MB, up to 10 MB each"]);
     bot.refused("overview", json!({ "offset": 10 }), &["people"])
         .await;
 }

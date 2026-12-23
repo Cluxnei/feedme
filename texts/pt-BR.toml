@@ -861,6 +861,18 @@ pt-BR = "Imagens: escolha, cole ou arraste para cá"
 en = "Each image can have up to {mb} MB, and all of them {all} MB."
 pt-BR = "Cada imagem pode ter até {mb} MB, e todas juntas {all} MB."
 
+[comment.image_empty]
+en = "An image is empty: its file has 0 bytes."
+pt-BR = "Uma imagem está vazia: o arquivo dela tem 0 bytes."
+
+[comment.up_to_images]
+en = "A comment can have up to {most} images."
+pt-BR = "Um comentário pode ter até {most} imagens."
+
+[comment.image_too_many_pixels]
+en = "An image is too large: it can have up to 50 megapixels, and 30,000 pixels on a side."
+pt-BR = "Uma imagem é grande demais: ela pode ter até 50 megapixels, e 30.000 pixels de cada lado."
+
 [comment.write_something_or_choose_image]
 en = "Write something, or choose an image."
 pt-BR = "Escreva algo ou escolha uma imagem."

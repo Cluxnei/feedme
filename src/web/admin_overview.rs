@@ -9,6 +9,7 @@ use super::WebResult;
 use super::admin::{Superadmin, Tab};
 use crate::operation::Surface;
 use crate::service::overview::{self, Active, Attention, DAYS, Number, OperationRow, Report};
+use crate::service::usage;
 use crate::texts::{say, say_html};
 use crate::time::Timestamp;
 use crate::ui::form::panel;
@@ -38,6 +39,8 @@ pub(super) async fn show(
         .call(move |app| {
             // The last minute too, which is still in memory.
             overview::flush(app)?;
+            usage::flush(app)?;
+            overview::today(app)?;
             let room = app.config().max_files_total;
             overview::report(app, &actor, days, room)
         })

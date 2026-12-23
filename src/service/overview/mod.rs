@@ -20,7 +20,7 @@ pub use report::{
     Active, Attention, ClientRow, DAYS, Day, Number, Old, OperationRow, Refused, Report, Steps,
     Unused, WorkRow, report,
 };
-pub use work::{BATCH, tally, tidy};
+pub use work::{BATCH, tally, tidy, today};
 
 use crate::Result;
 use crate::db::WriteTx;

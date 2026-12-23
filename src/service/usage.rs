@@ -429,8 +429,8 @@ const CHANGED: &str = "SELECT w.id FROM (
          SELECT 1 FROM usage_days WHERE kind = 'workspace' AND id = w.id AND day >= w.measured / 24
              AND written >= w.measured)";
 
-/// Measures the workspaces that changed since they last were. The server calls it every hour. The
-/// reading is done beside the writer; `octet_length` takes the size of a text without loading it.
+/// Measures the workspaces that changed since they last were. The server calls it every ten
+/// minutes, and more often at first. The reading is done beside the writer; `octet_length` takes the size of a text without loading it.
 pub fn measure(app: &App) -> Result<()> {
     let hour = hour_now();
     let changed: Vec<String> =

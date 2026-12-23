@@ -237,18 +237,34 @@ fn opening(body: &str) -> String {
 }
 
 pub fn create(app: &App, actor: &Actor, slug: &str, card: &str, body: String) -> Result<Comment> {
-    create_with_images(app, actor, slug, card, body, &[])
+    write(app, actor, slug, card, body, &[], None)
 }
 
-/// A comment and the images it shows, which are attached to the card and come after its text: all of
-/// it or nothing.
-pub fn create_with_images(
+/// In milliseconds. Whoever clicks twice does it at once; whoever says the same again, later, means it.
+const SENT_AGAIN: i64 = 10_000;
+
+/// A comment as a form sends it, and the images it shows, which are attached to the card and come after its
+/// text: all of it or nothing. A form can be sent twice, by a double click: then this is the comment that is there.
+pub fn create_from_form(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    card: &str,
+    body: String,
+    images: &[Upload],
+) -> Result<Comment> {
+    write(app, actor, slug, card, body, images, Some(SENT_AGAIN))
+}
+
+/// `again` is for how long the same comment is the one that is there, not another.
+fn write(
     app: &App,
     actor: &Actor,
     slug: &str,
     card: &str,
     mut body: String,
     images: &[Upload],
+    again: Option<i64>,
 ) -> Result<Comment> {
     let mut stored = Vec::new();
     if !images.is_empty() {
@@ -289,11 +305,26 @@ pub fn create_with_images(
             body += &format!("{break_}![{}]({SCHEME}{id})", text_of_link(&name));
         }
         let body = check_body(body)?;
+        let now = Timestamp::now();
+        if let Some(again) = again {
+            // The same images are the files that the card has already, so the texts are the same, too.
+            let there: Option<String> = tx
+                .query_row(
+                    "SELECT id FROM card_comments WHERE card_id = ?1 AND author_kind = ?2 AND author_id = ?3
+                         AND body = ?4 AND edited_at IS NULL AND created_at > ?5",
+                    (&card.id, actor.kind(), author, &body, now.0 - again),
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if let Some(id) = there {
+                return find(tx, &card.id, &id);
+            }
+        }
         let id = new_id();
         tx.execute(
             "INSERT INTO card_comments (id, card_id, author_kind, author_id, body, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            (&id, &card.id, actor.kind(), author, &body, Timestamp::now()),
+            (&id, &card.id, actor.kind(), author, &body, now),
         )?;
         index(tx, &access, &id, &body)?;
         card.record(tx, &access, "commented", json!({ "comment_id": id }))?;

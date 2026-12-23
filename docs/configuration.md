@@ -64,6 +64,9 @@ there already are not affected.
 | `scripts` | An archive with scripts that a double click runs, as `gradlew.bat` in most Java projects |
 | `unknown_type` | Nobody here recognises the bytes |
 
+Text is UTF-8, UTF-16 with a byte order mark, or Latin-1 (Windows-1252). Its name and what is in it are checked
+in the same way in each.
+
 A script by itself (`.bat`, `.ps1`, `.vbs`, `.js`, `.py`, …) is text, which agents attach every day. It keeps its name in
 feedme, and is downloaded with `.txt` after it, so that a double click opens it and does not run it.
 

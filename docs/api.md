@@ -383,7 +383,8 @@ A card and a page list theirs in `attachments`, without `sha256`, `author` and `
 - **`type` comes from the bytes**, whatever the name or the request says. PNG, JPEG, WebP and GIF have a `width`
   and a `height`, and are shown. **Only what has a `width` is**, whatever its `type`: an SVG is `image/svg+xml`, and only
   for download. Other types are the usual ones, such as `application/json`, `text/html` or `video/mp4`, and
-  `application/octet-stream` for what nobody recognises. New ones may come.
+  `application/octet-stream` for what nobody recognises. New ones may come. Text is recognised in UTF-8, in UTF-16 with a
+  byte order mark, and in Latin-1 (Windows-1252), and comes back byte for byte as it was sent.
 - **Some are refused** with a `422`, `invalid`, whose `field` is `file` and whose `reason` is a code, such as `program` or
   `macros`. The message says what to do instead. [The list](configuration.md#which-files-are-taken) also has what an
   instance can change: `type_not_allowed` is one that it does not take, and `infected` is what its antivirus found.
