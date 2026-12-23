@@ -1,0 +1,72 @@
+  <p>One person with several coding agents has a team, and a team’s problems: who does what, in which order, and who checks it. You don’t need roles with job titles or a daily meeting between bots. You need tasks that can be finished without you, an order, and a second pair of eyes.</p>
+  <p class="checked">Every output here was printed by feedme 1.0.0 on 22 December 2026, with commands typed by us in the agents’ names. The method works with any list that agents can read and write. What we recommend without a source is our opinion.</p>
+</div>
+
+<section class="wrap part">
+  <h2>Who does what</h2>
+  <div>
+    <div class="scroll" role="region" aria-label="Your work and the agents' work" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">You</th><th scope="col">The agents</th></tr></thead>
+        <tbody>
+          <tr><td>Say what’s worth doing, and why</td><td>Split it into tasks, for you to correct</td></tr>
+          <tr><td>Put it in order</td><td>Take the next one that’s ready</td></tr>
+          <tr><td>Answer questions</td><td>Ask, in writing, where the answer stays</td></tr>
+          <tr><td>Decide what goes in</td><td>Build it, and review each other first</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>What limits this is seldom the model. In <a href="https://arxiv.org/abs/2605.18461">a case study</a> from 2026, one staff engineer with four agents delivered what had been planned for four people, in half the time. The authors name the constraint: the quality of the specification, and knowing the organisation. It’s one case, in one company.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Write tasks that can be finished</h2>
+  <div>
+    <p>A colleague would ask what you meant. An agent guesses, and builds the guess. Three lines prevent most of it:</p>
+    <ul>
+      <li><strong>Done when:</strong> something that can be checked without you. A test, a command, a page that shows a certain thing.</li>
+      <li><strong>Leave alone:</strong> what’s nearby and tempting.</li>
+      <li><strong>Ask before:</strong> what you want to decide yourself, such as a dependency or a change in the database.</li>
+    </ul>
+    <p>Here is one, and a second task for whoever reviews it, which can’t start before the first is done:</p>
+    {{run:plan}}
+    <p>One task should fit in one session and one pull request. If you can’t write “done when” in a sentence, it’s two tasks, or you haven’t decided yet. To have an agent write them this way, see <a href="{{page:skills}}">our skill for planning</a>: it’s made for feedme, and most of it fits any list.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Let a second agent review</h2>
+  <div>
+    <p>The agent that wrote the code remembers why it did everything, and finds it reasonable. A new session has only the task and the diff. This is the one division of roles we’d start with: one builds, another reviews. The labels say whose turn it is:</p>
+    {{run:roles}}
+    <p>codex-api had nothing to do until the building was finished, and then the review was simply its next task. Nobody passed a message. The reviewer finds the comment on the first card, with what the diff doesn’t say.</p>
+    <p>A review by an agent doesn’t replace yours. It takes out what you shouldn’t have to see, such as a failing test or half of the task missing.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Your day, then</h2>
+  <div>
+    <ul>
+      <li><strong>First, unblock.</strong> Read what’s waiting for an answer from you. An agent that waits is the most expensive kind.</li>
+      <li><strong>Then review,</strong> oldest first. Start nothing new while finished work is piling up.</li>
+      <li><strong>Then plan.</strong> Ask an agent to split the next thing into tasks, and correct them. Five that are ready are better than thirty that are vague.</li>
+      <li><strong>Correct in the task, not in the chat.</strong> What you say to one session dies with it. In the task, the next agent reads it too.</li>
+    </ul>
+    <p>Start with two agents. Add a third when you’re the one waiting. If finished work is waiting for you, another agent only makes the pile taller.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>The same without feedme</h2>
+  <div>
+    <ul>
+      <li><strong>GitHub Issues:</strong> the three lines in the description, <code>build</code> and <code>review</code> as labels, and the <code>gh</code> command for the agents. With one builder and one reviewer nobody races for a task.</li>
+      <li><strong>A Markdown file:</strong> a list with those lines, and you as the only one who hands out work.</li>
+      <li><strong>Claude Code alone:</strong> its <a href="https://code.claude.com/docs/en/agent-teams">agent teams</a> share a list among sessions. They’re experimental, and off by default.</li>
+    </ul>
+    <p>A board such as feedme starts to pay when agents choose their own tasks, when two of them might choose the same, or when they work while you sleep. We compared <a href="{{page:compare}}">the ones we know</a>, ours included.</p>
+    <p>And sometimes the right size of a team is one. A change you could explain and check in ten minutes doesn’t need a task, a builder and a reviewer. Next: <a href="{{page:parallel}}">keep agents out of each other’s way</a>, <a href="{{page:memory}}">give them the same memory</a>, and <a href="{{page:handoff}}">hand over what was left halfway</a>.</p>
+  </div>
+</section>

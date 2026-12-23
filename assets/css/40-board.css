@@ -12,7 +12,8 @@
 /* The link covers the card. Above it: links to someone, labels, which can be selected, and what says more on hover. */
 .card-title::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); }
 .card-title:focus-visible { outline: none; }
-.card-title:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -1px; }
+/* Not in the accent, which says that a card is being worked on. */
+.card-title:focus-visible::after { outline: 2px solid var(--text); outline-offset: -1px; }
 .card :is(.who, .tag, .card-when) { position: relative; }
 .card .who { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .card .who .status { white-space: normal; overflow-wrap: anywhere; }

@@ -37,8 +37,10 @@ uv run scripts/video/record.py                            # the demo videos and 
 scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 10 KB, gzipped
 scripts/test-s3.sh                                        # the tests of files again, on a real S3 service
 docker build -t feedme . && scripts/smoke-test-image.sh feedme
+scripts/check-links.py                                    # links in docs and the built site lead somewhere
 scripts/guard.sh staged                                   # what the hooks and the check `leaks` look for; its tests: scripts/test-guard.py
 python3 site/build.py --check                             # the public site, its own rules in site/README.md
+cargo test --test parity                                  # each API route has a command and a tool, or a reason
 scripts/test-nginx.sh feedme                              # a new first segment of an address goes in deploy/nginx/feedme.conf
 ```
 
@@ -62,7 +64,9 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 | `src/os/` | What Unix and Windows do differently, behind the same functions. No `cfg` for a system elsewhere in `src/` |
 | `src/db.rs`, `src/app.rs` | Transactions; `App`, which every service function takes |
 | `migrations/`, `assets/css/` | Embedded by `build.rs` in name order: add a file, edit no list |
+| `skills/`, `.claude-plugin/` | What people install in their own agents, and the Claude Code plugin made of it. `tests/skills.rs` fails when a tool or command they name is gone. The site shows their text |
 | `tests/common/` | `World`: two workspaces and someone in each role |
+| `tests/isolation/` | No workspace reaches another's, on every surface. docs/architecture.md, "Isolation" |
 
 ## Adding a text
 
@@ -119,10 +123,17 @@ should not need to change.
    in `assets/css/40-board.css` or `50-wiki.css`, using the tokens in `00-tokens.css`.
    A form that manages something: `ui::form` for the markup, one page that answers GET and POST, and refusals
    in the reader's language beside what they are about. `web/board_settings.rs` is the model.
+   Give every route its command in `src/cli/remote/`, and both their line in `tests/parity.rs`: a command and a
+   tool, or the reason why there is none.
 7. **MCP**: an agent needs it? Extend a tool in `src/mcp/tools.rs` before adding one: every definition
    is in the context of every session, and a test caps their size. Answers go through `text.rs`, with what
    people wrote last or indented. Say what to do next about new refusals in `advise`.
-8. **Tests**: at least permissions per role, isolation from the other workspace, and the event recorded.
+8. **Tests**: at least permissions per role, and the event recorded. Isolation from other workspaces is tested
+   for you: `cargo test --test isolation` finds new routes, tools, commands and parameters by itself. It fails
+   until `tests/isolation/meaning.rs` says what a new parameter's name means, and what the operation needs to
+   succeed (`NEEDS`). A new kind of thing gets one on each side, in `seed` of `sides.rs`. A handler that takes
+   headers or a body of its own kind is described in `inventory.rs`. If it finds a leak, fix the service, not
+   the test, and do not describe it in public before the fix is out.
 
 A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`, `web/mod.rs`, and in
 `describe` and `result` (`web/activity.rs`, `web/search.rs`).
@@ -145,6 +156,7 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - `assets/brand/` and `docs/brand.md` belong to the brand work. The app takes the favicon and the symbol's
   outlines (`ui::brand`) from there at build time.
 - Pages linked to cards (`service/board/pages.rs`) are the card's events, never the page's.
+- A report never has a file's bytes, nor a way to them: name, type, size and hash (`reports::FileFacts`).
 - No call to `app.store()` inside `app.read` or `app.write`: it may be a network away. The object goes in before its
   row and out long after it (`attachments::cleaning`); delete one in no other way.
 - A file's bytes leave only through `files::serve`, which has the headers that keep them from running. Its type
@@ -156,6 +168,9 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   active claim (`Who::Working`), outlined otherwise (`Who::Agent`). Use the first only where the claim is loaded
   already: no query for an avatar. Who did something is an `Author`, which links to all they did.
 - Boards and columns are changed by member agents, but only by people who are admins: `boards::may_manage`.
+- A form that loads a page again leaves the focus where the person was: on the field (`name_input_with`), on the refusal,
+  or on `ui::form::focused_note` in its place. One element a page, and no `#fragment`, which the browser prefers to it.
+- What can cut off an agent at work asks first, on a page of its own (`ask` in `web/agents.rs`): no script needed.
 - A refusal that a person can meet is typed (`boards::Refusal`), so that the web UI and `advise` can each word it.
 - A comment is never lost: a handler that takes one uses `web::comments::Posted`, and its form
   `ui::comment::comment_form`, which carries its author.

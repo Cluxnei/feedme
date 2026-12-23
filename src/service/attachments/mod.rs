@@ -267,18 +267,44 @@ pub fn too_large(app: &App) -> Error {
     Error::TooLarge(format!("a file can have at most {limit} MB"))
 }
 
-/// Refuses `size` more bytes that do not fit, in the file or in the workspace.
-fn check_room(connection: &Connection, app: &App, access: &Access, size: u64) -> Result<()> {
-    if size > app.config().max_file {
-        return Err(too_large(app));
-    }
+/// The space for files, in bytes.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Room {
+    /// The most that one file can have.
+    pub max_file: u64,
+    /// The most that the workspace's files can take together, and what they take.
+    pub max_total: u64,
+    pub used: u64,
+    /// What files that were removed still take, until they are deleted from the server. With `used`, at
+    /// most twice `max_total`.
+    pub removed: u64,
+}
+
+pub(super) fn room(connection: &Connection, app: &App, access: &Access) -> Result<Room> {
     let sum = |table: &str| -> Result<u64> {
         let sql = format!("SELECT coalesce(sum(size), 0) FROM {table} WHERE workspace_id = ?1");
         let sum: i64 = connection.query_row(&sql, [&access.workspace.id], |row| row.get(0))?;
         Ok(sum as u64)
     };
-    let (used, removed) = (sum("attachments")?, sum("unattached_files")?);
-    let limit = app.config().max_files_total;
+    Ok(Room {
+        max_file: app.config().max_file,
+        max_total: app.config().max_files_total,
+        used: sum("attachments")?,
+        removed: sum("unattached_files")?,
+    })
+}
+
+/// Refuses `size` more bytes that do not fit, in the file or in the workspace.
+fn check_room(connection: &Connection, app: &App, access: &Access, size: u64) -> Result<()> {
+    if size > app.config().max_file {
+        return Err(too_large(app));
+    }
+    let Room {
+        max_total: limit,
+        used,
+        removed,
+        ..
+    } = room(connection, app, access)?;
     if used + size > limit {
         return Err(Error::Full(format!(
             "the workspace's files take {:.1} of the {} MB they can: remove some, or ask who runs \
