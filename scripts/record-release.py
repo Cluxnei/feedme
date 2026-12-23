@@ -6,12 +6,17 @@
 It downloads the release's own binary, checks it against the checksum below, and uses it as people and agents do:
 `feedme admin`, the API, MCP and a comment from the web, with an antivirus of its own for 1.2.0 and later. tests/released/<version>/ then has:
 
-    feedme.db.gz     the database it left behind
-    journal.json.gz  every request, in order, with its answer; the tokens; and the files, if it had any
+    feedme.db.gz               the database it left behind, up to 1.x
+    platform.db.gz             from 2.0.0 on instead, what `feedme admin backup` copies of it:
+    workspaces/<id>.db.gz      the platform's file, and one for each workspace
+    journal.json.gz            every request, in order, with its answer; the tokens; and the files, if it had any
 
-The tests open that database with today's code, and make the same requests again. It is all made up here, tokens
-included. Being compressed, scripts/guard.py cannot read it and refuses it: look yourself before you add it to
-.guard-exceptions. `zcat …/journal.json.gz | python3 -m json.tool > it && scripts/guard.sh text it` may only find tokens.
+The tests open those databases with today's code, and make the same requests again. It is all made up here, tokens
+included. Being compressed, scripts/guard.py cannot read them and refuses them: look yourself before you add the version
+to .guard-exceptions. This prints what is in them, for `scripts/guard.sh text`, which may only find tokens, one-time codes and the ids of
+tokens:
+
+    scripts/record-release.py v1.0.0 --show > it && scripts/guard.sh text it
 
 `--binary target/debug/feedme` records that one instead, to try a change of this script; do not commit it.
 """
@@ -165,7 +170,8 @@ class Server:
         """The server counts what happened from the events when it starts, and then only every minute."""
         tables = ["overview_read", "overview_work", "overview_agent_steps", "overview_days"]
         deadline = time.monotonic() + 30
-        with contextlib.closing(sqlite3.connect(self.database)) as db:
+        database = self.database.with_name("platform.db") if self.version >= (2, 0) else self.database
+        with contextlib.closing(sqlite3.connect(database)) as db:
             while not all(db.execute(f"SELECT 1 FROM {table}").fetchone() for table in tables):
                 if time.monotonic() > deadline:
                     sys.exit("the overview was not counted")
@@ -487,25 +493,60 @@ def read(s):
     get(f"{casa}/cards?limit=2&cursor={first['next_cursor']}")
 
 
-def check_filled(database):
-    """The tests refuse a table without rows: it would prove nothing about an upgrade."""
-    with contextlib.closing(sqlite3.connect(database)) as db:
-        sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'search_fts%' AND name NOT LIKE 'search_words%'"
-        tables = [name for (name,) in db.execute(sql)]
-        # The server empties these once it has read the texts of an older database.
-        empty = [t for t in tables if t not in ("card_mentions_pending", "search_pending") and not db.execute(f"SELECT 1 FROM {t}").fetchone()]
+# No release leaves a row in these, or not one that is made as here.
+EMPTY = {
+    # The server empties them once it has read the texts of an older database.
+    "card_mentions_pending",
+    "search_pending",
+    # A task of the platform for a workspace's file is deleted once it is done there.
+    "tasks",
+    # Of the platform: where it came from, which only the conversion of a 1.x writes. tests/released.rs converts those.
+    "settings",
+}
+
+
+def check_filled(databases):
+    """The tests refuse a table without rows: it would prove nothing about an upgrade. A table of several of these files
+    needs a row in one of them: what one workspace does not use, another does."""
+    filled = {}
+    for database in databases:
+        with contextlib.closing(sqlite3.connect(database)) as db:
+            sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'search_fts%' AND name NOT LIKE 'search_words%'"
+            for (table,) in db.execute(sql).fetchall():
+                found = db.execute(f"SELECT 1 FROM {table}").fetchone() is not None
+                filled[table] = filled.get(table, False) or found
+    empty = sorted(table for table, found in filled.items() if not found and table not in EMPTY)
     if empty:
         sys.exit(f"nothing is in {', '.join(empty)}: have `fill` use it")
 
 
-def save(s, out):
+def copy_databases(s):
+    """What it left behind, as one file for each database: their names in the recording, and the copies."""
+    folder = s.database.parent
+    if s.version >= (2, 0):
+        copy = folder / "backup"
+        # It fails if a workspace could not be copied.
+        s.admin("backup", "--to", str(copy))
+        platform = copy / "platform.db"
+        workspaces = sorted(copy.glob("workspaces/*.db"))
+        check_filled([platform])
+        check_filled(workspaces)
+        return {file.relative_to(copy).as_posix(): file for file in [platform, *workspaces]}
     # SQLite's own backup makes one file of the database and its log.
-    copy = s.database.with_name("copy.db")
+    copy = folder / "copy.db"
     with contextlib.closing(sqlite3.connect(s.database)) as live, contextlib.closing(sqlite3.connect(copy)) as target:
         live.backup(target)
         target.execute("PRAGMA journal_mode = DELETE")
-    check_filled(copy)
+    check_filled([copy])
+    return {"feedme.db": copy}
+
+
+def save(s, out):
+    databases = copy_databases(s)
     out.mkdir(parents=True, exist_ok=True)
+    # A workspace has another id each time: those of a recording made before would stay.
+    for old in out.glob("workspaces/*.db.gz"):
+        old.unlink()
     folder = s.database.parent / "files"
     files = {
         file.relative_to(folder).as_posix(): base64.b64encode(file.read_bytes()).decode()
@@ -514,18 +555,39 @@ def save(s, out):
     }
     journal = {"tokens": s.tokens, "password": PASSWORD, "banned": s.banned, "files": files, "requests": s.journal}
     text = json.dumps(journal, ensure_ascii=False, separators=(",", ":")).encode()
-    for name, content in [("feedme.db", copy.read_bytes()), ("journal.json", text)]:
-        (out / f"{name}.gz").write_bytes(gzip.compress(content, 9, mtime=0))
-    print(f"{out}: {len(s.journal)} requests, {sum(f.stat().st_size for f in out.iterdir()) // 1024} KB")
+    contents = {name: file.read_bytes() for name, file in databases.items()}
+    contents["journal.json"] = text
+    size = 0
+    for name, content in contents.items():
+        path = out / f"{name}.gz"
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(gzip.compress(content, 9, mtime=0))
+        size += path.stat().st_size
+    print(f"{out}: {len(s.journal)} requests, {size // 1024} KB")
+
+
+def show(out):
+    """All that is in a recording, as text: to look at it before it is committed."""
+    journal = json.loads(gzip.decompress((out / "journal.json.gz").read_bytes()))
+    print(json.dumps(journal, ensure_ascii=False, indent=2))
+    for path in sorted(out.rglob("*.db.gz")):
+        print(f"\n-- {path.relative_to(out).as_posix()}")
+        with contextlib.closing(sqlite3.connect(":memory:")) as db:
+            db.deserialize(gzip.decompress(path.read_bytes()))
+            for line in db.iterdump():
+                print(line)
 
 
 def main():
     parser = argparse.ArgumentParser(description="Records what a release made and answered.")
     parser.add_argument("version", help="like v1.0.0")
     parser.add_argument("--binary", type=Path, help="this one, instead of the release's")
+    parser.add_argument("--show", action="store_true", help="print what a recording has, and record nothing")
     arguments = parser.parse_args()
     if not re.fullmatch(r"v\d+\.\d+\.\d+", arguments.version):
         sys.exit("a version is like v1.0.0")
+    if arguments.show:
+        return show(OUT / arguments.version)
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
         binary = arguments.binary.resolve() if arguments.binary else download(arguments.version, folder)

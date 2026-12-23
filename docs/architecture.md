@@ -216,9 +216,9 @@ there. A table or column that a later 2.x adds stops it, until somebody says her
 
 Most tests are of one module, beside the others in `tests/`. These are of promises to whoever runs feedme:
 
-- **An upgrade loses nothing** (`tests/released.rs`). `tests/released/` has a database made by the binary of each
-  release, and what that binary answered while it was made. Today's code opens the database, and every row and every
-  answer has to be there still. The release after next cannot be made until this one is recorded:
+- **An upgrade loses nothing** (`tests/released.rs`). `tests/released/` has the databases made by the binary of each
+  release, one file up to 1.x and the folder of them since 2.0.0, and what that binary answered while they were made.
+  Today's code opens them, and every row and every answer has to be there still. The release after next cannot be made until this one is recorded:
   `scripts/record-release.py v1.0.0`.
 - **A client of the last release goes on working** (the same file). The same requests are made to a new instance, through
   the API and MCP: a status, a field or a parameter that is gone fails, and more of them does not. What has to break is

@@ -272,9 +272,12 @@ approve it ([below](#who-can-release)).
    the new version goes in that one. **Until then they stay on the version before**: they are read on `main`, and
    their quickstart must name an image that exists. By hand, it is `scripts/set-readme-version.sh 1.2.3`.
 6. Record what it makes and answers, for the tests of upgrades: its checksum goes in `scripts/record-release.py`, and
-   what `scripts/record-release.py v1.2.3` writes is committed, with its name in `.guard-exceptions` once you have
-   looked inside, as the script says. `tests/released/breaking.txt` starts again, empty. The next release's checks fail
-   without it.
+   what `scripts/record-release.py v2.3.4` writes in `tests/released/v2.3.4/` is committed: `platform.db.gz`,
+   `workspaces/<id>.db.gz` and `journal.json.gz` (a release of 1.x has `feedme.db.gz` in place of the first two). The
+   guard cannot read compressed files: look inside with `scripts/record-release.py v2.3.4 --show > it &&
+   scripts/guard.sh text it`, which may only find tokens, one-time codes and
+   the ids of tokens, and then add the version to the line of `.guard-exceptions`
+   that names them. `tests/released/breaking.txt` starts again, empty. The next release's checks fail without it.
 
 The [MCP Registry](https://registry.modelcontextprotocol.io) is told by hand, once a release's image is out: run
 [*MCP Registry*](../.github/workflows/mcp-registry.yml) with its version (`gh workflow run mcp-registry.yml -f
