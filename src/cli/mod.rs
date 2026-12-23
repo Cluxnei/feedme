@@ -21,6 +21,7 @@ use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand};
 use clap_complete::Shell;
 
 use crate::os;
+use crate::service::suspensions::Kind;
 
 const PRIVACY: &str = "\
 feedme sends nothing about its use to its makers or to anybody else: no telemetry, no check for updates.
@@ -106,15 +107,22 @@ pub fn run() -> ExitCode {
 }
 
 /// An internal error's own message says nothing: show its cause. And the one for who is suspended is written for
-/// their agents, where whoever runs the instance named them.
+/// their agents, where whoever runs the instance named them, or their workspace.
 fn explain(error: crate::Error) -> anyhow::Error {
     match error {
         crate::Error::Suspended(notice) => {
             let until = notice.until.map(|at| format!(" until {}", at.rfc3339()));
             let reason = notice.reason.as_deref().unwrap_or("not given");
+            let (who, next) = match notice.subject {
+                Kind::User => ("who was named with --as", "Name another admin"),
+                Kind::Agent => ("the agent", "`feedme admin reinstate agent` ends it"),
+                Kind::Workspace => (
+                    "the workspace",
+                    "`feedme admin reinstate workspace` ends it",
+                ),
+            };
             anyhow::anyhow!(
-                "who was named with --as is suspended{}. The reason: {}. The reference: {}. Name \
-                 another admin of the instance",
+                "{who} is suspended{}. The reason: {}. The reference: {}. {next}",
                 until.unwrap_or_default(),
                 reason.trim_end_matches('.'),
                 notice.reference

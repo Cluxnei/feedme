@@ -482,4 +482,13 @@ fn an_admin_who_is_suspended_is_told_as_whoever_runs_the_instance() {
     }
     assert!(ran.err.contains("The reason: Flood."), "{}", ran.err);
     ran.refused("--as is suspended");
+
+    // Whoever was named is fine here: it is the workspace that is not.
+    let why = ["--reason", "Flood.", "--as", "root"];
+    run(&w, &[&["suspend", "workspace", "casa"][..], &why].concat()).ok();
+    let new = ["create-agent", "--workspace", "casa", "--name", "bot"];
+    let ran = run(&w, &[&new[..], &["--as", "root"]].concat());
+    assert!(!ran.err.contains("--as"), "{}", ran.err);
+    assert!(!ran.err.contains("Stop here"), "{}", ran.err);
+    ran.refused("the workspace is suspended. The reason: Flood.");
 }
