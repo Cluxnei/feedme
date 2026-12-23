@@ -110,7 +110,7 @@ async fn the_switcher_works_before_and_after_login() {
     let page = text(login).await;
     // It leads back to where the login was going.
     assert!(page.contains("name=\"next\" value=\"/login?next=%2Fw%2Fcasa%2Fwiki\""));
-    assert!(page.contains("value=\"pt-BR\" lang=\"pt-BR\">Português</button>"));
+    assert!(page.contains("value=\"pt-BR\" lang=\"pt-BR\" dir=\"ltr\">Português</button>"));
     let before_token = csrf(&page).to_owned();
 
     let after = session(&w, "ana");
@@ -423,6 +423,11 @@ fn is_data(text: &str) -> bool {
         "Design system",
     ];
     let text = text.strip_suffix(" · feedme").unwrap_or(text);
+    // A name before what it is, `root (⟦human⟧)`, and a date after its label.
+    let text = text.strip_suffix(" ()").unwrap_or(text);
+    let text = text.strip_prefix(": ").unwrap_or(text);
+    // On an avatar.
+    let initials = text.len() == 2;
     let reference = text.len() == 12 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
     let hash = text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
     // `23 Dec 2026, 14:03 UTC`, as the English writes it.
