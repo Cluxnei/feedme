@@ -5,6 +5,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::access::{Access, Actor, Role, role_in, role_of_user};
+use super::board::claims;
 use super::events::NewEvent;
 use super::search::Entry;
 use super::{check_handle, new_id, query_all, tokens};
@@ -240,7 +241,7 @@ pub fn set_role(
     })
 }
 
-/// Ends an agent: it can never act again and all its tokens are revoked.
+/// Ends an agent: it can never act again, all its tokens are revoked, and its cards are released.
 pub fn deactivate(app: &App, actor: &Actor, slug: &str, id_or_name: &str) -> Result<()> {
     app.write(|tx| {
         let access = Access::require(tx, actor, slug, Role::Admin)?;
@@ -251,6 +252,7 @@ pub fn deactivate(app: &App, actor: &Actor, slug: &str, id_or_name: &str) -> Res
             (now, &agent.id),
         )?;
         tokens::revoke_all(tx, &agent.id)?;
+        claims::release_all(tx, &access, &agent.id)?;
         tx.unindex(&access, "agent", &agent.id)?;
         tx.record(
             &access,
