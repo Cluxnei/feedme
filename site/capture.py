@@ -10,7 +10,8 @@
 Agents act through the CLI and the person comments in the web UI. What is kept, in site/captured/:
 the board and the comments' HTML after each step, the activity feed, what the agent typed and read,
 the product's CSS, and screenshots. Nothing in there is written by hand: run this again when the
-product's look changes. The server runs under libfaketime, so that a story of a day takes seconds.
+product's look changes. The server runs under libfaketime, so that a story of a day takes seconds. A
+static binary, as the released ones are, does not obey it, and the script stops.
 
 Needs Debian's `faketime`, `chromium` and `chromium-l10n`.
 """
@@ -20,6 +21,7 @@ import os
 import re
 import shlex
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -179,6 +181,14 @@ class Story:
             raise SystemExit(f"admin {args}: {run.stderr}")
         return run.stdout
 
+    def check_clock(self):
+        """Without the story's clock, everything on the page would have happened "now"."""
+        db = sqlite3.connect(self.tmp / "feedme.db")
+        [made] = db.execute("SELECT created_at FROM users").fetchone()
+        db.close()
+        if time.time() - made / 1000 < 1500 * 60:
+            raise SystemExit(f"{FEEDME} does not obey libfaketime: is it a static binary?")
+
     def cli(self, agent, *args):
         """What `agent` runs. Answers with what it printed."""
         env = self.env(FEEDME_URL=self.url, FEEDME_TOKEN=self.tokens[agent])
@@ -232,6 +242,7 @@ class Story:
         self.at(1570)
         self.admin("init", "--username", "ana", "--display-name", "Ana Lima", "--workspace", slug,
                    "--workspace-name", name, "--language", demo_language.founded_in(t["language"]), stdin=PASSWORD + "\n")  # fmt: skip
+        self.check_clock()
         demo_language.rename_in(self.tmp / "feedme.db", t["language"])
         for agent in ("codex-api", "claude-web", "gemini-docs"):
             role = "admin" if agent == "gemini-docs" else "member"
@@ -321,7 +332,6 @@ class Story:
 
 
 def play(lang):
-    # Each language in a process of its own, as Playwright's driver does not share threads.
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as driver:
         chromium = driver.chromium.launch(
             executable_path="/usr/bin/chromium", args=["--no-sandbox", "--disable-gpu"], timeout=90_000,
@@ -332,7 +342,7 @@ def play(lang):
 
 if __name__ == "__main__":
     shutil.rmtree(OUT, ignore_errors=True)
-    # One at a time: each has a browser. The process is new, as Playwright wants it.
+    # One at a time, since each has a browser, and not in this process, which Playwright's driver would stay in.
     with ProcessPoolExecutor(max_workers=1) as pool:
         list(pool.map(play, STORIES))
     # The styles that go with the captured markup, so that a page never mixes two versions.
