@@ -18,6 +18,8 @@ axum-extra = { version = "0.12", features = ["cookie"] }
 base64 = "0.22"
 clap = { version = "4", features = ["derive", "env"] }
 clap_complete = "4"
+# Looks into archives. `image` builds it already.
+flate2 = "1"
 futures-util = { version = "0.3", default-features = false }
 getrandom = "0.4"
 http-body = "1"
@@ -62,7 +64,6 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
-flate2 = "1"
 http-body-util = "0.1"
 # Its online backup, to test that a copy made while feedme runs is whole.
 rusqlite = { version = "0.44", features = ["backup"] }
@@ -85,6 +86,9 @@ debug = "line-tables-only"
 
 # Password hashing is unusably slow without optimisation, and the tests log in a lot.
 [profile.dev.package.argon2]
+opt-level = 3
+# Archives are unpacked to be looked into.
+[profile.dev.package.miniz_oxide]
 opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3

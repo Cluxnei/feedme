@@ -625,6 +625,10 @@ en.other = "unarchived {page} and {count} pages below it"
 pt-BR.one = "desarquivou {page} e uma página abaixo dela"
 pt-BR.other = "desarquivou {page} e {count} páginas abaixo dela"
 
+[activity.removed_a_file]
+en = "removed a file ({kind}) from {subject}"
+pt-BR = "removeu um arquivo ({kind}) de {subject}"
+
 [board.agent_in_progress]
 en = "{name} (agent), in progress"
 pt-BR = "{name} (agente), em andamento"
@@ -869,6 +873,14 @@ pt-BR = "Só dá para juntar imagens PNG, JPEG, WebP e GIF. Escolha as imagens d
 en = "Edit your comment"
 pt-BR = "Editar seu comentário"
 
+[comment.malware_in_image]
+en = "The antivirus of this server found malware in an image. Check your computer before you choose another."
+pt-BR = "O antivírus deste servidor encontrou malware em uma imagem. Verifique seu computador antes de escolher outra."
+
+[comment.antivirus_down]
+en = "The antivirus that checks images does not answer. Post the comment without images, or try again later."
+pt-BR = "O antivírus que verifica as imagens não responde. Publique o comentário sem imagens, ou tente mais tarde."
+
 [files.download]
 en = "Download"
 pt-BR = "Baixar"
@@ -876,6 +888,302 @@ pt-BR = "Baixar"
 [files.close]
 en = "Close"
 pt-BR = "Fechar"
+
+[files.type_text]
+en = "Text"
+pt-BR = "Texto"
+
+[files.type_csv]
+en = "CSV table"
+pt-BR = "Tabela CSV"
+
+[files.type_json]
+en = "JSON data"
+pt-BR = "Dados JSON"
+
+[files.type_web_page]
+en = "Web page"
+pt-BR = "Página web"
+
+[files.type_svg]
+en = "SVG drawing"
+pt-BR = "Desenho SVG"
+
+[files.type_pdf]
+en = "PDF document"
+pt-BR = "Documento PDF"
+
+[files.type_rtf]
+en = "RTF document"
+pt-BR = "Documento RTF"
+
+[files.type_word]
+en = "Word document"
+pt-BR = "Documento do Word"
+
+[files.type_excel]
+en = "Excel workbook"
+pt-BR = "Planilha do Excel"
+
+[files.type_powerpoint]
+en = "PowerPoint slides"
+pt-BR = "Apresentação do PowerPoint"
+
+[files.type_outlook]
+en = "Outlook message"
+pt-BR = "Mensagem do Outlook"
+
+[files.type_epub]
+en = "EPUB book"
+pt-BR = "Livro EPUB"
+
+[files.type_zip]
+en = "Zip archive"
+pt-BR = "Arquivo zip"
+
+[files.type_gzip]
+en = "Gzip archive"
+pt-BR = "Arquivo gzip"
+
+[files.type_tar]
+en = "Tar archive"
+pt-BR = "Arquivo tar"
+
+[files.type_sqlite]
+en = "SQLite database"
+pt-BR = "Banco de dados SQLite"
+
+[files.type_disk_image]
+en = "Disk image"
+pt-BR = "Imagem de disco"
+
+[files.type_windows_program]
+en = "Windows program"
+pt-BR = "Programa do Windows"
+
+[files.type_linux_program]
+en = "Linux program"
+pt-BR = "Programa do Linux"
+
+[files.type_mac_program]
+en = "Mac program"
+pt-BR = "Programa do Mac"
+
+[files.type_opendocument]
+en = "OpenDocument file"
+pt-BR = "Documento OpenDocument"
+
+[files.type_image]
+en = "Image"
+pt-BR = "Imagem"
+
+[files.type_video]
+en = "Video"
+pt-BR = "Vídeo"
+
+[files.type_audio]
+en = "Audio"
+pt-BR = "Áudio"
+
+[files.type_font]
+en = "Font"
+pt-BR = "Fonte"
+
+[files.type_unknown]
+en = "Unknown type"
+pt-BR = "Tipo desconhecido"
+
+[files.type_other]
+en = "Other file"
+pt-BR = "Outro arquivo"
+
+[files.mark_not_taken]
+en = "type not taken here"
+pt-BR = "tipo não aceito aqui"
+
+[files.mark_malware]
+en = "malware found"
+pt-BR = "malware encontrado"
+
+[files.mark_program]
+en = "program"
+pt-BR = "programa"
+
+[files.mark_installer]
+en = "installer"
+pt-BR = "instalador"
+
+[files.mark_disk_image]
+en = "disk image"
+pt-BR = "imagem de disco"
+
+[files.mark_shortcut]
+en = "shortcut"
+pt-BR = "atalho"
+
+[files.mark_macros]
+en = "has macros"
+pt-BR = "tem macros"
+
+[files.mark_disguised]
+en = "not what it says"
+pt-BR = "não é o que diz"
+
+[files.mark_hidden_extension]
+en = "hidden extension"
+pt-BR = "extensão escondida"
+
+[files.mark_starts_programs]
+en = "starts programs"
+pt-BR = "abre programas"
+
+[files.mark_password]
+en = "has a password"
+pt-BR = "tem senha"
+
+[files.mark_damaged]
+en = "damaged"
+pt-BR = "danificado"
+
+[files.mark_too_large_to_check]
+en = "too large to check"
+pt-BR = "grande demais para verificar"
+
+[files.mark_cannot_be_checked]
+en = "cannot be checked"
+pt-BR = "não dá para verificar"
+
+[files.mark_has_scripts]
+en = "has scripts"
+pt-BR = "tem scripts"
+
+[files.mark_files_inside]
+en = "has files inside"
+pt-BR = "tem arquivos dentro"
+
+[files.mark_old_format]
+en = "old format"
+pt-BR = "formato antigo"
+
+[files.mark_can_run_scripts]
+en = "can run scripts"
+pt-BR = "pode rodar scripts"
+
+[files.mark_unknown_type]
+en = "unknown type"
+pt-BR = "tipo desconhecido"
+
+[files.about_infected]
+en = "The antivirus of this server found malware in it."
+pt-BR = "O antivírus deste servidor encontrou malware nele."
+
+[files.about_program]
+en = "It is a program, or has one inside. Opening it lets it do anything that you can do on your computer."
+pt-BR = "É um programa, ou tem um dentro. Ao ser aberto, ele pode fazer tudo o que você pode no seu computador."
+
+[files.about_installer]
+en = "It installs programs, or carries them. Opening it lets them do anything that you can do on your computer."
+pt-BR = "Instala programas, ou traz alguns. Ao ser aberto, eles podem fazer tudo o que você pode no seu computador."
+
+[files.about_shortcut]
+en = "Opening it opens something else, or runs a command."
+pt-BR = "Ao ser aberto, ele abre outra coisa ou executa um comando."
+
+[files.about_macros]
+en = "It has macros, which are programs. Do not turn them on unless you know who wrote them."
+pt-BR = "Tem macros, que são programas. Não ative sem saber quem escreveu."
+
+[files.about_disguised]
+en = "What is in it is not what its name says."
+pt-BR = "O conteúdo não é o que o nome diz."
+
+[files.about_hidden_extension]
+en = "Its name is made to hide its real extension."
+pt-BR = "O nome foi feito para esconder a extensão de verdade."
+
+[files.about_starts_programs]
+en = "This PDF asks to start a program. Say no."
+pt-BR = "Este PDF pede para abrir um programa. Não deixe."
+
+[files.about_password]
+en = "It has a password, so nobody could check what is in it."
+pt-BR = "Tem senha, então não deu para verificar o que há nele."
+
+[files.about_not_checked]
+en = "Nobody could check what is in it."
+pt-BR = "Não deu para verificar o que há nele."
+
+[files.about_pdf_scripts]
+en = "This PDF has scripts. Open it in the browser, which keeps them in, and not in another program."
+pt-BR = "Este PDF tem scripts. Abra no navegador, que os mantém presos, e não em outro programa."
+
+[files.about_files_inside]
+en = "It has other files inside, which were not all checked. Do not open those that you did not expect."
+pt-BR = "Tem outros arquivos dentro, que não foram todos verificados. Não abra os que você não esperava."
+
+[files.about_old_format]
+en = "An Office file of the old format can have macros that a check does not see. Do not turn them on."
+pt-BR = "Um arquivo do Office no formato antigo pode ter macros que a verificação não vê. Não ative."
+
+[files.about_scripts]
+en = "It has scripts inside that a double click runs."
+pt-BR = "Tem scripts dentro que um clique duplo executa."
+
+[files.about_web_page]
+en = "It opens in your browser, where it can run scripts and look like any site. Never type a password in it."
+pt-BR = "Abre no seu navegador, onde pode executar scripts e parecer qualquer site. Nunca digite uma senha nele."
+
+[files.about_unknown_type]
+en = "Nobody here could tell what it is."
+pt-BR = "Não deu para saber o que ele é."
+
+[files.mark_waiting]
+en = "waiting for the antivirus"
+pt-BR = "esperando o antivírus"
+
+[files.about_waiting]
+en = "It can be downloaded once the antivirus of this server has seen it."
+pt-BR = "Vai dar para baixar quando o antivírus deste servidor tiver verificado."
+
+[files.about_withheld]
+en = "The antivirus of this server found malware in it, so nobody can download it."
+pt-BR = "O antivírus deste servidor encontrou malware nele, então ninguém pode baixar."
+
+[files.what_it_is]
+en = "What it is"
+pt-BR = "O que é"
+
+[files.size]
+en = "Size"
+pt-BR = "Tamanho"
+
+[files.attached_by]
+en = "Attached by"
+pt-BR = "Anexado por"
+
+[files.attached_to]
+en = "Attached to"
+pt-BR = "Anexado a"
+
+[files.only_if_expected]
+en = "Only open it if you expected it from who attached it: no check finds everything."
+pt-BR = "Só abra se você esperava isso de quem anexou: nenhuma verificação encontra tudo."
+
+[files.saved_as]
+en = "It is saved as {name}, so that it opens as text and does not run."
+pt-BR = "Ele é salvo como {name}, para abrir como texto e não ser executado."
+
+[files.report_abuse]
+en = "Report abuse"
+pt-BR = "Denunciar abuso"
+
+[files.not_available]
+en = "Not available"
+pt-BR = "Não disponível"
+
+[files.type_and_size]
+en = "{kind}, {size}"
+pt-BR = "{kind}, {size}"
 
 [wiki.text_did_not_change]
 en = "The text did not change."
@@ -2377,6 +2685,131 @@ pt-BR = "workspace"
 en = "Workspaces"
 pt-BR = "Workspaces"
 
+[admin.files]
+en = "Files"
+pt-BR = "Arquivos"
+
+[admin.remove_this_file]
+en = "Remove this file"
+pt-BR = "Remover este arquivo"
+
+[admin.antivirus_down_refuses]
+en = "The antivirus has not answered since {since}. Until it does, no file can be attached."
+pt-BR = "O antivírus não responde desde {since}. Enquanto isso, nenhum arquivo pode ser anexado."
+
+[admin.antivirus_down_holds]
+en = "The antivirus has not answered since {since}. Until it does, new files are kept, and nobody can download them."
+pt-BR = "O antivírus não responde desde {since}. Enquanto isso, os arquivos novos ficam guardados, e ninguém pode baixar."
+
+[admin.refused_today]
+en = "Today"
+pt-BR = "Hoje"
+
+[admin.refused_week]
+en = "Last 7 days"
+pt-BR = "Últimos 7 dias"
+
+[admin.refused_all]
+en = "Last 90 days"
+pt-BR = "Últimos 90 dias"
+
+[admin.refused_files]
+en = "Refused"
+pt-BR = "Recusados"
+
+[admin.refused_files_hint]
+en = "Files that were not taken, by reason. Neither their names nor what was in them is kept."
+pt-BR = "Arquivos que não foram aceitos, por motivo. Nem o nome nem o conteúdo ficam guardados."
+
+[admin.no_refused_files]
+en = "None in the last 90 days."
+pt-BR = "Nenhum nos últimos 90 dias."
+
+[admin.refused_reason]
+en = "Reason"
+pt-BR = "Motivo"
+
+[admin.malware_found]
+en = "Malware found"
+pt-BR = "Malware encontrado"
+
+[admin.malware_found_hint]
+en = "What the antivirus found, and who attached it. That account may be in somebody else's hands."
+pt-BR = "O que o antivírus encontrou, e quem anexou. Essa conta pode estar nas mãos de outra pessoa."
+
+[admin.no_antivirus]
+en = "This server has no antivirus. The documentation says how to connect one."
+pt-BR = "Este servidor não tem antivírus. A documentação diz como ligar um."
+
+[admin.remove_a_file]
+en = "Remove a file"
+pt-BR = "Remover um arquivo"
+
+[admin.remove_a_file_hint]
+en = "By its id, as a report or a workspace's admin gives it. You see its type and size, never its name or what is in it."
+pt-BR = "Pelo id, como aparece em uma denúncia ou como o admin do workspace informa. Você vê o tipo e o tamanho, nunca o nome nem o conteúdo."
+
+[admin.no_file_with_id]
+en = "There is no file with this id."
+pt-BR = "Não há arquivo com esse id."
+
+[admin.file_id]
+en = "Id of the file"
+pt-BR = "Id do arquivo"
+
+[admin.find_file]
+en = "Find"
+pt-BR = "Encontrar"
+
+[admin.say_why]
+en = "Say why, on one line."
+pt-BR = "Diga o motivo, em uma linha."
+
+[admin.more_copies_by_now]
+en = "There are more files like this one than a moment ago. Check how many, and send it again."
+pt-BR = "Há mais arquivos iguais a este do que há pouco. Confira quantos são e envie de novo."
+
+[admin.the_file]
+en = "The file"
+pt-BR = "O arquivo"
+
+[admin.file_attached_by]
+en = "Attached by"
+pt-BR = "Anexado por"
+
+[admin.same_content]
+en = "Same content"
+pt-BR = "Mesmo conteúdo"
+
+[admin.only_this_file]
+en = "Only this file"
+pt-BR = "Só este arquivo"
+
+[admin.copies]
+en.one = "{count} file, workspaces: {workspaces}"
+en.other = "{count} files, workspaces: {workspaces}"
+pt-BR.one = "{count} arquivo, em workspaces: {workspaces}"
+pt-BR.other = "{count} arquivos, em workspaces: {workspaces}"
+
+[admin.remove_file]
+en = "Remove"
+pt-BR = "Remover"
+
+[admin.remove_file_hint]
+en = "It is gone from its card or page at once, and its people see that the administration of the server removed it. They are not told why."
+pt-BR = "Ele some do card ou da página na hora, e as pessoas de lá veem que a administração do servidor removeu. O motivo não é informado."
+
+[admin.remove_copies]
+en.one = "Remove {count} with the same content"
+en.other = "Remove all {count} with the same content"
+pt-BR.one = "Remover {count} com o mesmo conteúdo"
+pt-BR.other = "Remover todos os {count} com o mesmo conteúdo"
+
+[admin.files_removed]
+en.one = "{count} file was removed."
+en.other = "{count} files were removed."
+pt-BR.one = "{count} arquivo foi removido."
+pt-BR.other = "{count} arquivos foram removidos."
 [overview.overview]
 en = "Overview"
 pt-BR = "Visão geral"
@@ -2838,6 +3271,10 @@ pt-BR = "Esquema do banco e migrações"
 [design.load_report]
 en = "Load report"
 pt-BR = "Relatório de carga"
+
+[design.load_test_html]
+en = "load-test.html"
+pt-BR = "teste-de-carga.html"
 
 [design.old_plan]
 en = "Old plan"

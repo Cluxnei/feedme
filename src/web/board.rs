@@ -589,6 +589,7 @@ async fn post_comment(
         room: _room,
         expired,
         lost_images,
+        refused,
     }: Posted,
 ) -> WebResult<Response> {
     if expired {
@@ -602,10 +603,15 @@ async fn post_comment(
     let path = card_path(cx.slug(), &reference);
     let had_images = !images.is_empty();
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
-    let created = {
-        let (card, body) = (reference.clone(), body.clone());
-        app.call(move |app| comments::create_with_images(app, &actor, &slug, &card, body, &images))
+    let (card, text) = (reference.clone(), body.clone());
+    let created = match refused {
+        Some(error) => Err(error),
+        None => {
+            app.call(move |app| {
+                comments::create_with_images(app, &actor, &slug, &card, text, &images)
+            })
             .await
+        }
     };
     let error = match created {
         Ok(created) => {
@@ -626,7 +632,8 @@ async fn post_comment(
         lost_images: had_images && about_text,
     };
     let page = card_page(&app, &cx, &reference, None, Some(back)).await?;
-    Ok((StatusCode::UNPROCESSABLE_ENTITY, page).into_response())
+    let status = StatusCode::from_u16(error.status()).expect("a valid status");
+    Ok((status, page).into_response())
 }
 
 // ---- The comment form ----

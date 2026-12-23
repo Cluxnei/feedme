@@ -265,7 +265,18 @@ pub fn file(file: &FileRef) -> String {
         _ => String::new(),
     };
     let kb = (file.size + 1023) / 1024;
-    format!("{} {}{size}, {kb} KB — {}", file.id, file.kind, file.name)
+    // Before the name, which people wrote and which comes last.
+    let mut marks = String::new();
+    if !file.marks.is_empty() {
+        marks = format!(", marked {}", file.marks.join(" "));
+    }
+    if let Some(why) = file.withheld {
+        marks += &format!(", withheld: {}", why.as_str());
+    }
+    format!(
+        "{} {}{size}, {kb} KB{marks} — {}",
+        file.id, file.kind, file.name
+    )
 }
 
 /// The files of a card or a page, if any, each on a line.

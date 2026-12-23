@@ -17,7 +17,7 @@ use serde_json::Value;
 use super::upload::{self, Address};
 use super::{schema, text};
 use crate::page::{Page, PageRequest};
-use crate::service::attachments::{self, Owner, content};
+use crate::service::attachments::{self, Owner, Withheld, content, kinds};
 use crate::service::auth::Credential;
 use crate::service::board::boards::{ColumnPatch, NewColumn, Refusal};
 use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
@@ -242,6 +242,11 @@ pub fn advise(tool: &str, error: &Error) -> String {
             );
         }
         Error::NotFound("attachment") => "get_card and read_page list the files with their ids",
+        // Each says by itself what to do.
+        Error::File(_) => return error.to_string(),
+        Error::Withheld(Withheld::Waiting) => "try again in a few minutes",
+        Error::Withheld(Withheld::Infected) => "attach_file with `remove` takes it away",
+        Error::ScannerDown(_) => "go on without the file, and tell your user",
         Error::NotFound("comment") if tool == "comment_on_card" => {
             "copy words from one of your own, from get_card: nobody else's can be replaced"
         }
@@ -1411,7 +1416,7 @@ fn view_file(call: &Call, args: ViewFile) -> Result<Answer> {
             });
         }
         head += "\ntoo large to be shown here";
-    } else if found.file.kind == "text/plain" {
+    } else if kinds::is_text(&found.file.kind) {
         let bytes = attachments::content(app, actor, ws, id, None)?;
         return Ok(with_text(&head, &String::from_utf8_lossy(&bytes), args.offset).into());
     }

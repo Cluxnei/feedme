@@ -214,6 +214,10 @@ minutes, and stops working if the agent's token is revoked. It is made from the 
 proxy that adds a path before `/mcp`, use the CLI instead: `feedme card attach`. Keep `/upload/` out of the logs of a proxy, as
 deploy/nginx/feedme.conf does: until it expires, such an address is as good as a token. `get_card` and `read_page` list the files.
 
+A file that is [not taken](configuration.md#which-files-are-taken), such as a program or an archive that cannot be looked
+into, is answered with why and what to do instead, a command if there is one. `get_card`, `read_page` and `view_file` say
+`marked web_page` and the like of files that people are warned about.
+
 **Answers** are short text, not JSON, of at most 16,000 characters or so, some 4,000 tokens. A longer
 text (a page, a diff, a card) is cut, and its first lines say so and give the `offset` of the rest. A list
 stops at what fits, even below the `limit` asked for, and ends with the `cursor` of what comes next.

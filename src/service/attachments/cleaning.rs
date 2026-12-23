@@ -10,9 +10,8 @@
 use std::collections::HashMap;
 
 use rusqlite::Connection;
-use sha2::{Digest, Sha256};
 
-use super::{key, store_error, thumbnail_key};
+use super::{checking, content, key, kinds, store_error, thumbnail_key};
 use crate::db::WriteTx;
 use crate::service::query_all;
 use crate::store::{Store, StoreError};
@@ -187,7 +186,8 @@ pub struct Copied {
 }
 
 /// Copies every file that the database knows from one store to another, removed ones that are still
-/// kept included, and reads each back to check it. What is there already is checked and not copied
+/// kept included, and reads each back to check it. One that was attached before there were checks is looked
+/// at on the way, and marked: it is read anyway. What is there already is checked and not copied
 /// again, so it can be stopped and run again, and run once more after feedme is stopped, for what
 /// came meanwhile. Deletes nothing.
 pub fn copy(
@@ -203,9 +203,10 @@ pub fn copy(
         let files = app.read(|connection| {
             query_all(
                 connection,
-                "SELECT id, workspace_id, sha256, thumbnail IS NOT NULL FROM attachments WHERE id > ?1
+                "SELECT id, workspace_id, sha256, thumbnail IS NOT NULL, name, type, width IS NOT NULL, checked
+                 FROM attachments WHERE id > ?1
                  UNION ALL
-                 SELECT id, workspace_id, NULL, 1 FROM unattached_files WHERE id > ?1
+                 SELECT id, workspace_id, NULL, 1, '', '', 0, 0 FROM unattached_files WHERE id > ?1
                  ORDER BY id LIMIT 100",
                 [&last],
                 |row| {
@@ -214,6 +215,12 @@ pub fn copy(
                         row.get::<_, String>(1)?,
                         row.get::<_, Option<String>>(2)?,
                         row.get::<_, bool>(3)?,
+                        (
+                            row.get::<_, String>(4)?,
+                            row.get::<_, String>(5)?,
+                            row.get::<_, bool>(6)?,
+                            row.get::<_, i64>(7)?,
+                        ),
                     ))
                 },
             )
@@ -221,8 +228,15 @@ pub fn copy(
         if files.is_empty() {
             return Ok(done);
         }
-        for (id, workspace, sha256, small) in files {
+        for (id, workspace, sha256, small, (name, kind, shown, checked)) in files {
             let removed = sha256.is_none();
+            if !removed
+                && checked < kinds::VERSION
+                && let Ok(bytes) = from.get(&key(&workspace, &id), None)
+            {
+                let examined = checking::look_again(&name, &kind, shown, &bytes);
+                checking::keep(app, &id, &examined)?;
+            }
             let mut keys = vec![(key(&workspace, &id), sha256)];
             keys.extend(small.then(|| (thumbnail_key(&workspace, &id), None)));
             for (key, sha256) in keys {
@@ -242,9 +256,7 @@ pub fn copy(
 }
 
 fn is_whole(bytes: &[u8], sha256: &str) -> bool {
-    let hash = Sha256::digest(bytes);
-    let hash: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
-    hash == sha256
+    content::hash(bytes) == sha256
 }
 
 /// Whether it had to be copied. `Missing` is also for one that is not what it was.

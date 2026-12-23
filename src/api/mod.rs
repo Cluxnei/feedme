@@ -60,10 +60,10 @@ fn error_response(
     status: StatusCode,
     code: &str,
     message: &str,
-    detail: Option<(&str, Value)>,
+    details: impl IntoIterator<Item = (&'static str, Value)>,
 ) -> Response {
     let mut error = json!({ "code": code, "message": message });
-    if let Some((name, value)) = detail {
+    for (name, value) in details {
         error[name] = value;
     }
     (status, Json(json!({ "error": error }))).into_response()
@@ -78,11 +78,21 @@ impl IntoResponse for ApiError {
         let status = StatusCode::from_u16(error.status()).expect("a valid status");
         let detail = match &error {
             Error::Invalid { field, .. } => Some(("field", json!(field))),
+            Error::File(_) => Some(("field", json!("file"))),
             Error::Stale { current, .. } => Some(("current_version", json!(current))),
             Error::Suspended(notice) => Some(("suspension", json!(notice))),
             _ => None,
         };
-        let mut response = error_response(status, error.code(), &error.to_string(), detail);
+        // Why, where a program may want to do something about it.
+        let reason = match &error {
+            Error::File(refusal) => Some(refusal.code()),
+            Error::Withheld(why) => Some(why.as_str()),
+            _ => None,
+        };
+        let details = detail
+            .into_iter()
+            .chain(reason.map(|reason| ("reason", json!(reason))));
+        let mut response = error_response(status, error.code(), &error.to_string(), details);
         response.extensions_mut().insert(error.reason());
         let headers = response.headers_mut();
         match error {

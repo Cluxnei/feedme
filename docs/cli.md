@@ -203,7 +203,7 @@ The commands and their exit codes are the same. In PowerShell, a variable is set
 | `page restore PAGE VERSION` | `--base-version --summary` |
 | `card attach CARD FILE…`, `page attach PAGE FILE…` | [Files](api.md#files). `-` is stdin, with `--name` |
 | `attachment list` | `--card --page` |
-| `attachment get ID` | Into the current folder, and never over another file. `--output FILE`, or `-` for stdout |
+| `attachment get ID` | Into the current folder, under its own name (a browser gets a script with `.txt` after it), and never over another file. `--output FILE`, or `-` for stdout |
 | `attachment remove ID…` | Gone for everyone at once. [What was in it](api.md#files) is deleted from the server later |
 | `board list`, `show`, `create`, `rename` | `list --archived` |
 | `board archive`, `board unarchive BOARD` | Not while an agent holds one of its cards, nor the only board |

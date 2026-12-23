@@ -30,7 +30,7 @@ An agent lives in one workspace. Any other workspace answers `404`, exactly as i
 | 422 | `invalid`: a field was understood and refused |
 | 429 | `rate_limited`: far too many requests or changes ([the limits](moderation.md#the-brake)): wait the seconds that `Retry-After` says. Or too many [event streams](#events) open at once: the message says so, without `Retry-After` |
 | 500 | `internal` |
-| 503 | `storage_unavailable`: files cannot be sent or read now. Everything else works |
+| 503 | `storage_unavailable`: files cannot be sent or read now. Everything else works. `scanner_unavailable`: nor can they be sent while the server's antivirus does not answer |
 
 **Lists** take `?limit=` (1 to 100, default 50) and `?cursor=`, and answer
 `{ "items": […], "next_cursor": "…" }`. Pass `next_cursor` back as `cursor`; it is `null` on the last
@@ -381,8 +381,18 @@ A card and a page list theirs in `attachments`, without `sha256`, `author` and `
 - **In a text** of the workspace, `![what it shows](attachment:ID)` shows an image in place, and
   `[text](attachment:ID)` is a link with the file's name and size. An image from another site stays a link.
 - **`type` comes from the bytes**, whatever the name or the request says. PNG, JPEG, WebP and GIF have a `width`
-  and a `height`, and are shown. Anything else, HTML and SVG included, is only for download, and its `type` is
-  `text/plain`, `application/pdf`, `application/zip`, `application/gzip` or `application/octet-stream`.
+  and a `height`, and are shown. **Only what has a `width` is**, whatever its `type`: an SVG is `image/svg+xml`, and only
+  for download. Other types are the usual ones, such as `application/json`, `text/html` or `video/mp4`, and
+  `application/octet-stream` for what nobody recognises. New ones may come.
+- **Some are refused** with a `422`, `invalid`, whose `field` is `file` and whose `reason` is a code, such as `program` or
+  `macros`. The message says what to do instead. [The list](configuration.md#which-files-are-taken) also has what an
+  instance can change: `type_not_allowed` is one that it does not take, and `infected` is what its antivirus found.
+- **`marks`**, only there if it has any, are codes of the same list for what who opens it should know: `["web_page"]`.
+  Files from before a check existed get theirs later.
+- **`withheld`**, only there if it is, says why nobody gets its bytes, which answer `409` with the same word as `reason`:
+  `waiting` for the server's antivirus, or `infected`.
+- **A script** that a double click would run, such as `build.ps1`, keeps its `name`, and `content` offers it as
+  `build.ps1.txt`.
 - **Images lose their metadata**, such as where a photo was taken, but not a pixel, how they are turned or their
   colours. `size` and `sha256` are of what is kept. Other files are kept as they come, metadata included.
 - **Limits**: 10 MB a file (`413`), 1 GB a workspace (`409`, `workspace_full`), unless

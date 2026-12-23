@@ -91,8 +91,17 @@ fn line(file: &Value) -> String {
         (Some(width), Some(height)) => format!(", {width}x{height}"),
         _ => String::new(),
     };
+    let marks = file["marks"].as_array().into_iter().flatten();
+    let marks: Vec<&str> = marks.filter_map(Value::as_str).collect();
+    let mut marks = match marks.is_empty() {
+        true => String::new(),
+        false => format!(", marked {}", marks.join(" ")),
+    };
+    if let Some(why) = file["withheld"].as_str() {
+        marks += &format!(", withheld: {why}");
+    }
     format!(
-        "{} {} ({}{size}, {} KB)",
+        "{} {} ({}{size}, {} KB{marks})",
         text(file, "/id"),
         text(file, "/name"),
         text(file, "/type"),

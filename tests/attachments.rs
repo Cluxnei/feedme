@@ -751,15 +751,15 @@ async fn hostile_files_come_back_harmless() {
     let mut polyglot = png();
     polyglot.extend(page);
     for (name, sent, kind, shown) in [
-        ("a.png", &page[..], "text/plain", false),
+        ("a.html", &page[..], "text/html", false),
         (
             "a.svg",
             b"<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'/>",
-            "text/plain",
+            "image/svg+xml",
             false,
         ),
-        ("a.html", b"%PDF-1.7 <script>", "application/pdf", false),
-        ("a.html", &polyglot, "image/png", true),
+        ("a.pdf", b"%PDF-1.7 <script>", "application/pdf", false),
+        ("a.png", &polyglot, "image/png", true),
     ] {
         let (status, file) = http.attach(name, sent).await;
         assert_eq!(status, StatusCode::CREATED);
