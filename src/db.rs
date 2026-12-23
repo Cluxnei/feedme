@@ -113,17 +113,23 @@ impl Db {
             changes: RefCell::default(),
         };
         let had = watch::timer(self.watch.as_ref());
-        // Refused or not, it had the writer.
-        let done = f(&tx).and_then(|value| {
-            let WriteTx {
-                tx,
-                touched,
-                changes,
-            } = tx;
-            tx.commit()?;
-            let (touched, changes) = (touched.into_inner(), changes.into_inner());
-            Ok((value, Committed { touched, changes }))
-        });
+        // Refused or not, it had the writer until its transaction ended.
+        let done = match f(&tx) {
+            Ok(value) => {
+                let WriteTx {
+                    tx,
+                    touched,
+                    changes,
+                } = tx;
+                let (touched, changes) = (touched.into_inner(), changes.into_inner());
+                let committed = tx.commit().map_err(Error::from);
+                committed.map(|()| (value, Committed { touched, changes }))
+            }
+            Err(error) => {
+                drop(tx);
+                Err(error)
+            }
+        };
         drop(writer);
         if let (Some(watch), Some(wanted), Some(had)) = (&self.watch, wanted, had) {
             watch.wrote(had - wanted, had.elapsed());
