@@ -364,6 +364,11 @@ en = "moved {page} to the top of the tree"
 [activity.attached_to_page]
 en = "attached {file} to the page {page}"
 
+[activity.attached_files_to_page]
+note = "In the activity feed and in the history of a wiki page, after the name of who did it. {page} is the link to the wiki page. {count} is how many files, attached one after the other: never below 2 in practice."
+en.one = "attached one file to the page {page}"
+en.other = "attached {count} files to the page {page}"
+
 [activity.removed_file_from_page]
 en = "removed the file {file} from the page {page}"
 
@@ -432,6 +437,22 @@ en = "released {card}"
 [activity.this_card_released]
 en = "released the card"
 
+[activity.card_released_from_and_moved_back]
+note = "In the activity feed, after the name of who did it. {card} is the link to the card. Somebody other than {agent}, the agent that had claimed it, did it. {from} and {to} are names of columns that people chose: the card goes from {from} back to {to}."
+en = "released {card}, which was claimed by {agent}, and moved it back from {from} to {to}"
+
+[activity.this_card_released_from_and_moved_back]
+note = "In the history of a card, on its own page, after the name of who did it. Somebody other than {agent}, the agent that had claimed it, did it. {from} and {to} are names of columns that people chose: the card goes from {from} back to {to}."
+en = "released the card, which was claimed by {agent}, and moved it back from {from} to {to}"
+
+[activity.card_released_and_moved_back]
+note = "In the activity feed, after the name of who did it. {card} is the link to the card. Whoever had claimed it did it. {from} and {to} are names of columns that people chose: the card goes from {from} back to {to}."
+en = "released {card} and moved it back from {from} to {to}"
+
+[activity.this_card_released_and_moved_back]
+note = "In the history of a card, on its own page, after the name of who did it. Whoever had claimed the card did it. {from} and {to} are names of columns that people chose: the card goes from {from} back to {to}."
+en = "released the card and moved it back from {from} to {to}"
+
 [activity.card_completed]
 en = "completed {card} and moved it from {from} to {to}"
 
@@ -496,6 +517,16 @@ en = "attached {file} to {card}"
 
 [activity.this_card_file_attached]
 en = "attached {file} to the card"
+
+[activity.card_files_attached]
+note = "In the activity feed, after the name of who did it. {card} is the link to the card. {count} is how many files, attached one after the other: never below 2 in practice."
+en.one = "attached one file to {card}"
+en.other = "attached {count} files to {card}"
+
+[activity.this_card_files_attached]
+note = "In the history of a card, on its own page, after the name of who did it. {count} is how many files, attached one after the other: never below 2 in practice."
+en.one = "attached one file to the card"
+en.other = "attached {count} files to the card"
 
 [activity.card_file_removed]
 en = "removed the file {file} from {card}"

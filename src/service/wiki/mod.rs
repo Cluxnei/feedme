@@ -13,6 +13,7 @@ use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, Value
 use rusqlite::{Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use unicode_normalization::UnicodeNormalization;
 
 use super::access::{Access, Actor, Role};
 use super::attachments::{self, FileRef};
@@ -239,7 +240,9 @@ const BACKLINKS: &str = "SELECT p.id, p.slug, v.title, p.archived_at IS NOT NULL
      JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
      WHERE +p.workspace_id = ?1 AND p.archived_at IS NULL AND p.id <> ?2
        AND p.id IN (SELECT l.source_id FROM page_names n JOIN page_links l ON l.target = n.name
-                    WHERE n.page_id = ?2)
+                    WHERE n.page_id = ?2
+                    UNION ALL
+                    SELECT l.source_id FROM json_each(?6) t JOIN page_links l ON l.target = t.value)
        AND (?3 IS NULL OR (v.title, p.id) > (?3, ?4))
      ORDER BY v.title, p.id LIMIT ?5";
 
@@ -318,7 +321,7 @@ fn find(connection: &Connection, access: &Access, reference: &str) -> Result<Cur
              JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
              WHERE n.workspace_id = ?1 AND n.name = ?2",
         )?
-        .query_row((&access.workspace.id, reference), |row| {
+        .query_row((&access.workspace.id, reference.nfc().to_string()), |row| {
             Ok(Current {
                 id: row.get(0)?,
                 slug: row.get(1)?,
@@ -495,7 +498,8 @@ fn check_slug(slug: &str) -> Result<()> {
     }
     Err(Error::invalid(
         "slug",
-        "use 1 to 64 lowercase letters and digits, with single hyphens between words",
+        "use 1 to 64 lowercase letters of any script, without accents on Latin ones, and digits, with \
+         single hyphens between words",
     ))
 }
 
@@ -529,8 +533,8 @@ fn slug_from(tx: &WriteTx, access: &Access, title: &str) -> Result<String> {
     let mut n = 2;
     while name_owner(tx, access, &slug)?.is_some() {
         let suffix = format!("-{n}");
-        let room = base.len().min(64 - suffix.len());
-        slug = format!("{}{suffix}", base[..room].trim_end_matches('-'));
+        let start: String = base.chars().take(64 - suffix.len()).collect();
+        slug = format!("{}{suffix}", start.trim_end_matches('-'));
         n += 1;
     }
     Ok(slug)
@@ -746,6 +750,7 @@ pub fn backlinks(
         let access = Access::require(connection, actor, slug, Role::Viewer)?;
         let page = find(connection, &access, page)?;
         let (after, after_id) = request.after::<(String, String)>()?.unzip();
+        let by_title = json!(names_by_title(connection, &access, &page.id)?).to_string();
         let rows = query_all(
             connection,
             BACKLINKS,
@@ -755,6 +760,7 @@ pub fn backlinks(
                 after,
                 after_id,
                 request.fetch(),
+                by_title,
             ),
             ref_from_row,
         )?;
@@ -764,26 +770,83 @@ pub fn backlinks(
     })
 }
 
-/// The pages that a text's `[[links]]` open, by the name each link uses (see `text::slugify`).
-/// A name without a page is not there.
+/// Every title that a page has or had.
+fn titles(connection: &Connection, id: &str) -> Result<Vec<String>> {
+    query_all(
+        connection,
+        "SELECT DISTINCT title FROM page_versions WHERE page_id = ?1",
+        [id],
+        |row| row.get(0),
+    )
+}
+
+/// The other half of `linked_pages`: what a link by one of the page's titles is called, where only the slug of
+/// version 1.1 leads here and no page has the whole name.
+fn names_by_title(connection: &Connection, access: &Access, id: &str) -> Result<Vec<String>> {
+    let mut owner = connection
+        .prepare_cached("SELECT page_id FROM page_names WHERE workspace_id = ?1 AND name = ?2")?;
+    let mut owned_by = |name: &str| -> Result<Option<String>> {
+        Ok(owner
+            .query_row((&access.workspace.id, name), |row| row.get(0))
+            .optional()?)
+    };
+    let mut names = Vec::new();
+    for title in titles(connection, id)? {
+        let Some(former) = text::former_slug(&title) else {
+            continue;
+        };
+        let name = slugify(&title);
+        if owned_by(&former)?.as_deref() == Some(id) && owned_by(&name)?.is_none() {
+            names.push(name);
+        }
+    }
+    Ok(names)
+}
+
+/// The pages that a text's `[[links]]` open, by the slug of what each says. A name without a page is not there.
+///
+/// Pages from version 1.1 may have a slug with only the Latin letters of their title. A link with that title
+/// still opens them, as long as no page has the whole name.
 pub fn linked_pages(
     app: &App,
     actor: &Actor,
     slug: &str,
     body: &str,
 ) -> Result<HashMap<String, PageRef>> {
-    let names = text::links(body);
+    let names = text::links_as_written(body);
     // Most texts have none, and a page has as many texts as comments.
     if names.is_empty() {
         return Ok(HashMap::new());
     }
-    let names = json!(names).to_string();
     app.read(|connection| {
         let access = Access::require(connection, actor, slug, Role::Viewer)?;
-        let rows = query_all(connection, LINKED, (&access.workspace.id, names), |row| {
-            Ok((row.get(4)?, ref_from_row(row)?))
-        })?;
-        Ok(rows.into_iter().collect())
+        let find = |names: Vec<&str>| -> Result<HashMap<String, PageRef>> {
+            let names = json!(names).to_string();
+            let rows = query_all(connection, LINKED, (&access.workspace.id, names), |row| {
+                Ok((row.get(4)?, ref_from_row(row)?))
+            })?;
+            Ok(rows.into_iter().collect())
+        };
+        let mut pages = find(names.keys().map(String::as_str).collect())?;
+        let former: Vec<(&String, String)> = names
+            .iter()
+            .filter(|(name, _)| !pages.contains_key(*name))
+            .filter_map(|(name, written)| Some((name, text::former_slug(written)?)))
+            .collect();
+        if former.is_empty() {
+            return Ok(pages);
+        }
+        let found = find(former.iter().map(|(_, former)| former.as_str()).collect())?;
+        for (name, former) in &former {
+            if let Some(page) = found.get(former)
+                && titles(connection, &page.id)?
+                    .iter()
+                    .any(|title| slugify(title) == **name)
+            {
+                pages.insert((*name).clone(), page.clone());
+            }
+        }
+        Ok(pages)
     })
 }
 
@@ -804,7 +867,11 @@ mod tests {
             back.contains("SEARCH p USING INDEX sqlite_autoindex_pages_1 (id=?)"),
             "{back}"
         );
-        assert!(back.contains("page_links_by_target (target=?)"), "{back}");
+        assert_eq!(
+            back.matches("page_links_by_target (target=?)").count(),
+            2,
+            "{back}"
+        );
     }
 
     #[test]

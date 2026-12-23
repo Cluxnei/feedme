@@ -363,6 +363,12 @@ pt-BR = "moveu {page} para o topo da árvore"
 en = "attached {file} to the page {page}"
 pt-BR = "anexou {file} à página {page}"
 
+[activity.attached_files_to_page]
+en.one = "attached one file to the page {page}"
+en.other = "attached {count} files to the page {page}"
+pt-BR.one = "anexou um arquivo à página {page}"
+pt-BR.other = "anexou {count} arquivos à página {page}"
+
 [activity.removed_file_from_page]
 en = "removed the file {file} from the page {page}"
 pt-BR = "removeu o arquivo {file} da página {page}"
@@ -447,6 +453,22 @@ pt-BR = "liberou {card}"
 en = "released the card"
 pt-BR = "liberou o card"
 
+[activity.card_released_from_and_moved_back]
+en = "released {card}, which was claimed by {agent}, and moved it back from {from} to {to}"
+pt-BR = "liberou {card}, que estava com {agent}, de volta de {from} para {to}"
+
+[activity.this_card_released_from_and_moved_back]
+en = "released the card, which was claimed by {agent}, and moved it back from {from} to {to}"
+pt-BR = "liberou o card, que estava com {agent}, de volta de {from} para {to}"
+
+[activity.card_released_and_moved_back]
+en = "released {card} and moved it back from {from} to {to}"
+pt-BR = "liberou {card}, de volta de {from} para {to}"
+
+[activity.this_card_released_and_moved_back]
+en = "released the card and moved it back from {from} to {to}"
+pt-BR = "liberou o card, de volta de {from} para {to}"
+
 [activity.card_completed]
 en = "completed {card} and moved it from {from} to {to}"
 pt-BR = "concluiu {card}, movido de {from} para {to}"
@@ -526,6 +548,18 @@ pt-BR = "anexou {file} a {card}"
 [activity.this_card_file_attached]
 en = "attached {file} to the card"
 pt-BR = "anexou {file} ao card"
+
+[activity.card_files_attached]
+en.one = "attached one file to {card}"
+en.other = "attached {count} files to {card}"
+pt-BR.one = "anexou um arquivo a {card}"
+pt-BR.other = "anexou {count} arquivos a {card}"
+
+[activity.this_card_files_attached]
+en.one = "attached one file to the card"
+en.other = "attached {count} files to the card"
+pt-BR.one = "anexou um arquivo ao card"
+pt-BR.other = "anexou {count} arquivos ao card"
 
 [activity.card_file_removed]
 en = "removed the file {file} from {card}"

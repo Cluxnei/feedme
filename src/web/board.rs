@@ -557,7 +557,7 @@ async fn history(app: &App, cx: &Cx, card: &Card) -> WebResult<Html> {
         ..Filter::default()
     };
     let list = app
-        .call(move |app| events::list(app, &actor, &slug, &filter, &PageRequest::default()))
+        .call(move |app| events::list_joined(app, &actor, &slug, &filter, &PageRequest::default()))
         .await?;
     let pending = card
         .expired_claim
@@ -570,7 +570,7 @@ async fn history(app: &App, cx: &Cx, card: &Card) -> WebResult<Html> {
             }
             @for event in &list.items {
                 @let what = describe_card(lang, cx.slug(), event, None);
-                (activity_item(lang, event.id, &activity::by(cx.slug(), event), what.unwrap_or_default(), None, event.created_at))
+                (activity_item(lang, event.id, &activity::by(cx.slug(), event), what.unwrap_or_default(), activity::files_joined(event).as_deref(), event.created_at))
             }
         }))
         @if list.next_cursor.is_some() {
@@ -760,6 +760,28 @@ fn describe_card(lang: Language, ws: &str, event: &Event, card: Option<&Html>) -
             to = to
         ),
         "claimed" => of_card!(lang, card, card_claimed, this_card_claimed),
+        "released"
+            if payload["to"].is_string()
+                && event.actor.id.as_deref() != payload["agent_id"].as_str() =>
+        {
+            of_card!(
+                lang,
+                card,
+                card_released_from_and_moved_back,
+                this_card_released_from_and_moved_back,
+                agent = agent,
+                from = from,
+                to = to
+            )
+        }
+        "released" if payload["to"].is_string() => of_card!(
+            lang,
+            card,
+            card_released_and_moved_back,
+            this_card_released_and_moved_back,
+            from = from,
+            to = to
+        ),
         "released" if event.actor.id.as_deref() != payload["agent_id"].as_str() => of_card!(
             lang,
             card,
@@ -828,6 +850,13 @@ fn describe_card(lang: Language, ws: &str, event: &Event, card: Option<&Html>) -
                 )
             }
         }
+        "file_attached" if let Some(count) = activity::file_count(event) => of_card!(
+            lang,
+            card,
+            card_files_attached,
+            this_card_files_attached,
+            count = count
+        ),
         "mentioned" => {
             let part = |key: &str| payload["in"][key].as_str().unwrap_or("?");
             let place = match part("kind") {
