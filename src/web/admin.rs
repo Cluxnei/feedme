@@ -12,6 +12,8 @@ use super::login::PASSWORD_CHECKS;
 use super::{CsrfForm, Session, WebError, WebResult};
 use crate::http::client_address;
 use crate::page::{Page, PageRequest};
+use crate::service::attachments::records;
+use crate::service::attachments::scanner::WhenDown;
 use crate::service::audit::{self, Entry, Via};
 use crate::service::auth;
 use crate::service::reports::{self, Summary};
@@ -20,7 +22,7 @@ use crate::service::suspensions::{
 };
 use crate::service::usage::{self, Flag, LISTED, Window};
 use crate::ui::activity::{activity_item, activity_list};
-use crate::ui::files::file_size;
+use crate::ui::files::{file_size, mark_words, type_words};
 use crate::ui::form::{
     Form, field, focused_note, form, panel, refusal, select, submit, text_input,
 };
@@ -38,6 +40,9 @@ pub fn router() -> Router<App> {
         .route("/admin/usage", get(show_usage))
         .route("/admin/reports", get(list_reports))
         .route("/admin/reports/{id}", get(show_report).post(close_report))
+        .route("/admin/files", get(show_files))
+        .route("/admin/files/find", get(find_file))
+        .route("/admin/files/{id}", get(show_file).post(remove_file))
         .route("/admin/users/{name}", get(show_user).post(change_user))
         .route(
             "/admin/workspaces/{name}",
@@ -82,6 +87,7 @@ impl FromRequestParts<App> for Superadmin {
 enum Tab {
     Suspensions,
     Reports,
+    Files,
     Usage,
     Log,
 }
@@ -100,6 +106,7 @@ impl Superadmin {
                 "/admin/reports",
                 lang.pick("Reports", "Denúncias"),
             ),
+            (Tab::Files, "/admin/files", lang.pick("Files", "Arquivos")),
             (Tab::Usage, "/admin/usage", lang.pick("Usage", "Uso")),
             (Tab::Log, "/admin/log", lang.pick("Audit log", "Auditoria")),
         ];
@@ -170,6 +177,7 @@ async fn overview_page(
         .await?;
     let (kind, name) = missing.unwrap_or((Kind::User, ""));
     let content = html! {
+        (scanner_notice(app, lang))
         @if waiting > 0 {
             p.notice { a href="/admin/reports" { (match waiting {
                 1 => lang.pick("1 report is waiting", "1 denúncia está esperando").to_owned(),
@@ -1016,6 +1024,7 @@ async fn report_page(
                         span.muted { (lang.pick("Size", "Tamanho")) } span { (file_size(lang, file.size)) " (" (file.size) " bytes)" }
                         span.muted { "SHA-256" } code { (file.sha256) }
                     }
+                    p { a href={ "/admin/files/" (report.subject_id) } { (lang.pick("Remove this file", "Remover este arquivo")) } }
                 } @else if !report.body.is_empty() {
                     pre.reported tabindex="0" { (report.body) }
                 } @else if report.title.is_empty() {
@@ -1053,6 +1062,297 @@ async fn report_page(
         Some(Tab::Reports),
         content,
     ))
+}
+
+// ---- Files ----
+
+/// Told where the admins look first: until it is back, nobody attaches anything, or nobody reads what is new.
+fn scanner_notice(app: &App, lang: Language) -> Html {
+    let scanner = app.scanner();
+    let down = scanner.and_then(|scanner| Some((scanner.down_since()?, scanner.when_down())));
+    html! {
+        @if let Some((since, then)) = down {
+            p.error role="status" {
+                @let since = since.absolute(lang);
+                (match then {
+                    WhenDown::Refuse => lang.pick(
+                        format!("The antivirus has not answered since {since}. Until it does, no file can be attached."),
+                        format!("O antivírus não responde desde {since}. Enquanto isso, nenhum arquivo pode ser anexado."),
+                    ),
+                    WhenDown::Hold => lang.pick(
+                        format!("The antivirus has not answered since {since}. Until it does, new files are kept, and nobody can download them."),
+                        format!("O antivírus não responde desde {since}. Enquanto isso, os arquivos novos ficam guardados, e ninguém pode baixar."),
+                    ),
+                })
+            }
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct FilesQuery {
+    /// How many were just removed.
+    removed: Option<u32>,
+    /// What was looked for is not there.
+    #[serde(default)]
+    missing: bool,
+}
+
+async fn show_files(
+    State(app): State<App>,
+    admin: Superadmin,
+    Query(query): Query<FilesQuery>,
+    Query(page): Query<PageRequest>,
+) -> WebResult<Html> {
+    let lang = admin.lang;
+    let actor = admin.session.actor.clone();
+    let (refused, infected) = app
+        .call(move |app| {
+            Ok((
+                records::refusals(app, &actor)?,
+                records::infected(app, &actor, &page)?,
+            ))
+        })
+        .await?;
+    let periods = [
+        lang.pick("Today", "Hoje"),
+        lang.pick("Last 7 days", "Últimos 7 dias"),
+        lang.pick("Last 90 days", "Últimos 90 dias"),
+    ];
+    let content = html! {
+        @if let Some(count) = query.removed {
+            (focused_note(html! { (match count {
+                1 => lang.pick("1 file was removed.", "1 arquivo foi removido.").to_owned(),
+                _ => lang.pick(format!("{count} files were removed."), format!("{count} arquivos foram removidos.")),
+            }) }))
+        }
+        (scanner_notice(&app, lang))
+        (panel(
+            lang.pick("Refused", "Recusados"),
+            Some(lang.pick(
+                "Files that were not taken, by reason. Neither their names nor what was in them is kept.",
+                "Arquivos que não foram aceitos, por motivo. Nem o nome nem o conteúdo ficam guardados.",
+            )),
+            html! {
+                @if refused.is_empty() {
+                    p { (lang.pick("None in the last 90 days.", "Nenhum nos últimos 90 dias.")) }
+                } @else {
+                    div.usage tabindex="0" role="region" aria-label=(lang.pick("Refused", "Recusados")) {
+                        table {
+                            thead { tr {
+                                th scope="col" { (lang.pick("Reason", "Motivo")) }
+                                @for period in periods { th.number scope="col" { (period) } }
+                            } }
+                            tbody {
+                                @for row in &refused {
+                                    tr {
+                                        th scope="row" { div.row { (mark_words(lang, &row.reason)) code.muted { (row.reason) } } }
+                                        @for count in [row.day, row.week, row.all] { td.number { (count) } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+        ))
+        (panel(
+            lang.pick("Malware found", "Malware encontrado"),
+            Some(if app.scanner().is_some() {
+                lang.pick(
+                    "What the antivirus found, and who attached it. That account may be in somebody else's hands.",
+                    "O que o antivírus encontrou, e quem anexou. Essa conta pode estar nas mãos de outra pessoa.",
+                )
+            } else {
+                lang.pick(
+                    "This server has no antivirus. The documentation says how to connect one.",
+                    "Este servidor não tem antivírus. A documentação diz como ligar um.",
+                )
+            }),
+            html! {
+                @for found in &infected.items {
+                    div.facts {
+                        span.muted { (found.created_at.absolute(lang)) }
+                        div {
+                            strong { (found.signature) } " "
+                            a href={ "/admin/" @if found.author_kind == "agent" { "agents/" } @else { "users/" } (found.author) } { (found.author) }
+                            p.hint { (type_words(lang, &found.kind)) ", " (file_size(lang, found.size)) ", " (found.workspace) }
+                            @if let Some(id) = &found.attachment_id {
+                                a href={ "/admin/files/" (id) } { (lang.pick("Remove this file", "Remover este arquivo")) }
+                            }
+                        }
+                    }
+                }
+                @if let Some(cursor) = &infected.next_cursor {
+                    p { a href={ "/admin/files?cursor=" (cursor) } { (lang.pick("Older", "Mais antigos")) } }
+                }
+            },
+        ))
+        (panel(
+            lang.pick("Remove a file", "Remover um arquivo"),
+            Some(lang.pick(
+                "By its id, as a report or a workspace's admin gives it. You see its type and size, never its name or what is in it.",
+                "Pelo id, como aparece em uma denúncia ou como o admin do workspace informa. Você vê o tipo e o tamanho, nunca o nome nem o conteúdo.",
+            )),
+            html! {
+                form.form method="get" action="/admin/files/find" {
+                    @if query.missing {
+                        (refusal(lang.pick("There is no file with this id.", "Não há arquivo com esse id.")))
+                    }
+                    div.row {
+                        input name="id" required maxlength="80" autocomplete="off" aria-label=(lang.pick("Id of the file", "Id do arquivo"));
+                        button { (lang.pick("Find", "Encontrar")) }
+                    }
+                }
+            },
+        ))
+    };
+    Ok(admin.page(lang.pick("Files", "Arquivos"), Some(Tab::Files), content))
+}
+
+#[derive(Deserialize)]
+struct FindFile {
+    id: String,
+}
+
+async fn find_file(
+    State(app): State<App>,
+    admin: Superadmin,
+    Query(FindFile { id }): Query<FindFile>,
+) -> WebResult<Redirect> {
+    let actor = admin.session.actor.clone();
+    let found = app.call(move |app| records::facts(app, &actor, &id)).await;
+    match found {
+        Ok(facts) => Ok(Redirect::to(&format!("/admin/files/{}", facts.id))),
+        Err(Error::NotFound(_)) => Ok(Redirect::to("/admin/files?missing=true")),
+        Err(error) => Err(error.into()),
+    }
+}
+
+async fn show_file(
+    State(app): State<App>,
+    admin: Superadmin,
+    Path(id): Path<String>,
+) -> WebResult<Html> {
+    file_page(&app, &admin, id, None).await
+}
+
+#[derive(Deserialize)]
+struct RemoveFile {
+    reason: String,
+    /// `one`, or `all` with the same bytes.
+    action: String,
+    /// How many the admin was told of, for `all`.
+    #[serde(default)]
+    copies: i64,
+}
+
+async fn remove_file(
+    State(app): State<App>,
+    admin: Superadmin,
+    Path(id): Path<String>,
+    CsrfForm(sent): CsrfForm<RemoveFile>,
+) -> WebResult<Response> {
+    let lang = admin.lang;
+    let reason = sent.reason.clone();
+    let done = {
+        let (actor, id) = (admin.session.actor.clone(), id.clone());
+        app.call(move |app| {
+            if sent.action != "all" {
+                return records::remove(app, &actor, Via::Web, &id, &sent.reason).map(|_| 1);
+            }
+            // Only as many as were agreed to.
+            if records::facts(app, &actor, &id)?.copies > sent.copies {
+                return Err(Error::Conflict("there are more by now".into()));
+            }
+            records::remove_copies(app, &actor, Via::Web, &id, &sent.reason)
+        })
+        .await
+    };
+    let (status, message) = match done {
+        Ok(count) => {
+            let to = format!("/admin/files?removed={count}");
+            return Ok(Redirect::to(&to).into_response());
+        }
+        Err(Error::Invalid { .. }) => (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            lang.pick("Say why, on one line.", "Diga o motivo, em uma linha."),
+        ),
+        Err(Error::Conflict(_)) => (
+            StatusCode::CONFLICT,
+            lang.pick(
+                "There are more files like this one than a moment ago. Check how many, and send it again.",
+                "Há mais arquivos iguais a este do que há pouco. Confira quantos são e envie de novo.",
+            ),
+        ),
+        Err(error) => return Err(error.into()),
+    };
+    let page = file_page(&app, &admin, id, Some((&reason, message))).await?;
+    Ok((status, page).into_response())
+}
+
+async fn file_page(
+    app: &App,
+    admin: &Superadmin,
+    id: String,
+    refused: Option<(&str, &str)>,
+) -> WebResult<Html> {
+    let lang = admin.lang;
+    let actor = admin.session.actor.clone();
+    let facts = app
+        .call(move |app| records::facts(app, &actor, &id))
+        .await?;
+    let to = Form {
+        to: &format!("/admin/files/{}", facts.id),
+        csrf: &admin.session.csrf,
+        error: refused.map(|(_, message)| message),
+    };
+    let (copies, workspaces) = (facts.copies, facts.workspaces);
+    let content = html! {
+        (panel(lang.pick("The file", "O arquivo"), None, html! {
+            div.facts {
+                span.muted { (lang.pick("Type", "Tipo")) } span { (type_words(lang, &facts.kind)) " " code.muted { (facts.kind) } }
+                span.muted { (lang.pick("Size", "Tamanho")) } span { (file_size(lang, facts.size)) }
+                span.muted { "Workspace" } a href={ "/admin/workspaces/" (facts.workspace) } { (facts.workspace) }
+                span.muted { (lang.pick("Attached by", "Anexado por")) } span { (facts.author) ", " (facts.created_at.absolute(lang)) }
+                span.muted { "SHA-256" } code { (facts.sha256) }
+                span.muted { (lang.pick("Same content", "Mesmo conteúdo")) }
+                span { (match copies {
+                    1 => lang.pick("Only this file", "Só este arquivo").to_owned(),
+                    _ => lang.pick(
+                        format!("{copies} files, workspaces: {workspaces}"),
+                        format!("{copies} arquivos, em workspaces: {workspaces}"),
+                    ),
+                }) }
+            }
+        }))
+        (panel(
+            lang.pick("Remove", "Remover"),
+            Some(lang.pick(
+                "It is gone from its card or page at once, and its people see that the administration of the server removed it. They are not told why.",
+                "Ele some do card ou da página na hora, e as pessoas de lá veem que a administração do servidor removeu. O motivo não é informado.",
+            )),
+            form(&to, html! {
+                input type="hidden" name="copies" value=(copies);
+                (field(
+                    lang.pick("Reason", "Motivo"),
+                    Some(lang.pick("For the audit log.", "Para a auditoria.")),
+                    text_input("reason", refused.map_or("", |(typed, _)| typed), REASON_MAX, true),
+                ))
+                div.row {
+                    (submit("one", lang.pick("Remove this file", "Remover este arquivo"), true))
+                    @if copies > 1 {
+                        (submit("all", &lang.pick(
+                            format!("Remove all {copies} with the same content"),
+                            format!("Remover todos os {copies} com o mesmo conteúdo"),
+                        ), false))
+                    }
+                }
+            }),
+        ))
+    };
+    let title = lang.pick("Remove a file", "Remover um arquivo");
+    Ok(admin.page(title, Some(Tab::Files), content))
 }
 
 // ---- The audit log ----
@@ -1128,6 +1428,13 @@ fn describe(lang: Language, entry: &Entry) -> Html {
             lang.pick(
                 html! { "read the report " (report) " from " (subject) },
                 html! { "leu a denúncia " (report) " de " (subject) },
+            )
+        }
+        ("removed_file", _) => {
+            let kind = type_words(lang, entry.details["type"].as_str().unwrap_or_default());
+            lang.pick(
+                html! { "removed a file (" (kind) ") from " (subject) },
+                html! { "removeu um arquivo (" (kind) ") de " (subject) },
             )
         }
         ("closed_report", _) => {

@@ -247,6 +247,8 @@ pub fn create_with_images(
         attachments::check(app, actor, slug, &Owner::Card(card.to_owned()), 0)?;
     }
     for image in images {
+        // A program is told to be one, and counted, whatever it was called.
+        attachments::check_kind(app, image)?;
         if image.image.is_none() {
             let message = "a comment takes PNG, JPEG, WebP and GIF images";
             return Err(Error::invalid("images", message));

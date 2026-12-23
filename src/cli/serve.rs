@@ -7,7 +7,10 @@ use tracing_subscriber::EnvFilter;
 
 use crate::operation::{self, Operation};
 use crate::os::Stops;
+use crate::service::attachments::checking::{self, Checking};
 use crate::service::attachments::cleaning;
+use crate::service::attachments::rules::{self, Concern, Policy, Refuse};
+use crate::service::attachments::scanner::{Address, ScannerConfig, WhenDown};
 use crate::service::board::claims;
 use crate::service::reports;
 use crate::service::usage::{self, Limits};
@@ -42,12 +45,60 @@ pub struct Args {
           value_parser = clap::value_parser!(u32).range(0..=3650))]
     keep_removed_files_days: u32,
     #[command(flatten)]
+    files: FileArgs,
+    #[command(flatten)]
     storage: super::storage::Storage,
     /// Where who is suspended can appeal: an email address, a link, or a few words. They are shown it
     #[arg(long, env = "FEEDME_CONTACT")]
     contact: Option<String>,
     #[command(flatten)]
     limits: LimitArgs,
+}
+
+/// Which files are taken. docs/configuration.md has the words, and what this does not protect from.
+#[derive(clap::Args)]
+#[command(next_help_heading = "Kinds of files")]
+struct FileArgs {
+    /// What is refused by default and is to be taken and marked, separated by commas: program, macros, …
+    #[arg(long, env = "FEEDME_FILES_ALLOW", value_name = "KINDS", value_delimiter = ',',
+          value_parser = filled(rules::parse_allow))]
+    files_allow: Vec<Option<Concern>>,
+    /// What is taken by default and is to be refused, separated by commas: archive, pdf_scripts, …
+    #[arg(long, env = "FEEDME_FILES_REFUSE", value_name = "KINDS", value_delimiter = ',',
+          value_parser = filled(str::parse::<Refuse>))]
+    files_refuse: Vec<Option<Refuse>>,
+    /// The antivirus that sees every file before anyone can read it: where a clamd listens, as HOST:PORT or
+    /// the path of its socket
+    #[arg(long, env = "FEEDME_CLAMAV", value_name = "ADDRESS", default_value = "", hide_default_value = true,
+          value_parser = antivirus)]
+    clamav: Antivirus,
+    /// What to do with new files while the antivirus does not answer
+    #[arg(
+        long,
+        env = "FEEDME_CLAMAV_DOWN",
+        value_name = "WHAT",
+        value_enum,
+        default_value = "refuse"
+    )]
+    clamav_down: WhenDown,
+}
+
+/// Not an `Option` by itself, which clap would take for an option that may be left out.
+#[derive(Clone)]
+struct Antivirus(Option<Address>);
+
+fn antivirus(text: &str) -> Result<Antivirus, String> {
+    filled(str::parse)(text).map(Antivirus)
+}
+
+/// None for nothing at all, which is how a compose file leaves a variable out.
+fn filled<T: Clone + Send + Sync + 'static>(
+    parse: fn(&str) -> Result<T, String>,
+) -> impl Fn(&str) -> Result<Option<T>, String> + Clone + Send + Sync + 'static {
+    move |text| match text.trim() {
+        "" => Ok(None),
+        text => parse(text).map(Some),
+    }
 }
 
 /// How many requests and changes a minute are far too many. Twice as many can come at once. 0 is no limit.
@@ -83,6 +134,14 @@ pub fn run(args: Args) -> anyhow::Result<()> {
         max_file: args.max_file_mb * 1024 * 1024,
         max_files_total: args.max_files_total_mb * 1024 * 1024,
         contact: args.contact.filter(|contact| !contact.trim().is_empty()),
+        files: Policy::new(
+            args.files.files_allow.into_iter().flatten().collect(),
+            args.files.files_refuse.into_iter().flatten().collect(),
+        ),
+        scanner: args.files.clamav.0.map(|address| ScannerConfig {
+            address,
+            when_down: args.files.clamav_down,
+        }),
         limits: Limits {
             requests: args.limits.limit_requests,
             writes: args.limits.limit_writes,
@@ -103,6 +162,7 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
     tracing::info!("listening on http://{}", listener.local_addr()?);
     tokio::spawn(log_expired_claims(app.clone()));
     tokio::spawn(clean_files(app.clone()));
+    tokio::spawn(check_files(app.clone()));
     tokio::spawn(keep_usage(app.clone()));
     let counted = app.clone();
     let mut stops = Stops::listen()?;
@@ -164,6 +224,49 @@ async fn log_expired_claims(app: App) {
         {
             tracing::warn!("cannot log expired claims: {error}");
         }
+    }
+}
+
+/// Looks at the files that are here already, with checks that are newer than they are and with the antivirus.
+/// A file at a time and a pause after each, so that a small server has time for people. Asks the antivirus
+/// whether it is there, first of all and while it is not.
+async fn check_files(app: App) {
+    const BETWEEN: Duration = Duration::from_millis(500);
+    const NOTHING_LEFT: Duration = Duration::from_secs(60);
+    let mut place = Checking::default();
+    let mut tidied: Option<Instant> = None;
+    loop {
+        let old = tidied.is_none_or(|at| at.elapsed() >= Duration::from_secs(24 * 60 * 60));
+        let mut now = std::mem::take(&mut place);
+        let turn = app.call(move |app| {
+            if old {
+                checking::tidy(app)?;
+            }
+            if let Some(scanner) = app.scanner().filter(|scanner| scanner.is_to_be_asked()) {
+                scanner.check();
+            }
+            let more = checking::check_next(app, &mut now);
+            Ok((now, more))
+        });
+        let more = match operation::scope(job("checks of files"), turn).await {
+            Ok((now, more)) => {
+                place = now;
+                if old {
+                    tidied = Some(Instant::now());
+                }
+                more
+            }
+            Err(error) => Err(error),
+        };
+        let pause = match more {
+            Ok(true) => BETWEEN,
+            Ok(false) => NOTHING_LEFT,
+            Err(error) => {
+                tracing::warn!("cannot look at the files that are here: {error}");
+                NOTHING_LEFT
+            }
+        };
+        tokio::time::sleep(pause).await;
     }
 }
 

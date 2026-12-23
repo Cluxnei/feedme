@@ -5,7 +5,9 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Redirect, Response};
 use maud::{Html, html};
 
+use crate::service::attachments::Withheld;
 use crate::service::suspensions::{Kind, Notice};
+use crate::ui::files::withheld_words;
 use crate::ui::layout::{Document, document};
 use crate::ui::suspension::{Suspended, suspended};
 use crate::{Error, Language};
@@ -45,11 +47,15 @@ impl IntoResponse for WebError {
             Error::RateLimited { retry_after } => Some(retry_after),
             _ => None,
         };
+        let withheld = match &error {
+            Error::Withheld(why) => Some(*why),
+            _ => None,
+        };
         let notice = match error {
             Error::Suspended(notice) => Some(notice),
             _ => None,
         };
-        let mut response = (status, Extension(Failure(notice))).into_response();
+        let mut response = (status, Extension(Failure(notice, withheld))).into_response();
         if let Some(seconds) = retry_after {
             let headers = response.headers_mut();
             headers.insert(header::RETRY_AFTER, seconds.into());
@@ -58,9 +64,10 @@ impl IntoResponse for WebError {
     }
 }
 
-/// Marks an answer that `pages` has yet to give a body. With the notice for who is suspended.
+/// Marks an answer that `pages` has yet to give a body. With the notice for who is suspended, or why a file
+/// cannot be had.
 #[derive(Clone)]
-struct Failure(Option<Box<Notice>>);
+struct Failure(Option<Box<Notice>>, Option<Withheld>);
 
 /// Writes the error pages: only here is the reader's language known. The refusals of axum itself,
 /// such as a query that does not parse, come as plain text or as nothing, and get a page too.
@@ -78,7 +85,8 @@ pub async fn pages(lang: Language, request: Request, next: Next) -> Response {
     parts.headers.remove(header::CONTENT_LENGTH);
     parts.headers.remove(header::CONTENT_TYPE);
     let page = match failure {
-        Some(Failure(Some(notice))) => suspended_page(lang, &notice),
+        Some(Failure(Some(notice), _)) => suspended_page(lang, &notice),
+        Some(Failure(None, Some(why))) => withheld_page(lang, why),
         _ => page(lang, parts.status),
     };
     (parts, page).into_response()
@@ -97,6 +105,11 @@ fn suspended_page(lang: Language, notice: &Notice) -> Html {
         Document::new(lang, lang.pick("Suspended", "Suspensão")),
         html! { main.single { (suspended(lang, &shown)) } },
     )
+}
+
+fn withheld_page(lang: Language, why: Withheld) -> Html {
+    let (_, text) = withheld_words(lang, why);
+    say(lang, lang.pick("Not available", "Não disponível"), text)
 }
 
 fn page(lang: Language, status: StatusCode) -> Html {
@@ -166,6 +179,10 @@ fn page(lang: Language, status: StatusCode) -> Html {
             ),
         ),
     };
+    say(lang, title, text)
+}
+
+fn say(lang: Language, title: &str, text: &str) -> Html {
     let text = html! {
         (text) " " a href="/" { (lang.pick("Go to the start page", "Ir para o início")) }
     };

@@ -7,7 +7,8 @@ use std::collections::BTreeSet;
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode, header};
 use common::{PASSWORD, World, text};
-use feedme::service::attachments::{self, Owner, Upload};
+use feedme::service::attachments::rules::Concern;
+use feedme::service::attachments::{self, Owner, Upload, records};
 use feedme::service::audit::Via;
 use feedme::service::board::boards;
 use feedme::service::board::cards::{self, CardPatch, NewCard};
@@ -330,9 +331,12 @@ fn may_be_shared(text: &str) -> bool {
         "Design system",
         // On the tiles of files.
         "TXT",
+        "HTML",
         // What is known of a reported one.
         "SHA-256",
         "text/plain",
+        "text/html",
+        "image/png",
         // A workspace's columns are its own data.
         "To do",
         "In progress",
@@ -352,6 +356,14 @@ fn may_be_shared(text: &str) -> bool {
         "system",
         "test",
     ];
+    // Why files are refused, as the settings call it, beside the words.
+    if text == "type_not_allowed" || Concern::of_code(text).is_some() {
+        return true;
+    }
+    // A size in a report, which is the same unless it has a point.
+    if text.ends_with(" bytes)") {
+        return true;
+    }
     // The end of a sentence with a version, and the durations.
     let short = text.chars().filter(|c| c.is_alphabetic()).count() <= 2;
     let duration = text
@@ -463,10 +475,19 @@ fn furnish(w: &World) -> Vec<String> {
     let mut png = std::io::Cursor::new(Vec::new());
     photo.write_to(&mut png, image::ImageFormat::Png).unwrap();
     let png = png.into_inner();
+    let attach = |name: &str, bytes: &[u8]| {
+        let upload = Upload::new(name, bytes.to_vec()).unwrap();
+        let owner = Owner::Card(main.clone());
+        attachments::attach(app, root, "zz", &owner, &upload)
+            .unwrap()
+            .file
+            .id
+    };
     for owner in [Owner::Card(base.clone()), Owner::Page(top.clone())] {
         for (name, bytes) in [
             ("zz photo.png", &png[..]),
             ("zz log.txt", &[b'z'; 1_500_000]),
+            ("zz page.html", b"<html>zz"),
         ] {
             let upload = Upload::new(name, bytes.to_vec()).unwrap();
             let file = attachments::attach(app, root, "zz", &owner, &upload)
@@ -571,6 +592,36 @@ fn furnish(w: &World) -> Vec<String> {
             send(root, What::File, Some(&file.id)),
         ]
     };
+    // A file with every mark there is, one of each that is withheld, and what the admins are told of files.
+    let files = attachments::list(app, root, "zz", None, &Default::default())
+        .unwrap()
+        .items;
+    let id = |n: usize| files[n].file.id.clone();
+    let codes: Vec<&str> = Concern::ALL.into_iter().map(Concern::code).collect();
+    let set = |id: &str, column: &str, value: &str| {
+        let sql = format!("UPDATE attachments SET {column} = ?2 WHERE id = ?1");
+        w.raw().execute(&sql, [id, value]).unwrap();
+    };
+    set(&id(0), "marks", &json!(codes).to_string());
+    set(&id(1), "scan", "infected");
+    for code in codes.iter().chain(&["type_not_allowed"]) {
+        let sql = "INSERT INTO file_refusals VALUES (unixepoch() / 86400, ?1, 3)";
+        w.raw().execute(sql, [code]).unwrap();
+    }
+    let gone = attach("zz gone.html", b"<html>");
+    records::remove(app, root, Via::Cli, &gone, "zz gone").unwrap();
+    for file in &files {
+        paths.push(format!("/w/zz/files/{}/about", file.file.id));
+    }
+    for query in [
+        String::new(),
+        "?missing=true".into(),
+        "?removed=1".into(),
+        "?removed=2".into(),
+        format!("/{}", id(0)),
+    ] {
+        paths.push(format!("/admin/files{query}"));
+    }
     for reference in &reported {
         paths.push(format!("/admin/reports/{reference}"));
     }

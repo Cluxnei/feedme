@@ -309,10 +309,13 @@ pub(super) fn render_body(
     let base = files::files_url(ws);
     let file = |id: &str| {
         mentioned.get(id).map(|file| FileLink {
-            href: format!("{base}{}", file.id),
+            href: files::file_href(ws, file),
             name: file.name.clone(),
             size: file_size(lang, file.size),
-            image: file.width.zip(file.height),
+            image: file
+                .width
+                .zip(file.height)
+                .filter(|_| file.withheld.is_none()),
         })
     };
     Ok(markdown_of_workspace(lang, body, page, &base, file))
