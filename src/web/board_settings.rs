@@ -88,7 +88,7 @@ struct After {
     /// The column that was just moved, and the button that did it.
     earlier: Option<String>,
     later: Option<String>,
-    /// The column that was just created or renamed.
+    /// The column that was just created or renamed, or the one beside a column that was deleted.
     named: Option<String>,
 }
 
@@ -162,7 +162,15 @@ async fn change(
                     next.1 = format!("?later={column}");
                 }
                 Change::DeleteColumn { column } => {
+                    let columns = boards::get(app, &actor, &slug, Some(&board))?.columns;
+                    let beside = match neighbour(&columns, &column, 1)? {
+                        None => neighbour(&columns, &column, -1)?,
+                        next => next,
+                    };
                     boards::delete_column(app, &actor, &slug, &board, &column)?;
+                    if let Some(beside) = beside {
+                        next.1 = format!("?named={beside}");
+                    }
                 }
             }
             Ok(next)
