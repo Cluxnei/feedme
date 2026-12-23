@@ -156,11 +156,6 @@ below does. Run one server per data directory: throttling and live updates live 
 The data is `platform.db` and a file for each workspace in `workspaces/`, in one directory: that of `FEEDME_DB`, `/data` in
 the image ([what is in which](architecture.md#where-the-data-is)).
 
-The first start of 1.3 also indexes all texts again for the search, in the background: seconds for thousands of cards.
-Until it is done, what was written before is found as in 1.2. The database file grows by about a third meanwhile, and
-that room is used again by what is written later. The conversion to 2.0.0 ([below](#from-1x-to-2)) indexes every text
-itself, before the server listens.
-
 ### Backing up by hand
 
 Without the deploy below, back up the databases first and then the directory `files` beside them:
@@ -204,7 +199,7 @@ there is nothing to run and nothing changes for people and agents, whose address
 2. **See that there is room**: three times the size of `feedme.db` free where it is. Otherwise 2.0.0 does not start, and says
    how much it wants.
 3. **Stop 1.x and start 2.0.0.** It does not convert a database that something else has open. A large one takes a while,
-   some seconds for each 100 MB, and the server listens only afterwards.
+   some seconds for each 100 MB, and the server listens only afterwards. It also makes the new search index of all texts.
 4. **Look**: `feedme admin status` opens every workspace.
 
 `feedme.db` is then `feedme.v1.db`, as 1.x left it, and a text file has its name. If the conversion is refused or killed, nothing has
@@ -217,10 +212,11 @@ changed: 1.x still starts, and 2.0.0 starts over. What it says:
 | *needs … MB free* | On the volume of the database |
 | *the rows of … are not the same* | It was going to lose something, and stopped. Please [report it](https://github.com/Cluxnei/feedme/issues) |
 
-**The way back** to 1.x keeps what was written since. Stop the server, then:
+**The way back** to 1.x keeps what was written since. It is to 1.2.0, the last one, whichever 1.x was there before. Stop the
+server, then:
 
 ```sh
-feedme admin split undo          # with 2.x, and then start 1.x
+feedme admin split undo          # with 2.x, and then start 1.2.0
 ```
 
 It writes one database of 1.x as `feedme.db`, compares every row again, and moves what 2.x had to `undone/`. If it is cut short, run it

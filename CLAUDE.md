@@ -120,8 +120,8 @@ title=(say!(lang, board::went_silent, name = agent))              // text: a Str
 - A debug build also has two languages made of the English: `en-XA`, longer and with accents, and `ar-XB`, from right to
   left. What is not between ⟦ and ⟧ there is in no file. `tests/languages.rs` renders every page in both, and fails on that,
   and on a text that is the same in English and Portuguese. A new page goes in its list, a new event in its table of sentences.
-- Column names are data, in the language of the workspace (`default_columns` in the migrations): any of the UI's, in the
-  words that its file has for the states. When those change, so does the view, in a new migration (`tests/board.rs`).
+- Column names are data, in the language of the workspace (`service/board/defaults.rs`): any of the UI's, in the
+  words that its file has for the states. When those change, so do they there (`tests/board.rs`).
   The reader's language never changes them.
 
 ## Adding a module
