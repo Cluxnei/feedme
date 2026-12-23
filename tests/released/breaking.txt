@@ -1,0 +1,3 @@
+# What today's code no longer does for a client of the last release, on purpose. The test in tests/released.rs prints
+# the lines to put here. Each has the reason above it, and is in the changelog as a breaking change.
+# When the next release is recorded this list starts again, empty.

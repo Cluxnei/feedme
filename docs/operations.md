@@ -69,7 +69,8 @@ below does. Run one server per database: throttling and live updates live in its
 
 Without the deploy below, back up the database first and then the directory `files` beside it. For the database,
 use `sqlite3 feedme.db ".backup copy.db"`, never by copying the file
-while the server runs.
+while the server runs. If `cp` says that a file in `files` is not there any more, it was an upload on its way, and the
+backup is whole.
 
 ## Releasing
 
@@ -90,6 +91,10 @@ approve it ([below](#who-can-release)).
 5. Once the release is out, a pull request that makes the READMEs name it opens by itself. What else they say about
    the new version goes in that one. **Until then they stay on the version before**: they are read on `main`, and
    their quickstart must name an image that exists. By hand, it is `scripts/set-readme-version.sh 1.2.3`.
+6. Record what it makes and answers, for the tests of upgrades: its checksum goes in `scripts/record-release.py`, and
+   what `scripts/record-release.py v1.2.3` writes is committed, with its name in `.guard-exceptions` once you have
+   looked inside, as the script says. `tests/released/breaking.txt` starts again, empty. The next release's checks fail
+   without it.
 
 The [MCP Registry](https://registry.modelcontextprotocol.io) is told by hand, once a release's image is out: run
 [*MCP Registry*](../.github/workflows/mcp-registry.yml) with its version (`gh workflow run mcp-registry.yml -f

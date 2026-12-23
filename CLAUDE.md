@@ -155,6 +155,8 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - The product's name in the UI is `ui::PRODUCT`; do not write it out.
 - `assets/brand/` and `docs/brand.md` belong to the brand work. The app takes the favicon and the symbol's
   outlines (`ui::brand`) from there at build time.
+- An API field, status or MCP parameter of the last release stays (`tests/released.rs`). One that has to go is declared
+  in `tests/released/breaking.txt`, and the pull request's title has a `!`.
 - Pages linked to cards (`service/board/pages.rs`) are the card's events, never the page's.
 - A report never has a file's bytes, nor a way to them: name, type, size and hash (`reports::FileFacts`).
 - No call to `app.store()` inside `app.read` or `app.write`: it may be a network away. The object goes in before its

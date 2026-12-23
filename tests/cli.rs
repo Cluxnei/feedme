@@ -9,12 +9,12 @@ mod unix;
 mod windows;
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use common::World;
+use common::{World, serve_file};
 use feedme::service::Role;
 use serde_json::{Value, json};
 #[cfg(unix)]
@@ -39,23 +39,6 @@ impl Drop for Server {
 
 fn serve(w: &World, address: &str) -> (Child, String) {
     serve_file(&w.dir.path().join("test.db"), address)
-}
-
-fn serve_file(database: &Path, address: &str) -> (Child, String) {
-    let mut child = Command::new(FEEDME)
-        .args(["serve", "--listen", address, "--db"])
-        .arg(database)
-        .env("RUST_LOG", "info")
-        .env("NO_COLOR", "1")
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-    let line = lines.next().unwrap().unwrap();
-    let (_, address) = line.split_once("http://").expect("where it listens");
-    let address = address.trim().to_owned();
-    std::thread::spawn(move || lines.for_each(drop));
-    (child, address)
 }
 
 impl Server {
