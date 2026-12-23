@@ -178,7 +178,8 @@ pub fn restore(
                 restored_from: Some(number),
             };
             let version = page.version + 1;
-            save(tx, &access, &page.id, version, &draft)?;
+            let names = (&*page.id, &*page.slug);
+            save(tx, &access, names, version, &page.body, &draft)?;
             let payload = json!({
                 "title": draft.title, "slug": page.slug, "version": version,
                 "restored_from": number, "summary": draft.summary,

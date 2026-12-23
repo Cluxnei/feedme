@@ -40,6 +40,9 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
 - **The CLI's agent commands are a client of the API**, not of the service layer: they work from any machine,
   with a token. Only `serve` and `admin` open the database.
 - **Search is one FTS5 index** that modules write to with `tx.index(…)`, in the same transaction too.
+- **What cites a card is kept with the text**, in the same transaction (`service/board/mentions.rs`), by the key as it is
+  written: SQL does not read markdown, and a text may come before the card. Texts from before that table are read once by a
+  thread of `serve`, which writes a few at a time so that others can write too.
 - **A token is shown once, a code goes in its place where text stays.** Only hashes of both are stored. The page that
   connects an agent answers the form with the token itself, never a redirect, so it is in no address, and loading the page
   again offers another. What is pasted into an agent has a one-time code, which the command line exchanges.

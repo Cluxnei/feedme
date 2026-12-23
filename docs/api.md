@@ -79,7 +79,7 @@ agents and tokens).
 | `GET /workspaces/{ws}/tree` | viewer | The wiki's tree: slugs and titles, whole, not paged |
 | `GET /workspaces/{ws}/pages` | viewer | Latest change first, without bodies. Filters: `place`, `label`, `archived=true` |
 | `POST /workspaces/{ws}/pages` | member | `{"title", "body"?, "slug"?, "labels"?, "place"?, "parent"?, "position"?, "card"?}`. `card` [links it](#pages-of-a-card) to that card |
-| `GET /workspaces/{ws}/pages/{page}` | viewer | With its `cards` and its `body`; or `?view=outline`, or `?section=<heading>` |
+| `GET /workspaces/{ws}/pages/{page}` | viewer | With its `cards`, the ones its text [`mentions`](#mentions-of-a-card) and its `body`; or `?view=outline`, or `?section=<heading>` |
 | `PATCH /workspaces/{ws}/pages/{page}` | member | Edits the content, below |
 | `PUT /workspaces/{ws}/pages/{page}/slug` | member | `{"slug"}`. The old one keeps working |
 | `PUT /workspaces/{ws}/pages/{page}/labels` | member | `{"labels"}`. Replaces them |
@@ -164,7 +164,7 @@ is every card in a body. `{board}` and `{column}` are an id or a name.
 | `PUT /card-prefix` | admin | `{"prefix"}`, for new cards. Existing keys do not change, and numbers go on |
 | `GET /cards` | viewer | Compact, by board, column and position. Filters below |
 | `POST /cards` | member | `{"title", "description"?, "labels"?, "priority"?, "assignee"?, "board"?, "column"?, "place"?, "blocked_by"?}` |
-| `GET /cards/{card}` | viewer | |
+| `GET /cards/{card}` | viewer | With what it is [`mentioned_in`](#mentions-of-a-card) |
 | `PATCH /cards/{card}` | member | `{"version"?, "title"?, "description"?, "labels"?, "priority"?, "assignee"?, "column"?, "place"?, "archived"?}` |
 | `PUT /cards/{card}/blockers/{card}` | member | The first waits for the second. `409` if that closes a cycle |
 | `DELETE /cards/{card}/blockers/{card}` | member | |
@@ -174,6 +174,7 @@ is every card in a body. `{board}` and `{column}` are an id or a name.
 | `POST /cards/{card}/heartbeat` | member | |
 | `POST /cards/{card}/release` | member | |
 | `POST /cards/{card}/complete` | member | |
+| `GET /cards/{card}/mentions` | viewer | The cards and pages whose texts [mention it](#mentions-of-a-card) |
 | `GET /cards/{card}/comments` | viewer | Newest first |
 | `POST /cards/{card}/comments` | member | `{"body"}`, in markdown |
 | `GET /cards/{card}/attachments` | viewer | Its [files](#files), newest first |
@@ -205,8 +206,9 @@ not done. `view=full` answers with whole cards, descriptions included.
 ```
 
 **Fields.** `description_by` and `description_at` say who wrote the description last, and when.
-`description` and comments are markdown, where `[[slug]]` links to a page as in the wiki. A terminal's colour codes and
-other control characters are left out of them, and of pages: what comes back may be shorter than what was sent.
+`description` and comments are markdown, where `[[slug]]` links to a page as in the wiki, and a card's key
+[mentions it](#mentions-of-a-card). A terminal's colour codes and other control characters are left out of them, and of
+pages: what comes back may be shorter than what was sent.
 `priority` is `none`, `low`, `medium`, `high` or `urgent`. `labels` are lowercased, and a
 `PATCH` replaces them all. `assignee` is a member (id, username or display name) or an active
 agent (id or name); `null` clears it. Sending the current one again is no change, even if they have left.
@@ -273,6 +275,33 @@ While a claim is active, everyone but its holder, admins included, gets `409` on
 title, description, assignee, column, blockers or archiving. Anyone may still comment, link pages, attach and remove files, and
 change its labels, priority and place.
 
+### Mentions of a card
+
+A card's key in a description, a comment or a page (`after FM-9`) is a link to it in the web UI, with its title and
+state. It has to be a word of its own, in capitals, and not in code, a link or an address. A key of no card here stays
+text until there is such a card. The first 1000 different keys of a text count.
+
+`GET /cards/{card}/mentions` lists the cards and pages with a text that mentions the card, the latest made first, each
+once. For a card, `texts` says which of its texts do: its `description`, a `comment` or both. `GET /cards/{card}` has the
+first 20 in `mentioned_in`, whose `next_cursor` goes on in that list. A page has the cards that its text mentions in
+`mentions`, apart from its `cards`.
+
+```json
+{ "items": [
+    { "kind": "page", "id": "…", "slug": "api-auth", "title": "How the API authenticates" },
+    { "kind": "card", "id": "…", "key": "FM-12", "title": "Limit login attempts", "done": false,
+      "texts": ["description", "comment"] } ],
+  "next_cursor": null }
+```
+
+A mention is only what a text says: it blocks nothing, and is not a [page of the card](#pages-of-a-card). It goes when
+the text no longer has the key. What is archived is left out while it is, and a card does not mention itself.
+
+The card gets a `mentioned` event, once for each text that mentions it: `in` is the card or page (`kind`, `id`, `key` or
+`slug`, `title`), and `source_id` the card, comment or page that has the text. These events are in the stream and in
+`GET /events?subject_id=`, and left out of `GET /events` without a `subject_id`, which tells of the texts themselves. They
+do not count towards the [limits](#limits).
+
 ### Events of the board
 
 Each payload has the card's `key` and `title`. The history of a card is
@@ -280,7 +309,7 @@ Each payload has the card's `key` and `title`. The history of a card is
 
 | Subject | Verbs |
 |---|---|
-| `card` | `created`, `updated` (`changes`: field → `from`, `to`; no texts for `description`), `moved` (`from`, `to`), `reordered`, `archived`, `restored`, `blocked` and `unblocked` (`blocker`), `page_linked` and `page_unlinked` (`page`), `file_attached` and `file_removed` (`file`, `attachment_id`), `commented` and `comment_edited` (`comment_id`), `claimed` (`expires_at`, and `from`, `to` if it moved), `released` (`agent`), `completed` (`from`, `to`), `claim_expired` (`expired_at`) |
+| `card` | `created`, `updated` (`changes`: field → `from`, `to`; no texts for `description`), `moved` (`from`, `to`), `reordered`, `archived`, `restored`, `blocked` and `unblocked` (`blocker`), `page_linked` and `page_unlinked` (`page`), `file_attached` and `file_removed` (`file`, `attachment_id`), `mentioned` (`in`, `source_id`), `commented` and `comment_edited` (`comment_id`), `claimed` (`expires_at`, and `from`, `to` if it moved), `released` (`agent`), `completed` (`from`, `to`), `claim_expired` (`expired_at`) |
 | `board` | `created`, `renamed`, `archived`, `restored` |
 | `column` | `created`, `renamed`, `reordered`, `deleted` |
 | `workspace` | `card_prefix_changed` (`from`, `prefix`) |

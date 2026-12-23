@@ -15,6 +15,7 @@ pub mod boards;
 pub mod cards;
 pub mod claims;
 pub mod comments;
+pub mod mentions;
 pub mod pages;
 
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};

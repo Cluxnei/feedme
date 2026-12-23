@@ -8,7 +8,7 @@ use tracing_subscriber::EnvFilter;
 use crate::operation::{self, Operation};
 use crate::os::Stops;
 use crate::service::attachments::cleaning;
-use crate::service::board::claims;
+use crate::service::board::{claims, mentions};
 use crate::service::overview;
 use crate::service::reports;
 use crate::service::usage::{self, Limits};
@@ -114,6 +114,16 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
     tokio::spawn(clean_files(app.clone()));
     tokio::spawn(keep_usage(app.clone()));
     tokio::spawn(keep_overview(app.clone()));
+    // Its own thread, which a server that stops does not wait for.
+    let old_texts = app.clone();
+    std::thread::spawn(move || {
+        let read = || mentions::catch_up(&old_texts);
+        if let Err(error) = operation::during(job("mentions in older texts"), read) {
+            tracing::warn!(
+                "cannot find the cards that older texts mention, until the next start: {error}"
+            );
+        }
+    });
     let counted = app.clone();
     let mut stops = Stops::listen()?;
     let service = http::router(app.clone()).into_make_service_with_connect_info::<SocketAddr>();
