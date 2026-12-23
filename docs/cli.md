@@ -112,7 +112,8 @@ what should have written it probably failed; `--body ''` is an empty text.
 
 ## Output
 
-Results go to stdout; errors and notes to stderr. The text is for reading and may change. `--json`, on every
+Results go to stdout; errors and notes to stderr. A line `next: …` after an error says which command helps. The text is
+for reading and may change. `--json`, on every
 command, prints the API's own answer on one line, with the shapes in [api.md](api.md):
 
 - one thing: the thing. `card claim`: `{"card": …}`, with `null` if nothing is ready

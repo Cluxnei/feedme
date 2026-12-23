@@ -1,0 +1,17 @@
+{
+  "name": "feedme",
+  "owner": { "name": "Cluxnei", "url": "https://github.com/Cluxnei" },
+  "description": "Skills for working with a feedme server, a board and wiki that coding agents write and people follow",
+  "plugins": [
+    {
+      "name": "feedme",
+      "source": "./skills",
+      "skills": ["./"],
+      "strict": false,
+      "description": "Connect to a feedme server, plan work as cards, work from them, and keep the wiki up to date",
+      "homepage": "https://feedme.cluxnei.dev/skills/",
+      "repository": "https://github.com/Cluxnei/feedme",
+      "license": "MIT"
+    }
+  ]
+}

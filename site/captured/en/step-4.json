@@ -1,7 +1,7 @@
 [
  {
   "command": "feedme card comment HOM-4 --body 'Done: 5 tries per user and address, 30 per address. The numbers are in [[login-limits]].'",
-  "output": "commented on HOM-4 (01a29d98-a71c-7724-81cd-5e9bdc087578)\n"
+  "output": "commented on HOM-4 (01a2a006-0c13-72b2-8c21-0dbb8842909e)\n"
  },
  {
   "command": "feedme card done HOM-4",

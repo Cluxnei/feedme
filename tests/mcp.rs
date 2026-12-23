@@ -606,7 +606,10 @@ async fn pages_are_linked_to_cards() {
     bot.ok("create_page", spec).await;
 
     let link = json!({ "card": "CAS-1", "link_page": "spec" });
-    bot.ok("update_card", link.clone()).await;
+    has(
+        &bot.ok("update_card", link.clone()).await,
+        &["CAS-1", "\nlinked page: spec"],
+    );
     bot.ok("organize_page", json!({ "page": "spec", "archived": true }))
         .await;
     let listed = ["pages:\n  report — Report\n  spec (archived) — Spec\n"];
@@ -1513,7 +1516,9 @@ async fn members_organize_boards_and_columns() {
         &organize(new.clone()).await,
         &["Board: A fazer (todo) 0 | Em andamento (doing) 0 | QA (doing) 0 | Feito (done) 0"],
     );
-    refused(new, &["column with this name", "another name"]).await;
+    refused(new, &["column with this name", "use that column"]).await;
+    let misnamed = json!({ "action": "create_column", "column": "QA", "kind": "doing" });
+    refused(misnamed, &["nothing was changed. create_column takes name"]).await;
     has(
         &organize(
             json!({ "action": "move_column", "column": "QA", "place": "before Em andamento" }),

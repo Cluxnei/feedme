@@ -603,6 +603,7 @@ dependencies = [
  "serde_urlencoded",
  "sha2",
  "similar",
+ "syn 3.0.10",
  "tempfile",
  "thiserror",
  "time",

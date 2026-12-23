@@ -256,7 +256,9 @@ pub fn advise(tool: &str, error: &Error) -> String {
                 "choose another name, or bring an archived one back with organize_board \
                  action=restore_board"
             }
-            Refusal::ColumnNameTaken => "choose another name; overview lists the columns",
+            Refusal::ColumnNameTaken => {
+                "use that column, or choose another name; overview lists the columns"
+            }
             Refusal::ColumnHasCards { .. } => {
                 "list_cards with `column`, and again with archived=true, finds them; update_card \
                  with `column` moves each"
@@ -277,6 +279,10 @@ pub fn advise(tool: &str, error: &Error) -> String {
         {
             "organize_page archived=false brings it back"
         }
+        Error::Invalid {
+            field: "lease_seconds",
+            ..
+        } => "leave it out for 15 min; update_claim action=heartbeat renews it while you work",
         Error::Invalid {
             field: "section", ..
         } => "read_page with outline=true lists the headings",
@@ -726,6 +732,12 @@ fn update_card(call: &Call, args: UpdateCard) -> Result<String> {
         args.unlink_page,
     );
     let key = args.card.as_str();
+    // The card's line has no pages, so what happened to one is said.
+    let page = match (&links.2, &links.3) {
+        (Some(page), None) => format!("\nlinked page: {page}"),
+        (None, Some(page)) => format!("\nunlinked page: {page}"),
+        _ => String::new(),
+    };
     let card = match links {
         (None, None, None, None) if patches => cards::update(app, actor, ws, key, patch)?,
         (Some(blocker), None, None, None) if !patches => {
@@ -744,7 +756,7 @@ fn update_card(call: &Call, args: UpdateCard) -> Result<String> {
             ));
         }
     };
-    Ok(text::card_changed(&card))
+    Ok(text::card_changed(&card) + &page)
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -1229,7 +1241,7 @@ fn organize_page(call: &Call, args: OrganizePage) -> Result<String> {
     Ok(text::page(&page))
 }
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum BoardAction {
     CreateBoard,
@@ -1314,11 +1326,19 @@ fn organize_board(call: &Call, args: OrganizeBoard) -> Result<String> {
             board
         }
         _ => {
-            return Err(bad(
-                "nothing was changed. create_board takes name; rename_board board, name; \
-                 archive_board and restore_board board; create_column name, kind, place?; \
-                 rename_column column, name; move_column column, place; delete_column column",
-            ));
+            let takes = match args.action {
+                BoardAction::CreateBoard => "create_board takes name",
+                BoardAction::RenameBoard => "rename_board takes board, name",
+                BoardAction::ArchiveBoard => "archive_board takes board",
+                BoardAction::RestoreBoard => "restore_board takes board",
+                BoardAction::CreateColumn => "create_column takes name, kind, place?, board?",
+                BoardAction::RenameColumn => "rename_column takes column, name, board?",
+                BoardAction::MoveColumn => "move_column takes column, place, board?",
+                BoardAction::DeleteColumn => "delete_column takes column, board?",
+            };
+            return Err(bad(&format!(
+                "nothing was changed. {takes}, and nothing else"
+            )));
         }
     };
     Ok(text::board(&boards::get(app, actor, ws, Some(&board))?))

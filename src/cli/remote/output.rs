@@ -86,6 +86,9 @@ impl Output {
                 eprintln!("{}", json!({ "error": error }));
             } else {
                 eprintln!("error: {}", printable(failure.message()));
+                if let Some(next) = failure.next() {
+                    eprintln!("next: {next}");
+                }
             }
         }
     }
