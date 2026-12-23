@@ -96,10 +96,28 @@ pub fn delete_due(app: &App, now: bool) -> Result<usize> {
     for workspace in workspaces {
         // What is wrong with one does not keep the others' files.
         if let Err(error) = delete_due_in(app, &workspace, now, &mut deleted) {
-            failed = Some(error);
+            failed = Some((workspace, error));
         }
     }
-    failed.map_or(Ok(deleted), Err)
+    match failed {
+        None => Ok(deleted),
+        Some((workspace, error)) => {
+            let done =
+                format!("{deleted} files were deleted, and not all of the workspace {workspace}");
+            Err(left_out(&done, error))
+        }
+    }
+}
+
+/// What was done, in an error about one workspace whose file does not open: the others are done by then.
+fn left_out(done: &str, error: Error) -> Error {
+    match error {
+        Error::WorkspaceUnavailable(cause) => {
+            Error::WorkspaceUnavailable(cause.context(done.to_owned()))
+        }
+        Error::Internal(cause) => Error::Internal(cause.context(done.to_owned())),
+        other => other,
+    }
 }
 
 fn delete_due_in(app: &App, workspace: &str, now: bool, deleted: &mut usize) -> Result<()> {
@@ -236,7 +254,7 @@ pub struct Copied {
 /// kept included, and reads each back to check it. One that was attached before there were checks is looked
 /// at on the way, and marked: it is read anyway. What is there already is checked and not copied
 /// again, so it can be stopped and run again, and run once more after feedme is stopped, for what
-/// came meanwhile. Deletes nothing.
+/// came meanwhile. Deletes nothing. If the file of a workspace does not open, it says so after the others are done.
 pub fn copy(
     app: &App,
     from: &dyn Store,
@@ -244,10 +262,19 @@ pub fn copy(
     mut progress: impl FnMut(&Copied),
 ) -> Result<Copied> {
     let mut done = Copied::default();
+    let mut failed = None;
     for workspace in upkeep::active(app)? {
-        copy_of(app, &workspace, (from, to), &mut done, &mut progress)?;
+        match copy_of(app, &workspace, (from, to), &mut done, &mut progress) {
+            Err(error @ Error::WorkspaceUnavailable(_)) => {
+                let others = format!(
+                    "the files of the others are copied, and not those of the workspace {workspace}"
+                );
+                failed = Some(left_out(&others, error));
+            }
+            copied => copied?,
+        }
     }
-    Ok(done)
+    failed.map_or(Ok(done), Err)
 }
 
 fn copy_of(

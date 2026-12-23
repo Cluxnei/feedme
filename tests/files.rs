@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
 use common::World;
+use feedme::service::attachments::cleaning;
 use feedme::service::audit::Via;
 use feedme::service::auth::{self, Credential};
 use feedme::service::board::cards::{self, NewCard};
@@ -144,6 +145,24 @@ async fn a_damaged_file_is_its_workspace_s_trouble_alone() {
     let status = upkeep::status(&w.app).unwrap();
     assert_eq!(status.closed.len(), 1);
     assert_eq!(status.closed[0].0, "casa");
+    // What is asked for all of them is done for the others, and says which was left out.
+    let away = feedme::store::StorageConfig::Directory(w.dir.path().join("copied"));
+    let copied = cleaning::copy(&w.app, w.app.store(), &*away.open().unwrap(), |_| {});
+    for (left, said) in [
+        (
+            cleaning::delete_due(&w.app, true).map(drop),
+            "0 files were deleted, and not all of",
+        ),
+        (
+            copied.map(drop),
+            "the files of the others are copied, and not",
+        ),
+    ] {
+        let Err(Error::WorkspaceUnavailable(why)) = left else {
+            panic!("{left:?}");
+        };
+        assert!(why.to_string().contains(said), "{why:?}");
+    }
     let made = backup::make(&w.app, &w.dir.path().join("another")).unwrap();
     assert_eq!((made.files.len(), made.failed.len()), (2, 1));
 

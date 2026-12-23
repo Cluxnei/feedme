@@ -497,7 +497,8 @@ succeeds 'files: 1 new' ctl backup
 succeeds 'files: 0 new' ctl backup
 backup=$(host 'ls backups/daily-* | tail -n 1')
 agent attachment remove "$one" >/dev/null
-feedme admin delete-removed-files >/dev/null
+# The damaged workspace is told of, and the files of the others are deleted.
+refuses 'files were deleted, and not all of the workspace' feedme admin delete-removed-files
 [ -z "$(in_volume find /data/files -name "$one")" ] || fail "the file is still in the volume"
 # It leaves the copy later than the volume, and comes back with a database that knows it.
 succeeds 'files: 0 new' ctl backup
