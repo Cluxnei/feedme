@@ -130,13 +130,13 @@ pub fn ways(lang: Language, access: &Access) -> Html {
         ),
     ];
     let mcp = html! {
-        p.hint { strong { (say!(lang, connect::do_this_yourself_do_not)) } " " (say!(lang, connect::has_token_which_would_stay)) }
+        p.hint { strong { (say!(lang, connect::do_this_yourself_do_not)) } " " (say!(lang, connect::has_token_which_would_stay)) " " (say!(lang, connect::code_first_ends_this_token)) }
         (choice("client", say!(lang, connect::your_agent), &clients))
     };
     let paste = html! {
         p { (say!(lang, connect::paste_this_into_your_agents)) }
         (copyable(lang, say!(lang, connect::instructions), &instructions(lang, access)))
-        p.hint { (say!(lang, connect::has_code_instead_token_code)) }
+        p.hint { (say!(lang, connect::has_code_instead_token_code)) " " (say!(lang, connect::using_it_ends_unused_token)) }
     };
     html! {
         @if access.exposed {

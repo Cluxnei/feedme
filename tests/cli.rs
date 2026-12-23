@@ -270,7 +270,7 @@ fn login_checks_and_keeps_the_token() {
     };
     let file = os::config_file(&cli.home);
 
-    cli.run(&["whoami"]).exits(2).says("feedme login");
+    cli.run(&["whoami"]).exits(6).says("feedme login");
     cli.pipe(&["login"], &token).exits(2).says("--url");
     cli.pipe(&["login", "--url", &url], "fdm_wrong\n").exits(6);
     assert!(!file.exists(), "a token that does not work is not kept");
@@ -555,6 +555,64 @@ fn cards_from_creation_to_the_archive() {
     cli.ok(&["card", "unarchive", key]);
     let hits = cli.json(&["search", "limit", "--kind", "card"]);
     assert_eq!(hits["items"][0]["title"], format!("{key} Limit"));
+}
+
+#[test]
+fn search_shows_what_the_page_commands_take() {
+    let s = Server::new();
+    let cli = s.member();
+    cli.ok(&[
+        "page",
+        "create",
+        "How we deploy",
+        "--slug",
+        "deploys",
+        "--body",
+        "Carefully",
+    ]);
+    cli.card("Carefully");
+    let hits = cli.json(&["search", "carefully"]);
+    let slugs: Vec<_> = hits["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|hit| (hit["kind"].as_str().unwrap(), hit["slug"].clone()))
+        .collect();
+    assert!(
+        slugs.contains(&("page", json!("deploys"))) && slugs.contains(&("card", Value::Null)),
+        "{slugs:?}"
+    );
+    let found = cli.ok(&["search", "carefully", "--kind", "page"]);
+    assert!(
+        found.starts_with("page: How we deploy (deploys)\n"),
+        "{found}"
+    );
+}
+
+#[test]
+fn without_configuration_every_command_says_to_log_in() {
+    let s = Server::new();
+    let nobody = Cli {
+        url: None,
+        token: None,
+        home: s.member().home,
+    };
+    for args in [
+        &["whoami"][..],
+        &["limits"],
+        &["workspace", "show"],
+        &["card", "list"],
+        &["card", "work", "--next", "--", "true"],
+        &["page", "show", "x"],
+        &["search", "x"],
+        &["activity"],
+        &["mcp"],
+    ] {
+        nobody.run(args).exits(6).says("feedme login");
+    }
+    let refused = nobody.run(&["whoami", "--json"]).exits(6);
+    let error: Value = serde_json::from_str(&refused.err).unwrap();
+    assert_eq!(error["error"]["code"], "no_token");
 }
 
 #[test]
@@ -1060,6 +1118,10 @@ fn claiming_from_ready_to_done() {
     other.ok(&["card", "release", &low]);
     assert!(cli.ok(&["card", "done", high]).contains("[Feito]"));
     cli.run(&["card", "claim", high]).exits(4).says("is done");
+    for again in ["done", "heartbeat"] {
+        let refused = cli.run(&["card", again, high]).exits(4).says("is done");
+        assert!(!refused.err.contains("card claim"), "{}", refused.err);
+    }
     cli.run(&["card", "claim"]).exits(2);
     cli.run(&["card", "claim", high, "--wait"]).exits(2);
 }

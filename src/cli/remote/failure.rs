@@ -114,6 +114,9 @@ impl Failure {
             CONFLICT if message.starts_with("you have no claim on ") => {
                 "`feedme card claim CARD` takes it, if nobody else has it"
             }
+            CONFLICT if message.ends_with(" is done") => {
+                "nothing, unless there is more to do: `feedme card move CARD COLUMN` opens it again"
+            }
             // An edit of a card that somebody holds says what to do by itself.
             CONFLICT
                 if message.contains(" is blocked by ")

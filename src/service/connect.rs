@@ -6,7 +6,7 @@ use super::agents::{self, Agent};
 use super::codes::{self, Code};
 use super::members::{self, Member};
 use super::suspensions::{self, Refusal};
-use super::tokens::{self, CreatedToken, Token};
+use super::tokens::{self, CreatedToken, Ended, Token};
 use super::workspaces::{self, Workspace};
 use crate::db::WriteTx;
 use crate::page::PageRequest;
@@ -56,12 +56,16 @@ pub fn begin(app: &App, actor: &Actor, slug: &str, start: &Start) -> Result<Setu
                 suspensions::refuse_connecting(tx, &access, &agent)?;
                 if let Some(old) = replaces {
                     let old = tokens::find(tx, &agent, old)?;
-                    tokens::end(tx, &access, &agent, &old)?;
+                    let ended = match old.last_used_at {
+                        None => Ended::ByNew,
+                        Some(_) => Ended::Revoked,
+                    };
+                    tokens::end(tx, &access, &agent, &old, ended)?;
                 }
                 agent
             }
         };
-        end_unused(tx, &access, &agent)?;
+        end_unused(tx, &access, &agent, Ended::ByNew)?;
         let token = tokens::insert(tx, &access, &agent, LABEL)?;
         let code = codes::insert(tx, &access, &agent)?;
         // Again: whoever gave it a token may answer for it now.
@@ -70,11 +74,11 @@ pub fn begin(app: &App, actor: &Actor, slug: &str, start: &Start) -> Result<Setu
     })
 }
 
-/// Revokes the tokens that were shown and never used, and the codes given out with them.
-pub(super) fn end_unused(tx: &WriteTx, access: &Access, agent: &Agent) -> Result<()> {
+/// Ends the tokens that were shown and never used, and the codes given out with them.
+pub(super) fn end_unused(tx: &WriteTx, access: &Access, agent: &Agent, ended: Ended) -> Result<()> {
     for token in tokens::working(tx, access, Some(agent))? {
         if token.label == LABEL && token.last_used_at.is_none() {
-            tokens::end(tx, access, agent, &token)?;
+            tokens::end(tx, access, agent, &token, ended)?;
         }
     }
     tx.execute("DELETE FROM agent_codes WHERE agent_id = ?1", [&agent.id])?;

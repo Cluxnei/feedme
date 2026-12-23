@@ -2,12 +2,12 @@
 
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::response::{IntoResponse, Response};
 use axum::{Router, routing::get};
 use maud::{Html, html};
 use serde::Deserialize;
 
-use super::comments::{Back, Posted, why_refused};
+use super::comments::{Back, Posted, posted, why_refused};
 use super::files;
 use super::{Cx, WebResult, activity, board_settings, wiki};
 use crate::page::{Page, PageRequest};
@@ -616,7 +616,7 @@ async fn post_comment(
     let error = match created {
         Ok(created) => {
             let to = format!("{path}#comment-{}", created.id);
-            return Ok(Redirect::to(&to).into_response());
+            return Ok(posted(&app, &cx, &path, &to));
         }
         Err(error) => error,
     };

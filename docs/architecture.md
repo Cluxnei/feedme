@@ -57,8 +57,10 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
 - **A comment being written is never lost.** One that is posted after the session ended goes through the login
   page, inside its form, and comes back in its box, with no script needed (`src/web/comments.rs`). Its images do
   not: they are held only with a session and its token, and the box says to choose them again. For what was
-  not posted yet, `live.js` keeps a draft in the browser's `localStorage`, by person and address; posting
-  or cancelling clears it, so does a newer version of the comment it corrects, and logging out clears all of them. Neither is ever in a URL, a cookie or a log. Over plain HTTP
+  not posted yet, `live.js` keeps a draft in the browser's `localStorage`, by person and address. The answer to
+  one that was posted names it in a cookie of a few minutes, and only that clears it, unless more was written
+  since; cancelling does too, so does a newer version of the comment it corrects, and logging out clears all of them. The text of
+  neither is ever in a URL, a cookie or a log. Over plain HTTP
   browsers do not say which site a form is from, so there only the draft brings the text back.
 - **Live updates do not get in the way of who reads or writes.** A region with a selection, a field in use or
   an open menu waits until that is over, and the box someone writes in keeps its place on the screen.

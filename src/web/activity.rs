@@ -275,12 +275,25 @@ fn describe_admin(lang: Language, ws: &str, event: &Event) -> Option<Html> {
             label = em("label"),
             agent = agent
         ),
-        ("token", "revoked") => say_html!(
-            lang,
-            activity::revoked_token,
-            label = em("label"),
-            agent = agent
-        ),
+        ("token", "revoked") => match event.payload["ended_by"].as_str() {
+            Some("code") => say_html!(
+                lang,
+                activity::connected_with_code_ending_token,
+                label = em("label")
+            ),
+            Some("new") => say_html!(
+                lang,
+                activity::made_new_way_ending_token,
+                agent = agent,
+                label = em("label")
+            ),
+            _ => say_html!(
+                lang,
+                activity::revoked_token,
+                label = em("label"),
+                agent = agent
+            ),
+        },
         _ => return None,
     })
 }
