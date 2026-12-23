@@ -1120,7 +1120,27 @@ async fn people_comment_with_images() {
             .unwrap()
             .contains("sandbox")
     );
+    let etag = got.headers()["etag"].clone();
     assert!(bytes(got).await.len() < photo.len());
+    // A browser that has it is told so without a word from the store.
+    let casa = workspaces::get(&w.app, &w.ana, "casa")
+        .unwrap()
+        .workspace
+        .id;
+    let object = format!("{casa}/{}-thumbnail", large.id);
+    w.app.store().delete(&object).unwrap();
+    let again = Request::get(&thumbnail)
+        .header(header::COOKIE, session(&w, "rui"))
+        .header(header::IF_NONE_MATCH, etag)
+        .body(Body::empty());
+    assert_eq!(
+        w.send(again.unwrap()).await.status(),
+        StatusCode::NOT_MODIFIED
+    );
+    assert_eq!(
+        browse(&w, &ana, &thumbnail).await.status(),
+        StatusCode::NOT_FOUND
+    );
 
     // An image alone is a comment. All of it is refused, or none.
     let alone = [

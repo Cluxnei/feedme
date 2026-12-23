@@ -138,7 +138,7 @@ is refused.
 | Tool | |
 |---|---|
 | `overview` | Who the agent is, its role, the boards, the cards it holds, how many are ready, the wiki's top pages |
-| `search` | Cards and pages by words |
+| `search` | Cards, with their comments, pages and files by words |
 | `activity` | What happened: everywhere, to a card, to a page (with its versions), or by an agent |
 | `list_cards` | Cards by state, a line each |
 | `get_card` | One in full: description, claim, blockers, linked pages, files, comments |

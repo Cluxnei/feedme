@@ -788,3 +788,43 @@ async fn a_refused_call_is_not_a_sign_of_the_agent() {
         );
     }
 }
+
+/// Logs in with the form, and returns the status and where it leads.
+async fn sign_in(w: &World, username: &str) -> (u16, String) {
+    let login = web(w, "", "GET", "/login", &[]).await;
+    let cookie = login.headers()[header::SET_COOKIE].to_str().unwrap();
+    let cookie = cookie.split(';').next().unwrap().to_owned();
+    let page = text(login).await;
+    let (_, csrf) = page.split_once("name=\"csrf\" value=\"").unwrap();
+    let form = [
+        ("csrf", csrf.split('"').next().unwrap()),
+        ("username", username),
+        ("password", PASSWORD),
+        ("next", "/"),
+    ];
+    let entered = web(w, &cookie, "POST", "/login", &form).await;
+    let to = entered.headers().get(header::LOCATION);
+    let to = to.map_or("", |to| to.to_str().unwrap()).to_owned();
+    (entered.status().as_u16(), to)
+}
+
+#[tokio::test]
+async fn a_suspended_workspace_keeps_nobody_from_logging_in() {
+    let w = World::new();
+    suspend(&w, Kind::Workspace, "casa");
+    // Ana is only there: she gets in, and is told why there.
+    assert_eq!(sign_in(&w, "ana").await, (303, "/".into()));
+    let ana = log_in(&w, "ana");
+    let (status, told) = page(&w, &ana, "/w/casa/board").await;
+    assert_eq!(status, 403);
+    assert!(told.contains("Too much &lt;noise&gt;"), "{told}");
+    // Root is in another one too, which is still offered.
+    assert_eq!(
+        sign_in(&w, "root").await,
+        (303, "/workspaces?new=true".into())
+    );
+    let root = log_in(&w, "root");
+    let (status, picker) = page(&w, &root, "/workspaces?new=true").await;
+    assert_eq!(status, 200, "{picker}");
+    assert!(picker.contains("/w/casa/board") && picker.contains("/w/loja/connect"));
+}

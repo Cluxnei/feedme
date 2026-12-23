@@ -571,16 +571,26 @@ pub fn content(
     app.store().get(&key, range).map_err(store_error)
 }
 
-/// The small copy of an image: its type and bytes.
-pub fn thumbnail(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<(String, Vec<u8>)> {
-    let (kind, key) = app.read(|connection| {
+/// The type of the small copy of an image, and where it is.
+fn find_thumbnail(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<(String, String)> {
+    app.read(|connection| {
         let access = Access::require(connection, actor, slug, Role::Viewer)?;
         find(connection, &access, id)?;
         let sql = "SELECT thumbnail FROM attachments WHERE id = ?1";
         let kind: Option<String> = connection.query_row(sql, [id], |row| row.get(0))?;
         let kind = kind.ok_or(Error::NotFound("thumbnail"))?;
         Ok((kind, thumbnail_key(&access.workspace.id, id)))
-    })?;
+    })
+}
+
+/// The type of the small copy of an image, for who may see it. Does not ask the store.
+pub fn thumbnail_type(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<String> {
+    find_thumbnail(app, actor, slug, id).map(|(kind, _)| kind)
+}
+
+/// The small copy of an image: its type and bytes.
+pub fn thumbnail(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<(String, Vec<u8>)> {
+    let (kind, key) = find_thumbnail(app, actor, slug, id)?;
     let bytes = app.store().get(&key, None).map_err(store_error)?;
     Ok((kind, bytes))
 }

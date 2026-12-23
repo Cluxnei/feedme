@@ -71,14 +71,6 @@ async fn show(State(app): State<App>, cx: Cx, Query(which): Query<Which>) -> Web
                 a.action href=(board_settings::path(&cx, &board.id)) { (cx.lang.pick("Settings", "Configurar")) }
             }
         }))
-        @if board.archived_at.is_some() {
-            p.notice {
-                (cx.lang.pick(
-                    "This board is archived. Its cards stay here to be read, and agents are not handed any of them.",
-                    "Este board está arquivado. Os cards continuam aqui para leitura, e nenhum é entregue a agentes.",
-                ))
-            }
-        }
         @if list.len() > 1 {
             nav.tabs aria-label=(cx.lang.pick("Boards", "Boards")) {
                 @for other in &list {
@@ -128,6 +120,15 @@ async fn load_board(app: &App, cx: &Cx, board: Option<String>) -> WebResult<(Boa
         },
     );
     let content = html! {
+        // Here, for the pages that are open as it is archived.
+        @if board.archived_at.is_some() {
+            p.notice {
+                (lang.pick(
+                    "This board is archived. Its cards stay here to be read, and agents are not handed any of them.",
+                    "Este board está arquivado. Os cards continuam aqui para leitura, e nenhum é entregue a agentes.",
+                ))
+            }
+        }
         @if let Some(connected) = connected {
             (first_cards(lang, connected, &cx.path("connect")))
         }
