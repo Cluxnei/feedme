@@ -11,6 +11,7 @@ pub mod board;
 pub mod brand;
 pub mod comment;
 pub mod connect;
+pub mod database;
 pub mod diff;
 pub mod files;
 pub mod form;
@@ -63,6 +64,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         login::samples(lang),
         suspension::samples(lang),
         usage::samples(lang),
+        database::samples(lang),
     ]
     .into_iter()
     .flatten()

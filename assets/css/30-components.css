@@ -113,6 +113,10 @@
 .usage .number { font-variant-numeric: tabular-nums; text-align: right; }
 .usage .unusual { max-width: 260px; color: var(--accent); font-size: 12px; font-weight: 400; }
 .admin.wide { max-width: 960px; }
+.usage code { font-weight: 400; overflow-wrap: anywhere; }
+.usage summary { cursor: pointer; }
+.warnings { padding: 0; list-style: none; }
+.warnings li { margin-bottom: 8px; padding-left: 10px; border-left: 3px solid var(--accent); overflow-wrap: anywhere; }
 
 /* The agents of a workspace: web/agents.rs */
 .agents { max-width: 760px; }

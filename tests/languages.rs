@@ -588,6 +588,7 @@ fn furnish(w: &World) -> Vec<String> {
         "",
         "/log",
         "/log?limit=2",
+        "/database",
         "/usage",
         "/usage?window=week",
         "/usage?window=hour&kind=address",

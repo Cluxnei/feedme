@@ -24,6 +24,12 @@ pub fn private_directory(path: &Path) -> Result<()> {
     DirBuilder::new().recursive(true).mode(0o700).create(path)
 }
 
+/// The bytes that can still be written to the disk that this is on.
+pub fn free_space(path: &Path) -> Result<u64> {
+    let disk = rustix::fs::statvfs(path)?;
+    Ok(disk.f_bavail.saturating_mul(disk.f_frsize))
+}
+
 /// Puts on the disk what was created or renamed in a directory, so that it outlasts a power cut.
 pub fn sync_directory(path: &Path) -> Result<()> {
     File::open(path)?.sync_all()

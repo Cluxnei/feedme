@@ -5,7 +5,7 @@ use clap::Subcommand;
 
 use super::storage::{Backend, Storage};
 use crate::service::attachments::cleaning;
-use crate::service::{Actor, Role, agents, members, tokens, users, workspaces};
+use crate::service::{Actor, Role, agents, database, members, tokens, users, workspaces};
 use crate::{App, Config, Language};
 
 #[derive(clap::Args)]
@@ -121,6 +121,17 @@ enum Command {
         #[arg(long = "as", value_name = "USERNAME")]
         acting: String,
     },
+    /// What the database is doing: what is wrong first, then sizes, waits and the statements that take longest
+    ///
+    /// The server keeps it every five minutes, with what it counted since it started. The sizes are those of now.
+    Database {
+        /// Size the tables and indexes now, which reads the whole file. The server does it once a day, up to 2 GB
+        #[arg(long)]
+        tables: bool,
+        /// As JSON, for a script
+        #[arg(long)]
+        json: bool,
+    },
     #[command(flatten)]
     Moderation(super::moderation::Command),
 }
@@ -131,6 +142,8 @@ pub fn run(args: Args) -> anyhow::Result<()> {
     if let Command::DeleteRemovedFiles { storage } = &args.command {
         config.storage = storage.config(storage.storage, &database)?;
     }
+    // This process is not the one to be told of.
+    config.watch.on = false;
     let app = App::open(config).map_err(super::explain)?;
     let actor = Actor::System;
     match args.command {
@@ -257,6 +270,10 @@ pub fn run(args: Args) -> anyhow::Result<()> {
             // The token alone on stdout, so that it can be piped to where it is kept.
             eprintln!("created agent {name}. Its token, which will not be shown again:");
             println!("{}", created.secret);
+        }
+        Command::Database { tables, json } => {
+            let report = database::kept(&app, &actor, tables).map_err(super::explain)?;
+            super::database::show(&report, json)?;
         }
         Command::Moderation(command) => {
             super::moderation::run(&app, command).map_err(super::explain)?;

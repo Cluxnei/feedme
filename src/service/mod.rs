@@ -9,6 +9,7 @@ pub mod auth;
 pub mod board;
 pub mod codes;
 pub mod connect;
+pub mod database;
 pub mod events;
 pub mod members;
 pub mod reports;

@@ -62,7 +62,7 @@ pub fn usage_table(lang: Language, rows: &[Usage]) -> Html {
 }
 
 /// `12,345`, or `12.345`
-fn grouped(lang: Language, count: i64) -> String {
+pub(super) fn grouped(lang: Language, count: i64) -> String {
     let digits = count.unsigned_abs().to_string();
     let mut words = String::new();
     if count < 0 {
@@ -78,7 +78,7 @@ fn grouped(lang: Language, count: i64) -> String {
 }
 
 /// `1.5 MB`, or `1,5 MB`
-fn size(lang: Language, bytes: i64) -> String {
+pub(super) fn size(lang: Language, bytes: i64) -> String {
     let (mut value, mut unit) = (bytes as f64, "B");
     for next in ["KB", "MB", "GB"] {
         if value.abs() < 1024.0 {

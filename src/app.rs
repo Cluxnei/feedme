@@ -5,8 +5,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use rusqlite::Connection;
 use tokio::sync::{Semaphore, broadcast, watch};
 
+use crate::db::watch::{Settings, Watches};
 use crate::db::{Db, WriteTx};
 use crate::mcp::upload::Addresses;
+use crate::service::database;
 use crate::service::throttle::Throttle;
 use crate::service::usage::{Limits, Usage};
 use crate::store::{StorageConfig, Store};
@@ -35,6 +37,8 @@ pub struct Config {
     /// Where who is suspended can appeal: an email address, a link, or a few words.
     pub contact: Option<String>,
     pub limits: Limits,
+    /// Whether what the database does is counted, and what the log is told of.
+    pub watch: Settings,
 }
 
 impl Config {
@@ -51,6 +55,7 @@ impl Config {
             max_files_total: 1024 * 1024 * 1024,
             contact: None,
             limits: Limits::default(),
+            watch: Settings::default(),
         }
     }
 }
@@ -81,6 +86,7 @@ struct Inner {
     upload_shares: Mutex<HashMap<String, Arc<Semaphore>>>,
     upload_addresses: Addresses,
     usage: Usage,
+    watches: Watches,
     /// Of the tokens that a person asks for, by their id.
     token_throttle: Throttle,
     /// Of the one-time codes that an address tries.
@@ -91,9 +97,11 @@ struct Inner {
 
 impl App {
     pub fn open(config: Config) -> Result<Self> {
+        let watches = Watches::new(config.watch);
         Ok(Self(Arc::new(Inner {
             store: config.storage.open().map_err(Error::internal)?,
-            db: Db::open(&config.database)?,
+            db: Db::open(&config.database, watches.file(database::FILE))?,
+            watches,
             usage: Usage::new(config.limits),
             config,
             changes: broadcast::Sender::new(256),
@@ -195,6 +203,11 @@ impl App {
 
     pub(crate) fn upload_addresses(&self) -> &Addresses {
         &self.0.upload_addresses
+    }
+
+    /// What is counted of the database. See `service::database`.
+    pub(crate) fn watches(&self) -> &Watches {
+        &self.0.watches
     }
 
     pub(crate) fn usage(&self) -> &Usage {

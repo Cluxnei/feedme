@@ -1,0 +1,467 @@
+//! What the database is doing, for who runs the instance: each statement by its text, how the writer is
+//! shared, and how many readers are in use. Counted here, in memory, for one process, and read by
+//! `service::database`.
+//!
+//! The text is the one in the code, with `?1` where a value goes. Values never get here: they are what people
+//! wrote. SQLite's own profile hook tells of each run, so that a statement is counted however it was run.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use rusqlite::Connection;
+use rusqlite::StatementStatus::{FullscanStep, Run, Sort};
+use rusqlite::trace::{TraceEvent, TraceEventCodes};
+use serde::{Deserialize, Serialize};
+
+use crate::operation::{self, Operation};
+use crate::time::Timestamp;
+
+/// Memory bounds. Our code has some three hundred statements, and a file for each workspace is to come: what is
+/// past these is counted together.
+const MAX_STATEMENTS: usize = 600;
+const MAX_FILES: usize = 100;
+const OTHERS: &str = "all other statements";
+const OTHER_FILES: &str = "all other files";
+
+/// How many times something took less than this many microseconds. The last ones took longer than all.
+pub const BOUNDS: [u64; 5] = [100, 1_000, 10_000, 100_000, 1_000_000];
+
+/// How long the many times took that something was done.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Spread {
+    pub count: u64,
+    pub total_ns: u64,
+    pub worst_ns: u64,
+    /// By `BOUNDS`.
+    pub times: [u64; BOUNDS.len() + 1],
+    /// Who took the longest: the name of an `Operation`.
+    pub worst_in: Option<String>,
+}
+
+impl Spread {
+    /// Whether it was the longest so far.
+    fn add(&mut self, took: Duration) -> bool {
+        let ns = u64::try_from(took.as_nanos()).unwrap_or(u64::MAX);
+        let slot = BOUNDS.iter().position(|bound| ns < bound * 1000);
+        self.times[slot.unwrap_or(BOUNDS.len())] += 1;
+        self.count += 1;
+        self.total_ns = self.total_ns.saturating_add(ns);
+        let worst = ns > self.worst_ns;
+        self.worst_ns = self.worst_ns.max(ns);
+        worst
+    }
+
+    pub fn mean_ns(&self) -> u64 {
+        self.total_ns / self.count.max(1)
+    }
+
+    pub fn merge(&mut self, other: &Self) {
+        if other.worst_ns > self.worst_ns {
+            self.worst_ns = other.worst_ns;
+            self.worst_in.clone_from(&other.worst_in);
+        }
+        self.count += other.count;
+        self.total_ns += other.total_ns;
+        for (slot, more) in self.times.iter_mut().zip(other.times) {
+            *slot += more;
+        }
+    }
+}
+
+/// Runs and nanoseconds, of a while.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct While {
+    pub count: u64,
+    pub ns: u64,
+    pub worst_ns: u64,
+}
+
+impl While {
+    fn add(&mut self, other: Self) {
+        self.count += other.count;
+        self.ns += other.ns;
+        self.worst_ns = self.worst_ns.max(other.worst_ns);
+    }
+
+    pub fn mean_ns(self) -> u64 {
+        self.ns / self.count.max(1)
+    }
+}
+
+/// The last ten to twenty minutes, apart from all that was before: what is slow now, and was not.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct Lately {
+    now: While,
+    last: While,
+    pub before: While,
+}
+
+impl Lately {
+    fn add(&mut self, took: Duration) {
+        let ns = u64::try_from(took.as_nanos()).unwrap_or(u64::MAX);
+        self.now.add(While {
+            count: 1,
+            ns,
+            worst_ns: ns,
+        });
+    }
+
+    fn turn(&mut self) {
+        self.before.add(self.last);
+        self.last = std::mem::take(&mut self.now);
+    }
+
+    pub fn recent(self) -> While {
+        let mut recent = self.last;
+        recent.add(self.now);
+        recent
+    }
+
+    pub fn merge(&mut self, other: &Self) {
+        self.now.add(other.now);
+        self.last.add(other.last);
+        self.before.add(other.before);
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Statement {
+    /// On one line.
+    pub sql: String,
+    pub time: Spread,
+    pub lately: Lately,
+    /// That it answered with, in all.
+    pub rows: u64,
+    /// That it read by going through a whole table or index, each time it ran.
+    pub scanned: u64,
+    /// Whether SQLite sorted for it, for want of an index in that order.
+    pub sorts: bool,
+    /// The minute in which the log last told of it, and how often it was slow since, untold.
+    #[serde(skip)]
+    told: Option<u64>,
+    #[serde(skip)]
+    untold: u64,
+}
+
+impl Statement {
+    fn new(sql: &str) -> Self {
+        Self {
+            sql: one_line(sql),
+            time: Spread::default(),
+            lately: Lately::default(),
+            rows: 0,
+            scanned: 0,
+            sorts: false,
+            told: None,
+            untold: 0,
+        }
+    }
+
+    pub fn merge(&mut self, other: &Self) {
+        self.time.merge(&other.time);
+        self.lately.merge(&other.lately);
+        self.rows += other.rows;
+        self.scanned = self.scanned.max(other.scanned);
+        self.sorts |= other.sorts;
+    }
+}
+
+/// Without the comments and the indentation of the code.
+fn one_line(sql: &str) -> String {
+    let lines = sql
+        .lines()
+        .map(|line| line.split("--").next().unwrap_or_default());
+    let words: Vec<&str> = lines.flat_map(str::split_whitespace).collect();
+    words.join(" ")
+}
+
+#[derive(Default)]
+struct Statements {
+    by_text: HashMap<Box<str>, Statement>,
+    minute: u64,
+}
+
+/// How the one writer is shared.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Writer {
+    /// From wanting it to having it.
+    pub waited: Spread,
+    pub waited_lately: Lately,
+    /// From having it to the end of the transaction.
+    pub held: Spread,
+}
+
+struct Slow {
+    what: String,
+    took: Duration,
+    operation: Option<Operation>,
+    more: u64,
+}
+
+/// The numbers of one database file. They outlive the connections to it.
+pub struct Watch {
+    pub file: String,
+    slow: Option<Duration>,
+    statements: Mutex<Statements>,
+    writer: Mutex<Writer>,
+    reading: AtomicUsize,
+    most_reading: AtomicUsize,
+    /// What the log is to be told once no connection waits for that.
+    to_tell: Mutex<Vec<Slow>>,
+    something_to_tell: AtomicBool,
+}
+
+/// What was counted of a file, to be added up and shown.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Counted {
+    pub file: String,
+    pub statements: Vec<Statement>,
+    pub writer: Writer,
+    pub reading: usize,
+    pub most_reading: usize,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Watch {
+    fn new(file: &str, slow: Option<Duration>) -> Self {
+        Self {
+            file: file.to_owned(),
+            slow,
+            statements: Mutex::default(),
+            writer: Mutex::default(),
+            reading: AtomicUsize::new(0),
+            most_reading: AtomicUsize::new(0),
+            to_tell: Mutex::default(),
+            something_to_tell: AtomicBool::new(false),
+        }
+    }
+
+    /// Counts all that is run on this connection from now on.
+    pub fn attach(self: &Arc<Self>, connection: &mut Connection) -> rusqlite::Result<()> {
+        let watch = Arc::clone(self);
+        // The rows of what is running, by where its text is. More than one runs when one is asked while the
+        // rows of another are read, and when a search reads its own tables.
+        let mut running: Vec<(usize, u64)> = Vec::new();
+        let events = TraceEventCodes::SQLITE_TRACE_PROFILE | TraceEventCodes::SQLITE_TRACE_ROW;
+        connection.trace_v2(
+            events,
+            Some(move |event: TraceEvent| match event {
+                TraceEvent::Row(statement) => {
+                    let at = statement.sql().as_ptr() as usize;
+                    match running.iter_mut().rev().find(|(other, _)| *other == at) {
+                        Some((_, rows)) => *rows += 1,
+                        None => running.push((at, 1)),
+                    }
+                }
+                TraceEvent::Profile(statement, took) => {
+                    let sql = statement.sql();
+                    let at = sql.as_ptr() as usize;
+                    let rows = running.iter().rposition(|(other, _)| *other == at);
+                    let rows = rows.map_or(0, |index| running.swap_remove(index).1);
+                    // What a search runs on its own tables, some thousand times: that is in its own time.
+                    if sql.contains("'main'.'") {
+                        return;
+                    }
+                    let runs = u64::try_from(statement.get_status(Run)).unwrap_or(0).max(1);
+                    let scanned = u64::try_from(statement.get_status(FullscanStep)).unwrap_or(0);
+                    let sorts = statement.get_status(Sort) > 0;
+                    watch.ran(&sql, took, rows, scanned / runs, sorts);
+                }
+                _ => {}
+            }),
+        )
+    }
+
+    fn ran(&self, sql: &str, took: Duration, rows: u64, scanned: u64, sorts: bool) {
+        let mut statements = lock(&self.statements);
+        let minute = statements.minute;
+        let full = statements.by_text.len() >= MAX_STATEMENTS;
+        let sql = if full && !statements.by_text.contains_key(sql) {
+            OTHERS
+        } else {
+            sql
+        };
+        if !statements.by_text.contains_key(sql) {
+            statements.by_text.insert(sql.into(), Statement::new(sql));
+        }
+        let Some(statement) = statements.by_text.get_mut(sql) else {
+            return;
+        };
+        if statement.time.add(took) {
+            statement.time.worst_in = operation::current().map(|operation| operation.to_string());
+        }
+        statement.lately.add(took);
+        statement.rows += rows;
+        statement.scanned = scanned;
+        statement.sorts |= sorts;
+        if self.slow.is_none_or(|limit| took < limit) {
+            return;
+        }
+        // Once a minute: a statement that is slow is slow for everybody.
+        if statement.told == Some(minute) {
+            statement.untold += 1;
+            return;
+        }
+        statement.told = Some(minute);
+        let slow = Slow {
+            what: statement.sql.clone(),
+            took,
+            operation: operation::current(),
+            more: std::mem::take(&mut statement.untold),
+        };
+        drop(statements);
+        self.tell_later(slow);
+    }
+
+    fn tell_later(&self, slow: Slow) {
+        lock(&self.to_tell).push(slow);
+        self.something_to_tell.store(true, Relaxed);
+    }
+
+    /// Tells the log what was slow. After a transaction, so that nobody waits for the log.
+    pub fn tell(&self) {
+        if !self.something_to_tell.load(Relaxed) {
+            return;
+        }
+        self.something_to_tell.store(false, Relaxed);
+        for slow in std::mem::take(&mut *lock(&self.to_tell)) {
+            let Slow {
+                what,
+                took,
+                operation,
+                more,
+            } = slow;
+            let ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX);
+            let operation = operation.map_or("none", |operation| operation.name);
+            tracing::warn!(
+                ms,
+                operation,
+                file = self.file,
+                more_since_last_told = more,
+                "slow: {what}"
+            );
+        }
+    }
+
+    pub fn wrote(&self, waited: Duration, held: Duration) {
+        let who = || operation::current().map(|operation| operation.to_string());
+        let mut writer = lock(&self.writer);
+        if writer.waited.add(waited) {
+            writer.waited.worst_in = who();
+        }
+        writer.waited_lately.add(waited);
+        if writer.held.add(held) {
+            writer.held.worst_in = who();
+        }
+    }
+
+    /// One more is reading, until what this returns is dropped.
+    pub fn reads(&self) -> Reading<'_> {
+        let now = self.reading.fetch_add(1, Relaxed) + 1;
+        self.most_reading.fetch_max(now, Relaxed);
+        Reading(self)
+    }
+
+    pub fn counted(&self) -> Counted {
+        Counted {
+            file: self.file.clone(),
+            statements: lock(&self.statements).by_text.values().cloned().collect(),
+            writer: lock(&self.writer).clone(),
+            reading: self.reading.load(Relaxed),
+            most_reading: self.most_reading.load(Relaxed),
+        }
+    }
+}
+
+pub struct Reading<'w>(&'w Watch);
+
+impl Drop for Reading<'_> {
+    fn drop(&mut self) {
+        self.0.reading.fetch_sub(1, Relaxed);
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Settings {
+    pub on: bool,
+    /// What takes this long is told to the log. None: nothing is.
+    pub slow: Option<Duration>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            on: true,
+            slow: Some(Duration::from_millis(200)),
+        }
+    }
+}
+
+/// The numbers of every file that was open since the start, whether it is now or not.
+pub struct Watches {
+    settings: Settings,
+    pub since: Timestamp,
+    files: Mutex<HashMap<String, Arc<Watch>>>,
+}
+
+impl Watches {
+    pub fn new(settings: Settings) -> Self {
+        Self {
+            settings,
+            since: Timestamp::now(),
+            files: Mutex::default(),
+        }
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.settings
+    }
+
+    /// The numbers of a file, the same ones each time that it is opened. None: nothing is counted.
+    pub fn file(&self, name: &str) -> Option<Arc<Watch>> {
+        if !self.settings.on {
+            return None;
+        }
+        let mut files = lock(&self.files);
+        let full = files.len() >= MAX_FILES && !files.contains_key(name);
+        let name = if full { OTHER_FILES } else { name };
+        let watch = files
+            .entry(name.to_owned())
+            .or_insert_with(|| Arc::new(Watch::new(name, self.settings.slow)));
+        Some(Arc::clone(watch))
+    }
+
+    fn all(&self) -> Vec<Arc<Watch>> {
+        lock(&self.files).values().cloned().collect()
+    }
+
+    pub fn counted(&self) -> Vec<Counted> {
+        self.all().iter().map(|watch| watch.counted()).collect()
+    }
+
+    /// The server calls it once a minute. Every tenth, what is recent becomes what was before.
+    pub fn a_minute_later(&self) {
+        for watch in self.all() {
+            let mut statements = lock(&watch.statements);
+            statements.minute += 1;
+            if !statements.minute.is_multiple_of(10) {
+                continue;
+            }
+            for statement in statements.by_text.values_mut() {
+                statement.lately.turn();
+            }
+            drop(statements);
+            lock(&watch.writer).waited_lately.turn();
+        }
+    }
+}
+
+/// Times something, only if it is counted.
+pub fn timer(watch: Option<&Arc<Watch>>) -> Option<Instant> {
+    watch.map(|_| Instant::now())
+}

@@ -13,12 +13,13 @@ use super::{CsrfForm, Session, WebError, WebResult};
 use crate::http::client_address;
 use crate::page::{Page, PageRequest};
 use crate::service::audit::{self, Entry, Via};
-use crate::service::auth;
 use crate::service::reports::{self, Summary};
 use crate::service::suspensions::{
     self, About, Kind, NewSuspension, REASON_MAX, Refusal, Related, Subject, Suspension,
 };
 use crate::service::usage::{self, Flag, LISTED, Window};
+use crate::service::{auth, database};
+use crate::time::Timestamp;
 use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::files::file_size;
 use crate::ui::form::{
@@ -28,7 +29,7 @@ use crate::ui::layout::{Document, document};
 use crate::ui::shell::{language_switch, page_header_with};
 use crate::ui::usage::{Usage, usage_table};
 use crate::ui::{Author, Who, avatar, empty_state, relative_time, tag};
-use crate::{App, Error, Language};
+use crate::{App, Error, Language, ui};
 
 pub fn router() -> Router<App> {
     Router::new()
@@ -36,6 +37,7 @@ pub fn router() -> Router<App> {
         .route("/admin/find", get(find))
         .route("/admin/log", get(log))
         .route("/admin/usage", get(show_usage))
+        .route("/admin/database", get(show_database))
         .route("/admin/reports", get(list_reports))
         .route("/admin/reports/{id}", get(show_report).post(close_report))
         .route("/admin/users/{name}", get(show_user).post(change_user))
@@ -83,6 +85,7 @@ enum Tab {
     Suspensions,
     Reports,
     Usage,
+    Database,
     Log,
 }
 
@@ -101,12 +104,17 @@ impl Superadmin {
                 lang.pick("Reports", "Denúncias"),
             ),
             (Tab::Usage, "/admin/usage", lang.pick("Usage", "Uso")),
+            (
+                Tab::Database,
+                "/admin/database",
+                lang.pick("Database", "Banco de dados"),
+            ),
             (Tab::Log, "/admin/log", lang.pick("Audit log", "Auditoria")),
         ];
         document(
             Document::new(lang, title),
             html! {
-                main.admin.wide[tab == Some(Tab::Usage)] {
+                main.admin.wide[matches!(tab, Some(Tab::Usage | Tab::Database))] {
                     (page_header_with(lang, title, false, html! {
                         a.action href="/workspaces" { (lang.pick("Leave administration", "Sair da administração")) }
                         (language_switch(lang, &self.session.csrf, &self.here))
@@ -770,6 +778,32 @@ async fn show_usage(
     };
     let title = lang.pick("Usage", "Uso");
     Ok(admin.page(title, Some(Tab::Usage), content))
+}
+
+/// What the database is doing, from the numbers in memory.
+async fn show_database(State(app): State<App>, admin: Superadmin) -> WebResult<Html> {
+    let lang = admin.lang;
+    let actor = admin.session.actor.clone();
+    let report = app.call(move |app| database::report(app, &actor)).await?;
+    let since = relative_time(lang, Timestamp(report.since));
+    let content = html! {
+        p.notice {
+            @if report.counting {
+                (lang.pick(
+                    html! { "Counted in memory since the server started, " (since) ": a restart begins again. Statements are those of the code, with ? for each value, never what people wrote." },
+                    html! { "Contado na memória desde que o servidor iniciou, " (since) ": reiniciar zera tudo. As consultas são as do código, com ? no lugar de cada valor, nunca o que alguém escreveu." },
+                ))
+            } @else {
+                (lang.pick(
+                    "Counting is off (FEEDME_WATCH_DATABASE): only the sizes are known.",
+                    "A contagem está desligada (FEEDME_WATCH_DATABASE): só os tamanhos são conhecidos.",
+                ))
+            }
+        }
+        (ui::database::database(lang, &report))
+    };
+    let title = lang.pick("Database", "Banco de dados");
+    Ok(admin.page(title, Some(Tab::Database), content))
 }
 
 fn usage_row<'a>(lang: Language, row: &'a usage::Row) -> Usage<'a> {
