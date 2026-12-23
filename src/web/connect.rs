@@ -16,7 +16,7 @@ use crate::http::{is_loopback, own_address};
 use crate::service::connect::{self, Progress, Setup, Start};
 use crate::service::suspensions::Refusal;
 use crate::ui::connect::{Access, connected, waiting, ways};
-use crate::ui::form::{Form, field, form, name_input, panel, submit};
+use crate::ui::form::{Form, field, focused_note, form, name_input, panel, submit};
 use crate::ui::shell::{Nav, page_header_with};
 use crate::ui::{Who, avatar, live_region, tag};
 use crate::{App, Error, Language};
@@ -198,10 +198,10 @@ fn set_up(cx: &Cx, setup: &Setup, url: &str) -> Html {
                     None,
                     html! {
                         p.row { (avatar(lang, Who::Agent(&agent.name))) strong { (agent.name) } (tag(role_label(lang, agent.role.as_str()))) }
-                        p.hint { (lang.pick(
-                            "The token is shown only now. If you leave this page before using it, you get another and this one is revoked.",
-                            "O token só aparece agora. Se você sair desta página antes de usá-lo, vai receber outro, e este será revogado.",
-                        )) }
+                        (focused_note(lang.pick(
+                            html! { "The token of " (agent.name) " is ready, in step 2. It is shown only now: if you leave this page before using it, you get another and this one is revoked." },
+                            html! { "O token de " (agent.name) " está pronto, no passo 2. Ele só aparece agora: se você sair desta página antes de usá-lo, vai receber outro, e este será revogado." },
+                        )))
                     },
                 ))
                 (panel(lang.pick("2. Connect it", "2. Conecte"), None, ways(lang, &access)))

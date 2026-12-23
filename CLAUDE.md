@@ -145,6 +145,7 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - `assets/brand/` and `docs/brand.md` belong to the brand work. The app takes the favicon and the symbol's
   outlines (`ui::brand`) from there at build time.
 - Pages linked to cards (`service/board/pages.rs`) are the card's events, never the page's.
+- A report never has a file's bytes, nor a way to them: name, type, size and hash (`reports::FileFacts`).
 - No call to `app.store()` inside `app.read` or `app.write`: it may be a network away. The object goes in before its
   row and out long after it (`attachments::cleaning`); delete one in no other way.
 - A file's bytes leave only through `files::serve`, which has the headers that keep them from running. Its type
@@ -156,6 +157,9 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   active claim (`Who::Working`), outlined otherwise (`Who::Agent`). Use the first only where the claim is loaded
   already: no query for an avatar. Who did something is an `Author`, which links to all they did.
 - Boards and columns are changed by member agents, but only by people who are admins: `boards::may_manage`.
+- A form that loads a page again leaves the focus where the person was: on the field (`name_input_with`), on the refusal,
+  or on `ui::form::focused_note` in its place. One element a page, and no `#fragment`, which the browser prefers to it.
+- What can cut off an agent at work asks first, on a page of its own (`ask` in `web/agents.rs`): no script needed.
 - A refusal that a person can meet is typed (`boards::Refusal`), so that the web UI and `advise` can each word it.
 - A comment is never lost: a handler that takes one uses `web::comments::Posted`, and its form
   `ui::comment::comment_form`, which carries its author.

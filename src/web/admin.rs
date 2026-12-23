@@ -21,7 +21,9 @@ use crate::service::suspensions::{
 use crate::service::usage::{self, Flag, LISTED, Window};
 use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::files::file_size;
-use crate::ui::form::{Form, field, form, panel, refusal, select, submit, text_input};
+use crate::ui::form::{
+    Form, field, focused_note, form, panel, refusal, select, submit, text_input,
+};
 use crate::ui::layout::{Document, document};
 use crate::ui::shell::{language_switch, page_header_with};
 use crate::ui::usage::{Usage, usage_table};
@@ -820,12 +822,14 @@ fn usage_row<'a>(lang: Language, row: &'a usage::Row) -> Usage<'a> {
 struct ReportsQuery {
     #[serde(default)]
     closed: bool,
+    /// The reference of the one that was just dealt with.
+    done: Option<String>,
 }
 
 async fn list_reports(
     State(app): State<App>,
     admin: Superadmin,
-    Query(ReportsQuery { closed }): Query<ReportsQuery>,
+    Query(ReportsQuery { closed, done }): Query<ReportsQuery>,
     Query(page): Query<PageRequest>,
 ) -> WebResult<Html> {
     let lang = admin.lang;
@@ -850,6 +854,15 @@ async fn list_reports(
             @for (this, href, words) in tabs {
                 a href=(href) aria-current=[(this == closed).then_some("true")] { (words) }
             }
+        }
+        // An address can have anything in it.
+        @if let Some(done) = done.filter(|done| done.len() == 12 && done.bytes().all(|b| b.is_ascii_hexdigit())) {
+            (focused_note(html! {
+                (lang.pick(
+                    html! { "The report " code { (done) } " was dealt with." },
+                    html! { "A denúncia " code { (done) } " foi resolvida." },
+                ))
+            }))
         }
         @if list.items.is_empty() {
             (empty_state(lang.pick("No reports here", "Nenhuma denúncia aqui"), html! {
@@ -934,7 +947,11 @@ async fn close_report(
             .await
     };
     let (status, message) = match done {
-        Ok(_) => return Ok(Redirect::to("/admin/reports").into_response()),
+        Ok(closed) => {
+            // It is not in the list any more: the page opens right before the ones that are.
+            let to = format!("/admin/reports?done={}", closed.reference);
+            return Ok(Redirect::to(&to).into_response());
+        }
         Err(Error::Invalid { .. }) => (
             StatusCode::UNPROCESSABLE_ENTITY,
             lang.pick(

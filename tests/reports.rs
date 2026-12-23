@@ -382,6 +382,22 @@ async fn a_person_reports_on_the_web_and_an_admin_deals_with_it() {
         send(&root, "POST", &path, &done).await.0,
         StatusCode::CONFLICT
     );
+    // Back to those that wait, with the focus right before them.
+    let (_, page) = send(
+        &root,
+        "GET",
+        &format!("/admin/reports?done={reference}"),
+        &[],
+    )
+    .await;
+    assert_eq!(page.matches(" autofocus").count(), 1);
+    let (_, said) = page.split_once(" autofocus").unwrap();
+    assert!(
+        said.split("</p>").next().unwrap().contains(&reference),
+        "{page}"
+    );
+    let (_, page) = send(&root, "GET", "/admin/reports?done=%3Cb%3E", &[]).await;
+    assert!(!page.contains(" autofocus"), "{page}");
     let (_, page) = send(&root, "GET", "/admin/log", &[]).await;
     assert!(page.contains("dealt with the report"));
 
