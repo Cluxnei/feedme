@@ -69,6 +69,7 @@ fn refuse_agents(actor: &Actor) -> Result<()> {
 }
 
 /// Adds an existing user, or changes their role. Setting the role they have changes nothing.
+/// Whoever becomes a viewer has their agents let go of their cards.
 pub fn set(app: &App, actor: &Actor, slug: &str, username: &str, role: Role) -> Result<Member> {
     put(app, actor, slug, username, role, true)
 }
@@ -119,6 +120,12 @@ fn put(
              ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = excluded.role",
             (&access.workspace.id, &user.id, role, now),
         )?;
+        // Their agents are viewers with them, and could neither complete nor release what they hold.
+        if role < Role::Member {
+            for (agent, _) in agents::of_user(tx, &access, &user.id)? {
+                claims::release_all(tx, &access, &agent)?;
+            }
+        }
         tx.record(
             &access,
             NewEvent {

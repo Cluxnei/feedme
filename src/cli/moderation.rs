@@ -237,7 +237,11 @@ pub fn run(app: &App, command: Command) -> Result<()> {
             let report = reports::read(app, &admin(&acting)?, Via::Cli, &reference)?;
             println!("{}", report_line(&report.summary));
             // Others wrote it: no control character of theirs reaches the terminal.
-            println!("\n{}\n\n{}", plain(&report.title), plain(&report.body));
+            println!("\n{}\n", plain(&report.title));
+            match &report.file {
+                Some(file) => println!("{} {} bytes sha256:{}", file.kind, file.size, file.sha256),
+                None => println!("{}", plain(&report.body)),
+            }
             Ok(())
         }
         Command::CloseReport {

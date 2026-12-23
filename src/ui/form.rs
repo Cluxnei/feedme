@@ -41,6 +41,12 @@ pub fn refusal(message: &str) -> Html {
     html! { p.error role="alert" tabindex="-1" autofocus { (message) } }
 }
 
+/// Says what was just done, or what is about to be, where the person was: it takes the focus, so it is read
+/// out, and the next Tab goes on from there. One for a page.
+pub fn focused_note(message: Html) -> Html {
+    html! { p.note role="status" tabindex="-1" autofocus { (message) } }
+}
+
 /// A label over its control, and a hint under it.
 pub fn field(label: &str, hint: Option<&str>, control: Html) -> Html {
     html! {
@@ -168,6 +174,8 @@ pub fn samples(lang: Language) -> Vec<Sample> {
                 "The column has 3 cards. Ask an agent to move them, then delete it.",
                 "A coluna tem 3 cards. Peça a um agente para movê-los e depois exclua.",
             )) }
+            // `focused_note`, also without the focus.
+            p.note { (lang.pick("The token was revoked.", "O token foi revogado.")) }
         },
     )]
 }

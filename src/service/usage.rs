@@ -445,7 +445,8 @@ pub fn measure(app: &App) -> Result<()> {
                     JOIN cards c ON c.id = m.card_id WHERE c.workspace_id = ?1)
                  + (SELECT coalesce(sum(octet_length(v.title) + octet_length(v.body)), 0)
                     FROM page_versions v JOIN pages p ON p.id = v.page_id
-                    WHERE p.workspace_id = ?1)",
+                    WHERE p.workspace_id = ?1)
+                 + (SELECT coalesce(sum(size), 0) FROM attachments WHERE workspace_id = ?1)",
                 [&id],
                 |row| row.get(0),
             )?)

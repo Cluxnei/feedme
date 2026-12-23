@@ -20,7 +20,7 @@ use futures_util::StreamExt;
 use maud::{Html, html};
 use serde::Deserialize;
 
-use super::board::{card_page, card_path};
+use super::board::{card_page, card_path, comment_path};
 use super::session::{COOKIE, csrf_token, parse_form};
 use super::{Cx, Session, WebError, WebResult, login};
 use crate::files::Reading;
@@ -524,7 +524,7 @@ async fn edit_page(
     let path = card_path(cx.slug(), &card.key);
     let title = lang.pick("Edit your comment", "Editar seu comentário");
     let action = edit_path(cx.slug(), &card.key, &comment.id);
-    let cancel = format!("{path}#comment-{}", comment.id);
+    let cancel = comment_path(app, cx, &card.key, &comment.id).await?;
     let mut form = CommentForm {
         action: &action,
         csrf: &cx.session.csrf,
@@ -568,13 +568,13 @@ async fn save(
         let page = edit_page(&app, &cx, &card, &comment, Some(back)).await?;
         return Ok(page.into_response());
     }
-    let to = format!("{}#comment-{comment}", card_path(cx.slug(), &card));
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
     let edited = {
         let (card, comment, body) = (card.clone(), comment.clone(), body.clone());
         app.call(move |app| comments::edit(app, &actor, &slug, &card, &comment, body))
     };
     let Err(error) = edited.await else {
+        let to = comment_path(&app, &cx, &card, &comment).await?;
         return Ok(Redirect::to(&to).into_response());
     };
     let Some(why) = why_refused(cx.lang, &error, &body, false) else {

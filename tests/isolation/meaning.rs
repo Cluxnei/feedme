@@ -94,6 +94,9 @@ fn means(name: &str) -> Option<Means> {
         // From the disk of whoever attaches.
         "files" => Text(concat!(env!("CARGO_MANIFEST_DIR"), "/LICENSE")),
 
+        // Whose token was just revoked.
+        "GET /w/{ws}/agents.revoked" => AGENT,
+
         // Of a report, by what it is about.
         "POST /api/v1/workspaces/{ws}/reports card.id" | "report card.id" => CARD,
         "POST /api/v1/workspaces/{ws}/reports comment.id" | "report comment.id" => Is(&["comment"]),
@@ -101,7 +104,15 @@ fn means(name: &str) -> Option<Means> {
         "POST /api/v1/workspaces/{ws}/reports workspace.id" | "report workspace.id" => {
             Is(&["workspace_id"])
         }
-        "what" => Is(&["card_reported", "comment_reported", "page_reported"]),
+        "POST /api/v1/workspaces/{ws}/reports file.id" | "report file.id" => {
+            Is(&["file", "image", "page_file"])
+        }
+        "what" => Is(&[
+            "card_reported",
+            "comment_reported",
+            "page_reported",
+            "file_reported",
+        ]),
         "report_abuse.comment" => Text("remark"),
         // The other has two of its own that say "remark".
         "comment_on_card.replaces" => Text("remark 0"),
@@ -120,6 +131,8 @@ fn means(name: &str) -> Option<Means> {
         "GET /admin/agents/{ws}/{name}.name" | "POST /admin/agents/{ws}/{name}.name" => {
             Is(&["agent"])
         }
+        // What was just dealt with.
+        "GET /admin/reports.done" => Is(&["report"]),
         "GET /admin/reports/{id}.id" | "POST /admin/reports/{id}.id" => Is(&["report"]),
 
         "slug" => Names("fresh", &["page", "old_slug", "archived_page"]),

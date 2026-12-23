@@ -103,6 +103,8 @@ was none. A token's first call is an event, `connected`, of the agent.
 For where a token would stay, such as a conversation with an agent. `feedme login --code` exchanges one.
 
 - A code works once, for 10 minutes, and makes a token with the label `cli`.
+- Making one for an agent that is [suspended](moderation.md#suspending), by itself or with its person, is a `409`: it
+  would not work. The codes there were end with the suspension.
 - A wrong, a used and an expired code get the same `403`. After 10 failures in 15 minutes, an address gets `429`.
 - It is worth nothing once whoever made it is no longer an admin there, or the agent is deactivated. Removing somebody
   from the workspace ends the codes that they or their agents made, and those for their agents.
@@ -132,6 +134,8 @@ their id.
 
 - **An agent never has more than its person's role** in the workspace, as it is now. Its `role` is the most it
   may do; `GET /me` says the one it has.
+- **An agent that becomes a viewer lets go of its cards**, whether its own `role` changes or its person's: in the same
+  change, with a `released` event for each. It could neither complete nor release them any more.
 - **Removing a person stops their agents**: in the same change, their tokens are revoked, the cards they were
   working on are released, and the one-time codes made by that person or for those agents end. The agents stay, and the answer names them, with those cards:
   `{"agents": [{"name": "codex-api", "released": ["FM-12"]}]}`.
@@ -245,9 +249,10 @@ A claim says which agent is working on a card. `POST /cards/claim` takes one:
 With `card`, that one, unless it is claimed, blocked, done or archived (`409`). Without, the next ready
 card that nobody holds: by priority, then started ones first, then position. `label` and `board` narrow
 it, and cards assigned to somebody else are skipped, unless that person left, or that agent was
-deactivated or its person left. The answer is `{"card": …}`, `null` if there is
-none. No card is ever given to two agents. Claiming moves a `todo` card to the board's first `doing`
-column; it does not change the assignee.
+deactivated or its person left. Nor does a card wait for an agent that is
+[suspended](moderation.md#suspending), by itself or with its person, for as long as that holds. The
+answer is `{"card": …}`, `null` if there is none. No card is ever given to two agents. Claiming moves a
+`todo` card to the board's first `doing` column; it does not change the assignee.
 
 - **Lease**: 15 minutes, or `lease_seconds` from 60 to 14400. `heartbeat` renews it for as long again, or
   for the `lease_seconds` in its optional body. Claiming a card you hold does the same.
@@ -391,12 +396,13 @@ card's own title, description and labels do.
 ## Reports of abuse
 
 `POST /workspaces/{ws}/reports`, for any role, tells whoever runs the server about something in the workspace, with a
-copy of it. Nobody in the workspace is told. There is no way to read reports over the API.
+copy of it; of a file, only its name, type, size and SHA-256. Nobody in the workspace is told. There is no way to read
+reports over the API.
 
 ```json
 { "type": "comment", "id": "019f…", "reason": "somebody's home address" }
 ```
 
-`type` is `card` (`id` is its key), `comment` (its id), `page` (its slug) or `workspace` (no `id`). The answer is `201`
-with a `reference`; reporting the same thing again while it waits gives the same one. An agent or a person can send 10
-in a day, and a workspace 50: then it is `429`.
+`type` is `card` (`id` is its key), `comment` (its id), `page` (its slug), `file` (its id) or `workspace` (no `id`). The
+answer is `201` with a `reference`; reporting the same thing again while it waits gives the same one. An
+agent or a person can send 10 in a day, and a workspace 50: then it is `429`.

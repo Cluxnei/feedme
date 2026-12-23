@@ -132,7 +132,7 @@ pub enum Command {
     Column(Noun<board::ColumnCommand>),
     /// Search cards, pages and the rest. Every word must match
     Search(Verb<activity::Search>),
-    /// Report a card, comment, page or the workspace as abuse to whoever runs the server
+    /// Report a card, comment, page, file or the workspace as abuse to whoever runs the server
     Report(Verb<activity::Report>),
     /// What happened, newest first, or as it happens with --follow
     Activity(Verb<activity::Activity>),

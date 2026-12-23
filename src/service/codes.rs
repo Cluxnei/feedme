@@ -31,6 +31,9 @@ pub fn create(app: &App, actor: &Actor, slug: &str, agent: &str) -> Result<Code>
     app.write(|tx| {
         let access = Access::require(tx, actor, slug, Role::Admin)?;
         let agent = agents::find_active(tx, &access, agent)?;
+        // Here, to an admin, and not to whoever has a code: a suspension ends the codes there are, and
+        // `exchange` has one answer for all that do not work.
+        suspensions::refuse_connecting(tx, &access, &agent)?;
         insert(tx, &access, &agent)
     })
 }

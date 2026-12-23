@@ -635,6 +635,7 @@ fn seed(app: &App, side: &mut Side) {
         ("card_reported", format!("card:{}", ids["card"])),
         ("comment_reported", format!("comment:{}", ids["comment"])),
         ("page_reported", format!("page:{}", ids["page"])),
+        ("file_reported", format!("file:{}", ids["file"])),
     ] {
         ids.insert(key, what);
     }
