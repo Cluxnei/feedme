@@ -375,6 +375,160 @@ fn a_board_follows_the_agents_and_stays_where_it_was() {
     assert!(browser.is_marked(), "the page was loaded again");
 }
 
+/// Where the top of an element is on the screen.
+fn top_of(browser: &Browser, css: &str) -> f64 {
+    let top = browser.see(&format!(
+        "document.querySelector('{css}').getBoundingClientRect().top"
+    ));
+    top.as_f64().unwrap()
+}
+
+/// Scrolls until an element is this far from the top of the screen.
+fn scroll_to(browser: &Browser, css: &str, top: u32) {
+    let by = top_of(browser, css) - f64::from(top);
+    browser.run(&format!("scrollBy({{ top: {by}, behavior: 'instant' }})"));
+    assert!((top_of(browser, css) - f64::from(top)).abs() < 2.0, "{css}");
+}
+
+/// Eight cards, each created, claimed and finished. The last one's id.
+fn finish_eight(site: &Site) -> String {
+    let mut last = String::new();
+    for n in 0..8 {
+        let (key, id) = site.card(&format!("Later {n}"));
+        site.agent("POST", "/cards/claim", json!({ "card": key }));
+        site.agent("POST", &format!("/cards/{key}/complete"), json!({}));
+        last = id;
+    }
+    last
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_line_being_read_stays_where_it_is() {
+    let site = Site::new();
+    for n in 0..45 {
+        site.card(&format!("Card {n}"));
+    }
+    let browser = Browser::of(&site);
+    // The last one leaves the first fifty meanwhile.
+    for line in [20, 44] {
+        browser.follow(&site.url("/w/casa/activity"));
+        let id = browser.see(&format!(
+            "document.querySelectorAll('.activity')[{line}].id"
+        ));
+        let read = format!("#{}", id.as_str().unwrap());
+        browser.run(&format!(
+            "document.querySelector('{read}').scrollIntoView({{ block: 'center', behavior: 'instant' }})"
+        ));
+        let top = top_of(&browser, &read);
+        finish_eight(&site);
+        browser.wait(
+            "all that is new",
+            "/completed.*Later 7/.test(document.querySelector('.activity').textContent)",
+        );
+        let now = top_of(&browser, &read);
+        assert!((now - top).abs() < 2.0, "line {line}: from {top} to {now}");
+    }
+    // Who is at the top is there to see what is new.
+    browser.run("scrollTo({ top: 0, behavior: 'instant' })");
+    site.card("At the top");
+    browser.wait(
+        "the new line",
+        "document.querySelector('.activity.is-new')?.textContent.includes('At the top')",
+    );
+    assert_eq!(browser.see("scrollY"), 0);
+    assert!(top_of(&browser, ".activity") > 0.0);
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_card_being_read_stays_where_it_is() {
+    let site = Site::new();
+    let mut done = Vec::new();
+    for n in 0..30 {
+        let (key, id) = site.card(&format!("Card {n}"));
+        site.agent("POST", "/cards/claim", json!({ "card": key }));
+        site.agent("POST", &format!("/cards/{key}/complete"), json!({}));
+        done.push(id);
+    }
+    let read = format!("#card-{}", done[15]);
+    let browser = Browser::of(&site);
+    let there = |id: &str| format!("document.querySelector('.column:last-child #card-{id}')");
+    for width in [1280, 390] {
+        browser.width(width);
+        browser.follow(&site.url("/w/casa/board"));
+        browser.run("const b = document.querySelector('#columns'); b.scrollTo({left: b.scrollWidth, behavior: 'instant'})");
+        scroll_to(&browser, &read, 300);
+        let last = finish_eight(&site);
+        browser.wait("the last card", &there(&last));
+        let now = top_of(&browser, &read);
+        assert!((now - 300.0).abs() < 2.0, "{width} wide: at {now}");
+    }
+
+    // The columns scroll together: of two that change, the one under the pointer is the one being read.
+    let mut waiting = Vec::new();
+    for n in 0..30 {
+        waiting.push(site.card(&format!("Waiting {n}")));
+    }
+    browser.width(1280);
+    browser.follow(&site.url("/w/casa/board"));
+    let waits = format!("#card-{}", waiting[15].1);
+    for (n, read) in [read, waits].iter().enumerate() {
+        scroll_to(&browser, read, 300);
+        let at = json!({ ELEMENT: browser.find(read) });
+        let to = json!([{"type": "pointer", "id": "mouse", "actions": [
+            {"type": "pointerMove", "origin": at, "x": 0, "y": 0, "duration": 0},
+        ]}]);
+        browser.post("actions", &json!({ "actions": to }));
+        let (key, id) = &waiting[n];
+        site.agent("POST", "/cards/claim", json!({ "card": key }));
+        site.agent("POST", &format!("/cards/{key}/complete"), json!({}));
+        browser.wait("the move", &there(id));
+        let now = top_of(&browser, read);
+        assert!((now - 300.0).abs() < 2.0, "{read}: at {now}");
+    }
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_tree_of_pages_stays_where_it_was_scrolled_to() {
+    let site = Site::new();
+    let page = |title: &str| {
+        site.agent(
+            "POST",
+            "/pages",
+            json!({ "title": title, "body": "text\n\n".repeat(80), "position": 0 }),
+        )
+    };
+    for n in 10..70 {
+        page(&format!("Page {n}"));
+    }
+    let browser = Browser::of(&site);
+    browser.follow(&site.url("/w/casa/pages/page-10"));
+    let read = ".wiki-side a[href$=\"/page-50\"]";
+    browser.run(&format!(
+        "document.querySelector('{read}').scrollIntoView({{ block: 'center', behavior: 'instant' }})"
+    ));
+    browser.run("scrollTo({ top: 0, behavior: 'instant' })");
+    let top = top_of(&browser, read);
+    page("A page before them");
+    browser.wait(
+        "the new page",
+        "document.querySelector('.wiki-side a[href$=\"/a-page-before-them\"]')",
+    );
+    let now = top_of(&browser, read);
+    assert!((now - top).abs() < 2.0, "from {top} to {now}");
+
+    // It is beside the text, which does not move when only the tree changes.
+    browser.run("document.querySelector('.wiki-side').scrollTop = 0; scrollTo({ top: 500, behavior: 'instant' })");
+    page("Another before them");
+    browser.wait(
+        "the other page",
+        "document.querySelector('.wiki-side a[href$=\"/another-before-them\"]')",
+    );
+    assert_eq!(browser.see("scrollY"), 500);
+}
+
 #[test]
 #[ignore = "needs ChromeDriver"]
 fn the_keyboard_s_focus_survives_an_update() {

@@ -15,9 +15,10 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use common::{World, serve_file};
-use feedme::service::Role;
 use feedme::service::attachments::{self, Owner, Upload};
-use feedme::service::board::cards;
+use feedme::service::board::{boards, cards};
+use feedme::service::{Actor, Role};
+use feedme::{App, Config};
 use serde_json::{Value, json};
 #[cfg(unix)]
 use unix as os;
@@ -324,6 +325,44 @@ fn the_database_is_its_owners_alone() {
     }
     server.kill().unwrap();
     server.wait().unwrap();
+}
+
+/// The commands that make a workspace take each language of the web UI.
+#[test]
+fn a_workspace_can_be_made_in_any_language() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("feedme.db");
+    let admin = |arguments: &[&str]| {
+        let mut command = Command::new(FEEDME);
+        command.args(["admin", "--db"]).arg(&database);
+        let command = command.args(arguments).stdin(Stdio::piped());
+        let mut child = command.stderr(Stdio::piped()).spawn().unwrap();
+        let _ = child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"a long enough password\n");
+        let output = child.wait_with_output().unwrap();
+        let said = String::from_utf8_lossy(&output.stderr).into_owned();
+        (output.status.success(), said)
+    };
+    let init = ["init", "--username", "ana", "--workspace", "casa"];
+    let (made, said) = admin(&[&init[..], &["--language", "es"]].concat());
+    assert!(made, "{said}");
+    let create = |slug: &str, language: &str| {
+        let words = ["create-workspace", "--slug", slug, "--language", language];
+        admin(&[&words[..], &["--as", "ana"]].concat())
+    };
+    for (slug, language) in [("tokyo", "ja"), ("taipei", "zh-Hant"), ("cairo", "ar")] {
+        let (made, said) = create(slug, language);
+        assert!(made, "{language}: {said}");
+    }
+    assert!(!create("fake", "en-XA").0);
+    let app = App::open(Config::new(database)).unwrap();
+    for (slug, first) in [("casa", "Por hacer"), ("tokyo", "未着手")] {
+        let board = boards::get(&app, &Actor::System, slug, None).unwrap();
+        assert_eq!(board.columns[0].name, first);
+    }
 }
 
 #[test]

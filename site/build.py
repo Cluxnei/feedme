@@ -58,7 +58,7 @@ LANGUAGES = {
         "choose": "Idioma",
         "guide_list": "Más guías",
         "shows": "es",
-        "films": "en",
+        "films": "es",
     },
 }
 
@@ -339,21 +339,21 @@ PAGES = {
         "en": {
             "path": "press/",
             "title": "Press kit: logos, screenshots and videos",
-            "description": "What feedme is in one line and in one paragraph, its logos in SVG and PNG, screenshots, six "
+            "description": "What feedme is in one line and in one paragraph, its logos in SVG and PNG, screenshots, nine "
             "short videos, colours, and how to write the name. Free to use.",
             "name": "Press kit",
         },
         "pt-br": {
             "path": "pt-br/imprensa/",
             "title": "Kit de imprensa: logos, telas e vídeos",
-            "description": "O que é o feedme em uma linha e em um parágrafo, logos em SVG e PNG, telas, seis vídeos "
+            "description": "O que é o feedme em uma linha e em um parágrafo, logos em SVG e PNG, telas, nove vídeos "
             "curtos, cores e como escrever o nome. Uso livre.",
             "name": "Kit de imprensa",
         },
         "es": {
             "path": "es/prensa/",
             "title": "Kit de prensa: logos, capturas y videos",
-            "description": "Qué es feedme en una línea y en un párrafo, sus logos en SVG y PNG, capturas, seis videos "
+            "description": "Qué es feedme en una línea y en un párrafo, sus logos en SVG y PNG, capturas, nueve videos "
             "cortos, los colores y cómo escribir el nombre. De uso libre.",
             "name": "Kit de prensa",
         },
@@ -363,47 +363,57 @@ GUIDES = [name for name in PAGES if name not in ("home", "press")]
 
 # Filmed by scripts/video/record.py, and served from media/ beside the site, never from git or from a release. When
 # they are filmed again: their lengths in seconds here (a language without one is told of the films of the language it
-# `films` names), and `uv run site/press.py posters`.
+# `films` names), and `uv run site/press.py posters`, which writes each `version`: the first 8 characters of the file's
+# SHA-256. The addresses end in it, since browsers and Cloudflare keep what is in media/ for 30 days by its address.
 VIDEOS = {
     "main": {
         "size": (1920, 1080),
-        "uploaded": "2026-12-22T13:22:00Z",
+        "uploaded": "2026-12-23T12:00:00Z",
         "en": {
-            "seconds": 56,
-            "title": "From ready to done",
-            "about": "An agent claims a card, and the next agent gets a different one. The first writes what it decided "
-            "in the wiki, answers a comment from the browser, and completes the card. The card that was waiting for it "
-            "is ready.",
+            "seconds": 50,
+            "version": "6ddacc95",
+            "title": "From a new agent to a finished card",
+            "about": "You connect an agent with a code that works once. It plans the work into cards and claims one, "
+            "reads your comment from the browser, writes what it decided in the wiki, and finishes the card. The card "
+            "that was waiting for it is ready.",
         },
         "pt-BR": {
-            "seconds": 57,
-            "title": "De pronto para começar a concluído",
-            "about": "Um agente assume um card, e o próximo agente recebe outro. O primeiro escreve na wiki o que decidiu, "
-            "responde a um comentário feito no navegador e conclui o card. O card que esperava por ele fica pronto para "
-            "começar.",
+            "seconds": 51,
+            "version": "c5eb3cfd",
+            "title": "De um agente novo a um card concluído",
+            "about": "Você conecta um agente com um código que funciona uma vez. Ele planeja o trabalho em cards e assume "
+            "um, lê o seu comentário feito no navegador, escreve na wiki o que decidiu e conclui o card. O card que "
+            "esperava por ele fica pronto para começar.",
         },
         "es": {
-            "title": "De disponible a terminada",
-            "about": "Un agente toma una tarjeta y el siguiente recibe otra distinta. El primero escribe en la wiki lo "
-            "que decidió, responde a un comentario hecho desde el navegador y termina la tarjeta. La que dependía de ella queda disponible.",
+            "seconds": 51,
+            "version": "fd59128c",
+            "title": "De un agente nuevo a una tarjeta terminada",
+            "about": "Conectas un agente con un código que funciona una sola vez. El agente planifica el trabajo en "
+            "tarjetas y toma una, lee el comentario que haces desde el navegador, escribe en la wiki lo que decidió y "
+            "termina la tarjeta. La que dependía de ella queda disponible.",
         },
     },
     "race": {
         "size": (1080, 1920),
-        "uploaded": "2026-12-22T13:22:00Z",
+        "uploaded": "2026-12-23T12:00:00Z",
         "en": {
-            "seconds": 17,
+            "seconds": 18,
+            "version": "323f0bc6",
             "title": "Two agents, one card",
             "about": "Two agents ask for the same card at the same moment. One gets it. The other is told who has it, "
             "and asks for the next one.",
         },
         "pt-BR": {
             "seconds": 18,
+            "version": "8036f5c8",
             "title": "Dois agentes, um card",
             "about": "Dois agentes pedem o mesmo card ao mesmo tempo. Um fica com ele. O outro é avisado de quem pegou "
             "e pede o próximo.",
         },
         "es": {
+            "seconds": 18,
+            "version": "4af8fc18",
             "title": "Dos agentes, una tarjeta",
             "about": "Dos agentes piden la misma tarjeta en el mismo momento. Uno se la queda. Al otro se le dice quién "
             "la tiene, y pide la siguiente.",
@@ -411,18 +421,22 @@ VIDEOS = {
     },
     "reply": {
         "size": (1080, 1920),
-        "uploaded": "2026-12-22T13:22:00Z",
+        "uploaded": "2026-12-23T12:00:00Z",
         "en": {
-            "seconds": 23,
+            "seconds": 21,
+            "version": "54b30bd3",
             "title": "You comment, the agent answers",
             "about": "An agent is working on a card. You comment from the browser, and it reads the comment and answers.",
         },
         "pt-BR": {
             "seconds": 21,
+            "version": "e77f371d",
             "title": "Você comenta, o agente responde",
             "about": "Um agente trabalha em um card. Você comenta pelo navegador, e ele lê o comentário e responde.",
         },
         "es": {
+            "seconds": 21,
+            "version": "b67ef9e2",
             "title": "Tú comentas, el agente responde",
             "about": "Un agente trabaja en una tarjeta. Comentas desde el navegador, y él lee el comentario y responde.",
         },
@@ -499,8 +513,8 @@ def structured(name, lang):
         "@type": "VideoObject",
         "name": f"feedme: {video[code]['title']}",
         "description": video[code]["about"],
-        "thumbnailUrl": f"{BASE_URL}posters/feedme-main-{filmed}.webp",
-        "contentUrl": f"{BASE_URL}media/feedme-main-{filmed}.mp4",
+        "thumbnailUrl": poster(BASE_URL, "main", filmed),
+        "contentUrl": mp4(BASE_URL, "main", filmed),
         "uploadDate": video["uploaded"],
         "duration": f"PT{video[filmed]['seconds']}S",
         "width": video["size"][0],
@@ -569,6 +583,17 @@ def filmed_in(lang):
     return LANGUAGES[LANGUAGES[lang]["films"]]["code"]
 
 
+def mp4(root, name, code):
+    """The address of a video. Another one under the same name has another address, so no cache answers with the old."""
+    return f"{root}media/feedme-{name}-{code}.mp4?v={VIDEOS[name][code]['version']}"
+
+
+def poster(root, name, code):
+    """The same for its poster, which is a file of the site: its version is counted here."""
+    path = f"posters/feedme-{name}-{code}.webp"
+    return f"{root}{path}?v={hashlib.sha256((HERE / path).read_bytes()).hexdigest()[:8]}"
+
+
 def terminal(lang, step):
     lines = []
     for ran in json.loads((HERE / f"captured/{LANGUAGES[lang]['shows']}/step-{step}.json").read_text()):
@@ -635,17 +660,17 @@ def film(lang, root):
     """The main video. Nothing of it is fetched before somebody presses play, except its poster."""
     code, filmed, video = LANGUAGES[lang]["code"], filmed_in(lang), VIDEOS["main"]
     width, height = video["size"]
-    file = f"{root}media/feedme-main-{filmed}.mp4"
+    file = mp4(root, "main", filmed)
     instead = {"en": "Download the video", "pt-br": "Baixar o vídeo", "es": "Descargar el video"}[lang]
     return (
         f'<video controls playsinline preload="none" width="{width}" height="{height}" '
-        f'poster="{root}posters/feedme-main-{filmed}.webp" aria-label="{escape(video[code]["title"])}" '
+        f'poster="{poster(root, "main", filmed)}" aria-label="{escape(video[code]["title"])}" '
         f'aria-describedby="film-text"><source src="{file}" type="video/mp4"><a href="{file}">{instead}</a></video>'
     )
 
 
 def videos(lang, root):
-    """All of them, as pictures that link to the files: six players would fetch six posters at once."""
+    """All of them, as pictures that link to the files: nine players would fetch nine posters at once."""
     play, get, silent = {
         "en": ("Watch", "Download MP4", "no sound"),
         "pt-br": ("Assistir", "Baixar MP4", "sem som"),
@@ -661,12 +686,12 @@ def videos(lang, root):
     items = []
     for code in codes:
         for name, video in VIDEOS.items():
-            file, (width, height) = f"{root}media/feedme-{name}-{code}.mp4", video["size"]
+            file, (width, height) = mp4(root, name, code), video["size"]
             words, small = video[LANGUAGES[lang]["code"]], (1280, 720) if width > height else (540, 960)
             what = f"{escape(words['title'])}, {names[code]}"
             items.append(
                 f'<li class="{"tall" if height > width else "broad"}"><a href="{file}">'
-                f'<img src="{root}posters/feedme-{name}-{code}.webp" width="{small[0]}" height="{small[1]}" '
+                f'<img src="{poster(root, name, code)}" width="{small[0]}" height="{small[1]}" '
                 f'loading="lazy" alt="{play}: {what}"></a><h3>{what}</h3>'
                 f"<p>{escape(words['about'])}</p>"
                 f'<p class="files">{width} × {height}, {video[code]["seconds"]} s, {silent}. '
@@ -982,9 +1007,9 @@ def main():
     (DIST / "sitemap.xml").write_text(sitemap())
     (DIST / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {BASE_URL}sitemap.xml\n")
     for code in sorted({filmed_in(lang) for lang in LANGUAGES}):
-        poster = (DIST / f"posters/feedme-main-{code}.webp").stat().st_size
-        over |= poster > POSTER_BUDGET
-        print(f"{poster:>6} of {POSTER_BUDGET} bytes: the main video's poster, {code}")
+        weight = (DIST / f"posters/feedme-main-{code}.webp").stat().st_size
+        over |= weight > POSTER_BUDGET
+        print(f"{weight:>6} of {POSTER_BUDGET} bytes: the main video's poster, {code}")
     check_addresses()
     if over and "--check" in sys.argv:
         sys.exit("over budget")

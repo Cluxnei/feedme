@@ -26,7 +26,6 @@ from PIL import Image
 from playwright.sync_api import sync_playwright
 
 sys.dont_write_bytecode = True
-import demo_language  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 FEEDME = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "target/release/feedme").resolve()
@@ -53,8 +52,7 @@ def take(folder, chromium, home):
         return subprocess.run([FEEDME, "admin", *arguments], env=env, input=stdin, text=True, check=True, stdout=subprocess.PIPE).stdout
 
     admin("init", "--username", "ana", "--display-name", "Ana Lima", "--workspace", workspace, "--workspace-name", name,
-          "--language", demo_language.founded_in(language), stdin=PASSWORD + "\n")  # fmt: skip
-    demo_language.rename_in(home / "feedme.db", language)
+          "--language", language, stdin=PASSWORD + "\n")  # fmt: skip
     made = admin("create-agent", "--workspace", workspace, "--name", "maestro", "--role", "admin", "--as", "ana")
     server = subprocess.Popen([FEEDME, "serve", "--listen", listen], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:

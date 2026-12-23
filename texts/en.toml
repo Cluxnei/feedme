@@ -2710,7 +2710,7 @@ en.one = "Past work is still being counted, in {count} workspace."
 en.other = "Past work is still being counted, in {count} workspaces."
 
 [overview.percent]
-note = "A change against the period before. {number} has its sign: +12, -7."
+note = "A change against the period before. {number} has no sign: + or - is put before the whole text, as in +12%."
 en = "{number}%"
 
 [overview.the_same]

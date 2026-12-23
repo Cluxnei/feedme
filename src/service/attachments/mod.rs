@@ -36,6 +36,7 @@ use super::search::Entry;
 use super::wiki::{self, PageRef};
 use super::{new_id, query_all};
 use crate::db::WriteTx;
+use crate::operation::{self, Operation};
 use crate::page::{Page, PageRequest};
 use crate::store::StoreError;
 use crate::time::Timestamp;
@@ -537,17 +538,11 @@ pub(super) fn store<'a>(
         }
     };
     if let Err(error) = put() {
-        discard(app, &stored);
+        // Not deleted here: somebody waits, and the store is what failed.
+        cleaning::give_up(app, &stored.id);
         return Err(store_error(error));
     }
     Ok(stored)
-}
-
-/// Takes back what no row was written for, at once, since nothing ever referred to it.
-pub(super) fn discard(app: &App, stored: &Stored) {
-    if let Err(error) = cleaning::delete_now(app, &stored.workspace_id, &stored.id) {
-        tracing::warn!("a file that was not attached stays for now: {error}");
-    }
 }
 
 /// After the transaction that `result` is from: takes back what it did not use.
@@ -557,17 +552,39 @@ pub(super) fn settle<T>(
     result: &Result<T>,
     used: impl Fn(&T, &str) -> bool,
 ) {
-    for file in stored {
-        let unused = match result {
+    take_back(
+        app,
+        stored.iter().filter(|file| match result {
             Ok(value) => !used(value, &file.id),
             // It may have been committed all the same.
             Err(Error::Internal(_)) => false,
             Err(_) => true,
-        };
-        if unused {
-            discard(app, file);
-        }
+        }),
+    );
+}
+
+/// Deletes what is in the store and no row was written for: soon, since it takes room of the workspace, but not while
+/// somebody waits for an answer.
+pub(super) fn take_back<'a>(app: &App, files: impl Iterator<Item = &'a Stored<'a>>) {
+    let mut unused = Vec::new();
+    for file in files {
+        cleaning::give_up(app, &file.id);
+        unused.push((file.workspace_id.clone(), file.id.clone()));
     }
+    if unused.is_empty() {
+        return;
+    }
+    let app = app.clone();
+    let delete = move || {
+        for (workspace, id) in unused {
+            if let Err(error) = cleaning::delete_now(&app, &workspace, &id) {
+                tracing::warn!("a file that was not attached stays for now: {error}");
+            }
+        }
+    };
+    let job = Some(Operation::job("removed files"));
+    // Without a thread for it, the next cleaning does it.
+    let _ = std::thread::Builder::new().spawn(move || operation::during(job, delete));
 }
 
 /// The file with these bytes and this name that is on the card or page already.

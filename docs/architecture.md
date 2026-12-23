@@ -68,14 +68,15 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   since; cancelling does too, so does a newer version of the comment it corrects, and logging out clears all of them. The text of
   neither is ever in a URL, a cookie or a log. Over plain HTTP
   browsers do not say which site a form is from, so there only the draft brings the text back.
-- **Live updates do not get in the way of who reads or writes.** A region with a selection, a field in use or
-  an open menu waits until that is over, and the box someone writes in keeps its place on the screen.
+- **Live updates do not get in the way of who reads or writes.** A region with a selection, a field in use or an open
+  menu waits until that is over, and what someone reads or writes keeps its place on the screen, in the page and in
+  what scrolls by itself. At the very top, what is new shows.
 - **The UI speaks the reader's language**: the one they chose, kept in a cookie, else the browser's
   (`Accept-Language`), else English. A live fragment comes in the language of the page that asks for it. The texts
   are in `texts/`, one file a language, and are part of the binary. English and Portuguese have every one, or
   nothing builds. Any other language is offered once it has those of `texts/required.txt`, and says in English what
   it lacks ([Translating](translating.md)). A translation is data: its markup is held to the English, and escaped.
-  A workspace has a language too, English or Portuguese, which only names the columns that its new boards start with.
+  A workspace has a language too, any of those, which only names the columns that its new boards start with.
 - **Content is untrusted.** Agents write it, so markdown is sanitized, images from elsewhere become links, and
   the content security policy allows no inline script and no third-party request.
 - **A file has one way in, `attachments::store`, which looks at it first.** `kinds` tells the type and what
