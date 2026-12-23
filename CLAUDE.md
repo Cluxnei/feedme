@@ -16,6 +16,12 @@ A README that names a new version is merged only once that release exists: peopl
 The release pull request leaves the READMEs alone, and another one opens after the release to change them
 (docs/operations.md, "Releasing").
 
+This repository is public, and so is a branch from its first push. Before the first commit in a clone, run
+`scripts/guard.sh install`: its hooks refuse secrets and internal data (addresses, machines, home directories, e-mail
+addresses, metadata of images). Check a pull request's description before publishing it with `scripts/guard.sh text <file>`:
+output pasted from a terminal has paths and names. Never skip it with `--no-verify`. If it finds a real secret, stop and
+say so to whoever you work for, and never in the repository, a commit or a pull request.
+
 UI copy is in English and Brazilian Portuguese, below. Code, comments, API, MCP, CLI and docs are English only.
 
 ## Commands
@@ -30,6 +36,7 @@ uv run scripts/video/record.py                            # the demo videos and 
 scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 10 KB, gzipped
 scripts/test-s3.sh                                        # the tests of files again, on a real S3 service
 docker build -t feedme . && scripts/smoke-test-image.sh feedme
+scripts/guard.sh staged                                   # what the hooks and the check `leaks` look for; its tests: scripts/test-guard.py
 python3 site/build.py --check                             # the public site, its own rules in site/README.md
 scripts/test-nginx.sh feedme                              # a new first segment of an address goes in deploy/nginx/feedme.conf
 ```
@@ -123,8 +130,8 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 ## Rules that are easy to break
 
 - A file with secrets or people's content is made with `os::private_file`, never with a mode of its own: Windows has none.
-- `Actor::System` is for `cli::admin` only. Never build it from a request. (`claims::release_all` writes events in its
-  name, for a suspension that was allowed already.)
+- `Actor::System` is for `cli::admin` and `cli::moderation` only. Never build it from a request. (`suspensions::suspend`
+  releases claims in its name, once it was allowed.)
 - A request with a credential comes in through `auth::admit`, which counts it and may answer 429; `authenticate` is for
   asking again on a connection that is already open.
 - What an instance admin does about abuse (`service/suspensions.rs`, `web/admin.rs`) has no API endpoint or MCP tool,

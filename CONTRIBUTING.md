@@ -20,6 +20,18 @@ cargo run -- serve                                        # http://localhost:300
 The database is `data/feedme.db`. Delete `data/` to start again. Every component of the interface is at
 <http://localhost:3000/design>.
 
+Then turn on the check that keeps secrets and internal data out of the repository. Everything here is public, and a
+branch is public from its first push, before any pull request:
+
+```sh
+scripts/guard.sh install    # once in a clone; on Windows, in Git Bash
+```
+
+It needs Python 3.9 or later, downloads [gitleaks](https://github.com/gitleaks/gitleaks), and from then on looks at what
+you commit (`pre-commit`) and at every commit you push (`pre-push`). It says the file, the line and what to do.
+The hooks are the ones of the branch that is checked out, so read `.githooks/` and `scripts/guard.*` in a branch of
+somebody else before you commit on it.
+
 ## Before you open a pull request
 
 CI runs these:
@@ -41,6 +53,10 @@ While you work, `cargo test --test board` runs one file of `tests/`.
   cannot see it, and the event it records.
 - For a change people can see, add a screenshot, in light and dark.
 - Never edit a migration that has been merged. Add a new one.
+- Nothing secret or internal, in any commit, nor in the title or the description: no keys, addresses of servers, names of
+  machines, home directories or people's e-mail addresses. The check `leaks` reads them all and must pass;
+  `scripts/guard.sh text <file>` reads a description before you publish it. Invent what an example needs:
+  `ana@example.com`, `192.0.2.10`, `/home/ana`. [Exceptions](docs/operations.md#security-checks) have a reason and a date.
 
 Workflows, the Dockerfile, `deploy/` and what else makes a release need the maintainer's approval
 ([CODEOWNERS](.github/CODEOWNERS)). [docs/operations.md](docs/operations.md#releasing) says how a release is made.

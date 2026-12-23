@@ -1,0 +1,3 @@
+#!/bin/sh
+# What is staged, before it is in the history. `scripts/guard.sh install` turns this on.
+exec "$(git rev-parse --show-toplevel)/scripts/guard.sh" staged
