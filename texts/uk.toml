@@ -400,7 +400,7 @@ uk = "знято призупинення: {subject}"
 [activity.read_report_from]
 # {report} is a code.
 en = "read the report {report} from {subject}"
-uk = "переглянуто скаргу {report} (надіслано: {subject})"
+uk = "переглянуто скаргу {report} (стосується: {subject})"
 
 [activity.dealt_with_report_from]
 # {report} is a code, {subject} who sent the report or is the subject of it.
@@ -1115,12 +1115,12 @@ uk = "Тут з’являються звіти й нотатки, яких не
 [wiki.created]
 # After a name, before a relative time: “Ana created 5 min ago”.
 en = "created"
-uk = "створено"
+uk = "— створення"
 
 [wiki.edited]
 # As created: “codex edited 5 min ago”.
 en = "edited"
-uk = "змінено"
+uk = "— редагування"
 
 [wiki.version_count]
 en.one = "{count} version"
@@ -1536,7 +1536,7 @@ uk = "Як підключити"
 [connect.give_to_your_agent]
 # One of two ways to connect: paste a text to the agent.
 en = "Give it to your agent"
-uk = "Дати вашому агенту"
+uk = "Передати це агенту"
 
 [connect.set_up_mcp_yourself]
 # The other way: configure it by hand.
@@ -2619,7 +2619,7 @@ uk = "Ще"
 [admin.what_card]
 # What was reported.
 en = "a card"
-uk = "картку"
+uk = "картка"
 
 [admin.what_comment]
 # As what_card.
@@ -2629,7 +2629,7 @@ uk = "коментар"
 [admin.what_page]
 # As what_card: a page of the wiki.
 en = "a page"
-uk = "сторінку"
+uk = "сторінка"
 
 [admin.what_file]
 # As what_card.
