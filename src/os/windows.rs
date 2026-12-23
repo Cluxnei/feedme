@@ -29,7 +29,7 @@ use windows_sys::Win32::Security::{
 };
 use windows_sys::Win32::Storage::FileSystem::{
     CREATE_NEW, CreateDirectoryW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE,
-    FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_ALWAYS,
+    FILE_SHARE_READ, FILE_SHARE_WRITE, GetDiskFreeSpaceExW, OPEN_ALWAYS,
 };
 use windows_sys::Win32::System::Console::{
     ENABLE_VIRTUAL_TERMINAL_PROCESSING, GetConsoleMode, GetStdHandle, STD_ERROR_HANDLE,
@@ -180,6 +180,15 @@ pub fn private_directory(path: &Path) -> Result<()> {
         }
         result => result,
     }
+}
+
+/// The bytes that can still be written to the disk that this is on.
+pub fn free_space(path: &Path) -> Result<u64> {
+    let name = wide(path.as_os_str())?;
+    let mut free = 0u64;
+    // SAFETY: the path ends in a NUL, and what it is written to outlives the call. The rest is not asked for.
+    check(unsafe { GetDiskFreeSpaceExW(name.as_ptr(), &mut free, null_mut(), null_mut()) })?;
+    Ok(free)
 }
 
 /// Nothing to do: NTFS journals a rename.

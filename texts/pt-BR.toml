@@ -3639,3 +3639,215 @@ pt-BR = "Números com a mudança"
 [design.chart_of_days]
 en = "Days"
 pt-BR = "Dias"
+
+[database.database]
+en = "Database"
+pt-BR = "Banco de dados"
+
+[database.milliseconds]
+en = "{number}\u00a0ms"
+pt-BR = "{number}\u00a0ms"
+
+[database.seconds]
+en = "{number}\u00a0s"
+pt-BR = "{number}\u00a0s"
+
+[database.numbers_of]
+en = "Numbers from {time}. The server counts in memory since it started, {since}: a restart begins again. Statements are those of the code, with ? for each value, never what people wrote."
+pt-BR = "Números de {time}. O servidor conta na memória desde que iniciou, {since}: reiniciar zera tudo. As consultas são as do código, com ? no lugar de cada valor, nunca o que alguém escreveu."
+
+[database.counting_is_off]
+en = "Sizes from {time}. Nothing else is known: counting is off (FEEDME_WATCH_DATABASE)."
+pt-BR = "Tamanhos de {time}. Nada mais é conhecido: a contagem está desligada (FEEDME_WATCH_DATABASE)."
+
+[database.what_is_wrong]
+en = "What is wrong"
+pt-BR = "O que está errado"
+
+[database.nothing_wrong]
+en = "Nothing that asks for anything."
+pt-BR = "Nada que peça alguma coisa."
+
+[database.disk_will_be_full]
+en.one = "The disk will be full in {count} day."
+en.other = "The disk will be full in {count} days."
+pt-BR.one = "O disco vai encher em {count} dia."
+pt-BR.other = "O disco vai encher em {count} dias."
+
+[database.disk_at_this_pace]
+en = "It has {size} left, at the pace of the last weeks."
+pt-BR = "Restam {size}, no ritmo das últimas semanas."
+
+[database.disk_almost_full]
+en = "The disk is almost full."
+pt-BR = "O disco está quase cheio."
+
+[database.disk_has_left]
+en = "It has {size} left. When there is none, nothing can be saved."
+pt-BR = "Restam {size}. Quando acabar, nada mais pode ser salvo."
+
+[database.log_does_not_shrink]
+en = "The write-ahead log does not shrink."
+pt-BR = "O log de escrita não diminui."
+
+[database.log_has]
+en = "It has {size}, where 4 MB is usual: something has been reading for very long."
+pt-BR = "Está com {size}, e o normal são 4 MB: alguma leitura não termina."
+
+[database.became_slow]
+en = "A statement became slow."
+pt-BR = "Uma consulta ficou lenta."
+
+[database.takes_and_took]
+en = "It takes {now} on average, and took {before}:"
+pt-BR = "Leva {now} em média, e levava {before}:"
+
+[database.changes_wait]
+en = "Changes wait for each other."
+pt-BR = "Mudanças esperam umas pelas outras."
+
+[database.one_waited]
+en = "One waited {time} in the last minutes. Only one is written at a time."
+pt-BR = "Uma esperou {time} nos últimos minutos. Só uma é escrita por vez."
+
+[database.much_is_empty]
+en = "Much of the file is empty."
+pt-BR = "Boa parte do arquivo está vazia."
+
+[database.vacuum_gives_back]
+en = "{size} are kept for what comes next. A VACUUM gives them back to the disk."
+pt-BR = "{size} ficam guardados para o que vier. Um VACUUM os devolve ao disco."
+
+[database.the_file]
+en = "The file"
+pt-BR = "O arquivo"
+
+[database.size]
+en = "Size"
+pt-BR = "Tamanho"
+
+[database.growth_a_day]
+en = "Growth a day"
+pt-BR = "Crescimento por dia"
+
+[database.empty_pages]
+en = "Empty pages in it"
+pt-BR = "Páginas vazias nele"
+
+[database.left_on_disk]
+en = "Left on the disk"
+pt-BR = "Livre no disco"
+
+[database.write_ahead_log]
+en = "Write-ahead log"
+pt-BR = "Log de escrita"
+
+[database.log_not_in_file]
+en = "Of it, not in the file yet"
+pt-BR = "Dele, ainda fora do arquivo"
+
+[database.log_started_over]
+en = "Times the log started over"
+pt-BR = "Vezes que o log recomeçou"
+
+[database.changes_written]
+en = "Changes written"
+pt-BR = "Mudanças escritas"
+
+[database.wait_to_write]
+en = "Wait to write"
+pt-BR = "Espera para escrever"
+
+[database.time_to_write]
+en = "Time to write"
+pt-BR = "Tempo escrevendo"
+
+[database.reading_now]
+en = "Reading now, and at most"
+pt-BR = "Lendo agora, e no máximo"
+
+[database.mean_and_worst]
+en = "{mean} on average, {worst} at worst"
+pt-BR = "{mean} em média, {worst} no pior caso"
+
+[database.statements_by_time]
+en = "Statements, by the time they took in all"
+pt-BR = "Consultas, pelo tempo que levaram no total"
+
+[database.first_of]
+en = "The first {shown} of {all}."
+pt-BR = "As primeiras {shown} de {all}."
+
+[database.statements]
+en = "Statements"
+pt-BR = "Consultas"
+
+[database.statement]
+en = "Statement"
+pt-BR = "Consulta"
+
+[database.times]
+en = "Times"
+pt-BR = "Vezes"
+
+[database.in_all]
+en = "In all"
+pt-BR = "No total"
+
+[database.average]
+en = "Average"
+pt-BR = "Média"
+
+[database.nine_in_ten]
+en = "9 in 10 under"
+pt-BR = "9 em 10 abaixo de"
+
+[database.worst]
+en = "Worst"
+pt-BR = "Pior"
+
+[database.rows_each]
+en = "Rows each"
+pt-BR = "Linhas cada"
+
+[database.slowest_in]
+en = "Slowest in {operation}"
+pt-BR = "Mais lenta em {operation}"
+
+[database.goes_through]
+en.one = "goes through {count} row of a table each time"
+en.other = "goes through {count} rows of a table each time"
+pt-BR.one = "percorre {count} linha de uma tabela a cada vez"
+pt-BR.other = "percorre {count} linhas de uma tabela a cada vez"
+
+[database.how_long]
+en = "How long it took:"
+pt-BR = "Quanto levou:"
+
+[database.under]
+en = "under {time}: {times}"
+pt-BR = "até {time}: {times}"
+
+[database.or_more]
+en = "{time} or more: {times}"
+pt-BR = "{time} ou mais: {times}"
+
+[database.largest_tables]
+en = "The largest tables and indexes"
+pt-BR = "As maiores tabelas e índices"
+
+[database.tables_not_sized]
+en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
+pt-BR = "São medidos dez minutos depois que o servidor inicia e então uma vez por dia, até 2 GB."
+
+[database.tables_sized]
+en = "Sized {time}."
+pt-BR = "Medidos {time}."
+
+[database.tables_and_indexes]
+en = "Tables and indexes"
+pt-BR = "Tabelas e índices"
+
+[database.index_of]
+en = "index of {table}"
+pt-BR = "índice de {table}"

@@ -34,6 +34,49 @@ cards. Only people make others admins, and this command line: an agent cannot.
 Suspending and banning, for people, agents and workspaces that misuse the instance, are in
 [Stopping abuse](moderation.md).
 
+## What the database is doing
+
+`/admin/database`, for the instance's admins, and `feedme admin database`, for who is at the server, say what is wrong
+first and then the numbers. There is nothing to install. The page reads the server's memory. The command is another
+process: it shows the sizes as they are now, and the counts that the server saves every minute, and says how old
+those are. The page says when its numbers are from too, for when it stays open. `--json` gives a script all of it.
+
+The counts are kept in memory, and begin again when the server starts. Only the last saved report and one size a day are
+in the database. Statements are shown as the code has them, with `?1` or `:name` where a value goes: what people wrote is
+never in the page, the command, the saved report or the log.
+
+What takes the database 200 ms or more (`FEEDME_SLOW_QUERY_MS`) is a warning in the server's log, with the route, MCP
+tool, command or job that ran it. The same statement is logged at most once a minute, with how many more there were:
+
+```
+WARN slow: SELECT … ms=412 operation="list_cards" file="database" more_since_last_told=3
+```
+
+| It says | It means | What to do |
+|---|---|---|
+| The disk will be full in *n* days | At the pace of the last weeks, 30 days or fewer are left. It takes three days of sizes to tell | Give it more room, or [delete what else is there](#backups-and-restoring), such as old backups. Attached files may be what grows: `feedme admin usage` has the size of each workspace |
+| The disk is almost full | Less than 500 MB is left. With none, nothing can be saved | The same, today |
+| The write-ahead log does not shrink | Changes go to `feedme.db-wal` first, which starts over at about 4 MB, once nobody reads an older state. At 64 MB, something has been reading all along | Look for another program with the file open: a copy being made, a database viewer. If there is none, restart feedme, which empties it |
+| Changes wait for each other | One is written at a time. One waited a second or more in the last minutes | See "Time to write", and which operation had the worst: that is what the others waited for. An import is slow only while it lasts |
+| A statement became slow | In the last 10 to 20 minutes it took five times its average since the server started, and 20 ms or more | If all did, it is the machine: its disk or processor is busy. If one did, [open an issue](https://github.com/Cluxnei/feedme/issues) with the statement, its numbers and how many cards or pages there are |
+| Much of the file is empty | A quarter or more, over 100 MB. It is used again before the file grows | Nothing, unless the disk needs it. With feedme stopped and as much room free as the file has: `sqlite3 feedme.db VACUUM` |
+
+Of the numbers:
+
+- **Wait to write** is from when a change wants the writer to when it has it. **Time to write** is how long it keeps it.
+- **9 in 10 under** is the limit that nine in ten runs stayed below, out of 0.1, 1, 10 and 100 ms and 1 s. A dash means that
+  more than one in ten took longer than a second.
+- **A statement opened** shows all of it, how many times it took how long, and what the server was doing when it was slowest.
+- **Of it, not in the file yet** is what the write-ahead log has that the next checkpoint copies. The row is missing if
+  something was being written at that moment.
+- **Goes through *n* rows of a table each time** is a statement without an index for what it asks. Harmless on a small table.
+- The tables and indexes are sized ten minutes after the server starts and then once a day, which reads the
+  whole file: not over 2 GB, where
+  `feedme admin database --tables` does it when you choose.
+
+Counting takes about 0.4 µs for each statement: nothing that can be measured in a list of cards, 1% to 2% of a search or
+a change, and 4% of the smallest requests, such as reading one card in 0.4 ms. It takes one or two MB of memory, and no
+more however long the server runs. `FEEDME_WATCH_DATABASE=false` turns it off.
 ## How the instance is used
 
 `/admin/overview`, and `feedme admin overview [--since 7d] [--json]`, tell the instance's admins how agents use it: what

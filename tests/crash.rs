@@ -350,10 +350,11 @@ fn an_upgrade_that_is_killed_goes_on_where_it_was() {
             let all = statement.query_map([], |row| row.get(0)).unwrap();
             all.map(Result::unwrap).collect()
         };
-        // What the server counts of its own use depends on how long it ran.
+        // What the server counts of its own use, and says of its database, depends on how long it ran.
         let tables = list(
             "SELECT name FROM sqlite_master
-             WHERE type = 'table' AND name NOT LIKE 'usage%' AND name NOT LIKE 'sqlite_%'",
+             WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'usage%'
+               AND name NOT LIKE 'overview_%' AND name NOT LIKE 'database_%'",
         );
         let rows = |table: String| {
             let rows = count(&db, &format!("SELECT count(*) FROM {table}"));

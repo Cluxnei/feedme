@@ -3365,3 +3365,213 @@ en = "Numbers with their change"
 [design.chart_of_days]
 note = "Title of a sample: a small chart with a bar for each day."
 en = "Days"
+
+[database]
+note = "What the database is doing: for whoever runs the server, who may know SQL. Few people see it."
+
+[database.database]
+note = "The page “Database” of the administration, and the tab that leads to it. The database is SQLite: one file."
+en = "Database"
+
+[database.milliseconds]
+note = "How long something took. {number} is already written as the language writes numbers."
+en = "{number}\u00a0ms"
+
+[database.seconds]
+note = "As milliseconds."
+en = "{number}\u00a0s"
+
+[database.numbers_of]
+note = "{time} is when the numbers are from, as “now” or “3 min ago”. {since} is when the server started, as “2 h ago”."
+en = "Numbers from {time}. The server counts in memory since it started, {since}: a restart begins again. Statements are those of the code, with ? for each value, never what people wrote."
+
+[database.counting_is_off]
+note = "{time} is when the numbers are from, as “now”. FEEDME_WATCH_DATABASE is the name of a setting."
+en = "Sizes from {time}. Nothing else is known: counting is off (FEEDME_WATCH_DATABASE)."
+
+[database.what_is_wrong]
+note = "Heading of a list of problems, which may be empty."
+en = "What is wrong"
+
+[database.nothing_wrong]
+note = "Under what_is_wrong, if there is no problem."
+en = "Nothing that asks for anything."
+
+[database.disk_will_be_full]
+note = "A problem. What to know follows, as disk_at_this_pace."
+en.one = "The disk will be full in {count} day."
+en.other = "The disk will be full in {count} days."
+
+[database.disk_at_this_pace]
+note = "{size} is how much room the disk has."
+en = "It has {size} left, at the pace of the last weeks."
+
+[database.disk_almost_full]
+note = "A problem."
+en = "The disk is almost full."
+
+[database.disk_has_left]
+note = "{size} is how much room the disk has."
+en = "It has {size} left. When there is none, nothing can be saved."
+
+[database.log_does_not_shrink]
+note = "A problem. The write-ahead log is a file of SQLite (WAL) where changes go first."
+en = "The write-ahead log does not shrink."
+
+[database.log_has]
+note = "About the write-ahead log. {size} is how large it is."
+en = "It has {size}, where 4 MB is usual: something has been reading for very long."
+
+[database.became_slow]
+note = "A problem. A statement is one of SQL."
+en = "A statement became slow."
+
+[database.takes_and_took]
+note = "{now} and {before} are times, as “35 ms”. A statement of SQL comes after the colon."
+en = "It takes {now} on average, and took {before}:"
+
+[database.changes_wait]
+note = "A problem."
+en = "Changes wait for each other."
+
+[database.one_waited]
+note = "{time} is how long, as “2.1 s”."
+en = "One waited {time} in the last minutes. Only one is written at a time."
+
+[database.much_is_empty]
+note = "A problem. The file is the database."
+en = "Much of the file is empty."
+
+[database.vacuum_gives_back]
+note = "{size} is how much of the file is empty. VACUUM is a command of SQLite."
+en = "{size} are kept for what comes next. A VACUUM gives them back to the disk."
+
+[database.the_file]
+note = "Heading: the file of the database."
+en = "The file"
+
+[database.size]
+note = "Of the file."
+en = "Size"
+
+[database.growth_a_day]
+en = "Growth a day"
+
+[database.empty_pages]
+note = "“It” is the file. Pages are how SQLite divides a file, not those of the wiki."
+en = "Empty pages in it"
+
+[database.left_on_disk]
+en = "Left on the disk"
+
+[database.write_ahead_log]
+note = "A file of SQLite (WAL) where changes go first."
+en = "Write-ahead log"
+
+[database.log_not_in_file]
+note = "“It” is the write-ahead log."
+en = "Of it, not in the file yet"
+
+[database.log_started_over]
+note = "A number is beside it."
+en = "Times the log started over"
+
+[database.changes_written]
+note = "A number is beside it."
+en = "Changes written"
+
+[database.wait_to_write]
+note = "How long a change waits for its turn."
+en = "Wait to write"
+
+[database.time_to_write]
+note = "How long a change takes once it has its turn."
+en = "Time to write"
+
+[database.reading_now]
+note = "Two numbers are beside it, as “1 / 6”."
+en = "Reading now, and at most"
+
+[database.mean_and_worst]
+note = "{mean} and {worst} are times, as “35 ms”."
+en = "{mean} on average, {worst} at worst"
+
+[database.statements_by_time]
+note = "Heading of a table: statements of SQL, those that took the most time first."
+en = "Statements, by the time they took in all"
+
+[database.first_of]
+note = "{shown} and {all} are numbers of statements."
+en = "The first {shown} of {all}."
+
+[database.statements]
+note = "What a table has, for who cannot see it: statements of SQL."
+en = "Statements"
+
+[database.statement]
+note = "Heading of a column."
+en = "Statement"
+
+[database.times]
+note = "Heading of a column: how many times it ran."
+en = "Times"
+
+[database.in_all]
+note = "Heading of a column: how long all the times took together."
+en = "In all"
+
+[database.average]
+note = "Heading of a column of times."
+en = "Average"
+
+[database.nine_in_ten]
+note = "Heading of a column of times: nine in ten took less than this."
+en = "9 in 10 under"
+
+[database.worst]
+note = "Heading of a column: the longest time."
+en = "Worst"
+
+[database.rows_each]
+note = "Heading of a column: how many rows it answers with, on average."
+en = "Rows each"
+
+[database.slowest_in]
+note = "About a statement of SQL. {operation} is what the server was doing, as “GET /w/ws/board” or the name of a job."
+en = "Slowest in {operation}"
+
+[database.goes_through]
+note = "About a statement of SQL: it reads this many rows of a table to find what it wants."
+en.one = "goes through {count} row of a table each time"
+en.other = "goes through {count} rows of a table each time"
+
+[database.how_long]
+note = "Before a list of how many times a statement took how long, as “under 1 ms: 40”."
+en = "How long it took:"
+
+[database.under]
+note = "{time} is a limit, as “10 ms”, and {times} how many times it took less."
+en = "under {time}: {times}"
+
+[database.or_more]
+note = "{time} is a limit, as “1 s”, and {times} how many times it took that long or longer."
+en = "{time} or more: {times}"
+
+[database.largest_tables]
+note = "Heading. Tables and indexes of SQL."
+en = "The largest tables and indexes"
+
+[database.tables_not_sized]
+en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
+
+[database.tables_sized]
+note = "{time} is when, as “3 h ago”. Tables and indexes of SQL."
+en = "Sized {time}."
+
+[database.tables_and_indexes]
+note = "What a table has, for who cannot see it."
+en = "Tables and indexes"
+
+[database.index_of]
+note = "After the name of an index. {table} is the name of the table that it is of."
+en = "index of {table}"

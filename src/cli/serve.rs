@@ -5,6 +5,7 @@ use anyhow::Context;
 use clap::builder::BoolishValueParser;
 use tracing_subscriber::EnvFilter;
 
+use crate::db::watch::Settings;
 use crate::operation::{self, Operation};
 use crate::os::Stops;
 use crate::service::attachments::checking::{self, Checking};
@@ -12,9 +13,8 @@ use crate::service::attachments::cleaning;
 use crate::service::attachments::rules::{self, Concern, Policy, Refuse};
 use crate::service::attachments::scanner::{Address, ScannerConfig, WhenDown};
 use crate::service::board::{claims, mentions};
-use crate::service::overview;
-use crate::service::reports;
 use crate::service::usage::{self, Limits};
+use crate::service::{database, overview, reports};
 use crate::{App, Config, http};
 
 #[derive(clap::Args)]
@@ -45,6 +45,18 @@ pub struct Args {
     #[arg(long, env = "FEEDME_KEEP_REMOVED_FILES_DAYS", value_name = "DAYS", default_value_t = 30,
           value_parser = clap::value_parser!(u32).range(0..=3650))]
     keep_removed_files_days: u32,
+    /// Count what the database does, for `/admin/database` and `feedme admin database`
+    #[arg(long, env = "FEEDME_WATCH_DATABASE", value_name = "BOOL", default_value_t = true,
+          action = clap::ArgAction::Set, value_parser = BoolishValueParser::new())]
+    watch_database: bool,
+    /// Log what takes the database this many milliseconds or more. 0 logs nothing
+    #[arg(
+        long,
+        env = "FEEDME_SLOW_QUERY_MS",
+        value_name = "MS",
+        default_value_t = 200
+    )]
+    slow_query_ms: u64,
     #[command(flatten)]
     files: FileArgs,
     #[command(flatten)]
@@ -141,6 +153,10 @@ pub fn run(args: Args) -> anyhow::Result<()> {
         keep_removed_days: args.keep_removed_files_days,
         max_file: args.max_file_mb * 1024 * 1024,
         max_files_total: args.max_files_total_mb * 1024 * 1024,
+        watch: Settings {
+            on: args.watch_database,
+            slow: (args.slow_query_ms > 0).then(|| Duration::from_millis(args.slow_query_ms)),
+        },
         contact: args.contact.filter(|contact| !contact.trim().is_empty()),
         files: Policy::new(
             args.files.files_allow.into_iter().flatten().collect(),
@@ -173,6 +189,9 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
     tokio::spawn(clean_files(app.clone()));
     tokio::spawn(check_files(app.clone()));
     tokio::spawn(keep_usage(app.clone()));
+    if app.watches().settings().on {
+        tokio::spawn(watch_database(app.clone()));
+    }
     tokio::spawn(keep_overview(app.clone()));
     // Its own thread, which a server that stops does not wait for.
     let old_texts = app.clone();
@@ -194,6 +213,11 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
             app.shut_down();
         })
         .await?;
+    if counted.watches().settings().on
+        && let Err(error) = operation::scope(STATUS, counted.call(database::keep)).await
+    {
+        tracing::warn!("cannot keep the state of the database: {error}");
+    }
     // What was counted in the last minute.
     if let Err(error) = operation::scope(COUNTS, counted.call(usage::flush)).await {
         tracing::warn!("cannot keep the usage counts: {error}");
@@ -237,6 +261,29 @@ const CALLS: Option<Operation> = job("counts of calls");
 
 const fn job(name: &'static str) -> Option<Operation> {
     Some(Operation::job(name))
+}
+
+const STATUS: Option<Operation> = job("state of the database");
+
+/// Keeps what is known of the database for `feedme admin database`, every minute, and sizes its tables
+/// once a day: not at once, when everybody is coming back.
+async fn watch_database(app: App) {
+    let mut interval = tokio::time::interval(Duration::from_secs(60));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut minute = 0u64;
+    loop {
+        interval.tick().await;
+        minute += 1;
+        app.watches().a_minute_later();
+        if let Err(error) = operation::scope(STATUS, app.call(database::keep)).await {
+            tracing::warn!("cannot keep the state of the database: {error}");
+        }
+        if minute % (24 * 60) == 10
+            && let Err(error) = operation::scope(STATUS, app.call(database::size_tables)).await
+        {
+            tracing::warn!("cannot size the tables: {error}");
+        }
+    }
 }
 
 /// Writes the usage counts down every minute, and measures what grew every hour.

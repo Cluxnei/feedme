@@ -2,6 +2,7 @@
 //! The commands for agents, in `remote`, talk to a server's API instead.
 
 mod admin;
+mod database;
 mod mcp;
 mod moderation;
 mod overview;

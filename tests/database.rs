@@ -1,0 +1,204 @@
+//! What the instance's admins see of the database, and that nothing people wrote is in it.
+
+mod common;
+
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use common::{PASSWORD, World, config, text};
+use feedme::db::watch::Settings;
+use feedme::service::board::cards::{self, CardFilter, NewCard};
+use feedme::service::database::{self, Report, Warning};
+use feedme::service::{Actor, auth, search};
+use feedme::{App, Error};
+
+fn world(watch: Settings) -> World {
+    let w = World::new();
+    let mut config = config(&w.dir);
+    config.watch = watch;
+    World {
+        app: App::open(config).unwrap(),
+        ..w
+    }
+}
+
+const SECRET: &str = "xyzzy";
+
+/// Writes and looks for a word that is nowhere in the code.
+fn work(w: &World) {
+    let card = NewCard {
+        title: format!("Buy {SECRET}"),
+        description: format!("Two {SECRET}'s; -- \"{SECRET}\""),
+        labels: vec![SECRET.into()],
+        ..NewCard::default()
+    };
+    cards::create(&w.app, &w.ana, "casa", card).unwrap();
+    let filter = CardFilter {
+        q: Some(SECRET.into()),
+        label: Some(SECRET.into()),
+        ..CardFilter::default()
+    };
+    let found = cards::list(&w.app, &w.ana, "casa", &filter, &Default::default()).unwrap();
+    assert!(!found.items.is_empty());
+    search::search(&w.app, &w.ana, "casa", SECRET, None, &Default::default()).unwrap();
+}
+
+fn runs(report: &Report, start: &str) -> (u64, u64) {
+    let found = report.statements.iter().find(|s| s.sql.starts_with(start));
+    let found = found.unwrap_or_else(|| panic!("no {start}"));
+    (found.time.count, found.rows)
+}
+
+#[test]
+fn statements_are_counted_by_their_text_and_no_value_is_kept() {
+    let w = world(Settings::default());
+    work(&w);
+    work(&w);
+    let report = database::report(&w.app, &w.root).unwrap();
+    assert_eq!(runs(&report, "INSERT INTO search_entries"), (2, 0));
+    // Both searches of `work`, and what is run after each: the hook hears of every one that begins again by then.
+    assert_eq!(runs(&report, "WITH matches").0, 2);
+    let count = |sql: &str| {
+        report
+            .statements
+            .iter()
+            .find(|s| s.sql == sql)
+            .map(|s| s.time.count)
+    };
+    assert_eq!(count("BEGIN IMMEDIATE"), Some(2));
+    assert_eq!(count("COMMIT"), Some(2));
+    // What a search runs on its own tables is in its own time.
+    assert!(!report.statements.iter().any(|s| s.sql.contains("'main'")));
+    // SQLite's own clock has whole milliseconds, which most take a small part of.
+    let short = report.statements.iter().map(|s| s.time.worst_ns);
+    assert!(short.filter(|ns| (1..1_000_000).contains(ns)).count() > 5);
+    let file = &report.files[0];
+    assert_eq!((file.writer.held.count, file.writer.waited.count), (2, 2));
+    assert!(file.most_reading >= 1 && file.reading <= 1);
+    assert!(file.facts.bytes > 0 && file.facts.disk_free.is_some());
+    assert!(file.facts.log_waiting_bytes.is_some());
+
+    database::keep(&w.app).unwrap();
+    database::size_tables(&w.app).unwrap();
+    let kept: String = w
+        .raw()
+        .query_row("SELECT report FROM database_status", [], |row| row.get(0))
+        .unwrap();
+    assert!(kept.contains("INSERT INTO search_entries"));
+    assert!(!kept.contains(SECRET), "{kept}");
+    let report = database::kept(&w.app, &Actor::System, false).unwrap();
+    let indexes = report
+        .tables
+        .iter()
+        .filter(|table| table.index_of.is_some());
+    assert!(indexes.count() > 0 && report.tables_at.is_some());
+}
+
+#[test]
+fn a_statement_that_asks_for_rows_counts_them() {
+    let w = world(Settings::default());
+    for n in 0..3 {
+        let card = NewCard {
+            title: format!("Card {n}"),
+            ..NewCard::default()
+        };
+        cards::create(&w.app, &w.ana, "casa", card).unwrap();
+    }
+    let all = CardFilter::default();
+    cards::list(&w.app, &w.ana, "casa", &all, &Default::default()).unwrap();
+    let report = database::report(&w.app, &w.root).unwrap();
+    // Each of the board's three columns is asked, and one has them all.
+    assert_eq!(runs(&report, "SELECT c.id, bo.position"), (3, 3));
+}
+
+#[test]
+fn nothing_is_counted_when_it_is_off() {
+    let w = world(Settings {
+        on: false,
+        slow: None,
+    });
+    work(&w);
+    let report = database::report(&w.app, &w.root).unwrap();
+    assert!(!report.counting && report.statements.is_empty());
+    assert!(report.files[0].facts.bytes > 0);
+}
+
+#[test]
+fn a_disk_that_fills_up_is_the_first_thing_said() {
+    let w = world(Settings::default());
+    let report = database::report(&w.app, &w.root).unwrap();
+    let free = report.files[0].facts.disk_free.unwrap() as i64;
+    assert_eq!(report.files[0].facts.a_day, None, "no days are known yet");
+    // Ten days ago it had so much less that as much again fills the disk in five.
+    w.raw()
+        .execute(
+            "INSERT INTO database_sizes VALUES ('database', unixepoch() / 86400 - 10, ?1)",
+            [-(free / 5 * 10)],
+        )
+        .unwrap();
+    let report = database::report(&w.app, &w.root).unwrap();
+    assert!(
+        matches!(report.warnings[0], Warning::DiskFull { days: 4..=5, .. }),
+        "{:?}",
+        report.warnings
+    );
+}
+
+#[test]
+fn another_process_says_how_old_the_counts_are_and_what_became_slow() {
+    let w = world(Settings::default());
+    work(&w);
+    // Before the server kept anything, only the sizes are known.
+    let off = Settings {
+        on: false,
+        slow: None,
+    };
+    let command = |w: &World| {
+        let mut config = config(&w.dir);
+        config.watch = off;
+        database::kept(&App::open(config).unwrap(), &Actor::System, false).unwrap()
+    };
+    assert!(!command(&w).counting);
+
+    database::keep(&w.app).unwrap();
+    // As the server left it ten minutes ago, about a statement that is not among those that took the most time.
+    w.raw()
+        .execute(
+            r#"UPDATE database_status SET report = json_set(report,
+                 '$.taken_at', json_extract(report, '$.taken_at') - 600000,
+                 '$.warnings', json('[{"what": "became_slow", "sql": "SELECT 1", "ns": 9, "before_ns": 1},
+                                      {"what": "disk_low", "file": "database", "free": 1}]'))"#,
+            [],
+        )
+        .unwrap();
+    let report = command(&w);
+    assert!(report.counting && (600..660).contains(&report.seconds_old()));
+    assert!(runs(&report, "INSERT INTO search_entries").0 > 0);
+    let slow = |it: &&Warning| matches!(it, Warning::BecameSlow { sql, .. } if sql == "SELECT 1");
+    assert_eq!(report.warnings.iter().filter(slow).count(), 1);
+    let stale = |it: &Warning| matches!(it, Warning::DiskLow { free: 1, .. });
+    assert!(!report.warnings.iter().any(stale), "sizes are of now");
+}
+
+#[tokio::test]
+async fn only_an_instance_admin_sees_it() {
+    let w = world(Settings {
+        slow: Some(Duration::ZERO),
+        ..Settings::default()
+    });
+    let refused = database::report(&w.app, &w.ana).unwrap_err();
+    assert!(matches!(refused, Error::Forbidden(_)), "{refused}");
+    for (name, status) in [("root", StatusCode::OK), ("ana", StatusCode::NOT_FOUND)] {
+        let session = auth::log_in(&w.app, name, PASSWORD, "x").unwrap();
+        let request = Request::builder()
+            .uri("/admin/database")
+            .header(header::COOKIE, format!("feedme_session={session}"));
+        let page = w.send(request.body(Body::empty()).unwrap()).await;
+        assert_eq!(page.status(), status);
+        let page = text(page).await;
+        for words in ["Write-ahead log", "Numbers from <time"] {
+            assert_eq!(page.contains(words), name == "root", "{words}");
+        }
+    }
+}

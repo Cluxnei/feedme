@@ -15,12 +15,12 @@ use crate::page::{Page, PageRequest};
 use crate::service::attachments::records;
 use crate::service::attachments::scanner::WhenDown;
 use crate::service::audit::{self, Entry, Via};
-use crate::service::auth;
 use crate::service::reports::{self, Summary};
 use crate::service::suspensions::{
     self, About, Kind, NewSuspension, REASON_MAX, Refusal, Related, Subject, Suspension,
 };
 use crate::service::usage::{self, Flag, LISTED, Window};
+use crate::service::{auth, database};
 use crate::texts::{say, say_html};
 use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::files::{file_size, mark_words, type_words};
@@ -31,7 +31,7 @@ use crate::ui::layout::{Document, document};
 use crate::ui::shell::{language_switch, page_header_with};
 use crate::ui::usage::{Usage, usage_table};
 use crate::ui::{Author, Who, avatar, empty_state, relative_time, tag};
-use crate::{App, Error, Language};
+use crate::{App, Error, Language, ui};
 
 pub fn router() -> Router<App> {
     Router::new()
@@ -40,6 +40,7 @@ pub fn router() -> Router<App> {
         .route("/admin/log", get(log))
         .route("/admin/overview", get(super::admin_overview::show))
         .route("/admin/usage", get(show_usage))
+        .route("/admin/database", get(show_database))
         .route("/admin/reports", get(list_reports))
         .route("/admin/reports/{id}", get(show_report).post(close_report))
         .route("/admin/files", get(show_files))
@@ -92,6 +93,7 @@ pub(super) enum Tab {
     Reports,
     Files,
     Usage,
+    Database,
     Log,
 }
 
@@ -108,12 +110,17 @@ impl Superadmin {
                 say!(lang, overview::overview),
             ),
             (Tab::Usage, "/admin/usage", say!(lang, admin::usage)),
+            (
+                Tab::Database,
+                "/admin/database",
+                say!(lang, database::database),
+            ),
             (Tab::Log, "/admin/log", say!(lang, admin::audit_log)),
         ];
         document(
             Document::new(lang, title),
             html! {
-                main.admin.wide[matches!(tab, Some(Tab::Usage | Tab::Overview))] {
+                main.admin.wide[matches!(tab, Some(Tab::Usage | Tab::Overview | Tab::Database))] {
                     (page_header_with(lang, title, false, html! {
                         a.action href="/workspaces" { (say!(lang, admin::leave_administration)) }
                         (language_switch(lang, &self.session.csrf, &self.here))
@@ -704,6 +711,16 @@ async fn show_usage(
     };
     let title = say!(lang, admin::usage);
     Ok(admin.page(title, Some(Tab::Usage), content))
+}
+
+/// What the database is doing, from the numbers in memory.
+async fn show_database(State(app): State<App>, admin: Superadmin) -> WebResult<Html> {
+    let lang = admin.lang;
+    let actor = admin.session.actor.clone();
+    let report = app.call(move |app| database::report(app, &actor)).await?;
+    let title = say!(lang, database::database);
+    let content = ui::database::database(lang, &report);
+    Ok(admin.page(title, Some(Tab::Database), content))
 }
 
 fn usage_row<'a>(lang: Language, row: &'a usage::Row) -> Usage<'a> {

@@ -812,6 +812,7 @@ fn furnish(w: &World) -> Vec<String> {
         "/log?limit=2",
         "/overview",
         "/overview?days=90",
+        "/database",
         "/usage",
         "/usage?window=week",
         "/usage?window=hour&kind=address",
@@ -901,6 +902,15 @@ fn left_over(html: &str) -> Option<String> {
         Some((before, rest)) => format!("{before}{}", rest.split_once('"').unwrap().1),
         None => html.to_owned(),
     };
+    // The names of our own routes have them, in no language.
+    let html: String = html
+        .split("lang=\"zxx\">")
+        .enumerate()
+        .map(|(at, part)| match part.split_once('<') {
+            Some((_, rest)) if at > 0 => rest,
+            _ => part,
+        })
+        .collect();
     let inside = html
         .split('{')
         .skip(1)
