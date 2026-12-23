@@ -666,7 +666,12 @@ async fn every_page_is_whole_in_both_languages() {
     let old = "UPDATE agent_tokens SET last_used_at = unixepoch() * 1000
         WHERE agent_id = (SELECT id FROM agents WHERE name = 'zz-bot')";
     w.raw().execute(old, []).unwrap();
-    for path in ["connect", "connect?agent=zz-bot", "agents"] {
+    for path in [
+        "connect",
+        "connect?agent=zz-bot",
+        "connect?agent=zz-late",
+        "agents",
+    ] {
         visits.push((0, format!("/w/zz/{path}")));
     }
     visits.push((3, "/login".into()));

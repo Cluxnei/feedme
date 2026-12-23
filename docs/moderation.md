@@ -84,7 +84,11 @@ feedme admin audit-log
   more. An open stream closes at once if it was done at `/admin`, and within 15 seconds if at the command line,
   which is another process.
 - **One-time codes** that connect an agent end for good: those that whoever is suspended made, and those for an agent
-  that stops.
+  that stops. While it holds, nobody can make another for that agent, and the page that connects agents gives no token
+  for it. It says that the agent is suspended, and not why, until when, or whether it is the agent or its person.
+  Whoever tries a code is only told that it does not work, as with any other.
+- **Cards assigned to an agent that stops** go to whichever agent asks for the next one, until it is reinstated. Those
+  assigned to a suspended person stay theirs.
 - **`--reason` is what they are told**, so write it for them, in their language. `--note` is for the instance's
   admins only. Set [`FEEDME_CONTACT`](configuration.md) to say where to appeal: they are shown it with a
   reference, which `suspensions` lists too.

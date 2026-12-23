@@ -5,6 +5,7 @@ use super::access::{Access, Actor, Role};
 use super::agents::{self, Agent};
 use super::codes::{self, Code};
 use super::members::{self, Member};
+use super::suspensions::{self, Refusal};
 use super::tokens::{self, CreatedToken, Token};
 use super::workspaces::{self, Workspace};
 use crate::db::WriteTx;
@@ -43,12 +44,16 @@ pub fn begin(app: &App, actor: &Actor, slug: &str, start: &Start) -> Result<Setu
             .count(actor.id().unwrap_or_default(), ATTEMPTS)?;
         let agent = match start {
             Start::New { name } => match agents::find(tx, &access, name) {
-                Ok(agent) if is_pending(&agent, actor) => agent,
+                Ok(agent) if is_pending(&agent, actor) => {
+                    suspensions::refuse_connecting(tx, &access, &agent)?;
+                    agent
+                }
                 Ok(_) | Err(Error::NotFound(_)) => agents::insert(tx, &access, name, Role::Member)?,
                 Err(error) => return Err(error),
             },
             Start::Again { agent, replaces } => {
                 let agent = agents::find_active(tx, &access, agent)?;
+                suspensions::refuse_connecting(tx, &access, &agent)?;
                 if let Some(old) = replaces {
                     let old = tokens::find(tx, &agent, old)?;
                     tokens::end(tx, &access, &agent, &old)?;
@@ -93,9 +98,11 @@ pub enum Progress {
     Waiting { agent: Agent, token: Token },
     /// It came, with a token at least as new as the last one shown.
     Connected { agent: Agent },
+    /// It is suspended: nothing that it could be given works.
+    Suspended { agent: Agent },
 }
 
-/// `agent` is the one to look at. By default, the newest one of the actor's that never connected.
+/// `agent` is the one to look at. By default, the newest one of the actor's that never connected and can.
 pub fn progress(app: &App, actor: &Actor, slug: &str, agent: Option<&str>) -> Result<Progress> {
     let access = workspaces::get(app, actor, slug)?;
     if access.role < Role::Admin {
@@ -104,12 +111,32 @@ pub fn progress(app: &App, actor: &Actor, slug: &str, agent: Option<&str>) -> Re
     let suggested = |taken: &[Agent]| Progress::Start {
         suggested: suggest(app, actor, taken),
     };
+    let is_suspended = |agent: &Agent| {
+        app.read(|connection| {
+            let access = Access::require(connection, actor, slug, Role::Admin)?;
+            match suspensions::refuse_connecting(connection, &access, agent) {
+                Err(Error::Suspending(Refusal::AgentSuspended)) => Ok(true),
+                other => other.map(|()| false),
+            }
+        })
+    };
     let agent = match agent {
-        Some(agent) => agents::get(app, actor, slug, agent)?,
+        Some(agent) => {
+            let agent = agents::get(app, actor, slug, agent)?;
+            if agent.deactivated_at.is_none() && is_suspended(&agent)? {
+                return Ok(Progress::Suspended { agent });
+            }
+            agent
+        }
         None => {
             let all = all_agents(app, actor, slug)?;
-            let pending = all.iter().filter(|agent| is_pending(agent, actor));
-            match pending.max_by_key(|agent| &agent.id) {
+            let mut pending: Vec<&Agent> = Vec::new();
+            for agent in all.iter().filter(|agent| is_pending(agent, actor)) {
+                if !is_suspended(agent)? {
+                    pending.push(agent);
+                }
+            }
+            match pending.into_iter().max_by_key(|agent| &agent.id) {
                 Some(agent) => agent.clone(),
                 None => return Ok(suggested(&all)),
             }

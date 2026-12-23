@@ -441,6 +441,8 @@ fn explain(lang: Language, error: &Error) -> Option<String> {
                 "This agent was deactivated, and can never act again.",
                 "Este agente foi desativado e nunca mais poderá agir.",
             ),
+            // Of connecting an agent, not of a form here.
+            Refusal::AgentSuspended => return None,
         },
         Error::Invalid { field, .. } => match *field {
             "password" => lang.pick(

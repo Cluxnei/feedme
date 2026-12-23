@@ -5,7 +5,9 @@ mod common;
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode, header};
 use common::{PASSWORD, World, text};
+use feedme::service::audit::Via;
 use feedme::service::connect::{self, Progress, Start};
+use feedme::service::suspensions::{self, Kind, NewSuspension};
 use feedme::service::{Role, agents, auth, codes, members, tokens, workspaces};
 use feedme::{Error, Language};
 use serde_json::{Value, json};
@@ -356,6 +358,76 @@ async fn the_agents_page_replaces_and_revokes() {
         StatusCode::UNAUTHORIZED
     );
     assert!(root.get("/w/casa/agents").await.1.contains("No token"));
+}
+
+#[tokio::test]
+async fn a_suspended_agent_is_offered_nothing_that_does_not_work() {
+    let w = World::new();
+    members::set(&w.app, &w.root, "casa", "ana", Role::Admin).unwrap();
+    let mut ana = Person::new(&w, "ana");
+    ana.create("helper").await;
+    let agent = agents::get(&w.app, &w.ana, "casa", "helper").unwrap().id;
+    let path = format!("/w/casa/connect?agent={agent}");
+    let secrets = || {
+        w.count(
+            "SELECT (SELECT count(*) FROM agent_tokens WHERE revoked_at IS NULL)
+                  + 100 * (SELECT count(*) FROM agent_codes)",
+        )
+    };
+    let root = Person::new(&w, "root");
+    // It alone, or because the person who answers for it is: the same words, which do not say which.
+    let mut said = Vec::new();
+    for (kind, name) in [(Kind::Agent, "casa/helper"), (Kind::User, "ana")] {
+        let new = NewSuspension {
+            reason: "zz why".into(),
+            note: Some("zz note".into()),
+            ..NewSuspension::default()
+        };
+        let outcome = suspensions::suspend(&w.app, &w.root, Via::Web, kind, name, new).unwrap();
+        let before = secrets();
+        let (status, page) = root.get(&path).await;
+        assert_eq!(status, StatusCode::OK);
+        let again = [("action", "again"), ("agent", &agent)];
+        let (refused, answer) = root.post("/w/casa/connect", &again).await;
+        assert_eq!(refused, StatusCode::CONFLICT);
+        for page in [&page, &answer] {
+            assert!(page.contains("is suspended"), "{page}");
+            assert!(!page.contains("fdm_") && !page.contains("fdc_"));
+            assert!(!page.contains("value=\"again\""), "{page}");
+            for hidden in ["zz why", "zz note", outcome.suspension.reference()] {
+                assert!(!page.contains(hidden), "{hidden}");
+            }
+        }
+        // Nor is a code made for it any other way, and it is said to who asks for one.
+        let code = codes::create(&w.app, &w.root, "casa", "helper")
+            .err()
+            .unwrap();
+        assert_eq!(code.code(), "conflict");
+        assert!(code.to_string().contains("suspended"), "{code}");
+        assert_eq!(secrets(), before, "{name}");
+        said.push(between(&page, "<main", "</main>").to_owned());
+        suspensions::reinstate(&w.app, &w.root, Via::Web, kind, name, "fine").unwrap();
+        let (_, page) = root.get(&path).await;
+        assert!(page.contains("value=\"again\""), "{page}");
+    }
+    assert_eq!(said[0], said[1]);
+
+    // Whoever made it can go on with another, and is told if they ask for that one by its name.
+    let new = NewSuspension {
+        reason: "zz why".into(),
+        ..NewSuspension::default()
+    };
+    suspensions::suspend(&w.app, &w.root, Via::Web, Kind::Agent, "casa/helper", new).unwrap();
+    ana = Person::new(&w, "ana");
+    let (_, page) = ana.get("/w/casa/connect").await;
+    assert!(page.contains("value=\"create\"") && !page.contains("is suspended"));
+    let form = [("action", "create"), ("name", "helper")];
+    let (status, page) = ana.post("/w/casa/connect", &form).await;
+    assert!(
+        status == StatusCode::CONFLICT && page.contains("is suspended"),
+        "{page}"
+    );
+    ana.create("another").await;
 }
 
 #[tokio::test]

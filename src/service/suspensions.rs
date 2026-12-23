@@ -13,7 +13,8 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::access::{Access, Actor, Role, require_instance_admin};
+use super::access::{Access, Actor, Role, require_instance_admin, role_of_user};
+use super::agents::Agent;
 use super::audit::{self, NewEntry, Via};
 use super::board::claims;
 use super::codes;
@@ -209,6 +210,24 @@ pub(super) fn refuse_actor(connection: &Connection, actor: &Actor) -> Result<()>
     }
 }
 
+/// Refuses to connect an agent that is suspended, by itself or with its person: whatever it is given does
+/// not work. One whose person left is judged alone, since whoever connects it answers for it from then on.
+pub(super) fn refuse_connecting(
+    connection: &Connection,
+    access: &Access,
+    agent: &Agent,
+) -> Result<()> {
+    let person = &agent.created_by;
+    let stopped = standing(connection, Kind::Agent, &agent.id)?.is_some()
+        || (role_of_user(connection, person, &access.workspace.id)?.is_some()
+            && standing(connection, Kind::User, person)?.is_some());
+    if stopped {
+        Err(Refusal::AgentSuspended.into())
+    } else {
+        Ok(())
+    }
+}
+
 /// Only for who is known to be in the workspace: to others it does not exist.
 pub(super) fn refuse_workspace(connection: &Connection, id: &str) -> Result<()> {
     refuse(connection, Kind::Workspace, id, true)
@@ -279,6 +298,13 @@ pub enum Refusal {
     NotSuspended,
     #[error("this agent was deactivated, and can never act again")]
     Deactivated,
+    /// Said to a workspace's admin, who learns that it is and no more: not why, until when, or whether it
+    /// is the agent or the person who answers for it.
+    #[error(
+        "this agent is suspended by whoever runs this server: until that ends, no token or code \
+         works for it"
+    )]
+    AgentSuspended,
 }
 
 #[derive(Debug, Clone, Default)]

@@ -541,12 +541,16 @@ fn one_time_codes_end_with_a_suspension() {
         reinstate(&w, kind, name);
         assert!(!codes.iter().any(|code| works(code)), "{name}");
     }
-    // One that somebody else makes while it holds is worth nothing either.
+    // Nobody else makes one while it holds, either.
+    let refused = |agent: &str| {
+        let made = codes::create(&w.app, &w.root, "casa", agent);
+        matches!(made, Err(Error::Suspending(Refusal::AgentSuspended)))
+    };
     suspend(&w, Kind::Agent, "casa/theirs");
-    assert!(!works(&code(&w.root, "theirs")));
+    assert!(refused("theirs"));
     reinstate(&w, Kind::Agent, "casa/theirs");
     suspend(&w, Kind::User, "ana");
-    assert!(!works(&code(&w.root, "helper")));
+    assert!(refused("helper"));
     // And others are as good as ever.
     assert!(works(&code(&w.root, "theirs")));
 }
