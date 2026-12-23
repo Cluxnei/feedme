@@ -96,7 +96,7 @@ tr = "arşivde"
 [common.cited_card_archived]
 # On hover, over the key of an archived card in a text. {card} is its key and title, {column} the name of its column.
 en = "{card} — {column} (archived)"
-tr = ""
+tr = "{card} — {column} (arşivlendi)"
 
 [common.page_archived]
 # After the title of a page of the wiki.
@@ -699,12 +699,12 @@ tr = "{page} sayfasının kartla bağlantısını kaldırdı"
 [activity.card_mentioned]
 # {place} is the link to the card or the wiki page whose text cites this card.
 en = "mentioned {card} in {place}"
-tr = ""
+tr = "{place} içinde {card} kartından söz etti"
 
 [activity.this_card_mentioned]
 # {place} is the link to the card or the wiki page whose text cites this card.
 en = "mentioned the card in {place}"
-tr = ""
+tr = "{place} içinde karttan söz etti"
 
 [activity.card_file_attached]
 en = "attached {file} to {card}"
@@ -963,13 +963,13 @@ tr = "Yorumlar"
 [board.mentioned_in]
 # Heading on a card: the cards and wiki pages whose text cites it.
 en = "Mentioned in"
-tr = ""
+tr = "Söz edildiği yerler"
 
 [board.search_all_mentions]
 # A link at the end of the list under mentioned_in, if it is long: it searches for all the cards and pages that
 # mention the card.
 en = "Search for all of them"
-tr = ""
+tr = "Tümünü ara"
 
 [board.earlier_comments]
 en = "Earlier comments"
@@ -1440,7 +1440,7 @@ tr = "İçinde makrolar, yani programlar var. Kimin yazdığını bilmiyorsanız
 [files.about_disguised]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
 en = "What is in it is not what its name says."
-tr = "İçeriği, adının söylediği şey değil."
+tr = "İçeriği adıyla uyuşmuyor."
 
 [files.about_hidden_extension]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
@@ -1465,7 +1465,7 @@ tr = "İçinde ne olduğu denetlenemedi."
 [files.about_pdf_scripts]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
 en = "This PDF has scripts. Open it in the browser, which keeps them in, and not in another program."
-tr = "Bu PDF betik içeriyor. Başka bir programda değil, betikleri yalıtan tarayıcıda açın."
+tr = "Bu PDF betik içeriyor. Başka bir programda değil, betikleri dışarı çıkarmayan tarayıcıda açın."
 
 [files.about_files_inside]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
@@ -1490,18 +1490,18 @@ tr = "Tarayıcınızda açılır; orada betik çalıştırabilir ve herhangi bir
 [files.about_unknown_type]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
 en = "Nobody here could tell what it is."
-tr = "Burada ne olduğu anlaşılamadı."
+tr = "Ne tür bir dosya olduğu anlaşılamadı."
 
 [files.mark_waiting]
 # A tag under a file, a warning in a word or two. Nobody can download it yet.
 # At most 30 characters.
 en = "waiting for the antivirus"
-tr = "antivirüsü bekliyor"
+tr = "antivirüs taraması bekliyor"
 
 [files.about_waiting]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
 en = "It can be downloaded once the antivirus of this server has seen it."
-tr = "Bu sunucunun antivirüsü gördükten sonra indirilebilir."
+tr = "Bu sunucunun antivirüsü taradıktan sonra indirilebilir."
 
 [files.about_withheld]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
@@ -1663,12 +1663,12 @@ tr = "Kartlar"
 [wiki.mentioned_in_the_text]
 # Heading on a wiki page: the cards that its text cites by their keys.
 en = "Mentioned in the text"
-tr = ""
+tr = "Metinde söz edilenler"
 
 [wiki.and_other_cards]
 # At the end of the list of cards under mentioned_in_the_text, if it is long.
 en = "and others"
-tr = ""
+tr = "ve diğerleri"
 
 [wiki.report_abuse]
 en = "Report abuse"
@@ -3377,7 +3377,7 @@ tr = "Nedenini tek satırda yazın."
 [admin.more_copies_by_now]
 # Somebody attached the same file again while the admin was reading.
 en = "There are more files like this one than a moment ago. Check how many, and send it again."
-tr = "Şu anda bunun gibi az öncekinden daha çok dosya var. Sayıyı kontrol edip yeniden gönderin."
+tr = "Bu arada aynı içerikli yeni dosyalar eklendi. Sayıyı kontrol edip yeniden gönderin."
 
 [admin.the_file]
 # Heading.
@@ -3495,8 +3495,8 @@ tr = "aynı"
 # Under a number: how many there were in the period before.
 en.one = "{count} before"
 en.other = "{count} before"
-tr.one = "önce {count}"
-tr.other = "önce {count}"
+tr.one = "önceki: {count}"
+tr.other = "önceki: {count}"
 
 [overview.needs_attention]
 # Heading: what an admin should look at first.
@@ -3541,7 +3541,7 @@ tr.other = "<code>{operation}</code> <code>{reason}</code> koduyla {count} kez r
 [overview.refusals_may_not_help]
 # About the message that an agent gets when a tool refuses.
 en = "More of its calls end like this than before: what it says to agents may not help them."
-tr = "Çağrılarının eskisinden fazlası böyle bitiyor: ajanlara verdiği yanıt onlara yardımcı olmuyor olabilir."
+tr = "Çağrıların eskiye göre daha büyük bir bölümü böyle sonuçlanıyor: ajanlara verilen yanıt onlara yardımcı olmuyor olabilir."
 
 [overview.agent_repeats]
 # {agent} is a link to an agent, {operation} and {reason} as in refused_times.
@@ -3553,7 +3553,7 @@ tr.other = "{agent}: <code>{operation}</code> bir saat içinde <code>{reason}</c
 [overview.it_repeats_what_fails]
 # {time} is a date with its time.
 en = "It repeats what does not work. The hour began at {time}."
-tr = "İşe yaramayanı tekrarlıyor. Bu saatin başlangıcı: {time}."
+tr = "Başarısız olan çağrıyı tekrarlıyor. Söz konusu saatin başlangıcı: {time}."
 
 [overview.nearly_full]
 # {workspace} is a link.
@@ -3764,7 +3764,7 @@ tr = "Başarısız"
 [overview.half_took]
 # Heading of a column of times: half of the calls took less than this.
 en = "Half took"
-tr = "Yarısı altında"
+tr = "Ortanca süre"
 
 [overview.most_took]
 # Heading of a column of times: 95 of 100 calls took less than this.
@@ -3805,7 +3805,7 @@ tr = "En sık karşılaşılan retler"
 
 [overview.refusals_are_texts]
 en = "One that many agents meet again and again is a text of {product}'s to improve. Agents are counted over 30 days at most."
-tr = "Birçok ajanın tekrar tekrar karşılaştığı bir ret, {product} metinlerinden iyileştirilmesi gereken biridir. Ajanlar en fazla 30 gün üzerinden sayılır."
+tr = "Birçok ajanın tekrar tekrar karşılaştığı bir ret, {product} metinlerinden birinin iyileştirilmesi gerektiğini gösterir. Ajanlar en fazla 30 gün üzerinden sayılır."
 
 [overview.reason]
 # Heading of a column of error codes.
@@ -3829,7 +3829,7 @@ tr = "Kendilerine verdikleri adlarla."
 [overview.client_does_not_say]
 # In the place of a client's name.
 en = "does not say"
-tr = "belirtmiyor"
+tr = "belirtilmemiş"
 
 [overview.other_clients]
 # In the place of a client's name.
@@ -3890,7 +3890,7 @@ tr = "Süresi dolan üstlenmeler"
 [overview.half_done_in]
 # Heading of a column of times: half of the cards were done in less than this.
 en = "Half done in"
-tr = "Yarısının bitiş süresi"
+tr = "Ortanca bitiş süresi"
 
 [overview.no_work]
 # Title.
@@ -3961,7 +3961,7 @@ tr = "{number}\u00a0sn"
 [database.numbers_of]
 # {time} is when the numbers are from, as “now” or “3 min ago”. {since} is when the server started, as “2 h ago”.
 en = "Numbers from {time}. The server counts in memory since it started, {since}: a restart begins again. Statements are those of the code, with ? for each value, never what people wrote."
-tr = "Sayıların alındığı an: {time}. Sunucu başladığından beri ({since}) bellekte sayar: yeniden başlatınca sıfırdan başlar. Sorgular koddaki hâlleriyledir; her değerin yerinde ? vardır, insanların yazdıkları asla yoktur."
+tr = "Sayıların alındığı an: {time}. Sayılar, sunucu başladığından beri ({since}) bellekte tutulur: yeniden başlatınca sıfırdan başlar. Sorgular koddaki hâlleriyledir; her değerin yerinde ? vardır, insanların yazdıkları asla yoktur."
 
 [database.counting_is_off]
 # {time} is when the numbers are from, as “now”. FEEDME_WATCH_DATABASE is the name of a setting.
@@ -3988,7 +3988,7 @@ tr.other = "Disk {count} gün içinde dolacak."
 [database.disk_at_this_pace]
 # {size} is how much room the disk has.
 en = "It has {size} left, at the pace of the last weeks."
-tr = "Son haftaların hızıyla, boş alan: {size}."
+tr = "Son haftalardaki büyüme hızına göre. Boş alan: {size}."
 
 [database.disk_almost_full]
 # A problem.
@@ -4028,7 +4028,7 @@ tr = "Değişiklikler birbirini bekliyor."
 [database.one_waited]
 # {time} is how long, as “2.1 s”.
 en = "One waited {time} in the last minutes. Only one is written at a time."
-tr = "Son dakikalarda biri {time} bekledi. Aynı anda yalnızca biri yazılır."
+tr = "Son dakikalarda bir değişiklik {time} bekledi. Aynı anda yalnızca bir değişiklik yazılır."
 
 [database.much_is_empty]
 # A problem. The file is the database.
@@ -4057,7 +4057,7 @@ tr = "Günlük büyüme"
 [database.empty_pages]
 # “It” is the file. Pages are how SQLite divides a file, not those of the wiki.
 en = "Empty pages in it"
-tr = "İçindeki boş page'ler"
+tr = "İçindeki boş sayfalar"
 
 [database.left_on_disk]
 en = "Left on the disk"
@@ -4141,7 +4141,7 @@ tr = "Ortalama"
 [database.nine_in_ten]
 # Heading of a column of times: nine in ten took less than this.
 en = "9 in 10 under"
-tr = "10'da 9'u altında"
+tr = "%90'ı altında"
 
 [database.worst]
 # Heading of a column: the longest time.
@@ -4187,7 +4187,7 @@ tr = "En büyük tablolar ve indeksler"
 
 [database.tables_not_sized]
 en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
-tr = "Sunucu başladıktan on dakika sonra, ardından günde bir ölçülürler; en fazla 2 GB'a kadar."
+tr = "Sunucu başladıktan on dakika sonra, ardından günde bir ölçülürler; yalnızca 2 GB'a kadar."
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.
