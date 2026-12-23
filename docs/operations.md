@@ -563,13 +563,19 @@ sudo install -d -m 755 -o "$USER" -g "$(id -gn)" /var/www/feedme /var/www/feedme
 
 *Undo*, which deletes the videos and the site: `sudo rm -r /var/www/feedme`, after undoing S5.
 
-**S3. The videos.** From the computer that has them, in their folder. Eighteen files, about 29 MB:
+**S3. The videos.** From the computer that has them, in their folder. Eighteen files, about 28 MB:
 
 ```sh
 scp feedme-{main,race,reply}-{en,pt-BR,es}{.mp4,-poster.png} <user>@<server>:/var/www/feedme/media/
 ```
 
 Then on the server, `chmod 644 /var/www/feedme/media/* && ls -l /var/www/feedme/media`.
+
+New videos have the names of the old ones, which browsers and Cloudflare keep for 30 days. So the site asks for each with
+`?v=` and the first 8 characters of its SHA-256, which `uv run site/press.py posters <folder>` writes in `site/build.py`
+([site/README.md](../site/README.md)). Copy the videos **before** S4 installs the site that names them: asked for too
+early, the old file is kept under the new address. `sha256sum` on the server must begin with what `VIDEOS` has.
+
 *Undo:* `rm /var/www/feedme/media/feedme-*`.
 
 **S4. The site.** The digest is in the release's notes, after *Site*.
