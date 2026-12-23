@@ -434,6 +434,20 @@ fn measures_what_a_workspace_keeps() {
 }
 
 #[test]
+fn a_workspace_measured_before_files_were_told_apart_is_measured_again() {
+    let w = world(Limits::default());
+    usage::measure(&w.app).unwrap();
+    w.raw()
+        .execute("UPDATE usage_storage SET files = NULL", [])
+        .unwrap();
+    let unknown = || w.count("SELECT count(*) FROM usage_storage WHERE files IS NULL");
+    assert!(unknown() > 0);
+    // With nothing written since.
+    usage::measure(&w.app).unwrap();
+    assert_eq!(unknown(), 0);
+}
+
+#[test]
 fn only_an_instance_admin_sees_it() {
     let w = world(Limits::default());
     let agent = w.agent("casa", "bot", Role::Admin);

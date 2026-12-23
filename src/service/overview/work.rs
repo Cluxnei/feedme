@@ -289,9 +289,9 @@ fn write_days(app: &App, hour: i64) -> Result<()> {
                     ["agents", "users", "workspaces"].map(|kind| (kind.into(), 0)).into();
                 active.extend(query_all(
                     connection,
-                    "SELECT kind || 's', count(DISTINCT id) FROM usage
-                     WHERE hour >= ?1 AND hour < ?2 AND kind <> 'address' AND requests > 0 GROUP BY 1",
-                    ((day + 1 - length) * 24, (day + 1) * 24),
+                    "SELECT kind || 's', count(DISTINCT id) FROM usage_days
+                     WHERE day BETWEEN ?1 AND ?2 AND kind <> 'address' AND requests > 0 GROUP BY 1",
+                    (day + 1 - length, day),
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )?);
                 days.extend(active.into_iter().map(|(kind, n)| (day, format!("{name}_{kind}"), n)));
