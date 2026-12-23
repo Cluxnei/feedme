@@ -619,26 +619,26 @@ fr = "a libéré la carte"
 # agent that had claimed it, did it. {from} and {to} are names of columns that people chose: the card goes from {from}
 # back to {to}.
 en = "released {card}, which was claimed by {agent}, and moved it back from {from} to {to}"
-fr = "a libéré {card}, prise en charge par {agent}, et l’a fait revenir de « {from} » à « {to} »"
+fr = "a libéré {card}, prise en charge par {agent}, et l’a fait revenir de «\u00a0{from}\u00a0» à «\u00a0{to}\u00a0»"
 
 [activity.this_card_released_from_and_moved_back]
 # In the history of a card, on its own page, after the name of who did it. Somebody other than {agent}, the agent that
 # had claimed it, did it. {from} and {to} are names of columns that people chose: the card goes from {from} back to
 # {to}.
 en = "released the card, which was claimed by {agent}, and moved it back from {from} to {to}"
-fr = "a libéré la carte, prise en charge par {agent}, et l’a fait revenir de « {from} » à « {to} »"
+fr = "a libéré la carte, prise en charge par {agent}, et l’a fait revenir de «\u00a0{from}\u00a0» à «\u00a0{to}\u00a0»"
 
 [activity.card_released_and_moved_back]
 # In the activity feed, after the name of who did it. {card} is the link to the card. Whoever had claimed it did it.
 # {from} and {to} are names of columns that people chose: the card goes from {from} back to {to}.
 en = "released {card} and moved it back from {from} to {to}"
-fr = "a libéré {card} et l’a fait revenir de « {from} » à « {to} »"
+fr = "a libéré {card} et l’a fait revenir de «\u00a0{from}\u00a0» à «\u00a0{to}\u00a0»"
 
 [activity.this_card_released_and_moved_back]
 # In the history of a card, on its own page, after the name of who did it. Whoever had claimed the card did it. {from}
 # and {to} are names of columns that people chose: the card goes from {from} back to {to}.
 en = "released the card and moved it back from {from} to {to}"
-fr = "a libéré la carte et l’a fait revenir de « {from} » à « {to} »"
+fr = "a libéré la carte et l’a fait revenir de «\u00a0{from}\u00a0» à «\u00a0{to}\u00a0»"
 
 [activity.card_completed]
 en = "completed {card} and moved it from {from} to {to}"
@@ -1467,7 +1467,7 @@ fr = "Ce PDF demande à lancer un programme. Refusez."
 [files.about_password]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
 en = "It has a password, so nobody could check what is in it."
-fr = "Il est protégé par un mot de passe : son contenu n’a pas pu être vérifié."
+fr = "Il est protégé par un mot de passe\u00a0: son contenu n’a pas pu être vérifié."
 
 [files.about_not_checked]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
@@ -1518,7 +1518,7 @@ fr = "Il pourra être téléchargé une fois vérifié par l’antivirus de ce s
 [files.about_withheld]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
 en = "The antivirus of this server found malware in it, so nobody can download it."
-fr = "L’antivirus de ce serveur y a trouvé un logiciel malveillant : personne ne peut le télécharger."
+fr = "L’antivirus de ce serveur y a trouvé un logiciel malveillant\u00a0: personne ne peut le télécharger."
 
 [files.what_it_is]
 # A label on the page of a file, before what it says. After it comes the type, such as Web page.
@@ -1542,7 +1542,7 @@ fr = "Joint à"
 
 [files.only_if_expected]
 en = "Only open it if you expected it from who attached it: no check finds everything."
-fr = "Ne l’ouvrez que si vous l’attendiez de la part de qui l’a joint : aucune vérification ne détecte tout."
+fr = "Ne l’ouvrez que si vous l’attendiez de la part de qui l’a joint\u00a0: aucune vérification ne détecte tout."
 
 [files.saved_as]
 # {name} is the name of a file.
@@ -2035,7 +2035,7 @@ fr = "Ce texte contient le token, qui resterait dans la conversation."
 [connect.code_first_ends_this_token]
 # Beside the token. “Give it to your agent” is connect.give_to_your_agent
 en = "If your agent uses the code of “Give it to your agent” before this token is first used, this token ends."
-fr = "Si votre agent utilise le code de « Laisser faire votre agent » avant la première utilisation de ce token, ce token est invalidé."
+fr = "Si votre agent utilise le code de «\u00a0Laisser faire votre agent\u00a0» avant la première utilisation de ce token, ce token est invalidé."
 
 [connect.your_agent]
 # Heading of the choice between Claude Code, Codex, Cursor and another.
@@ -2059,7 +2059,7 @@ fr = "Ce texte contient un code à la place du token. Le code ne sert qu’une f
 [connect.using_it_ends_unused_token]
 # Beside the text with the code. “Set up MCP yourself” is connect.set_up_mcp_yourself
 en = "Using it ends the token of “Set up MCP yourself”, if nothing used that yet."
-fr = "L’utiliser invalide le token de « Configurer MCP vous-même », s’il n’a pas encore servi."
+fr = "L’utiliser invalide le token de «\u00a0Configurer MCP vous-même\u00a0», s’il n’a pas encore servi."
 
 [connect.this_address_plain_http_anyone]
 en = "This address is plain http: anyone on the way can read the token. Use it only on a network you trust."
@@ -3417,8 +3417,8 @@ fr = "Ce fichier seulement"
 # After the label Same content. {workspaces} is in how many workspaces they are, 1 or more.
 en.one = "{count} file, workspaces: {workspaces}"
 en.other = "{count} files, workspaces: {workspaces}"
-fr.one = "{count} fichier, espaces de travail : {workspaces}"
-fr.other = "{count} fichiers, espaces de travail : {workspaces}"
+fr.one = "{count} fichier, espaces de travail\u00a0: {workspaces}"
+fr.other = "{count} fichiers, espaces de travail\u00a0: {workspaces}"
 
 [admin.remove_file]
 # Heading of the form that removes a file.
@@ -3455,7 +3455,7 @@ fr = "Vue d’ensemble"
 [overview.counts_only]
 # At the top of the page.
 en = "Counts only, never what was asked for or written. They stay in this instance: {product} sends nothing to anybody."
-fr = "Uniquement des nombres, jamais ce qui a été demandé ou écrit. Ils restent dans cette instance : {product} n’envoie rien à personne."
+fr = "Uniquement des nombres, jamais ce qui a été demandé ou écrit. Ils restent dans cette instance\u00a0: {product} n’envoie rien à personne."
 
 [overview.days]
 # A period to choose, in a tab.
@@ -3467,7 +3467,7 @@ fr.other = "{count} jours"
 [overview.how_to_read]
 # Explains the small text under each number: “+12%”, or “3 before”.
 en = "Below each number is its change against the same time before: in percent, or as it was then if there were few."
-fr = "Sous chaque nombre figure son évolution par rapport à la même durée précédente : en pourcentage, ou la valeur d’alors s’il y en avait peu."
+fr = "Sous chaque nombre figure son évolution par rapport à la même durée précédente\u00a0: en pourcentage, ou la valeur d’alors s’il y en avait peu."
 
 [overview.calls_since]
 # {date} is a day.
@@ -3498,7 +3498,7 @@ fr.other = "Le travail passé est encore en cours de décompte, dans {count} esp
 [overview.percent]
 # A change against the period before. {number} has its sign: +12, -7.
 en = "{number}%"
-fr = "{number} %"
+fr = "{number}\u00a0%"
 
 [overview.the_same]
 # In the place of a change in percent: there was none.
@@ -3536,7 +3536,7 @@ fr.other = "<code>{operation}</code> a échoué {count} fois."
 [overview.error_is_ours]
 # {reason} is the error's code.
 en = "The error is of {product} or of its storage: <code>{reason}</code>. The server's log says more."
-fr = "L’erreur vient de {product} ou de son stockage : <code>{reason}</code>. Le journal du serveur en dit plus."
+fr = "L’erreur vient de {product} ou de son stockage\u00a0: <code>{reason}</code>. Le journal du serveur en dit plus."
 
 [overview.times_before]
 # After one of the sentences above it: how often in the period before.
@@ -3555,7 +3555,7 @@ fr.other = "<code>{operation}</code> a été refusé {count} fois avec <code>{re
 [overview.refusals_may_not_help]
 # About the message that an agent gets when a tool refuses.
 en = "More of its calls end like this than before: what it says to agents may not help them."
-fr = "Ses appels finissent ainsi plus souvent qu’avant : ce qu’il dit aux agents ne les aide peut-être pas."
+fr = "Ses appels finissent ainsi plus souvent qu’avant\u00a0: ce qu’il dit aux agents ne les aide peut-être pas."
 
 [overview.agent_repeats]
 # {agent} is a link to an agent, {operation} and {reason} as in refused_times.
@@ -3567,12 +3567,12 @@ fr.other = "{agent} s’est vu refuser <code>{operation}</code> avec <code>{reas
 [overview.it_repeats_what_fails]
 # {time} is a date with its time.
 en = "It repeats what does not work. The hour began at {time}."
-fr = "Répétition de ce qui ne fonctionne pas. Début de l’heure en question : {time}."
+fr = "Répétition de ce qui ne fonctionne pas. Début de l’heure en question\u00a0: {time}."
 
 [overview.nearly_full]
 # {workspace} is a link.
 en = "{workspace} uses {percent}% of its room for files."
-fr = "{workspace} utilise {percent} % de son espace réservé aux fichiers."
+fr = "{workspace} utilise {percent}\u00a0% de son espace réservé aux fichiers."
 
 [overview.size_of_limit]
 # Both are sizes: 882.1 MB of 1.0 GB.
@@ -3669,7 +3669,7 @@ fr = "{title}. {summary}"
 [overview.day_and_number]
 # On hover, over a bar: a date and how many.
 en = "{day}: {number}"
-fr = "{day} : {number}"
+fr = "{day}\u00a0: {number}"
 
 [overview.day_by_day]
 # Opens a table with the numbers of the charts.
@@ -3975,12 +3975,12 @@ fr = "{number}\u00a0s"
 [database.numbers_of]
 # {time} is when the numbers are from, as “now” or “3 min ago”. {since} is when the server started, as “2 h ago”.
 en = "Numbers from {time}. The server counts in memory since it started, {since}: a restart begins again. Statements are those of the code, with ? for each value, never what people wrote."
-fr = "Chiffres relevés {time}. Le serveur compte en mémoire depuis son démarrage, {since} : un redémarrage remet à zéro. Les requêtes SQL sont celles du code, avec ? à la place de chaque valeur, jamais ce que les gens ont écrit."
+fr = "Chiffres relevés {time}. Le serveur compte en mémoire depuis son démarrage, {since}\u00a0: un redémarrage remet à zéro. Les requêtes SQL sont celles du code, avec\u00a0? à la place de chaque valeur, jamais ce que les gens ont écrit."
 
 [database.counting_is_off]
 # {time} is when the numbers are from, as “now”. FEEDME_WATCH_DATABASE is the name of a setting.
 en = "Sizes from {time}. Nothing else is known: counting is off (FEEDME_WATCH_DATABASE)."
-fr = "Tailles relevées {time}. Rien d’autre n’est connu : le comptage est désactivé (FEEDME_WATCH_DATABASE)."
+fr = "Tailles relevées {time}. Rien d’autre n’est connu\u00a0: le comptage est désactivé (FEEDME_WATCH_DATABASE)."
 
 [database.what_is_wrong]
 # Heading of a list of problems, which may be empty.
@@ -4022,7 +4022,7 @@ fr = "Le write-ahead log ne diminue pas."
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
 en = "It has {size}, where 4 MB is usual: something has been reading for very long."
-fr = "Il fait {size}, au lieu de 4 MB d’habitude : une lecture dure depuis très longtemps."
+fr = "Il fait {size}, au lieu de 4\u00a0Mo d’habitude\u00a0: une lecture dure depuis très longtemps."
 
 [database.became_slow]
 # A problem. A statement is one of SQL.
@@ -4032,7 +4032,7 @@ fr = "Une requête SQL est devenue lente."
 [database.takes_and_took]
 # {now} and {before} are times, as “35 ms”. A statement of SQL comes after the colon.
 en = "It takes {now} on average, and took {before}:"
-fr = "Elle prend {now} en moyenne, contre {before} auparavant :"
+fr = "Elle prend {now} en moyenne, contre {before} auparavant\u00a0:"
 
 [database.changes_wait]
 # A problem.
@@ -4182,17 +4182,17 @@ fr.other = "parcourt {count} lignes d’une table à chaque fois"
 [database.how_long]
 # Before a list of how many times a statement took how long, as “under 1 ms: 40”.
 en = "How long it took:"
-fr = "Durées :"
+fr = "Durées\u00a0:"
 
 [database.under]
 # {time} is a limit, as “10 ms”, and {times} how many times it took less.
 en = "under {time}: {times}"
-fr = "moins de {time} : {times}"
+fr = "moins de {time}\u00a0: {times}"
 
 [database.or_more]
 # {time} is a limit, as “1 s”, and {times} how many times it took that long or longer.
 en = "{time} or more: {times}"
-fr = "{time} ou plus : {times}"
+fr = "{time} ou plus\u00a0: {times}"
 
 [database.largest_tables]
 # Heading. Tables and indexes of SQL.
@@ -4201,7 +4201,7 @@ fr = "Les plus grandes tables et les plus grands index"
 
 [database.tables_not_sized]
 en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
-fr = "Mesurés dix minutes après le démarrage du serveur, puis une fois par jour, jusqu’à 2 GB."
+fr = "Mesurés dix minutes après le démarrage du serveur, puis une fois par jour, jusqu’à 2\u00a0Go."
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.

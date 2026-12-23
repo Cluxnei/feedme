@@ -3484,7 +3484,7 @@ es.other = "Todavía se está contando el trabajo anterior, en {count} espacios 
 [overview.percent]
 # A change against the period before. {number} has its sign: +12, -7.
 en = "{number}%"
-es = "{number} %"
+es = "{number}\u00a0%"
 
 [overview.the_same]
 # In the place of a change in percent: there was none.
@@ -3558,7 +3558,7 @@ es = "Repite lo que no funciona. La hora empezó el {time}."
 [overview.nearly_full]
 # {workspace} is a link.
 en = "{workspace} uses {percent}% of its room for files."
-es = "{workspace} usa el {percent} % de su espacio para archivos."
+es = "{workspace} usa el {percent}\u00a0% de su espacio para archivos."
 
 [overview.size_of_limit]
 # Both are sizes: 882.1 MB of 1.0 GB.
@@ -4008,7 +4008,7 @@ es = "El write-ahead log no se reduce."
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
 en = "It has {size}, where 4 MB is usual: something has been reading for very long."
-es = "Ocupa {size}, cuando lo normal son 4 MB: algo lleva mucho tiempo leyendo."
+es = "Ocupa {size}, cuando lo normal son 4\u00a0MB: algo lleva mucho tiempo leyendo."
 
 [database.became_slow]
 # A problem. A statement is one of SQL.
@@ -4187,7 +4187,7 @@ es = "Las tablas y los índices más grandes"
 
 [database.tables_not_sized]
 en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
-es = "Se miden diez minutos después de iniciar el servidor y luego una vez al día, hasta 2 GB."
+es = "Se miden diez minutos después de iniciar el servidor y luego una vez al día, hasta 2\u00a0GB."
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.

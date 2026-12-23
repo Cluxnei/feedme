@@ -3977,7 +3977,7 @@ vi = "Write-ahead log không nhỏ lại."
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
 en = "It has {size}, where 4 MB is usual: something has been reading for very long."
-vi = "Kích thước hiện là {size}, trong khi bình thường là 4 MB: có thứ gì đó đã đọc rất lâu."
+vi = "Kích thước hiện là {size}, trong khi bình thường là 4\u00a0MB: có thứ gì đó đã đọc rất lâu."
 
 [database.became_slow]
 # A problem. A statement is one of SQL.
@@ -4155,7 +4155,7 @@ vi = "Bảng và chỉ mục lớn nhất"
 
 [database.tables_not_sized]
 en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
-vi = "Được đo mười phút sau khi máy chủ khởi động, rồi mỗi ngày một lần, tối đa 2 GB."
+vi = "Được đo mười phút sau khi máy chủ khởi động, rồi mỗi ngày một lần, tối đa 2\u00a0GB."
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.

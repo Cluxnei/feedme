@@ -4010,7 +4010,7 @@ it = "Il write-ahead log non si riduce."
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
 en = "It has {size}, where 4 MB is usual: something has been reading for very long."
-it = "Occupa {size}, quando di solito sono 4 MB: qualcosa sta leggendo da moltissimo tempo."
+it = "Occupa {size}, quando di solito sono 4\u00a0MB: qualcosa sta leggendo da moltissimo tempo."
 
 [database.became_slow]
 # A problem. A statement is one of SQL.
@@ -4189,7 +4189,7 @@ it = "Le tabelle e gli indici più grandi"
 
 [database.tables_not_sized]
 en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
-it = "Vengono misurati dieci minuti dopo l’avvio del server e poi una volta al giorno, fino a 2 GB."
+it = "Vengono misurati dieci minuti dopo l’avvio del server e poi una volta al giorno, fino a 2\u00a0GB."
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.

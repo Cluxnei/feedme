@@ -3979,7 +3979,7 @@ id = "Write-ahead log tidak mengecil."
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
 en = "It has {size}, where 4 MB is usual: something has been reading for very long."
-id = "Ukurannya {size}, padahal biasanya 4 MB: ada yang sudah sangat lama membaca."
+id = "Ukurannya {size}, padahal biasanya 4\u00a0MB: ada yang sudah sangat lama membaca."
 
 [database.became_slow]
 # A problem. A statement is one of SQL.
@@ -4157,7 +4157,7 @@ id = "Tabel dan indeks terbesar"
 
 [database.tables_not_sized]
 en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
-id = "Diukur sepuluh menit setelah server dijalankan, lalu sekali sehari, hingga 2 GB."
+id = "Diukur sepuluh menit setelah server dijalankan, lalu sekali sehari, hingga 2\u00a0GB."
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.
