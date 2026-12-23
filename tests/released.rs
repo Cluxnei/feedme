@@ -462,6 +462,12 @@ fn compare_schema(at: &str, was: &Value, is: &Value, differences: &mut BTreeSet<
                     differences.insert(format!("{at} requires {name}"));
                 }
             }
+            // Any value was taken, and now only these are. The other way round, a limit is gone.
+            "enum" if before.is_none() => {
+                let values = now.unwrap();
+                differences.insert(format!("{at} only takes {values}"));
+            }
+            "enum" if now.is_none() => {}
             "enum" => {
                 for value in strings(was, key).difference(&strings(is, key)) {
                     differences.insert(format!("{at} does not take {value}"));
@@ -478,6 +484,49 @@ fn compare_schema(at: &str, was: &Value, is: &Value, differences: &mut BTreeSet<
             }
         }
     }
+}
+
+#[test]
+fn a_tool_that_takes_less_than_it_did_is_noticed() {
+    let differences = |was: Value, is: Value| -> Vec<String> {
+        let mut found = BTreeSet::new();
+        let tool = |kind: Value| json!({ "type": "object", "properties": { "kind": kind } });
+        compare_schema("tool", &tool(was), &tool(is), &mut found);
+        found.into_iter().collect()
+    };
+    let text = || json!({ "type": "string" });
+    let of = |values: &[&str]| json!({ "type": "string", "enum": values });
+
+    assert_eq!(
+        differences(text(), of(&["a"])),
+        [r#"tool.kind only takes ["a"]"#]
+    );
+    assert_eq!(
+        differences(of(&["a", "b"]), of(&["a"])),
+        [r#"tool.kind does not take "b""#]
+    );
+    let short = json!({ "type": "string", "maxLength": 5 });
+    assert_eq!(differences(text(), short.clone()).len(), 1);
+    assert_eq!(differences(text(), json!({ "type": "integer" })).len(), 1);
+    // Taking more is no difference.
+    for (was, is) in [
+        (of(&["a"]), text()),
+        (of(&["a"]), of(&["a", "b"])),
+        (short, text()),
+    ] {
+        assert!(differences(was, is).is_empty());
+    }
+
+    let mut found = BTreeSet::new();
+    let one = json!({ "properties": { "a": text() } });
+    let two = json!({ "properties": { "a": text(), "b": text() } });
+    compare_schema("tool", &one, &two, &mut found);
+    assert!(found.is_empty(), "{found:?}");
+    compare_schema("tool", &two, &one, &mut found);
+    assert_eq!(found.pop_first().unwrap(), "tool.b is gone");
+    let needed = json!({ "properties": { "a": text(), "b": text() }, "required": ["b"] });
+    compare_schema("tool", &two, &needed, &mut found);
+    assert_eq!(found.pop_first().unwrap(), r#"tool requires "b""#);
 }
 
 /// A new instance, with what the recording made at the command line.
