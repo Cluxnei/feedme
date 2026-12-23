@@ -610,14 +610,14 @@ ja = "カードの着手を解除しました"
 # agent that had claimed it, did it. {from} and {to} are names of columns that people chose: the card goes from {from}
 # back to {to}.
 en = "released {card}, which was claimed by {agent}, and moved it back from {from} to {to}"
-ja = "{card}の{agent}による着手を解除し、{from}から{to}に戻しました"
+ja = "{agent}による{card}の着手を解除し、{from}から{to}に戻しました"
 
 [activity.this_card_released_from_and_moved_back]
 # In the history of a card, on its own page, after the name of who did it. Somebody other than {agent}, the agent that
 # had claimed it, did it. {from} and {to} are names of columns that people chose: the card goes from {from} back to
 # {to}.
 en = "released the card, which was claimed by {agent}, and moved it back from {from} to {to}"
-ja = "カードの{agent}による着手を解除し、{from}から{to}に戻しました"
+ja = "{agent}によるカードの着手を解除し、{from}から{to}に戻しました"
 
 [activity.card_released_and_moved_back]
 # In the activity feed, after the name of who did it. {card} is the link to the card. Whoever had claimed it did it.
@@ -1256,7 +1256,7 @@ ja = "Macプログラム"
 # What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
 # At most 30 characters, and each of these counts as two.
 en = "OpenDocument file"
-ja = "OpenDocument形式"
+ja = "OpenDocumentファイル"
 
 [files.type_image]
 # What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
@@ -1340,7 +1340,7 @@ ja = "マクロあり"
 # A tag under a file, a warning in a word or two. The name says one type, and the content is another.
 # At most 30 characters, and each of these counts as two.
 en = "not what it says"
-ja = "表記と中身が違う"
+ja = "中身が名前と違う"
 
 [files.mark_hidden_extension]
 # A tag under a file, a warning in a word or two. invoice.pdf.js looks like a PDF and is not one.
@@ -1352,7 +1352,7 @@ ja = "拡張子の偽装"
 # A tag under a file, a warning in a word or two.
 # At most 30 characters, and each of these counts as two.
 en = "starts programs"
-ja = "プログラムを起動"
+ja = "プログラム起動あり"
 
 [files.mark_password]
 # A tag under a file, a warning in a word or two.
@@ -1376,7 +1376,7 @@ ja = "大きすぎて検査不可"
 # A tag under a file, a warning in a word or two. An archive of a format that the server does not read.
 # At most 30 characters, and each of these counts as two.
 en = "cannot be checked"
-ja = "検査できない"
+ja = "検査不可"
 
 [files.mark_has_scripts]
 # A tag under a file, a warning in a word or two.
@@ -1416,12 +1416,12 @@ ja = "このサーバーのアンチウイルスが、このファイルから�
 [files.about_program]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
 en = "It is a program, or has one inside. Opening it lets it do anything that you can do on your computer."
-ja = "このファイルはプログラムか、内部にプログラムを含んでいます。開くと、あなたがコンピューターでできることは何でも実行できるようになります。"
+ja = "このファイルはプログラムか、内部にプログラムを含んでいます。開くと、お使いのコンピューターでできることは何でも実行される可能性があります。"
 
 [files.about_installer]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
 en = "It installs programs, or carries them. Opening it lets them do anything that you can do on your computer."
-ja = "このファイルはプログラムをインストールするか、内部に含んでいます。開くと、そのプログラムは、あなたがコンピューターでできることは何でも実行できるようになります。"
+ja = "このファイルはプログラムをインストールするか、内部に含んでいます。開くと、そのプログラムはお使いのコンピューターでできることは何でも実行できます。"
 
 [files.about_shortcut]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
@@ -1461,7 +1461,7 @@ ja = "中身は検査できませんでした。"
 [files.about_pdf_scripts]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
 en = "This PDF has scripts. Open it in the browser, which keeps them in, and not in another program."
-ja = "このPDFにはスクリプトが含まれています。ほかのプログラムではなく、スクリプトを外に出さないブラウザーで開いてください。"
+ja = "このPDFにはスクリプトが含まれています。ほかのプログラムではなく、スクリプトを内部に閉じ込めるブラウザーで開いてください。"
 
 [files.about_files_inside]
 # What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
@@ -1526,7 +1526,7 @@ ja = "添付先"
 
 [files.only_if_expected]
 en = "Only open it if you expected it from who attached it: no check finds everything."
-ja = "添付した相手から届くと予期していた場合にのみ開いてください。どんな検査でも、すべては見つけられません。"
+ja = "添付した相手から届く心当たりがある場合にのみ開いてください。どんな検査も、すべてを検出できるわけではありません。"
 
 [files.saved_as]
 # {name} is the name of a file.
@@ -3317,7 +3317,7 @@ ja = "受け付けなかったファイルの理由別の件数です。ファ�
 [admin.no_refused_files]
 # About files that were refused.
 en = "None in the last 90 days."
-ja = "過去90日間はありません。"
+ja = "過去90日間に受付を拒否したファイルはありません。"
 
 [admin.refused_reason]
 # Column of a table: why files were refused.
@@ -3440,7 +3440,7 @@ ja = "{count}日間"
 [overview.how_to_read]
 # Explains the small text under each number: “+12%”, or “3 before”.
 en = "Below each number is its change against the same time before: in percent, or as it was then if there were few."
-ja = "各数値の下は、直前の同じ長さの期間との比較です。パーセントで表示し、件数が少なかった場合は当時の値を表示します。"
+ja = "各数値の下は、直前の同じ長さの期間との比較です。通常はパーセントで、件数が少ない場合は直前の期間の値を表示します。"
 
 [overview.calls_since]
 # {date} is a day.
@@ -3481,7 +3481,7 @@ ja = "変化なし"
 # Under a number: how many there were in the period before.
 en.one = "{count} before"
 en.other = "{count} before"
-ja = "以前は{count}"
+ja = "前の期間は{count}"
 
 [overview.needs_attention]
 # Heading: what an admin should look at first.
@@ -3590,7 +3590,7 @@ ja = "今日"
 [overview.in_seven_days]
 # Heading of a column.
 en = "In 7 days"
-ja = "7日間"
+ja = "過去7日"
 
 [overview.new_in_period]
 # Heading of a column.
@@ -3625,7 +3625,7 @@ ja = "最大{number}（{day}）"
 [overview.nothing_on_these_days]
 # In the place of at_most.
 en = "Nothing on these days"
-ja = "この期間はありません"
+ja = "この期間のデータはありません"
 
 [overview.chart_label]
 # For who does not see the chart: {title} is its title, {summary} is at_most.
@@ -3724,7 +3724,7 @@ ja = "MCPとコマンドライン"
 [overview.what]
 # Heading of a column with the names of tools, commands and routes.
 en = "What"
-ja = "対象"
+ja = "操作"
 
 [overview.calls]
 # Heading of a column.
@@ -3744,12 +3744,12 @@ ja = "失敗"
 [overview.half_took]
 # Heading of a column of times: half of the calls took less than this.
 en = "Half took"
-ja = "半数の所要"
+ja = "所要時間（中央値）"
 
 [overview.most_took]
 # Heading of a column of times: 95 of 100 calls took less than this.
 en = "95 in 100 took"
-ja = "95%の所要"
+ja = "所要時間（95%）"
 
 [overview.answer_on_average]
 # Heading of a column of sizes.
@@ -3848,7 +3848,7 @@ ja = "ワークスペース"
 [overview.cards_created]
 # Heading of a column.
 en = "Cards created"
-ja = "作成カード"
+ja = "作成されたカード"
 
 [overview.claimed]
 # Heading of a column: cards.
@@ -3863,12 +3863,12 @@ ja = "完了"
 [overview.claims_expired]
 # Heading of a column.
 en = "Claims expired"
-ja = "期限切れ"
+ja = "着手の期限切れ"
 
 [overview.half_done_in]
 # Heading of a column of times: half of the cards were done in less than this.
 en = "Half done in"
-ja = "半数の完了時間"
+ja = "完了時間（中央値）"
 
 [overview.no_work]
 # Title.
@@ -3888,7 +3888,7 @@ ja = "{number}ms未満"
 [overview.under_seconds]
 # As under_milliseconds.
 en = "under\u00a0{number}\u00a0s"
-ja = "{number}s未満"
+ja = "{number}秒未満"
 
 [overview.under_minutes]
 # As under_milliseconds.
@@ -3909,7 +3909,7 @@ ja = "{count}日未満"
 [overview.over_five_seconds]
 # A length of time.
 en = "over 5\u00a0s"
-ja = "5s超"
+ja = "5秒超"
 
 [overview.over_seven_days]
 # A length of time.
@@ -3933,17 +3933,17 @@ ja = "{number}ms"
 [database.seconds]
 # As milliseconds.
 en = "{number}\u00a0s"
-ja = "{number}s"
+ja = "{number}秒"
 
 [database.numbers_of]
 # {time} is when the numbers are from, as “now” or “3 min ago”. {since} is when the server started, as “2 h ago”.
 en = "Numbers from {time}. The server counts in memory since it started, {since}: a restart begins again. Statements are those of the code, with ? for each value, never what people wrote."
-ja = "{time}時点の数値です。サーバーは起動（{since}）以降の値をメモリ上で数えていて、再起動すると最初からになります。ステートメントはコード内のもので、値はすべて?で表し、人が書いた内容は含みません。"
+ja = "数値の取得：{time}。サーバーは起動（{since}）以降の値をメモリ上で数えていて、再起動すると最初からになります。SQL文はコード内のもので、値はすべて?で表し、人が書いた内容は含みません。"
 
 [database.counting_is_off]
 # {time} is when the numbers are from, as “now”. FEEDME_WATCH_DATABASE is the name of a setting.
 en = "Sizes from {time}. Nothing else is known: counting is off (FEEDME_WATCH_DATABASE)."
-ja = "{time}時点のサイズです。計測がオフ（FEEDME_WATCH_DATABASE）のため、ほかの情報はありません。"
+ja = "サイズの取得：{time}。計測がオフ（FEEDME_WATCH_DATABASE）のため、ほかの情報はありません。"
 
 [database.what_is_wrong]
 # Heading of a list of problems, which may be empty.
@@ -3979,7 +3979,7 @@ ja = "空き容量は{size}です。なくなると、何も保存できなく�
 [database.log_does_not_shrink]
 # A problem. The write-ahead log is a file of SQLite (WAL) where changes go first.
 en = "The write-ahead log does not shrink."
-ja = "write-aheadログが縮小しません。"
+ja = "WALが縮小しません。"
 
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
@@ -3989,7 +3989,7 @@ ja = "サイズは{size}です（通常は4MB）。非常に長い時間、読�
 [database.became_slow]
 # A problem. A statement is one of SQL.
 en = "A statement became slow."
-ja = "遅くなったステートメントがあります。"
+ja = "遅くなったSQL文があります。"
 
 [database.takes_and_took]
 # {now} and {before} are times, as “35 ms”. A statement of SQL comes after the colon.
@@ -4042,7 +4042,7 @@ ja = "ディスクの空き容量"
 [database.write_ahead_log]
 # A file of SQLite (WAL) where changes go first.
 en = "Write-ahead log"
-ja = "write-aheadログ"
+ja = "WAL"
 
 [database.log_not_in_file]
 # “It” is the write-ahead log.
@@ -4052,7 +4052,7 @@ ja = "うちファイル未反映"
 [database.log_started_over]
 # A number is beside it.
 en = "Times the log started over"
-ja = "ログを先頭から書き直した回数"
+ja = "WALを先頭から書き直した回数"
 
 [database.changes_written]
 # A number is beside it.
@@ -4082,7 +4082,7 @@ ja = "平均{mean}、最長{worst}"
 [database.statements_by_time]
 # Heading of a table: statements of SQL, those that took the most time first.
 en = "Statements, by the time they took in all"
-ja = "ステートメント（合計時間の長い順）"
+ja = "SQL文（合計時間の長い順）"
 
 [database.first_of]
 # {shown} and {all} are numbers of statements.
@@ -4092,12 +4092,12 @@ ja = "{all}件中、先頭の{shown}件。"
 [database.statements]
 # What a table has, for who cannot see it: statements of SQL.
 en = "Statements"
-ja = "ステートメント"
+ja = "SQL文"
 
 [database.statement]
 # Heading of a column.
 en = "Statement"
-ja = "ステートメント"
+ja = "SQL文"
 
 [database.times]
 # Heading of a column: how many times it ran.
@@ -4117,7 +4117,7 @@ ja = "平均"
 [database.nine_in_ten]
 # Heading of a column of times: nine in ten took less than this.
 en = "9 in 10 under"
-ja = "90%がこの未満"
+ja = "90%はこれ未満"
 
 [database.worst]
 # Heading of a column: the longest time.
@@ -4162,12 +4162,12 @@ ja = "サイズの大きいテーブルとインデックス"
 
 [database.tables_not_sized]
 en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
-ja = "サイズは、サーバー起動の10分後と、その後1日1回、2GBまで計測します。"
+ja = "サイズは、サーバー起動の10分後に計測し、以降は1日1回計測します（2GBまで）。"
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.
 en = "Sized {time}."
-ja = "計測時点：{time}。"
+ja = "{time}に計測。"
 
 [database.tables_and_indexes]
 # What a table has, for who cannot see it.
