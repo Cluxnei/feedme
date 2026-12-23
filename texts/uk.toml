@@ -99,7 +99,7 @@ uk = "в архіві"
 [common.cited_card_archived]
 # On hover, over the key of an archived card in a text. {card} is its key and title, {column} the name of its column.
 en = "{card} — {column} (archived)"
-uk = ""
+uk = "{card} — {column} (в архіві)"
 
 [common.page_archived]
 # After the title of a page of the wiki.
@@ -384,6 +384,16 @@ uk = "створено token {label} для агента {agent}"
 en = "revoked the token {label} of {agent}"
 uk = "відкликано token {label} агента {agent}"
 
+[activity.connected_with_code_ending_token]
+# After the agent's name: it connected with the other way that the page offered. {label} is the name of a token
+en = "connected with a code, which ended its token {label}, never used"
+uk = "підключення за кодом, яке скасувало жодного разу не використаний token {label}"
+
+[activity.made_new_way_ending_token]
+# After a person's name. {label} is the name of a token
+en = "made a new way to connect {agent}, which ended the token {label}, never used"
+uk = "створено новий спосіб підключити агента {agent}, що скасувало жодного разу не використаний token {label}"
+
 [activity.suspended_without_end]
 en = "suspended {subject}"
 uk = "призупинено: {subject}"
@@ -501,6 +511,15 @@ uk = "переміщено на верхній рівень дерева сто�
 en = "attached {file} to the page {page}"
 uk = "долучено файл {file} до сторінки {page}"
 
+[activity.attached_files_to_page]
+# In the activity feed and in the history of a wiki page, after the name of who did it. {page} is the link to the wiki
+# page. {count} is how many files, attached one after the other: never below 2 in practice.
+en.one = "attached one file to the page {page}"
+en.other = "attached {count} files to the page {page}"
+uk.one = "долучено {count} файл до сторінки {page}"
+uk.few = "долучено {count} файли до сторінки {page}"
+uk.many = "долучено {count} файлів до сторінки {page}"
+
 [activity.removed_file_from_page]
 en = "removed the file {file} from the page {page}"
 uk = "видалено файл {file} зі сторінки {page}"
@@ -591,6 +610,32 @@ uk = "звільнено картку {card}"
 en = "released the card"
 uk = "звільнено картку"
 
+[activity.card_released_from_and_moved_back]
+# In the activity feed, after the name of who did it. {card} is the link to the card. Somebody other than {agent}, the
+# agent that had claimed it, did it. {from} and {to} are names of columns that people chose: the card goes from {from}
+# back to {to}.
+en = "released {card}, which was claimed by {agent}, and moved it back from {from} to {to}"
+uk = "звільнено картку {card} (була в роботі: {agent}) й повернуто: {from} → {to}"
+
+[activity.this_card_released_from_and_moved_back]
+# In the history of a card, on its own page, after the name of who did it. Somebody other than {agent}, the agent that
+# had claimed it, did it. {from} and {to} are names of columns that people chose: the card goes from {from} back to
+# {to}.
+en = "released the card, which was claimed by {agent}, and moved it back from {from} to {to}"
+uk = "звільнено картку (була в роботі: {agent}) й повернуто: {from} → {to}"
+
+[activity.card_released_and_moved_back]
+# In the activity feed, after the name of who did it. {card} is the link to the card. Whoever had claimed it did it.
+# {from} and {to} are names of columns that people chose: the card goes from {from} back to {to}.
+en = "released {card} and moved it back from {from} to {to}"
+uk = "звільнено картку {card} й повернуто: {from} → {to}"
+
+[activity.this_card_released_and_moved_back]
+# In the history of a card, on its own page, after the name of who did it. Whoever had claimed the card did it. {from}
+# and {to} are names of columns that people chose: the card goes from {from} back to {to}.
+en = "released the card and moved it back from {from} to {to}"
+uk = "звільнено картку й повернуто: {from} → {to}"
+
 [activity.card_completed]
 en = "completed {card} and moved it from {from} to {to}"
 uk = "завершено картку {card} й переміщено: {from} → {to}"
@@ -661,12 +706,12 @@ uk = "відв’язано сторінку {page} від картки"
 [activity.card_mentioned]
 # {place} is the link to the card or the wiki page whose text cites this card.
 en = "mentioned {card} in {place}"
-uk = ""
+uk = "згадано картку {card} в {place}"
 
 [activity.this_card_mentioned]
 # {place} is the link to the card or the wiki page whose text cites this card.
 en = "mentioned the card in {place}"
-uk = ""
+uk = "згадано картку в {place}"
 
 [activity.card_file_attached]
 en = "attached {file} to {card}"
@@ -675,6 +720,24 @@ uk = "долучено файл {file} до картки {card}"
 [activity.this_card_file_attached]
 en = "attached {file} to the card"
 uk = "долучено файл {file} до картки"
+
+[activity.card_files_attached]
+# In the activity feed, after the name of who did it. {card} is the link to the card. {count} is how many files,
+# attached one after the other: never below 2 in practice.
+en.one = "attached one file to {card}"
+en.other = "attached {count} files to {card}"
+uk.one = "долучено {count} файл до картки {card}"
+uk.few = "долучено {count} файли до картки {card}"
+uk.many = "долучено {count} файлів до картки {card}"
+
+[activity.this_card_files_attached]
+# In the history of a card, on its own page, after the name of who did it. {count} is how many files, attached one
+# after the other: never below 2 in practice.
+en.one = "attached one file to the card"
+en.other = "attached {count} files to the card"
+uk.one = "долучено {count} файл до картки"
+uk.few = "долучено {count} файли до картки"
+uk.many = "долучено {count} файлів до картки"
 
 [activity.card_file_removed]
 en = "removed the file {file} from {card}"
@@ -748,6 +811,11 @@ en.other = "unarchived {page} and {count} pages below it"
 uk.one = "повернуто з архіву сторінку {page} і ще {count} сторінку під нею"
 uk.few = "повернуто з архіву сторінку {page} і ще {count} сторінки під нею"
 uk.many = "повернуто з архіву сторінку {page} і ще {count} сторінок під нею"
+
+[activity.removed_a_file]
+# In the audit log. {kind} is a type, such as Web page, and {subject} a workspace.
+en = "removed a file ({kind}) from {subject}"
+uk = "видалено файл ({kind}); робочий простір: {subject}"
 
 
 # ---- board ----
@@ -908,13 +976,13 @@ uk = "Коментарі"
 [board.mentioned_in]
 # Heading on a card: the cards and wiki pages whose text cites it.
 en = "Mentioned in"
-uk = ""
+uk = "Згадки"
 
 [board.search_all_mentions]
 # A link at the end of the list under mentioned_in, if it is long: it searches for all the cards and pages that
 # mention the card.
 en = "Search for all of them"
-uk = ""
+uk = "Шукати всі згадки"
 
 [board.earlier_comments]
 en = "Earlier comments"
@@ -1059,19 +1127,443 @@ uk = "Додавати можна лише зображення PNG, JPEG, WebP 
 en = "Edit your comment"
 uk = "Редагування коментаря"
 
+[comment.malware_in_image]
+en = "The antivirus of this server found malware in an image. Check your computer before you choose another."
+uk = "Антивірус цього сервера виявив у зображенні шкідливе ПЗ. Перевірте свій комп’ютер, перш ніж вибирати інше."
+
+[comment.antivirus_down]
+en = "The antivirus that checks images does not answer. Post the comment without images, or try again later."
+uk = "Антивірус, який перевіряє зображення, не відповідає. Надішліть коментар без зображень або спробуйте пізніше."
+
 
 # ---- files ----
-# The dialog that shows an image larger.
+# Files attached to cards and pages.
 
 [files.download]
-# A link.
+# A link or a button.
 en = "Download"
 uk = "Завантажити"
 
 [files.close]
-# A button.
+# A button: closes the image that was opened larger.
 en = "Close"
 uk = "Закрити"
+
+[files.type_text]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Text"
+uk = "Текст"
+
+[files.type_csv]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "CSV table"
+uk = "Таблиця CSV"
+
+[files.type_json]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "JSON data"
+uk = "Дані JSON"
+
+[files.type_web_page]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Web page"
+uk = "Вебсторінка"
+
+[files.type_svg]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "SVG drawing"
+uk = "Малюнок SVG"
+
+[files.type_pdf]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "PDF document"
+uk = "Документ PDF"
+
+[files.type_rtf]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "RTF document"
+uk = "Документ RTF"
+
+[files.type_word]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Word document"
+uk = "Документ Word"
+
+[files.type_excel]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Excel workbook"
+uk = "Книга Excel"
+
+[files.type_powerpoint]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "PowerPoint slides"
+uk = "Слайди PowerPoint"
+
+[files.type_outlook]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Outlook message"
+uk = "Лист Outlook"
+
+[files.type_epub]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "EPUB book"
+uk = "Книга EPUB"
+
+[files.type_zip]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Zip archive"
+uk = "Архів Zip"
+
+[files.type_gzip]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Gzip archive"
+uk = "Архів Gzip"
+
+[files.type_tar]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Tar archive"
+uk = "Архів Tar"
+
+[files.type_sqlite]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "SQLite database"
+uk = "База даних SQLite"
+
+[files.type_disk_image]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Disk image"
+uk = "Образ диска"
+
+[files.type_windows_program]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Windows program"
+uk = "Програма для Windows"
+
+[files.type_linux_program]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Linux program"
+uk = "Програма для Linux"
+
+[files.type_mac_program]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Mac program"
+uk = "Програма для Mac"
+
+[files.type_opendocument]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "OpenDocument file"
+uk = "Файл OpenDocument"
+
+[files.type_image]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Image"
+uk = "Зображення"
+
+[files.type_video]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Video"
+uk = "Відео"
+
+[files.type_audio]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Audio"
+uk = "Аудіо"
+
+[files.type_font]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Font"
+uk = "Шрифт"
+
+[files.type_unknown]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Unknown type"
+uk = "Невідомий тип"
+
+[files.type_other]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Other file"
+uk = "Інший файл"
+
+[files.mark_not_taken]
+# A tag: why a file was refused. This server does not accept files of that kind.
+# At most 30 characters.
+en = "type not taken here"
+uk = "тип тут не приймається"
+
+[files.mark_malware]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "malware found"
+uk = "шкідливе ПЗ"
+
+[files.mark_program]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "program"
+uk = "програма"
+
+[files.mark_installer]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "installer"
+uk = "інсталятор"
+
+[files.mark_disk_image]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "disk image"
+uk = "образ диска"
+
+[files.mark_shortcut]
+# A tag under a file, a warning in a word or two. A small file that opens another one, as on a desktop.
+# At most 30 characters.
+en = "shortcut"
+uk = "ярлик"
+
+[files.mark_macros]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "has macros"
+uk = "є макроси"
+
+[files.mark_disguised]
+# A tag under a file, a warning in a word or two. The name says one type, and the content is another.
+# At most 30 characters.
+en = "not what it says"
+uk = "не те, чим здається"
+
+[files.mark_hidden_extension]
+# A tag under a file, a warning in a word or two. invoice.pdf.js looks like a PDF and is not one.
+# At most 30 characters.
+en = "hidden extension"
+uk = "приховане розширення"
+
+[files.mark_starts_programs]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "starts programs"
+uk = "запускає програми"
+
+[files.mark_password]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "has a password"
+uk = "захищено паролем"
+
+[files.mark_damaged]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "damaged"
+uk = "пошкоджено"
+
+[files.mark_too_large_to_check]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "too large to check"
+uk = "завеликий для перевірки"
+
+[files.mark_cannot_be_checked]
+# A tag under a file, a warning in a word or two. An archive of a format that the server does not read.
+# At most 30 characters.
+en = "cannot be checked"
+uk = "неможливо перевірити"
+
+[files.mark_has_scripts]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "has scripts"
+uk = "є скрипти"
+
+[files.mark_files_inside]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "has files inside"
+uk = "є файли всередині"
+
+[files.mark_old_format]
+# A tag under a file, a warning in a word or two. Of Office, from before 2007.
+# At most 30 characters.
+en = "old format"
+uk = "старий формат"
+
+[files.mark_can_run_scripts]
+# A tag under a file, a warning in a word or two. A web page: it opens in the browser.
+# At most 30 characters.
+en = "can run scripts"
+uk = "може виконувати скрипти"
+
+[files.mark_unknown_type]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "unknown type"
+uk = "невідомий тип"
+
+[files.about_infected]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "The antivirus of this server found malware in it."
+uk = "Антивірус цього сервера виявив у ньому шкідливе ПЗ."
+
+[files.about_program]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "It is a program, or has one inside. Opening it lets it do anything that you can do on your computer."
+uk = "Це програма або всередині є програма. Відкривши файл, ви дозволите їй робити все, що можете робити на своєму комп’ютері ви."
+
+[files.about_installer]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "It installs programs, or carries them. Opening it lets them do anything that you can do on your computer."
+uk = "Він установлює програми або містить їх. Відкривши файл, ви дозволите їм робити все, що можете робити на своєму комп’ютері ви."
+
+[files.about_shortcut]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "Opening it opens something else, or runs a command."
+uk = "Під час відкриття він відкриває щось інше або виконує команду."
+
+[files.about_macros]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "It has macros, which are programs. Do not turn them on unless you know who wrote them."
+uk = "У ньому є макроси, а це програми. Не вмикайте їх, якщо не знаєте, хто їх написав."
+
+[files.about_disguised]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "What is in it is not what its name says."
+uk = "Вміст не відповідає назві файлу."
+
+[files.about_hidden_extension]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "Its name is made to hide its real extension."
+uk = "Назву складено так, щоб приховати справжнє розширення."
+
+[files.about_starts_programs]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "This PDF asks to start a program. Say no."
+uk = "Цей PDF просить запустити програму. Відмовтеся."
+
+[files.about_password]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "It has a password, so nobody could check what is in it."
+uk = "Він захищений паролем, тож перевірити вміст було неможливо."
+
+[files.about_not_checked]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "Nobody could check what is in it."
+uk = "Перевірити вміст було неможливо."
+
+[files.about_pdf_scripts]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "This PDF has scripts. Open it in the browser, which keeps them in, and not in another program."
+uk = "У цьому PDF є скрипти. Відкривайте його в браузері, який не випускає їх назовні, а не в іншій програмі."
+
+[files.about_files_inside]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "It has other files inside, which were not all checked. Do not open those that you did not expect."
+uk = "Усередині є інші файли, і перевірено не всі. Не відкривайте ті, яких не очікували."
+
+[files.about_old_format]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "An Office file of the old format can have macros that a check does not see. Do not turn them on."
+uk = "У файлі Office старого формату можуть бути макроси, яких перевірка не бачить. Не вмикайте їх."
+
+[files.about_scripts]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "It has scripts inside that a double click runs."
+uk = "Усередині є скрипти, які запускаються подвійним клацанням."
+
+[files.about_web_page]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "It opens in your browser, where it can run scripts and look like any site. Never type a password in it."
+uk = "Він відкривається у вашому браузері, де може виконувати скрипти й виглядати як будь-який сайт. Ніколи не вводьте в ньому пароль."
+
+[files.about_unknown_type]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "Nobody here could tell what it is."
+uk = "Тут ніхто не зміг визначити, що це."
+
+[files.mark_waiting]
+# A tag under a file, a warning in a word or two. Nobody can download it yet.
+# At most 30 characters.
+en = "waiting for the antivirus"
+uk = "чекає на антивірус"
+
+[files.about_waiting]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "It can be downloaded once the antivirus of this server has seen it."
+uk = "Його можна буде завантажити, коли антивірус цього сервера його перевірить."
+
+[files.about_withheld]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "The antivirus of this server found malware in it, so nobody can download it."
+uk = "Антивірус цього сервера виявив у ньому шкідливе ПЗ, тому завантажити його не можна."
+
+[files.what_it_is]
+# A label on the page of a file, before what it says. After it comes the type, such as Web page.
+en = "What it is"
+uk = "Що це"
+
+[files.size]
+# A label on the page of a file, before what it says.
+en = "Size"
+uk = "Розмір"
+
+[files.attached_by]
+# A label on the page of a file, before what it says. After it comes the name of a person or an agent.
+en = "Attached by"
+uk = "Долучення"
+
+[files.attached_to]
+# A label on the page of a file, before what it says. After it comes the key of a card or the address of a page.
+en = "Attached to"
+uk = "Долучено до"
+
+[files.only_if_expected]
+en = "Only open it if you expected it from who attached it: no check finds everything."
+uk = "Відкривайте, лише якщо чекали цей файл від того, хто його долучив: жодна перевірка не знаходить усього."
+
+[files.saved_as]
+# {name} is the name of a file.
+en = "It is saved as {name}, so that it opens as text and does not run."
+uk = "Він зберігається під назвою {name}, щоб відкриватися як текст і не запускатися."
+
+[files.report_abuse]
+# A link.
+en = "Report abuse"
+uk = "Повідомити про порушення"
+
+[files.not_available]
+# Title of the page that says why a file cannot be downloaded.
+en = "Not available"
+uk = "Недоступно"
+
+[files.type_and_size]
+# Under a file. {kind} is a type, such as Web page, and {size} a size, such as 53 KB.
+en = "{kind}, {size}"
+uk = "{kind}, {size}"
 
 
 # ---- wiki ----
@@ -1185,12 +1677,12 @@ uk = "Картки"
 [wiki.mentioned_in_the_text]
 # Heading on a wiki page: the cards that its text cites by their keys.
 en = "Mentioned in the text"
-uk = ""
+uk = "Згадано в тексті"
 
 [wiki.and_other_cards]
 # At the end of the list of cards under mentioned_in_the_text, if it is long.
 en = "and others"
-uk = ""
+uk = "та інші"
 
 [wiki.report_abuse]
 en = "Report abuse"
@@ -1542,6 +2034,11 @@ uk = "Зробіть це самостійно. Не вставляйте це �
 en = "It has the token, which would stay in the conversation."
 uk = "Тут є token, і він залишився б у розмові."
 
+[connect.code_first_ends_this_token]
+# Beside the token. “Give it to your agent” is connect.give_to_your_agent
+en = "If your agent uses the code of “Give it to your agent” before this token is first used, this token ends."
+uk = "Якщо ваш агент використає код із «Передати це агенту» раніше, ніж уперше буде використано цей token, його буде скасовано."
+
 [connect.your_agent]
 # Heading of the choice between Claude Code, Codex, Cursor and another.
 en = "Your agent"
@@ -1560,6 +2057,11 @@ uk = "Інструкції"
 # “It” is the text to paste.
 en = "It has a code instead of the token. The code works once, for 10 minutes."
 uk = "Замість token тут код. Він спрацьовує один раз і діє 10 хвилин."
+
+[connect.using_it_ends_unused_token]
+# Beside the text with the code. “Set up MCP yourself” is connect.set_up_mcp_yourself
+en = "Using it ends the token of “Set up MCP yourself”, if nothing used that yet."
+uk = "Використання цього коду скасовує token із «Налаштувати MCP самостійно», якщо ним ще не користувалися."
 
 [connect.this_address_plain_http_anyone]
 en = "This address is plain http: anyone on the way can read the token. Use it only on a network you trust."
@@ -2795,3 +3297,944 @@ uk = "робочий простір"
 # A tab: only workspaces.
 en = "Workspaces"
 uk = "Робочі простори"
+
+[admin.files]
+# A tab, and the title of its page.
+en = "Files"
+uk = "Файли"
+
+[admin.remove_this_file]
+# A link, and the button that does it.
+en = "Remove this file"
+uk = "Видалити цей файл"
+
+[admin.antivirus_down_refuses]
+# {since} is a date and a time.
+en = "The antivirus has not answered since {since}. Until it does, no file can be attached."
+uk = "Антивірус не відповідає з {since}. Поки це так, долучити файл не можна."
+
+[admin.antivirus_down_holds]
+# {since} is a date and a time.
+en = "The antivirus has not answered since {since}. Until it does, new files are kept, and nobody can download them."
+uk = "Антивірус не відповідає з {since}. Поки це так, нові файли зберігаються, але завантажити їх не можна."
+
+[admin.refused_today]
+# Column of a table with how many files were refused.
+en = "Today"
+uk = "Сьогодні"
+
+[admin.refused_week]
+# Column of a table with how many files were refused.
+en = "Last 7 days"
+uk = "За 7 днів"
+
+[admin.refused_all]
+# Column of a table with how many files were refused.
+en = "Last 90 days"
+uk = "За 90 днів"
+
+[admin.refused_files]
+# Heading of the files that the server did not take.
+en = "Refused"
+uk = "Відхилені"
+
+[admin.refused_files_hint]
+en = "Files that were not taken, by reason. Neither their names nor what was in them is kept."
+uk = "Неприйняті файли за причинами. Ні їхні назви, ні вміст не зберігаються."
+
+[admin.no_refused_files]
+# About files that were refused.
+en = "None in the last 90 days."
+uk = "За останні 90 днів — жодного."
+
+[admin.refused_reason]
+# Column of a table: why files were refused.
+en = "Reason"
+uk = "Причина"
+
+[admin.malware_found]
+# Heading.
+en = "Malware found"
+uk = "Виявлено шкідливе ПЗ"
+
+[admin.malware_found_hint]
+en = "What the antivirus found, and who attached it. That account may be in somebody else's hands."
+uk = "Що знайшов антивірус і хто це долучив. Можливо, цей обліковий запис у чужих руках."
+
+[admin.no_antivirus]
+en = "This server has no antivirus. The documentation says how to connect one."
+uk = "На цьому сервері немає антивіруса. Як його під’єднати, описано в документації."
+
+[admin.remove_a_file]
+# Heading, and the title of a page.
+en = "Remove a file"
+uk = "Видалення файлу"
+
+[admin.remove_a_file_hint]
+en = "By its id, as a report or a workspace's admin gives it. You see its type and size, never its name or what is in it."
+uk = "За його id, який вказано в скарзі або який повідомляє адміністрація робочого простору. Видно лише тип і розмір, але не назву й не вміст."
+
+[admin.no_file_with_id]
+en = "There is no file with this id."
+uk = "Файлу з таким id немає."
+
+[admin.file_id]
+# What to type in a field.
+en = "Id of the file"
+uk = "Id файлу"
+
+[admin.find_file]
+# A button.
+en = "Find"
+uk = "Знайти"
+
+[admin.say_why]
+# The reason for removing a file was left out, or has several lines.
+en = "Say why, on one line."
+uk = "Вкажіть причину одним рядком."
+
+[admin.more_copies_by_now]
+# Somebody attached the same file again while the admin was reading.
+en = "There are more files like this one than a moment ago. Check how many, and send it again."
+uk = "Файлів з таким самим вмістом побільшало. Перевірте, скільки їх, і надішліть ще раз."
+
+[admin.the_file]
+# Heading.
+en = "The file"
+uk = "Файл"
+
+[admin.file_attached_by]
+# Label: a person or an agent, and when.
+en = "Attached by"
+uk = "Долучення"
+
+[admin.same_content]
+# Label: how many files have the same content as this one.
+en = "Same content"
+uk = "Такий самий вміст"
+
+[admin.only_this_file]
+# After the label Same content.
+en = "Only this file"
+uk = "Лише цей файл"
+
+[admin.copies]
+# After the label Same content. {workspaces} is in how many workspaces they are, 1 or more.
+en.one = "{count} file, workspaces: {workspaces}"
+en.other = "{count} files, workspaces: {workspaces}"
+uk.one = "{count} файл, робочих просторів: {workspaces}"
+uk.few = "{count} файли, робочих просторів: {workspaces}"
+uk.many = "{count} файлів, робочих просторів: {workspaces}"
+
+[admin.remove_file]
+# Heading of the form that removes a file.
+en = "Remove"
+uk = "Видалення"
+
+[admin.remove_file_hint]
+en = "It is gone from its card or page at once, and its people see that the administration of the server removed it. They are not told why."
+uk = "Файл одразу зникає зі своєї картки чи сторінки, і там видно, що його видалила адміністрація сервера. Причину не повідомляють."
+
+[admin.remove_copies]
+# A button. {count} is 2 or more.
+en.one = "Remove {count} with the same content"
+en.other = "Remove all {count} with the same content"
+uk.one = "Видалити {count} файл із таким самим вмістом"
+uk.few = "Видалити всі {count} файли з таким самим вмістом"
+uk.many = "Видалити всі {count} файлів із таким самим вмістом"
+
+[admin.files_removed]
+# At the top of the page, after it was done.
+en.one = "{count} file was removed."
+en.other = "{count} files were removed."
+uk.one = "Видалено {count} файл."
+uk.few = "Видалено {count} файли."
+uk.many = "Видалено {count} файлів."
+
+
+# ---- overview ----
+# /admin/overview: how agents use the whole server, in numbers, for its admins. Few people see it.
+
+[overview.overview]
+# Title and tab: how the whole server is used.
+en = "Overview"
+uk = "Огляд"
+
+[overview.counts_only]
+# At the top of the page.
+en = "Counts only, never what was asked for or written. They stay in this instance: {product} sends nothing to anybody."
+uk = "Лише підрахунки: те, що запитували чи писали, не враховується. Дані залишаються на цьому інстансі: {product} нікому нічого не надсилає."
+
+[overview.days]
+# A period to choose, in a tab.
+en.one = "{count} day"
+en.other = "{count} days"
+uk.one = "{count} день"
+uk.few = "{count} дні"
+uk.many = "{count} днів"
+
+[overview.how_to_read]
+# Explains the small text under each number: “+12%”, or “3 before”.
+en = "Below each number is its change against the same time before: in percent, or as it was then if there were few."
+uk = "Під кожним числом — зміна порівняно з таким самим періодом перед цим: у відсотках або, якщо значення були малі, попереднє число."
+
+[overview.calls_since]
+# {date} is a day.
+en = "Calls are counted since {date}."
+uk = "Виклики рахуються з {date}."
+
+[overview.active_since]
+# {date} is a day.
+en = "Who is active is counted since {date}."
+uk = "Активність враховується з {date}."
+
+[overview.cards_since]
+# {date} is a day.
+en = "Cards are counted since {date}."
+uk = "Картки рахуються з {date}."
+
+[overview.counting_is_off]
+# FEEDME_OVERVIEW is the setting that turned it off.
+en = "This instance counts nothing any more (`FEEDME_OVERVIEW`). What was counted is deleted as it gets old."
+uk = "Цей інстанс більше нічого не рахує (`FEEDME_OVERVIEW`). Пораховане видаляється, коли застаріває."
+
+[overview.past_still_counted]
+en.one = "Past work is still being counted, in {count} workspace."
+en.other = "Past work is still being counted, in {count} workspaces."
+uk.one = "Минулу роботу ще підраховують у {count} робочому просторі."
+uk.few = "Минулу роботу ще підраховують у {count} робочих просторах."
+uk.many = "Минулу роботу ще підраховують у {count} робочих просторах."
+
+[overview.percent]
+# A change against the period before. {number} has its sign: +12, -7.
+en = "{number}%"
+uk = "{number}%"
+
+[overview.the_same]
+# In the place of a change in percent: there was none.
+en = "the same"
+uk = "без змін"
+
+[overview.before]
+# Under a number: how many there were in the period before.
+en.one = "{count} before"
+en.other = "{count} before"
+uk.one = "раніше: {count}"
+uk.few = "раніше: {count}"
+uk.many = "раніше: {count}"
+
+[overview.needs_attention]
+# Heading: what an admin should look at first.
+en = "Needs attention"
+uk = "Потребує уваги"
+
+[overview.all_is_well]
+en = "All is well"
+uk = "Усе гаразд"
+
+[overview.nothing_needs_attention]
+# Under “All is well”.
+en = "No errors that grew, no agent stuck on a refusal, no workspace near its limits."
+uk = "Помилок не побільшало, жоден агент не застряг на відмові, жоден простір не наблизився до лімітів."
+
+[overview.failed_times]
+# {operation} is the name of a tool, a command or a route.
+en.one = "<code>{operation}</code> failed {count} time."
+en.other = "<code>{operation}</code> failed {count} times."
+uk.one = "<code>{operation}</code>: {count} збій."
+uk.few = "<code>{operation}</code>: {count} збої."
+uk.many = "<code>{operation}</code>: {count} збоїв."
+
+[overview.error_is_ours]
+# {reason} is the error's code.
+en = "The error is of {product} or of its storage: <code>{reason}</code>. The server's log says more."
+uk = "Помилка на боці {product} або сховища: <code>{reason}</code>. Подробиці — в журналі сервера."
+
+[overview.times_before]
+# After one of the sentences above it: how often in the period before.
+en.one = "{count} time in the period before."
+en.other = "{count} times in the period before."
+uk.one = "У попередньому періоді: {count} раз."
+uk.few = "У попередньому періоді: {count} рази."
+uk.many = "У попередньому періоді: {count} разів."
+
+[overview.refused_times]
+# {operation} is the name of a tool, a command or a route, {reason} an error's code.
+en.one = "<code>{operation}</code> was refused {count} time with <code>{reason}</code>."
+en.other = "<code>{operation}</code> was refused {count} times with <code>{reason}</code>."
+uk.one = "<code>{operation}</code>: {count} відмова з <code>{reason}</code>."
+uk.few = "<code>{operation}</code>: {count} відмови з <code>{reason}</code>."
+uk.many = "<code>{operation}</code>: {count} відмов з <code>{reason}</code>."
+
+[overview.refusals_may_not_help]
+# About the message that an agent gets when a tool refuses.
+en = "More of its calls end like this than before: what it says to agents may not help them."
+uk = "Так закінчується більша частка викликів, ніж раніше: можливо, повідомлення, яке отримують агенти, їм не допомагає."
+
+[overview.agent_repeats]
+# {agent} is a link to an agent, {operation} and {reason} as in refused_times.
+en.one = "{agent} was refused <code>{operation}</code> with <code>{reason}</code> {count} time in an hour."
+en.other = "{agent} was refused <code>{operation}</code> with <code>{reason}</code> {count} times in an hour."
+uk.one = "{agent}: {count} відмова за годину на <code>{operation}</code> з <code>{reason}</code>."
+uk.few = "{agent}: {count} відмови за годину на <code>{operation}</code> з <code>{reason}</code>."
+uk.many = "{agent}: {count} відмов за годину на <code>{operation}</code> з <code>{reason}</code>."
+
+[overview.it_repeats_what_fails]
+# {time} is a date with its time.
+en = "It repeats what does not work. The hour began at {time}."
+uk = "Агент повторює те, що не працює. Ця година почалася {time}."
+
+[overview.nearly_full]
+# {workspace} is a link.
+en = "{workspace} uses {percent}% of its room for files."
+uk = "{workspace}: зайнято {percent}% місця для файлів."
+
+[overview.size_of_limit]
+# Both are sizes: 882.1 MB of 1.0 GB.
+en = "{size} of {limit}."
+uk = "{size} з {limit}."
+
+[overview.told_to_wait]
+# {workspace} is a link.
+en.one = "The agents of {workspace} were told to wait {count} time."
+en.other = "The agents of {workspace} were told to wait {count} times."
+uk.one = "{workspace}: агентам {count} раз запропонували зачекати."
+uk.few = "{workspace}: агентам {count} рази запропонували зачекати."
+uk.many = "{workspace}: агентам {count} разів запропонували зачекати."
+
+[overview.see_who_asks]
+# A link to the page of who uses the server how much.
+en = "See who asks that much"
+uk = "Хто робить стільки запитів"
+
+[overview.who_uses_it]
+# Heading.
+en = "Who uses it"
+uk = "Хто користується"
+
+[overview.active]
+# Heading of a column whose rows are workspaces, people and agents.
+en = "Active"
+uk = "Активні"
+
+[overview.workspaces]
+# A row, beside a number.
+en = "Workspaces"
+uk = "Робочі простори"
+
+[overview.people]
+# A row, beside a number.
+en = "People"
+uk = "Люди"
+
+[overview.agents]
+# A row or a heading of a column, beside numbers.
+en = "Agents"
+uk = "Агенти"
+
+[overview.today]
+# Heading of a column.
+en = "Today"
+uk = "Сьогодні"
+
+[overview.in_seven_days]
+# Heading of a column.
+en = "In 7 days"
+uk = "За 7 днів"
+
+[overview.new_in_period]
+# Heading of a column.
+en = "New in the period"
+uk = "Нові за період"
+
+[overview.active_workspaces]
+# Title of a small chart.
+en = "Active workspaces"
+uk = "Активні простори"
+
+[overview.active_people]
+# Title of a small chart.
+en = "Active people"
+uk = "Активні люди"
+
+[overview.active_agents]
+# Title of a small chart.
+en = "Active agents"
+uk = "Активні агенти"
+
+[overview.calls_of_agents]
+# Title of a small chart.
+en = "Calls of agents"
+uk = "Виклики агентів"
+
+[overview.at_most]
+# Beside the title of a small chart: its highest day.
+en = "At most {number}, on {day}"
+uk = "Максимум {number}, {day}"
+
+[overview.nothing_on_these_days]
+# In the place of at_most.
+en = "Nothing on these days"
+uk = "У ці дні нічого"
+
+[overview.chart_label]
+# For who does not see the chart: {title} is its title, {summary} is at_most.
+en = "{title}. {summary}"
+uk = "{title}. {summary}"
+
+[overview.day_and_number]
+# On hover, over a bar: a date and how many.
+en = "{day}: {number}"
+uk = "{day}: {number}"
+
+[overview.day_by_day]
+# Opens a table with the numbers of the charts.
+en = "The same, day by day"
+uk = "Те саме по днях"
+
+[overview.day]
+# Heading of a column of dates.
+en = "Day (UTC)"
+uk = "День (UTC)"
+
+[overview.texts_with_history]
+# A row: how many bytes all texts take.
+en = "Texts, with their history"
+uk = "Тексти з історією"
+
+[overview.files]
+# A row: how many bytes all files take.
+en = "Files"
+uk = "Файли"
+
+[overview.data]
+# Heading: how much is stored.
+en = "Data"
+uk = "Дані"
+
+[overview.now]
+# Heading of a column of sizes.
+en = "Now"
+uk = "Зараз"
+
+[overview.grew_in_period]
+# Heading of a column of sizes.
+en = "Grew in the period"
+uk = "Приріст за період"
+
+[overview.steps]
+# Heading of a table: created, connected, claimed a card, completed a card.
+en = "How far new agents got"
+uk = "Як далеко просунулися нові агенти"
+
+[overview.steps_are_of]
+en = "Of the agents created in the period, within 30 days from then."
+uk = "З агентів, створених за період, протягом 30 днів після створення."
+
+[overview.step]
+# Heading of a column.
+en = "Step"
+uk = "Етап"
+
+[overview.of_those_created]
+# Heading of a column.
+en = "Of those created"
+uk = "Зі створених"
+
+[overview.part_of]
+# A part of all: 5 of 6.
+en = "{part} of {all}"
+uk = "{part} з {all}"
+
+[overview.created]
+# A step of new agents.
+en = "Created"
+uk = "Створені"
+
+[overview.connected]
+# A step of new agents.
+en = "Connected"
+uk = "Підключилися"
+
+[overview.claimed_a_card]
+# A step of new agents.
+en = "Claimed a card"
+uk = "Взяли картку в роботу"
+
+[overview.completed_a_card]
+# A step of new agents.
+en = "Completed a card"
+uk = "Завершили картку"
+
+[overview.mcp_and_cli]
+# Heading.
+en = "MCP and command line"
+uk = "MCP і командний рядок"
+
+[overview.what]
+# Heading of a column with the names of tools, commands and routes.
+en = "What"
+uk = "Що"
+
+[overview.calls]
+# Heading of a column.
+en = "Calls"
+uk = "Виклики"
+
+[overview.refused]
+# Heading of a column.
+en = "Refused"
+uk = "Відмови"
+
+[overview.failed]
+# Heading of a column.
+en = "Failed"
+uk = "Збої"
+
+[overview.half_took]
+# Heading of a column of times: half of the calls took less than this.
+en = "Half took"
+uk = "Половина — до"
+
+[overview.most_took]
+# Heading of a column of times: 95 of 100 calls took less than this.
+en = "95 in 100 took"
+uk = "95 зі 100 — до"
+
+[overview.answer_on_average]
+# Heading of a column of sizes.
+en = "Answer, on average"
+uk = "Середня відповідь"
+
+[overview.no_calls]
+# Title.
+en = "No calls in this period"
+uk = "За цей період викликів немає"
+
+[overview.more]
+# Opens the rest of a table.
+en.one = "{count} more"
+en.other = "{count} more"
+uk.one = "Ще {count}"
+uk.few = "Ще {count}"
+uk.many = "Ще {count}"
+
+[overview.slowest]
+# Heading of a table.
+en = "The slowest"
+uk = "Найповільніші"
+
+[overview.slowest_hint]
+# A stream is a connection that stays open.
+en = "However seldom they are used. Of a stream, only the time until it opens."
+uk = "Хоч би як рідко ними користувалися. Для потоку — лише час до його відкриття."
+
+[overview.refusals_met_most]
+# Heading of a table.
+en = "Refusals met most"
+uk = "Найчастіші відмови"
+
+[overview.refusals_are_texts]
+en = "One that many agents meet again and again is a text of {product}'s to improve. Agents are counted over 30 days at most."
+uk = "Відмова, на яку знову й знову натрапляють багато агентів, — це текст {product}, який варто поліпшити. Агентів рахують щонайбільше за 30 днів."
+
+[overview.reason]
+# Heading of a column of error codes.
+en = "Reason"
+uk = "Причина"
+
+[overview.times]
+# Heading of a column of numbers.
+en = "Times"
+uk = "Разів"
+
+[overview.clients]
+# Heading: the programs that agents connect with.
+en = "Clients"
+uk = "Клієнти"
+
+[overview.clients_name_themselves]
+en = "As they name themselves."
+uk = "Як вони себе називають."
+
+[overview.client_does_not_say]
+# In the place of a client's name.
+en = "does not say"
+uk = "не називає себе"
+
+[overview.other_clients]
+# In the place of a client's name.
+en = "others"
+uk = "інші"
+
+[overview.older_command_lines]
+# Heading of a list of agents.
+en = "Older command lines"
+uk = "Застарілі версії CLI"
+
+[overview.older_than_server]
+# {version} is a number such as 1.1.0.
+en = "The server is {version}. These agents still ask with an older one."
+uk = "Версія сервера — {version}. Ці агенти досі звертаються зі старішою."
+
+[overview.nobody_used]
+# Opens a list.
+en.one = "{count} tool or command that nobody used"
+en.other = "{count} tools and commands that nobody used"
+uk.one = "{count} інструмент чи команда, якими ніхто не користувався"
+uk.few = "{count} інструменти й команди, якими ніхто не користувався"
+uk.many = "{count} інструментів і команд, якими ніхто не користувався"
+
+[overview.work]
+# Heading.
+en = "Work"
+uk = "Робота"
+
+[overview.work_hint]
+en = "Days are whole, in UTC, and counted every ten minutes. The time is from a card's last claim until it was done."
+uk = "Дні рахуються цілими, за UTC; підрахунок кожні десять хвилин. Час — від останнього взяття картки в роботу до її виконання."
+
+[overview.workspace]
+# Heading of a column.
+en = "Workspace"
+uk = "Простір"
+
+[overview.cards_created]
+# Heading of a column.
+en = "Cards created"
+uk = "Створено карток"
+
+[overview.claimed]
+# Heading of a column: cards.
+en = "Claimed"
+uk = "Взято в роботу"
+
+[overview.completed]
+# Heading of a column: cards.
+en = "Completed"
+uk = "Завершено"
+
+[overview.claims_expired]
+# Heading of a column.
+en = "Claims expired"
+uk = "Прострочені закріплення"
+
+[overview.half_done_in]
+# Heading of a column of times: half of the cards were done in less than this.
+en = "Half done in"
+uk = "Половина — за"
+
+[overview.no_work]
+# Title.
+en = "No work in this period"
+uk = "За цей період роботи немає"
+
+[overview.no_work_hint]
+# Under no_work.
+en = "Cards that agents claim and complete are counted here."
+uk = "Тут рахуються картки, які агенти беруть у роботу й завершують."
+
+[overview.under_milliseconds]
+# Less than so many milliseconds. In a narrow column, so as short as it can be. The spaces do not break.
+en = "under\u00a0{number}\u00a0ms"
+uk = "до\u00a0{number}\u00a0мс"
+
+[overview.under_seconds]
+# As under_milliseconds.
+en = "under\u00a0{number}\u00a0s"
+uk = "до\u00a0{number}\u00a0с"
+
+[overview.under_minutes]
+# As under_milliseconds.
+en = "under\u00a0{number}\u00a0min"
+uk = "до\u00a0{number}\u00a0хв"
+
+[overview.under_hours]
+# As under_milliseconds.
+en = "under\u00a0{number}\u00a0h"
+uk = "до\u00a0{number}\u00a0год"
+
+[overview.under_days]
+# As under_milliseconds.
+en.one = "under\u00a0{count}\u00a0day"
+en.other = "under\u00a0{count}\u00a0days"
+uk.one = "до\u00a0{count}\u00a0дня"
+uk.few = "до\u00a0{count}\u00a0днів"
+uk.many = "до\u00a0{count}\u00a0днів"
+
+[overview.over_five_seconds]
+# A length of time.
+en = "over 5\u00a0s"
+uk = "понад 5\u00a0с"
+
+[overview.over_seven_days]
+# A length of time.
+en = "over 7 days"
+uk = "понад 7 днів"
+
+
+# ---- database ----
+# What the database is doing: for whoever runs the server, who may know SQL. Few people see it.
+
+[database.database]
+# The page “Database” of the administration, and the tab that leads to it. The database is SQLite: one file.
+en = "Database"
+uk = "База даних"
+
+[database.milliseconds]
+# How long something took. {number} is already written as the language writes numbers.
+en = "{number}\u00a0ms"
+uk = "{number}\u00a0мс"
+
+[database.seconds]
+# As milliseconds.
+en = "{number}\u00a0s"
+uk = "{number}\u00a0с"
+
+[database.numbers_of]
+# {time} is when the numbers are from, as “now” or “3 min ago”. {since} is when the server started, as “2 h ago”.
+en = "Numbers from {time}. The server counts in memory since it started, {since}: a restart begins again. Statements are those of the code, with ? for each value, never what people wrote."
+uk = "Дані станом на: {time}. Сервер рахує в пам’яті від запуску ({since}): після перезапуску лік починається заново. Запити показано так, як у коді, з ? замість кожного значення, без того, що писали люди."
+
+[database.counting_is_off]
+# {time} is when the numbers are from, as “now”. FEEDME_WATCH_DATABASE is the name of a setting.
+en = "Sizes from {time}. Nothing else is known: counting is off (FEEDME_WATCH_DATABASE)."
+uk = "Розміри станом на: {time}. Більше нічого не відомо: збір статистики вимкнено (FEEDME_WATCH_DATABASE)."
+
+[database.what_is_wrong]
+# Heading of a list of problems, which may be empty.
+en = "What is wrong"
+uk = "Проблеми"
+
+[database.nothing_wrong]
+# Under what_is_wrong, if there is no problem.
+en = "Nothing that asks for anything."
+uk = "Нічого, що потребує дій."
+
+[database.disk_will_be_full]
+# A problem. What to know follows, as disk_at_this_pace.
+en.one = "The disk will be full in {count} day."
+en.other = "The disk will be full in {count} days."
+uk.one = "Диск заповниться через {count} день."
+uk.few = "Диск заповниться через {count} дні."
+uk.many = "Диск заповниться через {count} днів."
+
+[database.disk_at_this_pace]
+# {size} is how much room the disk has.
+en = "It has {size} left, at the pace of the last weeks."
+uk = "Вільно {size}; розрахунок за темпом останніх тижнів."
+
+[database.disk_almost_full]
+# A problem.
+en = "The disk is almost full."
+uk = "Диск майже заповнений."
+
+[database.disk_has_left]
+# {size} is how much room the disk has.
+en = "It has {size} left. When there is none, nothing can be saved."
+uk = "Вільно {size}. Коли місце закінчиться, нічого не можна буде зберегти."
+
+[database.log_does_not_shrink]
+# A problem. The write-ahead log is a file of SQLite (WAL) where changes go first.
+en = "The write-ahead log does not shrink."
+uk = "Write-ahead log не зменшується."
+
+[database.log_has]
+# About the write-ahead log. {size} is how large it is.
+en = "It has {size}, where 4 MB is usual: something has been reading for very long."
+uk = "Його розмір {size} за звичних 4 МБ: щось читає дуже довго."
+
+[database.became_slow]
+# A problem. A statement is one of SQL.
+en = "A statement became slow."
+uk = "Запит став повільним."
+
+[database.takes_and_took]
+# {now} and {before} are times, as “35 ms”. A statement of SQL comes after the colon.
+en = "It takes {now} on average, and took {before}:"
+uk = "У середньому він триває {now}, а тривав {before}:"
+
+[database.changes_wait]
+# A problem.
+en = "Changes wait for each other."
+uk = "Записи чекають один на одного."
+
+[database.one_waited]
+# {time} is how long, as “2.1 s”.
+en = "One waited {time} in the last minutes. Only one is written at a time."
+uk = "За останні хвилини один із них чекав {time}. Одночасно виконується лише один запис."
+
+[database.much_is_empty]
+# A problem. The file is the database.
+en = "Much of the file is empty."
+uk = "Значна частина файлу порожня."
+
+[database.vacuum_gives_back]
+# {size} is how much of the file is empty. VACUUM is a command of SQLite.
+en = "{size} are kept for what comes next. A VACUUM gives them back to the disk."
+uk = "{size} зарезервовано на майбутнє. VACUUM поверне це місце диску."
+
+[database.the_file]
+# Heading: the file of the database.
+en = "The file"
+uk = "Файл"
+
+[database.size]
+# Of the file.
+en = "Size"
+uk = "Розмір"
+
+[database.growth_a_day]
+en = "Growth a day"
+uk = "Приріст за день"
+
+[database.empty_pages]
+# “It” is the file. Pages are how SQLite divides a file, not those of the wiki.
+en = "Empty pages in it"
+uk = "Порожні сторінки в ньому"
+
+[database.left_on_disk]
+en = "Left on the disk"
+uk = "Вільно на диску"
+
+[database.write_ahead_log]
+# A file of SQLite (WAL) where changes go first.
+en = "Write-ahead log"
+uk = "Write-ahead log"
+
+[database.log_not_in_file]
+# “It” is the write-ahead log.
+en = "Of it, not in the file yet"
+uk = "З них іще не у файлі"
+
+[database.log_started_over]
+# A number is beside it.
+en = "Times the log started over"
+uk = "Перезапуски журналу"
+
+[database.changes_written]
+# A number is beside it.
+en = "Changes written"
+uk = "Виконані записи"
+
+[database.wait_to_write]
+# How long a change waits for its turn.
+en = "Wait to write"
+uk = "Очікування запису"
+
+[database.time_to_write]
+# How long a change takes once it has its turn.
+en = "Time to write"
+uk = "Час запису"
+
+[database.reading_now]
+# Two numbers are beside it, as “1 / 6”.
+en = "Reading now, and at most"
+uk = "Читають зараз і максимум"
+
+[database.mean_and_worst]
+# {mean} and {worst} are times, as “35 ms”.
+en = "{mean} on average, {worst} at worst"
+uk = "у середньому {mean}, у найгіршому разі {worst}"
+
+[database.statements_by_time]
+# Heading of a table: statements of SQL, those that took the most time first.
+en = "Statements, by the time they took in all"
+uk = "Запити за сумарним часом"
+
+[database.first_of]
+# {shown} and {all} are numbers of statements.
+en = "The first {shown} of {all}."
+uk = "Показано запитів: {shown} з {all}."
+
+[database.statements]
+# What a table has, for who cannot see it: statements of SQL.
+en = "Statements"
+uk = "Запити"
+
+[database.statement]
+# Heading of a column.
+en = "Statement"
+uk = "Запит"
+
+[database.times]
+# Heading of a column: how many times it ran.
+en = "Times"
+uk = "Разів"
+
+[database.in_all]
+# Heading of a column: how long all the times took together.
+en = "In all"
+uk = "Загалом"
+
+[database.average]
+# Heading of a column of times.
+en = "Average"
+uk = "Середнє"
+
+[database.nine_in_ten]
+# Heading of a column of times: nine in ten took less than this.
+en = "9 in 10 under"
+uk = "9 з 10 — до"
+
+[database.worst]
+# Heading of a column: the longest time.
+en = "Worst"
+uk = "Максимум"
+
+[database.rows_each]
+# Heading of a column: how many rows it answers with, on average.
+en = "Rows each"
+uk = "Рядків у середньому"
+
+[database.slowest_in]
+# About a statement of SQL. {operation} is what the server was doing, as “GET /w/ws/board” or the name of a job.
+en = "Slowest in {operation}"
+uk = "Найповільніший раз: {operation}"
+
+[database.goes_through]
+# About a statement of SQL: it reads this many rows of a table to find what it wants.
+en.one = "goes through {count} row of a table each time"
+en.other = "goes through {count} rows of a table each time"
+uk.one = "щоразу переглядає {count} рядок таблиці"
+uk.few = "щоразу переглядає {count} рядки таблиці"
+uk.many = "щоразу переглядає {count} рядків таблиці"
+
+[database.how_long]
+# Before a list of how many times a statement took how long, as “under 1 ms: 40”.
+en = "How long it took:"
+uk = "Розподіл за часом:"
+
+[database.under]
+# {time} is a limit, as “10 ms”, and {times} how many times it took less.
+en = "under {time}: {times}"
+uk = "до {time}: {times}"
+
+[database.or_more]
+# {time} is a limit, as “1 s”, and {times} how many times it took that long or longer.
+en = "{time} or more: {times}"
+uk = "{time} і довше: {times}"
+
+[database.largest_tables]
+# Heading. Tables and indexes of SQL.
+en = "The largest tables and indexes"
+uk = "Найбільші таблиці та індекси"
+
+[database.tables_not_sized]
+en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
+uk = "Їхні розміри вимірюються через десять хвилин після запуску сервера, а потім раз на добу, якщо база не більша за 2 ГБ."
+
+[database.tables_sized]
+# {time} is when, as “3 h ago”. Tables and indexes of SQL.
+en = "Sized {time}."
+uk = "Розміри виміряно {time}."
+
+[database.tables_and_indexes]
+# What a table has, for who cannot see it.
+en = "Tables and indexes"
+uk = "Таблиці та індекси"
+
+[database.index_of]
+# After the name of an index. {table} is the name of the table that it is of.
+en = "index of {table}"
+uk = "індекс таблиці {table}"
