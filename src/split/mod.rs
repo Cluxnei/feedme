@@ -646,14 +646,14 @@ mod tests {
     use crate::service::{Actor, Role, agents, events, workspaces};
     use crate::{App, Config};
 
-    /// The databases that the binaries of the releases made, oldest first.
+    /// The databases that the binaries of the releases of 1.x made, oldest first. Those of 2.x have nothing to convert.
     fn released() -> Vec<(String, Vec<u8>)> {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/released");
         let folders = fs::read_dir(folder)
             .unwrap()
             .map(|entry| entry.unwrap().path());
         let mut found: Vec<_> = folders
-            .filter(|path| path.is_dir())
+            .filter(|path| path.join("feedme.db.gz").exists())
             .map(|path| {
                 let file = fs::File::open(path.join("feedme.db.gz")).unwrap();
                 let mut bytes = Vec::new();
@@ -667,7 +667,7 @@ mod tests {
             })
             .collect();
         found.sort();
-        assert!(found.len() >= 3);
+        assert!(found.len() >= 4, "the four of 1.x: {}", found.len());
         found
     }
 
@@ -760,6 +760,22 @@ mod tests {
                 stops += 1;
             }
             assert!(stops > 9, "only {stops} steps");
+        }
+    }
+
+    #[test]
+    fn a_conversion_killed_while_it_marked_its_folder_goes_on() {
+        let (name, bytes) = released().pop().unwrap();
+        for folder in [SCRATCH, "workspaces"] {
+            for mark in ["", "feedme made th"] {
+                let (_folder, home) = put(&bytes);
+                let folder = home.join(folder);
+                fs::create_dir(&folder).unwrap();
+                fs::write(folder.join(".feedme-made-this"), mark).unwrap();
+                convert_if_needed(&home)
+                    .unwrap_or_else(|e| panic!("{name}, {}: {e:?}", folder.display()));
+                assert!(home.platform().exists() && home.join("feedme.v1.db").exists());
+            }
         }
     }
 

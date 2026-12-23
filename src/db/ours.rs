@@ -25,15 +25,26 @@ pub(crate) fn is_ours(folder: &Path) -> bool {
     is_folder && plain::text(&folder.join(MARK)).is_ok_and(|text| text == SAYS)
 }
 
+/// Whether it is a mark that whoever made the folder was stopped while writing: the start of what it says, or nothing.
+fn is_cut(mark: &Path) -> bool {
+    let is_file = fs::symlink_metadata(mark).is_ok_and(|about| about.is_file());
+    is_file && plain::text(mark).is_ok_and(|text| text != SAYS && SAYS.starts_with(&text))
+}
+
+/// On the disk before anything else goes into the folder: a cut one beside other files is not ours.
 fn mark(folder: &Path) -> Result<()> {
     let mark = folder.join(MARK);
     if mark.exists() {
-        return Ok(());
+        if !is_cut(&mark) {
+            return Ok(());
+        }
+        fs::remove_file(&mark).map_err(Error::internal)?;
     }
-    plain::write_new(&mark, SAYS.as_bytes()).map_err(Error::internal)
+    plain::write_new(&mark, SAYS.as_bytes()).map_err(Error::internal)?;
+    os::sync_directory(folder).map_err(Error::internal)
 }
 
-/// Whether nothing is there, or a folder with nothing in it.
+/// Whether nothing is there, or a folder with nothing in it but, at most, a mark that was cut short.
 fn is_free(folder: &Path) -> Result<bool> {
     match fs::symlink_metadata(folder) {
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(true),
@@ -41,7 +52,11 @@ fn is_free(folder: &Path) -> Result<bool> {
         Ok(about) if about.is_dir() => {
             let mut inside = fs::read_dir(folder)
                 .map_err(|error| wrong(format_args!("{}: {error}", folder.display())))?;
-            Ok(inside.next().is_none())
+            Ok(match (inside.next(), inside.next()) {
+                (None, _) => true,
+                (Some(Ok(only)), None) => only.file_name() == MARK && is_cut(&only.path()),
+                _ => false,
+            })
         }
         Ok(_) => Ok(false),
     }
@@ -184,6 +199,57 @@ mod tests {
         }
         make(&folder).unwrap();
         assert!(is_ours(&folder));
+    }
+
+    #[test]
+    fn a_mark_that_was_cut_short_alone_in_its_folder_is_finished() {
+        let parent = tempfile::tempdir().unwrap();
+        let folder = parent.path().join("work");
+        let cut_short = |text: &str| {
+            let _ = fs::remove_dir_all(&folder);
+            fs::create_dir(&folder).unwrap();
+            fs::write(folder.join(MARK), text).unwrap();
+        };
+        for text in ["", "feedme made th", &SAYS[..SAYS.len() - 1]] {
+            for take in [make, open] {
+                cut_short(text);
+                assert!(!is_ours(&folder));
+                take(&folder).unwrap();
+                assert!(is_ours(&folder), "{text:?}");
+            }
+            cut_short(text);
+            clear_place(&folder).unwrap();
+            assert!(!folder.exists());
+        }
+
+        let refused = || {
+            assert!(
+                make(&folder).is_err() && open(&folder).is_err() && clear_place(&folder).is_err()
+            );
+        };
+        cut_short("feedme made th");
+        fs::write(folder.join("theirs"), "x").unwrap();
+        refused();
+        assert_eq!(fs::read(folder.join("theirs")).unwrap(), b"x");
+        assert_eq!(fs::read(folder.join(MARK)).unwrap(), b"feedme made th");
+        for text in ["somebody's own", &format!("{SAYS}and more")] {
+            cut_short(text);
+            refused();
+            assert_eq!(fs::read_to_string(folder.join(MARK)).unwrap(), text);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_the_place_of_the_mark_is_refused() {
+        let parent = tempfile::tempdir().unwrap();
+        let folder = parent.path().join("work");
+        let theirs = parent.path().join("theirs");
+        fs::write(&theirs, "").unwrap();
+        fs::create_dir(&folder).unwrap();
+        std::os::unix::fs::symlink(&theirs, folder.join(MARK)).unwrap();
+        assert!(make(&folder).is_err() && open(&folder).is_err() && clear_place(&folder).is_err());
+        assert!(folder.join(MARK).is_symlink() && theirs.exists());
     }
 
     #[test]

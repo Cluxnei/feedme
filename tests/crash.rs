@@ -332,16 +332,18 @@ fn a_backup_made_while_agents_write_restores_whole() {
     assert!(card.is_some());
 }
 
-/// The upgrade of a server that is killed while it starts, and starts again: from each release, of which 2.x converts
-/// the one database to a file for each workspace.
+/// The upgrade of a server that is killed while it starts, and starts again: from each release of 1.x, whose one
+/// database 2.x converts to a file for each workspace.
 #[test]
 fn an_upgrade_that_is_killed_goes_on_where_it_was() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/released");
     let releases = std::fs::read_dir(folder)
         .unwrap()
         .map(|entry| entry.unwrap().path());
-    let releases: Vec<_> = releases.filter(|path| path.is_dir()).collect();
-    assert!(releases.len() >= 3);
+    let releases: Vec<_> = releases
+        .filter(|path| path.join("feedme.db.gz").exists())
+        .collect();
+    assert!(releases.len() >= 4, "the four of 1.x: {releases:?}");
     std::thread::scope(|scope| {
         for release in &releases {
             scope.spawn(|| kill_an_upgrade_of(release));
