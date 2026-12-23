@@ -188,6 +188,11 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - The CSP forbids inline scripts and styles, `style=""` included.
 - Markdown goes through `ui::markdown`, and what it adds to a text through its sanitizer; nothing else may use
   `Html::from_already_escaped`. Its styles are in `assets/rich.css`, linked only by a text that needs them.
+- What a diagram comes out as stays in the frames of `assets/diagram/`: the page gets sizes and an error's text from them,
+  never markup. Their policy (`web/assets.rs`, `framed`) allows no request. `scripts/vendor-mermaid.sh` updates mermaid;
+  look at every kind of diagram after it, light and dark.
+- The viewer (`assets/view.js`) and what draws diagrams come with the first image opened or diagram shown. What every page
+  loads is `live.js`, which has no room to spare.
 - The product's name in the UI is `ui::PRODUCT`; do not write it out.
 - `assets/brand/` and `docs/brand.md` belong to the brand work. The app takes the favicon and the symbol's
   outlines (`ui::brand`) from there at build time.

@@ -1403,6 +1403,26 @@ note = "A button under code that shows only its first lines."
 en.one = "Show the only line"
 en.other = "Show all {count} lines"
 
+[wiki.diagram]
+note = "What a screen reader calls a diagram, and the title of the window that shows it large."
+en = "Diagram"
+
+[wiki.diagram_text]
+note = "Opens the text that a diagram is drawn from."
+en = "Text of the diagram"
+
+[wiki.diagram_larger]
+note = "A button over a diagram."
+en = "Open larger"
+
+[wiki.diagram_failed]
+note = "Over the text of a diagram that has a mistake. What is wrong comes after it, in English."
+en = "This diagram could not be drawn"
+
+[wiki.diagram_too_large]
+note = "Over the text of a diagram."
+en = "This diagram is too large to be drawn."
+
 [wiki.old_version]
 note = "<current> and <since> are links."
 en = "This is an old version. <current>See the current one</current> or <since>compare with it</since>."

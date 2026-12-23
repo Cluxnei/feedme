@@ -66,6 +66,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Threading",
 ] }
 
+# Packs what the binary carries for browsers.
+[build-dependencies]
+flate2 = "1"
+
 [dev-dependencies]
 http-body-util = "0.1"
 # Its online backup, to test that a copy made while feedme runs is whole.

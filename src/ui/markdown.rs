@@ -334,7 +334,10 @@ fn render(
     }
     let clean = cleaner
         .add_tags(["input", "button"])
-        .add_tag_attributes("details", ["id"])
+        .add_tag_attributes("details", ["id", "open"])
+        .add_tags(["figure"])
+        .add_tag_attributes("figure", ["data-failed", "data-larger", "data-name"])
+        .add_allowed_classes("figure", ["diagram"])
         .add_tags(MATH)
         .add_tag_attributes("input", ["checked", "disabled"])
         .add_tag_attribute_values("input", "type", ["checkbox"])
@@ -1141,5 +1144,21 @@ mod tests {
         ] {
             assert!(shown.contains(part), "{part} in {shown}");
         }
+    }
+
+    #[test]
+    fn a_diagram_is_its_text_until_it_is_drawn() {
+        let shown = html("```mermaid\nflowchart TD\n A[\"<b>\"] --> B\n```");
+        assert!(shown.contains(r#"class="diagram""#), "{shown}");
+        assert!(
+            shown.contains("A[\"&lt;b&gt;\"] --&gt; B\n</code>"),
+            "{shown}"
+        );
+        assert!(shown.contains("rich.css"), "{shown}");
+        let large = html(&format!(
+            "```mermaid\nflowchart TD\n{}```",
+            "A --> B\n".repeat(3_000)
+        ));
+        assert!(!large.contains(r#"class="diagram""#) && large.contains("too large"));
     }
 }

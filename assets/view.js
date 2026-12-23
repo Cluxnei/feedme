@@ -23,9 +23,11 @@ async function make() {
 
 // Where the picture is: how large each of its pixels, and how far its corner from the stage's.
 let scale = 1, x = 0, y = 0, fitted = true, most = 1, scrolls = false;
-let stage, image, level;
+let stage, image, level, picture;
 
-const size = () => [image.naturalWidth || 300, image.naturalHeight || 150];
+// `picture` is a diagram: its size, and the frame that shows it in place of the image.
+const size = () => (picture ? [picture.width, picture.height] : [image.naturalWidth || 300, image.naturalHeight || 150]);
+const shown = () => picture?.shown ?? image;
 const fit = () => {
   const [width, height] = size();
   return Math.min(stage.clientWidth / width, stage.clientHeight / height, most) || 1;
@@ -38,7 +40,7 @@ function place() {
   x = keep(x, width, stage.clientWidth);
   y = keep(y, height, stage.clientHeight);
   // Its size, not a scale: a diagram stays sharp.
-  Object.assign(image.style, { width: `${width}px`, height: `${height}px`, translate: `${x}px ${y}px` });
+  Object.assign(shown().style, { width: `${width}px`, height: `${height}px`, translate: `${x}px ${y}px` });
   stage.classList.toggle('larger', width > stage.clientWidth || height > stage.clientHeight);
   level.textContent = `${Math.round(scale * 100)}%`;
 }
@@ -135,30 +137,40 @@ function prepare(made) {
       if (!fingers.size) stage.classList.remove('held');
     });
   }
-  new ResizeObserver(() => { if (made.open && image.naturalWidth) (fitted ? whole : place)(); }).observe(stage);
+  new ResizeObserver(() => { if (made.open && (picture || image.naturalWidth)) (fitted ? whole : place)(); }).observe(stage);
 }
 
-export default async function open(link) {
+export default async function open(link, diagram) {
   // Once for a page, unless it failed.
   making ??= make().catch((error) => { making = null; throw error; });
   const viewer = await making;
   if (viewer.open) return;
   const href = link.getAttribute('href');
   const line = link.closest('[data-live] [id]')?.id;
-  const name = link.dataset.image;
-  // A diagram has a picture for light and another for dark: the one that is on the page.
-  const diagram = link.matches('.diagram *') && link.querySelector('img');
+  const name = diagram?.name ?? link.dataset.image;
   most = diagram ? 2 : 1;
   viewer.querySelector('strong').textContent = image.alt = name;
-  image.src = viewer.querySelector('a').href = diagram ? diagram.currentSrc : href;
-  image.onload = start;
+  picture = diagram;
+  image.hidden = viewer.querySelector('a').hidden = !!diagram;
+  if (!diagram) {
+    image.src = viewer.querySelector('a').href = href;
+    image.onload = start;
+  }
   viewer.showModal();
+  if (diagram) {
+    diagram.shown = diagram.frame();
+    stage.append(diagram.shown);
+    start();
+  }
   viewer.onclose = () => {
     if (document.fullscreenElement) document.exitFullscreen();
     image.removeAttribute('src');
+    picture?.shown.remove();
+    picture = null;
     // The browser gives the focus back, unless a live update replaced the link meanwhile.
     // The same image may be in the list of files too: look where it was opened from.
-    if (!link.isConnected) {
+    if (diagram && !link.isConnected) diagram.again()?.focus();
+    else if (!link.isConnected) {
       (document.getElementById(line) ?? document).querySelector(`a[data-image][href="${CSS.escape(href)}"]`)?.focus();
     }
   };

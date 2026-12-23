@@ -1417,6 +1417,26 @@ en.other = "Show all {count} lines"
 pt-BR.one = "Mostrar a única linha"
 pt-BR.other = "Mostrar as {count} linhas"
 
+[wiki.diagram]
+en = "Diagram"
+pt-BR = "Diagrama"
+
+[wiki.diagram_text]
+en = "Text of the diagram"
+pt-BR = "Texto do diagrama"
+
+[wiki.diagram_larger]
+en = "Open larger"
+pt-BR = "Ampliar"
+
+[wiki.diagram_failed]
+en = "This diagram could not be drawn"
+pt-BR = "Não foi possível desenhar este diagrama"
+
+[wiki.diagram_too_large]
+en = "This diagram is too large to be drawn."
+pt-BR = "Este diagrama é grande demais para ser desenhado."
+
 [wiki.old_version]
 en = "This is an old version. <current>See the current one</current> or <since>compare with it</since>."
 pt-BR = "Esta é uma versão antiga. <current>Ver a atual</current> ou <since>comparar com ela</since>."

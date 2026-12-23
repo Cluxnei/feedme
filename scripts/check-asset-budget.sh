@@ -15,7 +15,9 @@ check() {
 check js 5120 assets/live.js
 check css 10240 assets/css/*.css
 # Only where a text has headings, code, formulas, alerts or footnotes.
-check rich.css 1536 assets/rich.css
+check rich.css 2048 assets/rich.css
 # Only once somebody opens an image or a diagram.
 check view.js 3072 assets/view.js
+# Only on a page with a diagram, and mermaid itself in a frame.
+check diagram 5120 assets/diagram/*.js
 check view.css 1024 assets/view.css

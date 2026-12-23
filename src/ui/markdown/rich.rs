@@ -20,6 +20,9 @@ const FOLDED: usize = 40;
 /// Before a piece of HTML that shows as text: no key of a card in it is a link. The parser lets no text begin so.
 pub const WRITTEN: char = '\0';
 
+/// A larger one is only text: drawing it could take a reader's browser too long.
+const MAX_DIAGRAM: usize = 20_000;
+
 type Events<'a> = Vec<(Event<'a>, Range<usize>)>;
 
 /// The text's events, ready for `push_html` but for its links. `ids` comes before each address in
@@ -243,6 +246,9 @@ impl<'a> Rich<'a> {
         if info.trim() == "math" {
             return self.html(html! { p { (math::formula(code, true)) } });
         }
+        if info.split([' ', '{']).next() == Some("mermaid") {
+            return self.diagram(code);
+        }
         let lang = self.lang;
         let lines = code.lines().count();
         let long = lines > FOLDED + 5;
@@ -265,6 +271,29 @@ impl<'a> Rich<'a> {
         });
     }
 
+    /// The text of one, which assets/diagram/draw.js puts the drawing over. Without it, that is what there is.
+    fn diagram(&mut self, text: &str) {
+        let lang = self.lang;
+        self.blocks += 1;
+        let id = format!("{}code:{}", self.ids, self.blocks);
+        let draws = text.len() <= MAX_DIAGRAM;
+        self.html(html! {
+            figure.diagram[draws] data-failed=(say!(lang, wiki::diagram_failed)) data-larger=(say!(lang, wiki::diagram_larger))
+                data-name=(say!(lang, wiki::diagram)) {
+                @if !draws { p { (say!(lang, wiki::diagram_too_large)) } }
+                details id=(id) open {
+                    summary { (say!(lang, wiki::diagram_text)) }
+                    div.copy.code dir="ltr" {
+                        pre tabindex="0" { code { (text) } }
+                        button type="button" aria-live="polite" data-done=(say!(lang, connect::copied)) {
+                            (say!(lang, connect::copy))
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     /// Where a link to a heading of the same text leads. GitHub's own way to write one works too.
     fn within(&self, name: &str) -> Option<String> {
         let name = decoded(name);
@@ -280,7 +309,7 @@ impl<'a> Rich<'a> {
             return self.out.push(Event::Text(format!("[^{name}]").into()));
         }
         let known = self.order.iter().position(|known| *known == name);
-        let number = known.map_or(self.order.len(), |at| at) + 1;
+        let number = known.unwrap_or(self.order.len()) + 1;
         if known.is_none() {
             self.order.push(name);
         }

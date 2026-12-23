@@ -200,7 +200,11 @@ pub fn viewer(lang: Language) -> Html {
                     (button("in", say!(lang, files::zoom_in), "+"))
                     button type="button" data-do="fit" { (say!(lang, files::fit)) }
                     button type="button" data-do="actual" { "100%" }
-                    (button("full", say!(lang, files::full_screen), "⛶"))
+                    button type="button" data-do="full" aria-label=(say!(lang, files::full_screen)) title=(say!(lang, files::full_screen)) {
+                        svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" {
+                            path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" {}
+                        }
+                    }
                 }
                 a href="" download { (say!(lang, files::download)) }
                 button { (say!(lang, files::close)) }

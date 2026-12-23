@@ -46,3 +46,12 @@ mtd.right { border-right: 1px solid; }
 .markdown sup { line-height: 0; }
 .markdown sup a { padding: 0 2px; }
 .markdown kbd { padding: 1px 5px; border: 1px solid var(--edge); border-bottom-width: 2px; border-radius: 4px; font: 11px var(--mono); }
+
+/* A diagram, over its text. assets/diagram/draw.js puts it there. */
+.markdown .diagram { position: relative; margin-inline: 0; }
+.markdown .diagram > .drawing { max-height: 80vh; overflow: auto; border: 1px solid var(--line); border-radius: 4px; background: light-dark(#fff, #1f1f1c); cursor: zoom-in; }
+.drawing iframe { display: block; margin: auto; border: 0; pointer-events: none; color-scheme: auto; }
+.markdown .diagram > .larger { float: inline-end; margin: 4px 0; padding: 2px 8px; font-size: 12px; }
+.markdown .diagram .code { clear: both; }
+.markdown .diagram > .failed { margin: 0 0 6px; color: light-dark(#a4262c, #f59a9a); font-size: 12px; }
+.markdown .diagram summary { padding: 4px 0; color: var(--muted); font-size: 12px; cursor: pointer; }

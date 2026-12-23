@@ -12,6 +12,9 @@
 .viewer .stage:focus-visible { outline-offset: -2px; }
 .viewer .stage.larger { cursor: grab; }
 .viewer .stage.held { cursor: grabbing; }
+.viewer .stage > :is(img, iframe) { border: 0; }
+.viewer [hidden] { display: none; }
+.viewer .stage iframe { position: absolute; inset: 0 auto auto 0; pointer-events: none; }
 .viewer .stage img { position: absolute; inset: 0 auto auto 0; max-width: none; background: var(--behind); pointer-events: none; }
 @media (max-width: 560px) {
   .viewer { width: 100vw; max-width: none; max-height: none; border: 0; border-radius: 0; }

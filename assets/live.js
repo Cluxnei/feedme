@@ -74,6 +74,7 @@
     const field = !focused && document.activeElement?.matches('input, textarea') && document.activeElement;
     const { top: was, bottom } = field ? field.getBoundingClientRect() : {};
     region.replaceChildren(template.content);
+    draw();
     for (const [node, left, top] of scrolled) node.scrollTo({ left, top, behavior: 'instant' });
     if (bottom > 0 && was < innerHeight) {
       scrollBy({ top: field.getBoundingClientRect().top - was, behavior: 'instant' });
@@ -84,6 +85,11 @@
       (href && ((line && document.getElementById(line)) || region).querySelector(link));
     if (again) again.focus({ preventScroll: true });
   }
+
+  // What draws diagrams only comes to a page that has one. Without it, their text is there.
+  const { src } = document.currentScript;
+  const draw = () => document.querySelector('.diagram') && import(src.replace('live', 'draw')).then((it) => it.default());
+  draw();
 
   const regions = () => document.querySelectorAll('[data-live]');
   // Whatever kept a region in use may be over.
@@ -138,7 +144,6 @@
 
   // One opens larger. What does it comes with the first one opened: without it, or with a key for
   // another tab, it is a link.
-  const { src } = document.currentScript;
   document.addEventListener('click', async (event) => {
     const link = event.target.closest('a[data-image]');
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;

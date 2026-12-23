@@ -3,7 +3,7 @@ use maud::{DOCTYPE, Html, html};
 use super::{PRODUCT, basics::ago_words};
 use crate::Language;
 
-pub(super) const VERSION: &str = env!("ASSET_VERSION");
+pub(crate) const VERSION: &str = env!("ASSET_VERSION");
 /// The styles of what `ui::markdown` makes besides words.
 pub(super) const RICH: &str = concat!("/assets/rich.css?v=", env!("ASSET_VERSION"));
 

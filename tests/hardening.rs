@@ -55,6 +55,47 @@ async fn https_is_pinned_only_when_served_over_https() {
     assert_eq!(h[header::STRICT_TRANSPORT_SECURITY], "max-age=63072000");
 }
 
+/// What draws diagrams handles what agents wrote: it gets no origin, and nothing but its scripts.
+#[tokio::test]
+async fn what_draws_diagrams_can_reach_nothing() {
+    let w = World::new();
+    for path in ["/assets/diagram.html", "/assets/picture.html"] {
+        let h = headers_of(w.router(), path).await;
+        let policy = h[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
+        let parts: Vec<_> = policy.split(';').map(str::trim).collect();
+        for part in [
+            "sandbox allow-scripts",
+            "default-src 'none'",
+            "script-src 'self'",
+            "frame-ancestors 'self'",
+        ] {
+            assert!(parts.contains(&part), "{part} in {policy}");
+        }
+        for source in ["img-src", "connect-src", "font-src", "frame-src", "http"] {
+            assert!(!policy.contains(source), "{source} in {policy}");
+        }
+    }
+    // No other site may be in a frame of a page, and none may frame it.
+    let h = headers_of(w.router(), "/login").await;
+    let policy = h[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
+    assert!(policy.contains("frame-src 'self';"), "{policy}");
+    assert!(policy.contains("frame-ancestors 'none'"), "{policy}");
+    assert!(policy.contains("script-src 'self';"), "{policy}");
+}
+
+/// The library in the binary is the one whose checksum is in the repository.
+#[test]
+fn mermaid_is_the_one_recorded() {
+    use sha2::Digest;
+    let script = include_bytes!("../assets/vendor/mermaid.min.js");
+    let sum: String = sha2::Sha256::digest(script)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let recorded = include_str!("../assets/vendor/mermaid.txt");
+    assert!(recorded.contains(&format!("sha256 {sum}")), "{sum}");
+}
+
 // ---- People, and the agents they answer for ----
 
 fn code<T>(result: feedme::Result<T>) -> &'static str {

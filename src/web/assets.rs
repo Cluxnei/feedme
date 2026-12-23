@@ -1,9 +1,11 @@
 use axum::extract::Query;
-use axum::http::header;
+use axum::http::{HeaderName, header};
 use axum::response::IntoResponse;
 use axum::{Router, routing::get};
+use maud::{DOCTYPE, html};
 
 use crate::ui::files::viewer as viewer_window;
+use crate::ui::layout::VERSION;
 use crate::{App, Language};
 
 pub fn router() -> Router<App> {
@@ -28,6 +30,39 @@ pub fn router() -> Router<App> {
         )
         .route("/assets/viewer.html", get(viewer))
         .route(
+            "/assets/draw.js",
+            get(async || {
+                asset(
+                    "text/javascript",
+                    include_str!("../../assets/diagram/draw.js"),
+                )
+            }),
+        )
+        .route(
+            "/assets/diagram.html",
+            get(async || framed(&["mermaid.js", "frame.js"])),
+        )
+        .route(
+            "/assets/picture.html",
+            get(async || framed(&["picture.js"])),
+        )
+        .route(
+            "/assets/frame.js",
+            get(async || for_frames(include_str!("../../assets/diagram/frame.js"))),
+        )
+        .route(
+            "/assets/picture.js",
+            get(async || for_frames(include_str!("../../assets/diagram/picture.js"))),
+        )
+        .route(
+            "/assets/mermaid.js",
+            get(async || {
+                // As it is in the binary: every browser takes it.
+                let packed: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/mermaid.js.gz"));
+                ([(header::CONTENT_ENCODING, "gzip")], for_frames(packed))
+            }),
+        )
+        .route(
             "/assets/favicon.svg",
             get(async || {
                 // It has a style of its own, to follow the system's theme.
@@ -47,15 +82,51 @@ struct Words {
 /// The window that view.js opens, in the language of the page that it is for.
 async fn viewer(Query(Words { lang }): Query<Words>) -> impl IntoResponse {
     let lang = lang.parse().unwrap_or(Language::English);
-    let headers = [(header::CACHE_CONTROL, "public, max-age=31536000, immutable")];
+    let headers = [(header::CACHE_CONTROL, FOREVER)];
     (headers, viewer_window(lang))
 }
+
+/// A document for a frame of assets/diagram/draw.js, which handles what agents wrote. It has no origin, whoever
+/// opens it, and may run these scripts and nothing else: no request, no image, no link out.
+fn framed(scripts: &[&str]) -> impl IntoResponse + use<> {
+    let policy = "sandbox allow-scripts; default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; \
+                  base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+    let headers = [
+        (header::CONTENT_SECURITY_POLICY, policy),
+        (header::CACHE_CONTROL, FOREVER),
+    ];
+    let document = html! {
+        (DOCTYPE)
+        html {
+            head { meta charset="utf-8"; }
+            body {
+                @for script in scripts { script src={ "/assets/" (script) "?v=" (VERSION) } {} }
+            }
+        }
+    };
+    (headers, document)
+}
+
+/// A script for a frame without an origin, to which everything is from elsewhere, this server too.
+fn for_frames<T: IntoResponse>(script: T) -> impl IntoResponse {
+    let headers = [
+        (header::CONTENT_TYPE, "text/javascript"),
+        (header::CACHE_CONTROL, FOREVER),
+        (
+            HeaderName::from_static("cross-origin-resource-policy"),
+            "cross-origin",
+        ),
+    ];
+    (headers, script)
+}
+
+const FOREVER: &str = "public, max-age=31536000, immutable";
 
 /// Cached for good: pages link to assets with their version in the URL.
 fn asset(content_type: &'static str, body: &'static str) -> impl IntoResponse {
     let headers = [
         (header::CONTENT_TYPE, content_type),
-        (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        (header::CACHE_CONTROL, FOREVER),
     ];
     (headers, body)
 }

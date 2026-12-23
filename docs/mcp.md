@@ -201,7 +201,7 @@ curl -fsSL https://github.com/Cluxnei/feedme/archive/refs/heads/main.tar.gz |
 
 The rules are the API's: [claims](api.md#claims), [pages](api.md#pages), and roles, where a viewer only
 reads. Texts are GitHub's markdown, and people see them [rendered](api.md#pages): code in colours, formulas (`$…$`),
-alerts (`> [!NOTE]`) and footnotes. A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does
+alerts (`> [!NOTE]`), footnotes, and diagrams (` ```mermaid `). A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does
 not do it. A card's key in a description, a comment or a page [mentions it](api.md#mentions-of-a-card), and `get_card`
 says so on the card that is mentioned (`mentioned in: FM-12, page api-auth`). That is neither a link nor a blocker.
 
