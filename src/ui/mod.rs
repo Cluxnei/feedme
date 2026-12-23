@@ -2,7 +2,7 @@
 //!
 //! Each component lives in its own file with its samples, which `/design` shows; its styles are
 //! in the stylesheet of the same name under assets/css, or in components.css when small. One that
-//! says anything takes the reader's language first, and words it with `Language::pick`.
+//! says anything takes the reader's language first, and words it with `say!`.
 
 pub mod activity;
 pub mod avatar;
@@ -18,6 +18,7 @@ pub mod layout;
 pub mod live;
 pub mod login;
 pub mod markdown;
+pub mod overview;
 pub mod search;
 pub mod shell;
 pub mod suspension;
@@ -64,6 +65,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         login::samples(lang),
         suspension::samples(lang),
         usage::samples(lang),
+        overview::samples(lang),
     ]
     .into_iter()
     .flatten()

@@ -14,6 +14,7 @@
 | `--max-files-total-mb` | `FEEDME_MAX_FILES_TOTAL_MB` | `1024` | The most that a workspace's files can have together. `0` takes none. Those removed lately count apart, up to as much again |
 | `--keep-removed-files-days` | `FEEDME_KEEP_REMOVED_FILES_DAYS` | `30` | How long after a file is removed what was in it is deleted. A database restored from an older backup than this misses files |
 | `--storage` … | `FEEDME_STORAGE` … | `dir` | [Where files are](#where-files-are) |
+| `--overview` | `FEEDME_OVERVIEW` | `true` | Count [how agents use the instance](operations.md#how-the-instance-is-used), for its admins, in its own database. feedme never sends any of it anywhere. `false` counts nothing, and what was counted is deleted as it gets old. The counts of [who uses it how much](moderation.md#seeing-it) go on: the limits need them |
 | | `RUST_LOG` | `info` | Log filter |
 
 The page that connects an agent writes this instance's address into its commands. It is the `Host` that the browser

@@ -20,13 +20,18 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
 - **Usage is counted in memory** (`service/usage.rs`) and written once a minute, so that no request waits for the one
   writer. A request is counted, and held up when there are far too many, in `auth::admit`, which API, MCP and web all
   come in through; a change in `WriteTx::record`, once committed. Numbers only.
+- **What agents do is counted by names of ours** (`service/overview/`): a tool, a command, a route or a reason is a
+  `&'static str`, so no argument can get into the counts. `http::count` counts around the router, and `mcp` counts its
+  tools. Cards and new agents are counted out of the events, a workspace at a time, into tables of the instance.
+  `overview::forget` deletes what has the id of a workspace or an agent. Nothing of it leaves the database.
+  [operations.md](operations.md#how-the-instance-is-used)
 - **A report of abuse carries a copy** of what it is about (`service/reports.rs`), so that judging it needs no way into
   the workspace: the instance's admins have none. Of a file it has the name, type, size
   and hash, never the bytes. Reading one is a write, since it is recorded.
 - **What the instance's admins do about abuse is not open to agents.** There is no API endpoint and no MCP tool for
   it, and `require_instance_admin` refuses every agent, whoever it answers to and whatever its role: an agent reads
   what others write, and "ban ana" can be in a comment. It is done with `feedme admin` or at `/admin`, by a person,
-  and goes to an append-only log. Its tables (`suspensions`, `audit`, `usage`, `reports`) refer to nothing by foreign key: they are
+  and goes to an append-only log. Its tables (`suspensions`, `audit`, `usage`, `overview_…`, `reports`) refer to nothing by foreign key: they are
   about accounts, and will live apart from the workspaces. [moderation.md](moderation.md)
 - **A refusal reaches a client that is still sending.** What a handler leaves of a request's body is read and
   thrown away, up to 1 MB and 5 seconds, by one layer around the router (`src/http/unread.rs`). Closing the

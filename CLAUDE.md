@@ -171,6 +171,8 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 ## Rules that are easy to break
 
 - A file with secrets or people's content is made with `os::private_file`, never with a mode of its own: Windows has none.
+- What `service/overview` counts takes no text: an `Operation`, a `Reason` and numbers. A table there with the id of a
+  workspace or an agent goes in `overview::forget`, and a new kind of row gets a bound and a time to be deleted.
 - `Actor::System` is for `cli::admin` and `cli::moderation` only. Never build it from a request. (`suspensions::suspend`
   releases claims in its name, once it was allowed.)
 - A request with a credential comes in through `auth::admit`, which counts it and may answer 429; `authenticate` is for
