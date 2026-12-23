@@ -339,7 +339,8 @@ fn workspaces_that_existed_get_a_board_in_portuguese() {
     old.execute_batch(
         "CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL) STRICT;
          INSERT INTO schema_migrations VALUES ('0001_foundation', 0);
-         INSERT INTO workspaces VALUES ('w1', 'casa', 'Casa', 0), ('w2', '7-a', 'Sete', 0);",
+         INSERT INTO workspaces VALUES ('01970000-0000-7000-8000-000000000001', 'casa', 'Casa', 0),
+                                       ('01970000-0000-7000-8000-000000000002', '7-a', 'Sete', 0);",
     )
     .unwrap();
     drop(old);
