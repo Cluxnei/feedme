@@ -265,6 +265,8 @@ impl Watch {
         let mut running: Vec<Running> = Vec::new();
         // What each prepared statement is counted in, by its id. None: it is not.
         let mut known: HashMap<usize, Option<Shared>> = HashMap::new();
+        // While one of ours runs others of SQLite's own, those that begin are of no interest until it ends.
+        let mut in_search = false;
         trace::trace(connection, move |event, statement| {
             let id = statement.id();
             let at = running.iter().rposition(|other| other.id == id);
@@ -289,6 +291,8 @@ impl Watch {
                             began: Instant::now(),
                             rows: 0,
                         });
+                    } else {
+                        in_search = !running.is_empty();
                     }
                 }
                 (Event::Row, Some(at)) => running[at].rows += 1,
@@ -302,6 +306,8 @@ impl Watch {
                 }
                 _ => {}
             }
+            in_search &= !running.is_empty();
+            !in_search
         })
     }
 

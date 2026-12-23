@@ -50,12 +50,21 @@ impl Running<'_> {
     }
 }
 
-/// Tells `hook` of every statement on this connection from now on, instead of whoever was told before.
+const ALL: c_uint = ffi::SQLITE_TRACE_STMT | ffi::SQLITE_TRACE_ROW | ffi::SQLITE_TRACE_PROFILE;
+const ALL_BUT_BEGAN: c_uint = ffi::SQLITE_TRACE_ROW | ffi::SQLITE_TRACE_PROFILE;
+
+struct Hook<F> {
+    hook: F,
+    events: c_uint,
+}
+
+/// Tells `hook` of every statement on this connection from now on, instead of whoever was told before. It says each
+/// time whether it is still to be told of those that begin: that costs the most, and a search runs a thousand.
 pub fn trace<F>(connection: &Connection, hook: F) -> rusqlite::Result<()>
 where
-    F: FnMut(Event, Running) + Send + 'static,
+    F: FnMut(Event, Running) -> bool + Send + 'static,
 {
-    unsafe extern "C" fn told<F: FnMut(Event, Running)>(
+    unsafe extern "C" fn told<F: FnMut(Event, Running) -> bool>(
         kind: c_uint,
         hook: *mut c_void,
         statement: *mut c_void,
@@ -73,18 +82,31 @@ where
         };
         // SAFETY: `hook` is the box below, which lives as long as the connection. A connection is used by one thread
         // at a time, and the hook runs no statement, so nothing else has it. A panic does not get to SQLite.
-        let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
-            (*hook.cast::<F>())(event, running)
-        }));
+        let state = unsafe { &mut *hook.cast::<Hook<F>>() };
+        let all = catch_unwind(AssertUnwindSafe(|| (state.hook)(event, running)));
+        let events = if all.unwrap_or(true) {
+            ALL
+        } else {
+            ALL_BUT_BEGAN
+        };
+        if events != state.events {
+            state.events = events;
+            // SAFETY: the statement is alive, and so is its connection. This replaces only which events are told:
+            // SQLite looks at them anew each time.
+            unsafe {
+                let db = ffi::sqlite3_db_handle(statement.cast());
+                ffi::sqlite3_trace_v2(db, events, Some(told::<F>), hook);
+            }
+        }
         0
     }
     unsafe extern "C" fn drop_hook<F>(hook: *mut c_void) {
         // SAFETY: SQLite calls this once, with what `Box::into_raw` gave, when it closes or gets another hook.
-        drop(unsafe { Box::from_raw(hook.cast::<F>()) });
+        drop(unsafe { Box::from_raw(hook.cast::<Hook<F>>()) });
     }
 
+    let hook = Hook { hook, events: ALL };
     let hook = Box::into_raw(Box::new(hook)).cast::<c_void>();
-    let events = ffi::SQLITE_TRACE_STMT | ffi::SQLITE_TRACE_ROW | ffi::SQLITE_TRACE_PROFILE;
     // SAFETY: the connection is open. Nobody is told while the hook changes, and the new one belongs to the connection,
     // which drops it as it closes, or at once if it cannot take it.
     unsafe {
@@ -97,7 +119,7 @@ where
             hook,
             Some(drop_hook::<F>),
         ))?;
-        check(ffi::sqlite3_trace_v2(db, events, Some(told::<F>), hook))
+        check(ffi::sqlite3_trace_v2(db, ALL, Some(told::<F>), hook))
     }
 }
 

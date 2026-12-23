@@ -119,7 +119,9 @@
 .usage summary { cursor: pointer; }
 .warnings { padding: 0; list-style: none; }
 .warnings li { margin-bottom: 8px; padding-inline-start: 10px; border-inline-start: 3px solid var(--accent); overflow-wrap: anywhere; }
-.statements th:first-child { min-width: 260px; }
+.one-file table { table-layout: fixed; }
+.one-file td { overflow-wrap: anywhere; }
+.statements th:first-child { min-width: min(260px, 50vw); }
 .statements details ul { padding-inline-start: 16px; }
 
 /* The agents of a workspace: web/agents.rs */

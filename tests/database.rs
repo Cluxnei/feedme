@@ -57,6 +57,17 @@ fn statements_are_counted_by_their_text_and_no_value_is_kept() {
     work(&w);
     let report = database::report(&w.app, &w.root).unwrap();
     assert_eq!(runs(&report, "INSERT INTO search_entries"), (2, 0));
+    // Both searches of `work`, and what is run after each: the hook hears of every one that begins again by then.
+    assert_eq!(runs(&report, "WITH matches").0, 2);
+    let count = |sql: &str| {
+        report
+            .statements
+            .iter()
+            .find(|s| s.sql == sql)
+            .map(|s| s.time.count)
+    };
+    assert_eq!(count("BEGIN IMMEDIATE"), Some(2));
+    assert_eq!(count("COMMIT"), Some(2));
     // What a search runs on its own tables is in its own time.
     assert!(!report.statements.iter().any(|s| s.sql.contains("'main'")));
     // SQLite's own clock has whole milliseconds, which most take a small part of.

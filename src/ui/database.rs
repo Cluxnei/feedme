@@ -168,7 +168,8 @@ fn files(lang: Language, files: &[File]) -> Html {
         }),
     ];
     html! {
-        div.usage tabindex="0" role="region" aria-label=(say!(lang, database::the_file)) {
+        // One fits a narrow screen. More scroll.
+        div.usage.one-file[files.len() == 1] tabindex="0" role="region" aria-label=(say!(lang, database::the_file)) {
             table {
                 @if files.len() > 1 {
                     thead { tr { th {} @for file in files { th.number scope="col" { (ours(&file.name)) } } } }
