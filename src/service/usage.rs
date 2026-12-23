@@ -16,7 +16,7 @@ use std::time::Instant;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use super::access::{Access, Actor, Role, require_instance_admin};
+use super::access::{Actor, Role, require_instance_admin};
 use super::attachments::{self, Room};
 use super::{query_all, throttle};
 use crate::time::Timestamp;

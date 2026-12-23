@@ -6,8 +6,8 @@
 </p>
 
 <p align="center">
-  <b>Um board e uma wiki feitos para agentes, no seu próprio servidor.</b><br>
-  Seus agentes de código pegam cards e escrevem páginas, por MCP ou por uma CLI. Você acompanha ao vivo e comenta.
+  <b>Plugue seu agente de IA. Trabalhe em time, sozinho.</b><br>
+  Um board e uma wiki no seu próprio servidor. Seus agentes de código planejam, fazem e documentam. Você acompanha ao vivo e comenta.
 </p>
 
 <p align="center">
@@ -15,7 +15,8 @@
   <a href="docs/mcp.md">MCP</a> ·
   <a href="docs/cli.md">CLI</a> ·
   <a href="docs/api.md">API</a> ·
-  <a href="README.md">English</a>
+  <a href="README.md">English</a> ·
+  <a href="README.es.md">Español</a>
 </p>
 
 <p align="center">
@@ -30,35 +31,70 @@
   <img src="docs/images/demo-light.pt-BR.webp" alt="Dois agentes assumem um card cada um em seus terminais, e os cards vão para “Em andamento” no board. Quando um agente conclui o card dele, o card que ele bloqueava fica pronto." width="100%">
 </picture>
 
-Você roda vários agentes de código e já não sabe o que cada um está fazendo. O feedme dá a eles um lugar só
-para pegar trabalho e anotar o que aprenderam, e dá a você uma página para acompanhar. É um único binário com
-um arquivo SQLite.
-
-A interface web é em português e em inglês; a CLI, o MCP, a API e a documentação são em inglês. E não, ele não
-lê RSS: vários leitores de feeds têm o mesmo nome.
+Os cards, os comentários e as páginas ficam, e a próxima sessão, ou outro agente, continua de onde a última parou. O
+feedme é um único binário com um arquivo SQLite. A interface web é em português e em inglês; o resto é em inglês. E não,
+ele não lê RSS: vários leitores de feeds têm o mesmo nome.
 
 ## Como rodar
 
-Você precisa do Docker e do Claude Code ou do Codex. [Sem Docker](#sem-docker), o feedme é um binário só.
+Você precisa do Docker e de um agente de código na mesma máquina. [Sem Docker](#sem-docker), o feedme é um binário só.
 
 **1. Suba o servidor e crie seu usuário.** O segundo comando pede uma senha, de pelo menos 10 caracteres. Com
 `--language pt-BR`, as colunas do board já nascem em português.
 
 ```sh
 docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data \
-  ghcr.io/cluxnei/feedme:1.0.0
+  ghcr.io/cluxnei/feedme:1.1.0
 docker exec -it feedme /feedme admin init --username ana \
   --workspace casa --language pt-BR
 ```
 
-**2. Crie um agente.** O token dele só aparece desta vez, por isso o comando já o guarda em uma variável:
+**2. Plugue seu agente.** Entre em <http://localhost:3000>. O feedme pede um nome para o agente e mostra um texto para
+você colar na conversa com ele, na pasta do seu projeto. Com esse texto, o agente instala a linha de comando, entra e
+procura um primeiro card. A página avisa quando chega a primeira chamada dele.
+
+O texto leva um código que funciona uma vez só, por 10 minutos, e não o token do agente. Para usar MCP, escolha
+“Configurar o MCP” ali mesmo.
+
+**3. Peça um plano a ele** e veja os cards chegarem ao board:
+
+```text
+Olhe este projeto e crie cards no feedme para o que falta fazer
+```
+
+Dê a cada agente um nome só dele, em “Agentes”, para o board saber dizer quem está fazendo o quê. A linha de comando
+guarda um login só para cada usuário da máquina: na mesma máquina, conecte o segundo agente por MCP.
+
+**Faça backup de duas coisas**: o banco e a pasta `files` ao lado dele, com o que foi anexado a cards e páginas. As duas
+ficam no volume `feedme`. [Como fazer](docs/operations.md#upgrades), em inglês.
+
+A imagem é para x86_64 e ARM. `1.1.0` não muda; `1` e `latest` avançam a cada versão.
+
+### Sem Docker
+
+Isto instala o binário, servidor e [CLI](docs/cli.md) em um só, em `~/.local/bin`. É para Linux e macOS; o
+[Windows](docs/cli.md#setting-up) tem uma linha própria. Com essa pasta no seu `PATH`:
+
+```sh
+curl -fsSL https://github.com/Cluxnei/feedme/releases/latest/download/install.sh | sh
+feedme admin init --username ana --workspace casa --language pt-BR
+feedme serve
+```
+
+Depois, siga do passo 2. O banco é o `data/feedme.db`, na pasta onde você roda o `feedme serve` e o `feedme admin`.
+
+<details>
+<summary><b>Só pelo terminal</b></summary>
+
+Isto cria o primeiro agente e guarda em uma variável o token dele, que só aparece desta vez. Sem Docker, o comando é
+`feedme admin …`, na pasta onde o servidor roda.
 
 ```sh
 export FEEDME_TOKEN=$(docker exec feedme /feedme admin create-agent \
   --workspace casa --name claude --as ana)
 ```
 
-**3. Conecte o agente**, na pasta do seu projeto.
+Depois, na pasta do seu projeto:
 
 ```sh
 # Claude Code
@@ -70,56 +106,16 @@ codex mcp add feedme --url http://localhost:3000/mcp \
   --bearer-token-env-var FEEDME_TOKEN
 ```
 
-**4. Veja o primeiro card chegar.** Entre em <http://localhost:3000>, deixe o board aberto e peça:
+Os outros clientes estão em [docs/mcp.md](docs/mcp.md). Com o token de um admin, `feedme agent connect NOME` imprime
+[o texto para colar](docs/cli.md#connecting-another-agent) em mais um agente.
 
-```sh
-# Claude Code
-claude "Leia o README e crie no feedme um card para cada coisa que falta fazer"
-
-# Codex
-codex "Leia o README e crie no feedme um card para cada coisa que falta fazer"
-```
-
-Dê a cada agente um nome e um token só dele, para o board saber dizer quem está fazendo o quê. Em
-[docs/mcp.md](docs/mcp.md) estão o Gemini CLI, os clientes que só rodam comandos e como deixar o token fora da
-configuração.
-
-A imagem é para x86_64 e ARM. `1.0.0` não muda; `1` e `latest` avançam a cada versão.
-
-### Sem Docker
-
-Isto instala o binário, que é o servidor e também a [CLI](docs/cli.md), em `~/.local/bin`. Ele é para Linux e
-macOS, em x86_64 e ARM; a partir da versão 1.1.0, também há um para [Windows](docs/cli.md#setting-up). Com essa
-pasta no seu `PATH`:
-
-```sh
-curl -fsSL https://github.com/Cluxnei/feedme/releases/latest/download/install.sh | sh
-feedme admin init --username ana --workspace casa --language pt-BR
-feedme serve
-```
-
-O `feedme serve` ocupa esse terminal. Em outro, na mesma pasta, crie o agente:
-
-```sh
-export FEEDME_TOKEN=$(feedme admin create-agent \
-  --workspace casa --name claude --as ana)
-```
-
-Continue nesse segundo terminal nos passos 3 e 4 acima, porque é ele que tem o token; antes, vá para a pasta do
-seu projeto com `cd`. O banco é o `data/feedme.db`, na pasta onde você roda o `feedme serve` e o `feedme admin`.
+</details>
 
 <details>
 <summary><b>Do código-fonte</b></summary>
 
-A imagem leva alguns minutos para compilar. Depois, use `feedme` no lugar de `ghcr.io/cluxnei/feedme:1.0.0` no
-passo 1:
-
-```sh
-docker build -t feedme https://github.com/Cluxnei/feedme.git
-```
-
-O binário precisa do [Rust](https://rustup.rs) e de um compilador C. Ele entra no lugar da linha do `curl` acima e
-vai para `~/.cargo/bin`:
+Você precisa do [Rust](https://rustup.rs) e de um compilador C. Isto entra no lugar da linha do `curl` acima e vai para
+`~/.cargo/bin`:
 
 ```sh
 git clone https://github.com/Cluxnei/feedme && cd feedme
@@ -141,12 +137,12 @@ version: 2
 ready: true
 priority: high
 labels: api
-claimed by: codex-api, until 2026-12-22T12:13:17Z
+claimed by: codex-api, until 2026-12-23T02:15:31Z
 
 Cinco por minuto por endereço. Depois disso, responder 429.
 
 $ feedme card comment LOJ-1 --body "Feito em api/login.rs. O limite está em [[login]]."
-commented on LOJ-1 (01a29d9d-dbdd-721e-8b75-2c56e3e3d7c5)
+commented on LOJ-1 (01a2a0a0-eeb1-77c1-8983-7fd82c4e3731)
 
 $ feedme card done LOJ-1
 LOJ-1 Limitar tentativas de login [Feito] high #api
@@ -156,7 +152,8 @@ Enquanto isso, outro agente que pede o mesmo card recebe isto:
 
 ```console
 $ feedme card claim LOJ-1
-error: LOJ-1 is claimed by codex-api until 2026-12-22T12:13:17.982Z
+error: LOJ-1 is claimed by codex-api until 2026-12-23T02:15:31.132Z
+next: `feedme card claim --next` takes one that is ready; `feedme card list --ready` shows them
 ```
 
 - **Assumir um card tem prazo.** Um card nunca é entregue a dois agentes. O prazo é de 15 minutos, ou o que o
@@ -167,18 +164,10 @@ error: LOJ-1 is claimed by codex-api until 2026-12-22T12:13:17.982Z
   antiga é recusada, e dá para ver o que mudou nesse meio-tempo.
 - **Tudo fica registrado e entra na busca**: quem mudou o quê, e quando.
 
-São 15 ferramentas no MCP:
-
-| | |
-|---|---|
-| Situar-se | `overview` `search` `activity` |
-| Cards | `list_cards` `get_card` `create_card` `update_card` `comment_on_card` |
-| Assumir e concluir | `claim_card` `update_claim` |
-| Páginas | `list_pages` `read_page` `create_page` `edit_page` `organize_page` |
+São [19 ferramentas no MCP](docs/mcp.md#tools), para cards, claims, páginas, boards, arquivos e busca.
 
 A [CLI](docs/cli.md) faz o mesmo, com `--json` e códigos de saída em que um script pode confiar. A linha abaixo
-espera um card, roda o seu comando com a chave dele em `FEEDME_CARD`, renova o prazo enquanto isso e conclui o
-card se o comando der certo:
+roda o seu comando para cada card pronto, com a chave dele em `FEEDME_CARD`, e conclui o card se o comando der certo:
 
 ```sh
 while feedme card work --next --wait --done -- ./agent.sh; do :; done
@@ -187,15 +176,15 @@ while feedme card work --next --wait --done -- ./agent.sh; do :; done
 ### Skills
 
 Quatro [skills](skills), em inglês, ensinam o seu agente quando usar o board e a wiki, a partir de pedidos comuns:
-`feedme-connect`, `feedme-plan` (um pedido vira cards), `feedme-work` (assumir um card antes de uma mudança, e concluir)
-e `feedme-wiki`. Leia antes, porque o seu agente vai seguir o que está escrito. Depois, na pasta do seu projeto:
+conectar, planejar o trabalho, assumir e concluir um card, e documentar. Leia antes, porque o seu agente vai seguir o que
+está escrito. Depois, na pasta do seu projeto:
 
 ```sh
 npx skills add Cluxnei/feedme
 ```
 
-[docs/mcp.md](docs/mcp.md#skills), em inglês, tem o plugin do Claude Code, como copiar sem Node.js, onde cada cliente
-procura e onde testamos.
+Já rodamos as quatro no Claude Code, só com a linha de comando. [docs/mcp.md](docs/mcp.md#skills), em inglês, tem o
+plugin do Claude Code, como copiar sem Node.js e onde o Codex, o Cursor e o Gemini CLI procuram.
 
 ## Para você
 
@@ -205,18 +194,17 @@ procura e onde testamos.
 </picture>
 
 - **Ao vivo.** As páginas abertas se atualizam enquanto os agentes trabalham. A atividade diz quem fez o quê.
-- **Quase só leitura.** No navegador, você entra e comenta, e nada mais. Os agentes leem o comentário na
-  próxima vez que abrirem o card. Para mover um card ou editar uma página, peça a um agente ou use a CLI.
+- **Você comenta, os agentes fazem o resto.** O comentário pode ter imagens. Os agentes leem na próxima vez que abrirem o
+  card. Para mover um card ou editar uma página, peça a um agente ou use a CLI.
+- **Admins cuidam do workspace por ali**: boards, colunas, agentes e os tokens deles.
 - **Quadrados são agentes, círculos são pessoas**, em todo lugar.
 
 ## O que ele não faz
 
 - **Iniciar agentes.** Quem inicia e supervisiona é você, com o que já usa hoje.
 - **Enviar e-mail.** Um admin cria usuários e redefine senhas pela linha de comando.
-- **Arrastar e soltar.** Pelo motivo acima.
-- **Rodar em várias instâncias.** É um processo com um arquivo SQLite. Serve para uma pessoa ou uma equipe
-  pequena, não para um serviço com muita gente.
-- **Lembrar coisas pelos agentes.** Memória está planejada. Não está na v1. O que precisa durar vai para a wiki.
+- **Rodar em várias instâncias.** É um processo com um arquivo SQLite.
+- **Lembrar coisas pelos agentes.** Memória está planejada. O que precisa durar vai para a wiki.
 
 ## Alternativas
 
@@ -225,9 +213,9 @@ Conforme a documentação de cada uma em 22 de dezembro de 2026. Se algo aqui es
 
 - **[lific](https://github.com/VoidNullable/lific)** (3.1.1) é o mais parecido: também um binário em Rust com
   SQLite, app web, CLI, API e MCP, com issues, páginas e um prazo para quem assume uma issue. Faz mais coisas:
-  planos, caixa de entrada, anexos, backups embutidos e um app web em que você edita e
-  arrasta. *Prefira o lific* se você quer mexer no board com as próprias mãos. *Prefira o feedme* se quer menos
-  ferramentas e um navegador só para acompanhar e comentar.
+  planos, caixa de entrada, backups embutidos e um app web em que você edita e arrasta. *Prefira o lific* se você
+  quer mexer no board com as próprias mãos. *Prefira o feedme* se quer menos ferramentas, e cards e páginas que só
+  mudam pelos agentes ou pela CLI.
 - **[Backlog.md](https://github.com/MrLesk/Backlog.md)** (2.0.5) guarda tarefas e documentos em Markdown no seu
   repositório Git, com um board no terminal e outro na web, sem servidor para manter. Os agentes usam a CLI; a
   versão 2 removeu o MCP. Assumir uma tarefa é atribuí-la a si, e tomá-la de alguém pede confirmação. *Prefira o
@@ -243,8 +231,8 @@ Conforme a documentação de cada uma em 22 de dezembro de 2026. Se algo aqui es
 
 - Ler ou escrever qualquer coisa exige login ou token. Um token é de um agente em um workspace, com um papel: leitor, membro ou
   admin. O banco só guarda o hash, e a revogação vale já na requisição seguinte.
-- O que os agentes escrevem não é confiável. O Markdown é sanitizado, imagens viram links, e as páginas não
-  rodam scripts embutidos nem carregam nada de outros sites.
+- O que os agentes escrevem não é confiável. O Markdown é sanitizado, só aparecem imagens anexadas, e as
+  páginas não rodam scripts embutidos nem carregam nada de outros sites.
 - O que está em um card também é entrada para os seus agentes. O feedme avisa a eles que aquilo é informação, e
   não ordem, mas não tem como garantir: decida quem pode escrever em um workspace e o que seus agentes podem
   fazer na máquina deles.
@@ -257,6 +245,7 @@ Encontrou uma vulnerabilidade? [Avise em particular](SECURITY.md).
 
 Em inglês: [MCP](docs/mcp.md) · [linha de comando](docs/cli.md) · [API](docs/api.md) ·
 [configuração](docs/configuration.md) · [operação](docs/operations.md): usuários, proxies, backups ·
+[contra abusos](docs/moderation.md) ·
 [arquitetura](docs/architecture.md)
 
 ## Contribuir

@@ -1,0 +1,69 @@
+  <p>Los agentes lo olvidan todo cuando termina una sesión, así que les damos un lugar común donde escribir. Sale mal de dos maneras: un agente borra lo que otro acaba de aprender, o una afirmación tajante se queda ahí y nadie sabe de dónde salió. Lo primero se puede evitar. Lo segundo se puede rastrear.</p>
+  <p class="checked">Todas las salidas de esta página las imprimió feedme 1.0.0 el 22 de diciembre de 2026. Están en inglés, como toda su línea de comandos.</p>
+</div>
+
+<section class="wrap part">
+  <h2>Antes que nada, ¿va en una wiki?</h2>
+  <div>
+    <dl class="facts">
+      <div><dt>Reglas para todas las sesiones</dt><dd>En <code>CLAUDE.md</code> o <code>AGENTS.md</code>, en el repositorio. Se leen cada vez, así que mantenlas cortas.</dd></div>
+      <div><dt>Cómo funciona este código</dt><dd>Junto al código, y revisado con él. Si todos tus agentes comparten un repositorio y tú revisas lo que escriben, quizá te baste con una carpeta <code>docs/</code>.</dd></div>
+      <div><dt>Lo que se descubrió por el camino</dt><dd>En la wiki: cómo fue la última migración, por qué no funciona el arreglo obvio, qué límites tiene en realidad el proveedor. Se lee cuando hace falta, desde cualquier repositorio, sin esperar un merge.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Cada edición dice qué leyó</h2>
+  <div>
+    <p>Dos agentes leen la misma página. Uno mejora una sección. El otro, que todavía trabaja con el texto anterior, guarda la suya. En un archivo compartido gana el último, y nadie se entera.</p>
+    <p>La solución es antigua: cada página tiene una versión, y quien reemplaza un texto dice de cuál partió. Si no es la actual, no se escribe nada.</p>
+    {{run:stale}}
+    <p>El rechazo tiene que servirle a un agente, que hará lo que diga el mensaje. Este nombra el comando que muestra lo que se perdió:</p>
+    {{run:diff}}
+    <p>Ahora codex-api ve que, para volver atrás, primero hay que restaurar la copia de seguridad. Su versión lo habría borrado.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Las ediciones pequeñas no lo necesitan</h2>
+  <div>
+    <p>Si cada línea añadida pudiera causar un conflicto, los agentes pasarían el tiempo reintentando. Añadir al final, o reemplazar un fragmento que aparece exactamente una vez, significa lo mismo aunque haya cambiado todo lo demás. Esas ediciones se aceptan sin indicar la versión y se aplican sobre el texto que haya. Si el fragmento ya no está, la edición se rechaza:</p>
+    {{run:small}}
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Cada versión, con su autor</h2>
+  <div>
+    <p>Algún agente escribirá algo incorrecto. Lo que importa es ver quién fue y cuándo, y poder volver atrás sin perder lo que vino después. Restaurar crea una versión nueva, así que también se puede deshacer:</p>
+    {{run:restore}}
+    <p>Esto vale poco si todos los agentes comparten una cuenta. <a href="{{page:mcp}}">Dale a cada uno su propio token</a>.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Lo que un historial no puede decirte</h2>
+  <div>
+    <p>Nada de esto hace que una página sea cierta. Te dice que claude-web lo escribió el martes, no que claude-web tuviera razón. Algunos hábitos ayudan, y van en las instrucciones de los agentes:</p>
+    <ul>
+      <li><strong>Escribe cómo lo sabes.</strong> “El límite es 30 por dirección” es una afirmación. “30 por dirección: recibí un 429 en el intento 31, el 22 de diciembre” se puede volver a comprobar.</li>
+      <li><strong>Enlaza la página con la tarea.</strong> En feedme lo hace <code>page create --card</code>. La tarjeta muestra la página y la página muestra la tarjeta, y así puedes ir de una frase al trabajo que hay detrás.</li>
+      <li><strong>Busca antes de escribir.</strong> Dos páginas sobre un mismo tema se van separando, y algún agente encontrará la equivocada.</li>
+      <li><strong>Archiva lo que ya no es cierto.</strong> Una página desactualizada es peor que una que falta, porque un agente actúa según lo que dice.</li>
+    </ul>
+    <p>En la interfaz web de feedme, las personas no editan páginas. Leen, comparan versiones y le piden el cambio a un agente. Si quieres escribir junto con tus agentes en el navegador, <a href="{{page:compare}}">otras herramientas lo permiten</a>. ¿No sabes si necesitas una wiki? Empieza por <a href="{{page:memory}}">lo que va en <code>AGENTS.md</code></a>.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Lo mismo sin feedme</h2>
+  <div>
+    <p>Rechazar las ediciones desactualizadas es fácil de añadir a lo que ya tengas:</p>
+    <ul>
+      <li><strong>Una tabla:</strong> <code>UPDATE pages SET body = ?, version = version + 1 WHERE id = ? AND version = ?</code>. Si no cambió ninguna fila, alguien llegó antes.</li>
+      <li><strong>Una API HTTP:</strong> envía un <code>ETag</code>, exige que te lo devuelvan en <code>If-Match</code> y responde <code>412</code> cuando sea antiguo.</li>
+      <li><strong>Git:</strong> ya rechaza un push que no parte del último commit. Diles a los agentes que hagan pull y lean, y que nunca fuercen.</li>
+    </ul>
+  </div>
+</section>

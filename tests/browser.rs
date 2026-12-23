@@ -465,6 +465,20 @@ fn a_page_catches_up_after_the_server_was_away() {
     assert!(browser.is_marked(), "the page was loaded again");
 }
 
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_page_whose_session_ended_says_so() {
+    let site = Site::new();
+    let browser = Browser::of(&site);
+    browser.follow(&site.url("/w/casa/board"));
+    browser.run("fetch('/w/casa/board').then(() => { window.ready = true; })");
+    browser.wait("an answer", "window.ready");
+    site.w.raw().execute("DELETE FROM sessions", []).unwrap();
+    // The stream is refused from then on, so no event says that there is something to ask for.
+    site.card("Not for you");
+    browser.wait("the login page", "location.pathname === '/login'");
+}
+
 // ---- Writing ----
 
 #[test]
@@ -589,11 +603,20 @@ fn images_are_pasted_dropped_and_looked_at() {
         "the image",
         "document.querySelector('.viewer[open] img')?.naturalWidth === 1",
     );
+    // An update meanwhile replaces the link that it came from: the focus goes back to the one in
+    // its place, and not to the same image in the list of files, further up.
+    browser.run("window.link = document.querySelector('.comment a[data-image]')");
+    site.comment(&key, "meanwhile");
+    browser.wait(
+        "the update",
+        "document.querySelectorAll('.comment').length === 2",
+    );
+    assert!(browser.holds("document.querySelector('.viewer[open]') && !link.isConnected"));
     browser.press(ESCAPE);
     browser.wait("the end", "!document.querySelector('.viewer[open]')");
     browser.wait(
         "the focus",
-        "document.activeElement.matches('.comment a[data-image]')",
+        "document.activeElement === document.querySelector('.comment a[data-image]')",
     );
 }
 

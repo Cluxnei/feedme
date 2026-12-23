@@ -10,11 +10,12 @@ mod storage;
 
 pub use remote::http::agent as http_agent;
 
+use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{CommandFactory, Parser, Subcommand};
+use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand};
 use clap_complete::Shell;
 
 use crate::os;
@@ -67,7 +68,11 @@ impl Database {
 
 pub fn run() -> ExitCode {
     os::prepare_terminal();
-    let cli = match Cli::try_parse() {
+    let parsed = Cli::command().try_get_matches().and_then(|matches| {
+        remote::http::asks_for(named(&matches));
+        Cli::from_arg_matches(&matches).map_err(|error| error.format(&mut Cli::command()))
+    });
+    let cli = match parsed {
         Ok(cli) => cli,
         Err(error) => return remote::refuse(&error),
     };
@@ -100,6 +105,39 @@ fn explain(error: crate::Error) -> anyhow::Error {
         | crate::Error::WorkspaceUnavailable(cause) => cause,
         other => other.into(),
     }
+}
+
+/// `card list`, without what was given to it.
+fn named(matches: &ArgMatches) -> String {
+    let mut names = Vec::new();
+    let mut matches = matches;
+    while let Some((name, inner)) = matches.subcommand() {
+        names.push(name);
+        matches = inner;
+    }
+    names.join(" ")
+}
+
+/// The commands that ask a server's API, as `named` has them.
+pub(crate) fn operations() -> BTreeSet<String> {
+    fn add(command: &clap::Command, before: &str, names: &mut BTreeSet<String>) {
+        let name = format!("{before}{}", command.get_name());
+        if !command.has_subcommands() {
+            names.insert(name);
+            return;
+        }
+        for inner in command.get_subcommands() {
+            add(inner, &format!("{name} "), names);
+        }
+    }
+    let here = ["serve", "admin", "completions", "mcp"];
+    let mut names = BTreeSet::new();
+    for command in Cli::command().get_subcommands() {
+        if !here.contains(&command.get_name()) {
+            add(command, "", &mut names);
+        }
+    }
+    names
 }
 
 /// Every command and argument there is, for the tests that must cover all of them.

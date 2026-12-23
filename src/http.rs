@@ -20,7 +20,7 @@ use tracing::Span;
 
 use crate::service::upkeep::{self, Health};
 use crate::service::{auth, auth::Credential, events, workspaces};
-use crate::{App, Error, Result, api, mcp, web};
+use crate::{App, Error, Result, api, mcp, operation, web};
 
 pub fn router(app: App) -> Router {
     Router::new()
@@ -32,6 +32,7 @@ pub fn router(app: App) -> Router {
             app.clone(),
             security_headers,
         ))
+        .layer(middleware::from_fn(operation::name_request))
         .layer(TraceLayer::new_for_http().make_span_with(span))
         // Around everything that can refuse a request.
         .layer(middleware::map_request(unread::drain_unread))
@@ -210,6 +211,8 @@ pub async fn event_stream(
         .open_stream(&who)
         .inspect_err(|_| app.usage().reached_a_limit(&actor))?;
 
+    // The stream is read once the request that opened it has been answered.
+    let operation = operation::current();
     Ok(Sse::new(async_stream::stream! {
         // Kept here so the identity's place is held until the stream itself ends.
         let _stream = _stream;
@@ -225,7 +228,7 @@ pub async fn event_stream(
                     let batch = events::news(app, &actor, &slug, last, BATCH, &mut look)?;
                     Ok((batch, look))
                 });
-                let batch = match batch.await {
+                let batch = match operation::scope(operation, batch).await {
                     Ok((batch, look)) => {
                         seen = look;
                         batch

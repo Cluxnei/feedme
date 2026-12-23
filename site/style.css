@@ -47,6 +47,8 @@ code, pre { font-family: var(--mono); font-size: .86em; }
 .top picture { margin-right: auto; }
 .top a { color: inherit; }
 .top :is(a, img) { display: block; }
+.languages { display: flex; gap: inherit; }
+.languages span { color: var(--muted); }
 
 .hero { display: grid; grid-template-columns: 7fr 5fr; gap: 24px 56px; align-items: end; padding: 40px 0 44px; }
 /* A sentence a line, as far as they fit. */
@@ -126,7 +128,11 @@ figcaption { margin-top: 10px; color: var(--muted); font-size: 14.5px; }
   .steps label { flex: 1 0 50%; }
   .steps button { flex: 1 0 100%; padding: 11px 12px; border: 0; border-top: 1px solid var(--line); text-align: left; }
 }
-@media (max-width: 480px) { .top { gap: 14px; font-size: 15px; } }
+/* The footer has all the languages: here there is room only for the ones to change to. */
+@media (max-width: 480px) {
+  .top { flex-wrap: wrap; gap: 14px; font-size: 15px; }
+  .top .languages span { display: none; }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }

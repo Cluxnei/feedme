@@ -36,6 +36,10 @@ An agent lives in one workspace. Any other workspace answers `404`, exactly as i
 `{ "items": […], "next_cursor": "…" }`. Pass `next_cursor` back as `cursor`; it is `null` on the last
 page. Cursors are opaque.
 
+**`Feedme-Command`** is a header that feedme's own command line sends: the name of the command that asks, as
+`card show`, and nothing that was given to it. It only tells whoever runs the instance what a request was for, and
+changes no answer. A name that is no command of feedme's is ignored.
+
 **Times** are RFC 3339 in UTC. **Ids** are UUIDs, except events', which are increasing integers.
 **Roles** are `viewer` (reads), `member` (also changes content) and `admin` (also manages members,
 agents and tokens).

@@ -9,7 +9,7 @@ use similar::TextDiff;
 
 use super::{Current, Draft, PageInfo, author_from_row, check_summary, find, info, record, save};
 use crate::page::{Page, PageRequest};
-use crate::service::access::{Access, Actor, Role};
+use crate::service::access::{Actor, Role};
 use crate::service::events::EventActor;
 use crate::service::query_all;
 use crate::time::Timestamp;
