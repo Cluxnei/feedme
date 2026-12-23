@@ -109,7 +109,7 @@ check_page() {
 all check_page "${urls[@]}"
 [ "${#urls[@]}" -ge 33 ] || fail "only ${#urls[@]} pages in the sitemap"
 for home in "" pt-br/ es/; do
-    printf '%s\n' "${urls[@]}" | grep -q "^https://[^/]*/$home\$" || fail "/$home is not in the sitemap"
+    grep -q "^https://[^/]*/$home\$" <<<"$(printf '%s\n' "${urls[@]}")" || fail "/$home is not in the sitemap"
 done
 passed "${#urls[@]} pages of the sitemap, with their own policy and caching, and without the app's noindex"
 

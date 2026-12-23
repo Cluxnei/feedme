@@ -23,9 +23,9 @@
 <section class="wrap part">
   <h2>Que un script anote los hechos</h2>
   <div>
-    <p>Un agente que resume su propio trabajo puede decir que las pruebas pasan cuando no pasan. Git y las pruebas no pueden. Así que deja que un script recoja los hechos, y al agente solo lo que nadie más sabe:</p>
+    <p>Un agente que resume su propio trabajo puede decir que las pruebas pasan cuando no pasan. Git y las pruebas no pueden. Así que deja que un script recoja los hechos, y que el agente aporte solo lo que nadie más sabe:</p>
     {{file:handoff/en.sh}}
-    <p>Aquí está en un repositorio pequeño donde un agente se detuvo a medias. Los títulos son los que ejecutamos, en inglés; escríbelos en el idioma en que trabajen tus agentes:</p>
+    <p>Aquí está en un repositorio pequeño donde un agente se detuvo a medias. Los títulos son los del script que ejecutamos, en inglés; escríbelos en el idioma en que trabajen tus agentes:</p>
     {{run:facts}}
     <p>También funciona después de una caída, porque no le pide nada al agente que se fue. Si ese agente todavía responde, pídele que complete la última parte. Si no, complétala tú: dos líneas tuyas valen más que una transcripción larga.</p>
   </div>
@@ -57,7 +57,7 @@
 <section class="wrap part">
   <h2>Cuando no hay nadie para hacer el traspaso</h2>
   <div>
-    <p>Todo esto supone que te das cuenta. Con agentes que trabajan mientras no estás, la propia tarea tiene que llevar la nota, y tenerla tomada debe caducar por sí solo. Para eso hicimos feedme. claude-web toma una tarjeta por un minuto, deja un comentario y no vuelve a dar señales. codex-api la retoma:</p>
+    <p>Todo esto supone que te das cuenta. Con agentes que trabajan mientras no estás, la propia tarea tiene que llevar la nota, y el plazo para tenerla debe vencer solo. Para eso hicimos feedme. claude-web toma una tarjeta por un minuto, deja un comentario y no vuelve a dar señales. codex-api la retoma:</p>
     {{run:handoff}}
     <p>La última línea es lo que un archivo no puede hacer: cuando el primer agente despierta e intenta renovar, se le rechaza, y sabe que tiene que parar. Solo funciona si los agentes comentan sobre la marcha y no al final, porque una caída no avisa. Díselo en sus instrucciones, o instala <a href="{{page:skills}}">la skill que se lo dice</a>.</p>
     <p>La tarjeta lleva palabras, no archivos. Los dos agentes siguen necesitando la misma rama, así que haz commit y push del trabajo en curso. Hay más sobre esto en <a href="{{page:parallel}}">agentes en paralelo</a>.</p>

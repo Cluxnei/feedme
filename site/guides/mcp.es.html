@@ -1,11 +1,11 @@
   <p>Claude Code, Codex y Gemini CLI hablan MCP por HTTP, así que un solo servidor puede atender a los tres. No coinciden en el nombre de ninguna opción, ni en cómo leen un secreto, ni en lo que significa “conectado” en su propio comando de estado.</p>
-  <p class="checked">Ejecutado el 22 de diciembre de 2026 con Claude Code 2.1.354, Codex 0.179.0 y Gemini CLI 0.64.0, contra feedme 1.0.0. Salvo por los tokens, sirve para cualquier servidor MCP por HTTP que use un bearer token.</p>
+  <p class="checked">Probado el 22 de diciembre de 2026 con Claude Code 2.1.354, Codex 0.179.0 y Gemini CLI 0.64.0, contra feedme 1.0.0. Salvo por los tokens, sirve para cualquier servidor MCP por HTTP que use un bearer token.</p>
 </div>
 
 <section class="wrap part">
   <h2>Un token para cada agente</h2>
   <div>
-    <p>Dan ganas de compartir una sola clave. Entonces el historial dice que todo lo hizo “el token”, y detener a un agente significa detenerlos a todos. Dale a cada uno su identidad, aunque estén en la misma computadora:</p>
+    <p>Dan ganas de compartir un solo token. Si lo haces, el historial dice que todo lo hizo “el token”, y detener a un agente significa detenerlos a todos. Dale a cada uno su identidad, aunque estén en la misma computadora:</p>
     <pre>feedme admin create-agent --workspace home --name codex-api --as ana</pre>
     <p>Esto imprime un token, una sola vez. Ponlo en el entorno donde se ejecuta ese agente. Las configuraciones de abajo nombran las variables y nunca contienen el token, así que puedes incluirlas en un commit:</p>
     <pre>export FEEDME_URL=https://feedme.example.com
@@ -75,7 +75,7 @@ Warning: MCP servers are configured but disabled because this folder is untruste
 <section class="wrap part">
   <h2>Pregúntale al servidor, no al cliente</h2>
   <div>
-    <p>Cuando un cliente dice que no y no explica por qué, quítalo de en medio. Esta es la petición que haría, desde la misma terminal:</p>
+    <p>Cuando un cliente no se conecta y no explica por qué, quítalo de en medio. Esta es la petición que haría, desde la misma terminal:</p>
     {{run:reach}}
     <dl class="facts">
       <div><dt>200</dt><dd>La dirección y el token son correctos. Lo que falta está en el cliente: la aprobación, la confianza o una variable que no le llegó.</dd></div>
@@ -105,8 +105,8 @@ default_tools_approval_mode = "approve"</pre>
 <section class="wrap part">
   <h2>Cuánto cuesta, y qué ejecutamos</h2>
   <div>
-    <p>Las definiciones de las herramientas de un servidor pueden ocupar el contexto de cada sesión, se usen o no. Las 15 de feedme son unos 12 KB de JSON. Antes de conectar cualquier servidor, pasa su respuesta a <code>tools/list</code> por <code>wc -c</code> y sabrás cuánto te pide.</p>
-    <p>Las salidas de esta página son de los clientes reales. No teníamos a mano una cuenta de OpenAI ni de Google, así que Codex funcionó con un sustituto en lugar de su modelo, que seguía un guion: consultó las 15 herramientas, leyó el resumen y tomó una tarjeta. Gemini CLI solo llegó hasta la conexión. Ninguno de los dos hizo aquí una tarea completa con su propio modelo, y nos gustaría saber cómo te va: <a href="https://github.com/Cluxnei/feedme/issues">abre un issue</a>.</p>
+    <p>Las definiciones de las herramientas de un servidor pueden ocupar el contexto de cada sesión, se usen o no. Las 15 de feedme son unos 12 KB de JSON. Antes de conectar cualquier servidor, pasa su respuesta a <code>tools/list</code> por <code>wc -c</code> y sabrás cuánto ocupa.</p>
+    <p>Las salidas de esta página son de los clientes reales. No teníamos a mano una cuenta de OpenAI ni de Google, así que en Codex, en lugar de su modelo, usamos un sustituto que seguía un guion: consultó las 15 herramientas, leyó el resumen y tomó una tarjeta. Gemini CLI solo llegó hasta la conexión. Ninguno de los dos hizo aquí una tarea completa con su propio modelo, y nos gustaría saber cómo te va: <a href="https://github.com/Cluxnei/feedme/issues">abre un issue</a>.</p>
     <p>A continuación: <a href="{{page:memory}}">un solo archivo de instrucciones para los tres</a>, <a href="{{page:parallel}}">qué impide que tomen la misma tarea</a> o <a href="{{page:self-host}}">cómo poner el servidor detrás de HTTPS</a>.</p>
   </div>
 </section>

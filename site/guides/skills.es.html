@@ -6,10 +6,10 @@
   <h2>Qué hace cada una</h2>
   <div>
     <h3>feedme-connect</h3>
-    <p>Conecta el agente a tu servidor, por MCP o con la línea de comandos, y comprueba que responda. La dirección te la pregunta a ti. El token va de ti a una variable de entorno, sin pasar nunca por la conversación ni por un archivo del proyecto.</p>
+    <p>Conecta el agente a tu servidor, por MCP o con la línea de comandos, y comprueba que responda. Te pide la dirección. El token lo pones tú en una variable de entorno, sin que pase nunca por la conversación ni por un archivo del proyecto.</p>
     {{skill:feedme-connect}}
     <h3>feedme-plan</h3>
-    <p>Convierte una petición en tarjetas: pequeñas, cada una con cuándo se da por terminada, sus etiquetas y lo que tiene que ir antes. Primero busca en el tablero, para no escribir una tarjeta que ya existe. No empieza el trabajo.</p>
+    <p>Convierte una petición en tarjetas: pequeñas, cada una con la condición para darla por terminada, sus etiquetas y lo que tiene que ir antes. Primero busca en el tablero, para no escribir una tarjeta que ya existe. No empieza el trabajo.</p>
     {{skill:feedme-plan}}
     <h3>feedme-work</h3>
     <p>Antes de un cambio en el proyecto, encuentra la tarjeta o la crea, la lee con sus comentarios y las páginas enlazadas, y la toma. Después va renovando el plazo, comenta lo que a los demás les interesaría saber y termina la tarjeta, o la libera diciendo en qué punto quedó.</p>
@@ -52,7 +52,7 @@ curl -fsSL https://github.com/Cluxnei/feedme/archive/refs/heads/main.tar.gz |
   <h2>Dónde busca cada cliente</h2>
   <div>
     <div class="scroll"><table>
-      <thead><tr><th scope="col">Cliente</th><th scope="col">Un proyecto</th><th scope="col">Todos tus proyectos</th><th scope="col">Para llamar una tú</th></tr></thead>
+      <thead><tr><th scope="col">Cliente</th><th scope="col">Un proyecto</th><th scope="col">Todos tus proyectos</th><th scope="col">Para invocarla tú</th></tr></thead>
       <tbody>
         <tr><th scope="row"><a href="https://code.claude.com/docs/en/skills" hreflang="en">Claude Code</a></th><td><code>.claude/skills</code></td><td><code>~/.claude/skills</code></td><td><code>/feedme-work</code></td></tr>
         <tr><th scope="row"><a href="https://developers.openai.com/codex/skills" hreflang="en">Codex</a></th><td><code>.agents/skills</code></td><td><code>~/.agents/skills</code></td><td><code>$feedme-work</code></td></tr>
@@ -72,8 +72,8 @@ omit_skill_descriptions = false</pre>
 <section class="wrap part">
   <h2>Después, pruébalas</h2>
   <div>
-    <p>Si el agente todavía no está conectado, pídele que se conecte a tu feedme. Con la línea de comandos, escribe también en el <code>CLAUDE.md</code> o el <code>AGENTS.md</code> de tu proyecto que el trabajo se lleva ahí. En nuestras pruebas, un agente que no encontró rastro de feedme en el proyecto dejó las skills de lado, como debe ser.</p>
+    <p>Si el agente todavía no está conectado, pídele que se conecte a tu feedme. Con la línea de comandos, escribe también en el <code>CLAUDE.md</code> o el <code>AGENTS.md</code> de tu proyecto que el trabajo se lleva en feedme. En nuestras pruebas, un agente que no encontró rastro de feedme en el proyecto dejó las skills de lado, como debe ser.</p>
     <pre>El trabajo de este proyecto se lleva en feedme: toma una tarjeta antes de cambiar nada (skill feedme-work). Su documentación está en la wiki de feedme (skill feedme-wiki).</pre>
-    <p>Después pide algo que quieras tener hecho, sin nombrar el tablero. Si la tarjeta no aparece en “In progress”, la columna del trabajo en curso, llama a la skill por su nombre, como en la tabla.</p>
+    <p>Después pide algo que quieras tener hecho, sin nombrar el tablero. Si la tarjeta no aparece en “In progress”, la columna del trabajo en curso, invoca la skill por su nombre, como en la tabla.</p>
   </div>
 </section>

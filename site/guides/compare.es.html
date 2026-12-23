@@ -14,10 +14,10 @@
         <tr><th scope="row">Beads</th><td>Una base de datos Dolt, en el proyecto o en un servidor</td><td>Tomarla es una operación atómica</td><td>El plazo vence, y <code>bd reclaim</code> devuelve la tarea</td><td>Memorias cortas; ninguna wiki documentada</td></tr>
         <tr><th scope="row">Backlog.md</th><td>Markdown en tu repositorio de Git</td><td>Quitársela a otro pide confirmación; en clones separados, los dos pueden tomarla</td><td>Ningún plazo documentado</td><td>Documentos y decisiones, en Git</td></tr>
         <tr><th scope="row">Task Master</th><td>Un archivo JSON en tu proyecto</td><td>No documentado</td><td>No documentado</td><td>No documentado</td></tr>
-        <tr><th scope="row">MCP Agent Mail</th><td>Git y SQLite, en tu máquina o servidor</td><td>Reserva archivos, no tareas, y solo como aviso</td><td>Las reservas caducan</td><td>Mensajes; ninguna wiki documentada</td></tr>
+        <tr><th scope="row">MCP Agent Mail</th><td>Git y SQLite, en tu máquina o servidor</td><td>Reserva archivos, no tareas, y solo como orientación</td><td>Las reservas caducan</td><td>Mensajes; ninguna wiki documentada</td></tr>
         <tr><th scope="row">Agent teams, de Claude Code</th><td>Tu carpeta personal</td><td>Cada agente toma la siguiente tarea sin asignar</td><td>No documentado</td><td>No documentado</td></tr>
         <tr><th scope="row">Paperclip</th><td>Postgres, incluido o el tuyo</td><td>Solo uno consigue tomarla; el otro recibe un error</td><td>Un reintento automático, sin garantías</td><td>Documentos en las tareas, con revisiones</td></tr>
-        <tr><th scope="row">Multica</th><td>Postgres, en tu servidor o en su nube</td><td>Asignas la tarea, y eso inicia a ese agente</td><td>Reintenta, y después la tarea vuelve a “todo”</td><td>Documentos que editan personas y agentes</td></tr>
+        <tr><th scope="row">Multica</th><td>Postgres, en tu servidor o en su nube</td><td>Asignas la tarea, y eso inicia a ese agente</td><td>Reintenta, y después la tarea vuelve al estado “todo”</td><td>Documentos que editan personas y agentes</td></tr>
         <tr><th scope="row">GitHub Issues, por MCP</th><td>GitHub</td><td>Responsables; ninguna forma documentada de tomarla</td><td>No documentado</td><td>Nada en el README de su servidor MCP</td></tr>
         <tr><th scope="row">Linear, por MCP</th><td>La nube de Linear</td><td>Un responsable; ninguna forma documentada de tomarla</td><td>No documentado</td><td>Documentos con historial de versiones</td></tr>
       </tbody>
@@ -29,7 +29,7 @@
   <h2>Tableros en tu servidor</h2>
   <div>
     <h3><a href="https://github.com/VoidNullable/lific">Lific</a></h3>
-    <p>El más parecido a feedme: también es un binario en Rust con SQLite, CLI y MCP, y también tiene <a href="https://github.com/VoidNullable/lific/blob/master/site/content/docs/concepts/issues.mdx" hreflang="en">tareas que se toman con plazo</a>, bloqueos y <a href="https://github.com/VoidNullable/lific/blob/master/site/content/docs/concepts/pages.mdx" hreflang="en">páginas</a>. Apache-2.0, versión 3.1.1.</p>
+    <p>El más parecido a feedme: también es un binario en Rust con SQLite, CLI y MCP, y también tiene <a href="https://github.com/VoidNullable/lific/blob/master/site/content/docs/concepts/issues.mdx" hreflang="en">tareas que se toman con plazo</a>, tarjetas que bloquean a otras y <a href="https://github.com/VoidNullable/lific/blob/master/site/content/docs/concepts/pages.mdx" hreflang="en">páginas</a>. Apache-2.0, versión 3.1.1.</p>
     <p><strong>Elígelo si</strong> las personas también tienen que editar en el navegador, o si quieres que los agentes de una máquina trabajen sin ningún servidor en marcha. En el navegador de feedme las personas comentan y gestionan tableros y agentes, pero no escriben tarjetas ni páginas, y feedme siempre necesita su servidor.</p>
     <h3><a href="https://github.com/agentboardhq/agentboard">AgentBoard</a></h3>
     <p>Un tablero de tareas con wiki, canales, mensajes privados, hitos y plugins para Codex y Claude Code. MIT. Su README lo define como una alfa temprana, para evaluarla de forma controlada en tu propio servidor, y dice que no es apta para alojarla en público.</p>
@@ -41,7 +41,7 @@
   <h2>En el repositorio, sin servidor</h2>
   <div>
     <h3><a href="https://github.com/gastownhall/beads">Beads</a></h3>
-    <p>Un grafo de tareas y dependencias en una base de datos Dolt versionada, que se sincroniza con push y pull. Cada tarea se toma con <a href="https://github.com/gastownhall/beads/blob/main/docs/multi-agent/coordination.md" hreflang="en">un plazo y una señal que lo renueva</a>. El modo por defecto admite uno solo escribiendo; un modo servidor admite varios. Los plazos valen <a href="https://github.com/gastownhall/beads/blob/main/docs/multi-agent/federation.md" hreflang="en">por réplica</a>, así que dos que no se han sincronizado no ven los de la otra. MIT, versión 1.4.2.</p>
+    <p>Un grafo de tareas y dependencias en una base de datos Dolt versionada, que se sincroniza con push y pull. Cada tarea se toma con <a href="https://github.com/gastownhall/beads/blob/main/docs/multi-agent/coordination.md" hreflang="en">un plazo y una señal que lo renueva</a>. El modo por defecto admite un solo proceso de escritura; un modo servidor admite varios. Los plazos valen <a href="https://github.com/gastownhall/beads/blob/main/docs/multi-agent/federation.md" hreflang="en">por réplica</a>, así que dos réplicas sin sincronizar no ven los plazos de la otra. MIT, versión 1.4.2.</p>
     <p><strong>Elígelo si</strong> quieres tareas que funcionen sin conexión y viajen con el proyecto, y no necesitas una wiki.</p>
     <h3><a href="https://github.com/MrLesk/Backlog.md">Backlog.md</a></h3>
     <p>Cada tarea es un archivo Markdown en Git, con un tablero en la terminal y una interfaz web que permite editar. Su documentación es clara sobre el límite: los clones independientes <a href="https://github.com/MrLesk/Backlog.md/blob/main/CLI-INSTRUCTIONS.md#branch-visibility-and-concurrent-edits" hreflang="en">no pueden garantizar que la tarea tenga un solo dueño</a> antes de intercambiar los cambios. La versión 2 <a href="https://github.com/MrLesk/Backlog.md/blob/main/MIGRATING-TO-2.0.md" hreflang="en">eliminó su servidor MCP</a> en favor de la CLI. MIT, versión 2.0.5.</p>
@@ -56,7 +56,7 @@
   <h2>Junto a un tablero</h2>
   <div>
     <h3><a href="https://github.com/Dicklesworthstone/mcp_agent_mail_rust">MCP Agent Mail</a></h3>
-    <p>Les da a los agentes nombres, buzones y reservas de archivos. Las reservas son solo un aviso, y caducan. Resuelve lo que feedme no resuelve: dos agentes a punto de editar el mismo archivo en una misma copia del repositorio. Su licencia es MIT con una restricción añadida que nombra a OpenAI y a Anthropic, así que <a href="https://github.com/Dicklesworthstone/mcp_agent_mail_rust/blob/main/LICENSE" hreflang="en">léela</a> antes.</p>
+    <p>Les da a los agentes nombres, buzones y reservas de archivos. Las reservas son orientativas y caducan. Resuelve lo que feedme no resuelve: dos agentes a punto de editar el mismo archivo en una misma copia del repositorio. Su licencia es MIT con una restricción añadida que nombra a OpenAI y a Anthropic, así que <a href="https://github.com/Dicklesworthstone/mcp_agent_mail_rust/blob/main/LICENSE" hreflang="en">léela</a> antes.</p>
     <p><strong>Elígelo si</strong> tus agentes comparten un directorio de trabajo. Puede convivir con un tablero.</p>
     <h3><a href="https://code.claude.com/docs/en/agent-teams" hreflang="en">Agent teams, de Claude Code</a></h3>
     <p>Una sesión dirige, inicia a las demás y comparte con ellas una lista de tareas con dependencias. No hay nada que instalar, pero es experimental, viene desactivado y es solo para Claude Code.</p>
@@ -81,7 +81,7 @@
   <div>
     <h3><a href="https://github.com/github/github-mcp-server">GitHub Issues</a> y <a href="https://linear.app/docs/mcp" hreflang="en">Linear</a></h3>
     <p>Los dos tienen servidores MCP oficiales que leen y escriben issues. En ninguno encontramos una forma de tomar una tarea con plazo: el responsable dice quién, no hasta cuándo, así que una tarea cuyo agente murió sigue asignada hasta que alguien la mire.</p>
-    <p><strong>Elige uno si</strong> tu equipo ya planifica ahí. Un único proceso que reparta los issues evita que se los disputen, sin ninguna herramienta nueva.</p>
+    <p><strong>Elige uno si</strong> tu equipo ya planifica ahí. Un único proceso que reparta los issues evita que los agentes se los disputen, sin ninguna herramienta nueva.</p>
   </div>
 </section>
 
@@ -97,9 +97,9 @@
   <div>
     <ul>
       <li><strong>Quieres mover tarjetas y editar páginas a mano.</strong> En el navegador comentas y gestionas tableros y agentes. Las tarjetas y las páginas solo cambian por medio de un agente o de la CLI.</li>
-      <li><strong>Quieres algo que inicie los agentes.</strong> feedme reparte el trabajo. A quien lo hace lo inicias tú.</li>
+      <li><strong>Quieres algo que inicie los agentes.</strong> feedme reparte el trabajo. A los agentes que lo hacen los inicias tú.</li>
       <li><strong>No quieres mantener un servidor.</strong> No hay un modo sin servidor, ni una versión alojada.</li>
-      <li><strong>Necesitas algo consolidado.</strong> La versión 1.0.0 es de diciembre de 2026. Tiene pruebas, y casi nada de historia.</li>
+      <li><strong>Necesitas algo consolidado.</strong> La versión 1.0.0 es de diciembre de 2026. Tiene pruebas, pero casi ninguna trayectoria.</li>
     </ul>
     <p>Si aun así te sirve, mira <a href="{{page:parallel}}">cómo funcionan sus plazos</a> y <a href="{{page:self-host}}">cómo instalarlo</a>.</p>
   </div>

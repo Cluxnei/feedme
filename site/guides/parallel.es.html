@@ -15,7 +15,7 @@ WHERE id = (
   ORDER BY id LIMIT 1
 )
 RETURNING id;</pre>
-    <p>Devuelve la tarea que ahora es tuya, o nada. SQLite deja escribir a una conexión por vez, así que el segundo agente ve la marca del primero. La ejecutamos desde ocho procesos contra tres tareas, cincuenta veces, y ninguna tarea se tomó dos veces. Postgres sí permite que dos sentencias así se solapen: ahí, añade <code>FOR UPDATE SKIP LOCKED</code> al <code>SELECT</code> interior (<a href="https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE" hreflang="en">su documentación</a>).</p>
+    <p>Devuelve la tarea que ahora es tuya, o nada. SQLite deja escribir a una sola conexión a la vez, así que el segundo agente ve la marca del primero. La ejecutamos desde ocho procesos sobre tres tareas, cincuenta veces, y ninguna tarea se tomó dos veces. Postgres sí permite que dos sentencias así se solapen: ahí, añade <code>FOR UPDATE SKIP LOCKED</code> al <code>SELECT</code> interior (<a href="https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE" hreflang="en">su documentación</a>).</p>
     <p>feedme hace lo mismo detrás de <code>card claim --next</code>. Hay tres tarjetas disponibles y ocho agentes piden a la vez:</p>
     {{run:race}}
   </div>
@@ -29,7 +29,7 @@ RETURNING id;</pre>
     {{run:expired}}
     <p>Dos cosas que hay que cuidar, en cualquier herramienta:</p>
     <ul>
-      <li><strong>Que el plazo sea más largo que el silencio más largo.</strong> Unas pruebas que tardan diez minutos sin renovar necesitan más de diez minutos. feedme da 15 por defecto y acepta de 1 minuto a 4 horas.</li>
+      <li><strong>Que el plazo sea más largo que el silencio más largo.</strong> Unas pruebas que tardan diez minutos sin renovar necesitan un plazo de más de diez minutos. feedme da 15 por defecto y acepta de 1 minuto a 4 horas.</li>
       <li><strong>El plazo libera la tarea, no la máquina.</strong> El agente rezagado sigue en marcha hasta que lo comprueba. Debería renovar antes de hacer push o de desplegar algo, y parar si se le rechaza.</li>
     </ul>
   </div>
@@ -48,7 +48,7 @@ RETURNING id;</pre>
 <section class="wrap part">
   <h2>No le cambies la tarea al agente</h2>
   <div>
-    <p>El agente leyó la tarea una vez, cuando empezó. Si la reescribes ahora, recibirás hecha la versión anterior, marcada como si fuera la nueva. Mientras una tarjeta está tomada, feedme solo deja que cambie el título, la descripción o la columna quien la tiene:</p>
+    <p>El agente leyó la tarea una vez, cuando empezó. Si la reescribes ahora, el agente hará la versión anterior y la marcará como si fuera la nueva. Mientras una tarjeta está tomada, feedme solo deja que cambie el título, la descripción o la columna quien la tiene:</p>
     {{run:changed}}
     <p>Los comentarios siguen abiertos para todos. Así se corrige a un agente que ya está trabajando, siempre que vuelva a leerlos antes de terminar. Pídeselo en sus instrucciones.</p>
   </div>

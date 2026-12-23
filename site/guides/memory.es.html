@@ -31,7 +31,7 @@
     <pre>project_doc_fallback_filenames = ["CLAUDE.md"]</pre>
     <p>Después comprueba, en lugar de confiar. Codex imprime lo que enviaría, sin necesidad de una cuenta. En Claude Code, <code>/context all</code> muestra los archivos que cargó:</p>
     <pre>codex debug prompt-input hola | grep "una frase de tu archivo"</pre>
-    <p><strong>Que sea corto.</strong> Codex <a href="https://learn.chatgpt.com/docs/agent-configuration/agents-md" hreflang="en">se detiene en 32 KiB</a> por defecto. Le dimos un archivo de 39 KiB con 700 reglas numeradas, y las que iban después de la 574 no estaban en el prompt.</p>
+    <p><strong>Mantén el archivo corto.</strong> Codex <a href="https://learn.chatgpt.com/docs/agent-configuration/agents-md" hreflang="en">se detiene en 32 KiB</a> por defecto. Le dimos un archivo de 39 KiB con 700 reglas numeradas, y las que iban después de la 574 no estaban en el prompt.</p>
   </div>
 </section>
 
@@ -56,11 +56,11 @@
 <section class="wrap part">
   <h2>Dónde deja de bastar un archivo en Git</h2>
   <div>
-    <p>Con un agente por vez, <code>docs/</code> es suficiente, y se revisa junto con el código. Con varios a la vez, cada uno trabaja en su worktree, y una nota solo llega a los demás después de un commit, un merge y un pull. Aquí claude-web escribe en un worktree y codex-api busca en otro:</p>
+    <p>Con un solo agente a la vez, <code>docs/</code> es suficiente, y se revisa junto con el código. Con varios a la vez, cada uno trabaja en su worktree, y una nota solo llega a los demás después de un commit, un merge y un pull. Aquí claude-web escribe en un worktree y codex-api busca en otro:</p>
     {{run:worktrees}}
     <p>Cero líneas. Está bien para lo que cambia con el código. No lo está para “la base de datos de staging se reinicia cada noche”, que los demás necesitan en los próximos cinco minutos. Para eso, las notas tienen que vivir fuera de las ramas: una carpeta compartida, un servidor MCP de memoria, una wiki. Con la de feedme:</p>
     {{run:shared}}
-    <p>Una carpeta compartida también lo hace. Lo que le falta es una respuesta para <a href="{{page:wiki}}">dos agentes que cambian la misma nota</a>.</p>
+    <p>Una carpeta compartida también lo hace. Lo que no resuelve es qué pasa cuando <a href="{{page:wiki}}">dos agentes cambian la misma nota</a>.</p>
   </div>
 </section>
 
@@ -69,7 +69,7 @@
   <div>
     <ul>
       <li><strong>Un agente, una máquina:</strong> <code>AGENTS.md</code> y una línea en <code>CLAUDE.md</code>. No hace falta más.</li>
-      <li><strong>Dos clientes, uno por vez:</strong> añade <code>docs/</code>, y pide en <code>AGENTS.md</code> que busquen ahí primero.</li>
+      <li><strong>Dos clientes, uno a la vez:</strong> añade <code>docs/</code>, y pide en <code>AGENTS.md</code> que busquen ahí primero.</li>
       <li><strong>Varios a la vez, o en más de una máquina:</strong> las notas fuera de las ramas empiezan a compensar.</li>
     </ul>
     <p>Nada de esto hace que los agentes escriban. Pídelo en <code>AGENTS.md</code>, y di cuándo: “antes de terminar, escribe lo que te sorprendió”. <a href="{{page:skills}}">Nuestra skill para la wiki</a> es una versión más larga de esa petición, para leerla o copiar de ella. Si de verdad quieres un servidor, aquí está <a href="{{page:mcp}}">cómo conectarle los tres clientes</a>.</p>

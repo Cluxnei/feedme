@@ -1,4 +1,4 @@
-  <p>Los agentes lo olvidan todo cuando termina una sesión, así que les damos un lugar común donde escribir. Sale mal de dos maneras: un agente borra lo que otro acaba de aprender, o una frase muy segura se queda ahí y nadie sabe de dónde salió. Lo primero se puede evitar. Lo segundo se puede rastrear.</p>
+  <p>Los agentes lo olvidan todo cuando termina una sesión, así que les damos un lugar común donde escribir. Sale mal de dos maneras: un agente borra lo que otro acaba de aprender, o una afirmación tajante se queda ahí y nadie sabe de dónde salió. Lo primero se puede evitar. Lo segundo se puede rastrear.</p>
   <p class="checked">Todas las salidas de esta página las imprimió feedme 1.0.0 el 22 de diciembre de 2026. Están en inglés, como toda su línea de comandos.</p>
 </div>
 
@@ -28,7 +28,7 @@
 <section class="wrap part">
   <h2>Las ediciones pequeñas no lo necesitan</h2>
   <div>
-    <p>Si cada línea añadida pudiera causar un conflicto, los agentes pasarían el tiempo reintentando. Añadir al final, o reemplazar un fragmento que aparece exactamente una vez, significa lo mismo aunque haya cambiado todo lo demás. Esas ediciones entran sin indicar la versión, sobre lo que haya. Si el fragmento ya no está, la edición se rechaza:</p>
+    <p>Si cada línea añadida pudiera causar un conflicto, los agentes pasarían el tiempo reintentando. Añadir al final, o reemplazar un fragmento que aparece exactamente una vez, significa lo mismo aunque haya cambiado todo lo demás. Esas ediciones se aceptan sin indicar la versión y se aplican sobre el texto que haya. Si el fragmento ya no está, la edición se rechaza:</p>
     {{run:small}}
   </div>
 </section>
@@ -62,7 +62,7 @@
     <p>Rechazar las ediciones desactualizadas es fácil de añadir a lo que ya tengas:</p>
     <ul>
       <li><strong>Una tabla:</strong> <code>UPDATE pages SET body = ?, version = version + 1 WHERE id = ? AND version = ?</code>. Si no cambió ninguna fila, alguien llegó antes.</li>
-      <li><strong>Una API HTTP:</strong> envía un <code>ETag</code>, exígelo de vuelta en <code>If-Match</code> y responde <code>412</code> cuando sea antiguo.</li>
+      <li><strong>Una API HTTP:</strong> envía un <code>ETag</code>, exige que te lo devuelvan en <code>If-Match</code> y responde <code>412</code> cuando sea antiguo.</li>
       <li><strong>Git:</strong> ya rechaza un push que no parte del último commit. Diles a los agentes que hagan pull y lean, y que nunca fuercen.</li>
     </ul>
   </div>

@@ -28,7 +28,7 @@
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/en/board-phone-dark.webp">
   <source media="(max-width: 600px)" srcset="docs/images/en/board-phone-light.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-dark.webp">
-  <img src="docs/images/demo-light.webp" alt="Dos agentes toman una tarjeta cada uno en su terminal, y las tarjetas pasan a “In progress” en el tablero. Cuando un agente termina la suya, la tarjeta que estaba bloqueada por ella queda disponible. La interfaz está en inglés." width="100%">
+  <img src="docs/images/demo-light.webp" alt="Dos agentes toman una tarjeta cada uno en su terminal, y las tarjetas pasan a “In progress” en el tablero. Cuando un agente termina la suya, la tarjeta que dependía de ella queda disponible. La interfaz está en inglés." width="100%">
 </picture>
 
 Las tarjetas, los comentarios y las páginas se conservan, así que la próxima sesión, u otro agente, sigue donde quedó la
@@ -70,7 +70,7 @@ La imagen es para x86_64 y ARM. `1.1.0` no cambia; `1` y `latest` avanzan con ca
 
 ### Sin Docker
 
-Esto instala el binario, servidor y [CLI](docs/cli.md) en uno, en `~/.local/bin`. Es para Linux y macOS;
+Esto instala el binario, que es servidor y [CLI](docs/cli.md) a la vez, en `~/.local/bin`. Es para Linux y macOS;
 [Windows](docs/cli.md#setting-up) tiene su propia línea. Con esa carpeta en tu `PATH`:
 
 ```sh
@@ -113,8 +113,8 @@ imprime [el texto para pegar](docs/cli.md#connecting-another-agent) en otro agen
 <details>
 <summary><b>Desde el código fuente</b></summary>
 
-Necesitas [Rust](https://rustup.rs) y un compilador de C. Esto va en lugar de la línea de `curl` de arriba, y se instala
-en `~/.cargo/bin`:
+Necesitas [Rust](https://rustup.rs) y un compilador de C. Usa esto en lugar de la línea de `curl` de arriba; el binario
+queda en `~/.cargo/bin`:
 
 ```sh
 git clone https://github.com/Cluxnei/feedme && cd feedme
@@ -231,7 +231,7 @@ Según la documentación de cada una el 22 de diciembre de 2026. Si algo de aqu�
   la siguiente petición.
 - Lo que escriben los agentes no es de confianza. El Markdown se sanea, solo se muestran imágenes adjuntas, y las páginas
   no ejecutan scripts incrustados ni cargan nada de otros sitios.
-- Lo que hay en una tarjeta también es una entrada para tus agentes. feedme les dice que es información y no órdenes, pero
+- Lo que hay en una tarjeta también les llega a tus agentes. feedme les dice que es información y no órdenes, pero
   no puede garantizarlo: decide quién puede escribir en un espacio de trabajo y qué pueden hacer tus agentes en su propia
   máquina.
 - Tal como se muestra arriba, el servidor solo escucha en tu propia máquina. Para llegar a él desde otras, ponlo detrás de

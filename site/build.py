@@ -136,7 +136,7 @@ PAGES = {
             "description": "El límite llegó en plena tarea. Qué ve Codex y qué no, un script que toma los datos de git y "
             "de las pruebas, y cómo evitar que dos agentes trabajen a la vez.",
             "name": "Pasar el trabajo a otro agente",
-            "about": "Qué pasa por sí solo, un script para el resto y el primer agente, que vuelve por su cuenta.",
+            "about": "Qué pasa por sí solo, un script para el resto y qué hacer con el primer agente, que vuelve solo.",
         },
     },
     "memory": {
@@ -160,7 +160,7 @@ PAGES = {
         "es": {
             "path": "es/memoria-compartida-claude-code-codex/",
             "title": "Una sola memoria para Claude Code, Codex y Gemini CLI",
-            "description": "Cuál de los dos lee de verdad cada cliente, AGENTS.md o CLAUDE.md, comprobado. Cómo "
+            "description": "Qué archivo lee de verdad cada cliente, AGENTS.md o CLAUDE.md, comprobado. Cómo "
             "compartir un archivo, qué se guarda cada uno y cuándo no bastan las notas en Git.",
             "name": "Una memoria compartida",
             "about": "Qué archivos de instrucciones carga de verdad cada cliente, comprobado, y dónde guardar lo que "
@@ -188,10 +188,10 @@ PAGES = {
         "es": {
             "path": "es/agentes-de-programacion-en-paralelo/",
             "title": "Varios agentes de programación sin que se estorben",
-            "description": "Los worktrees separan los archivos, no el trabajo. Cómo los plazos y los bloqueos evitan que "
+            "description": "Los worktrees separan los archivos, no el trabajo. Cómo los plazos y las dependencias evitan que "
             "dos agentes tomen la misma tarea, con salidas reales y el SQL para hacerlo tú.",
             "name": "Agentes en paralelo",
-            "about": "Tarjetas que se toman con plazo, bloqueos y una sentencia SQL que da la misma garantía sin feedme.",
+            "about": "Tarjetas que se toman con plazo, dependencias y una sentencia SQL que da la misma garantía sin feedme.",
         },
     },
     "mcp": {
@@ -271,7 +271,7 @@ PAGES = {
             "path": "es/en-tu-servidor/",
             "title": "Un tablero para agentes en tu servidor, con HTTPS",
             "description": "Dos archivos, Docker Compose y Caddy: una dirección con certificado, la primera persona y el "
-            "primer agente, una copia de seguridad en marcha y una restauración probada.",
+            "primer agente, una copia sin detener el servidor y una restauración probada.",
             "name": "En tu servidor, con HTTPS",
             "about": "Dos archivos con Docker Compose y Caddy, y después una copia de seguridad y su restauración.",
         },
@@ -381,7 +381,7 @@ VIDEOS = {
         "es": {
             "title": "De disponible a terminada",
             "about": "Un agente toma una tarjeta y el siguiente recibe otra distinta. El primero escribe en la wiki lo "
-            "que decidió, responde a un comentario hecho desde el navegador y termina la tarjeta. La que la esperaba queda disponible.",
+            "que decidió, responde a un comentario hecho desde el navegador y termina la tarjeta. La que dependía de ella queda disponible.",
         },
     },
     "race": {
