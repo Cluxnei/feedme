@@ -677,7 +677,7 @@ note = "Heading on a card: the cards and wiki pages whose text cites it."
 en = "Mentioned in"
 
 [board.search_all_mentions]
-note = "A link under that list, if it is long: the cards and pages that mention the card."
+note = "A link at the end of the list under mentioned_in, if it is long: it searches for all the cards and pages that mention the card."
 en = "Search for all of them"
 
 [board.earlier_comments]
@@ -895,7 +895,7 @@ note = "Heading on a wiki page: the cards that its text cites by their keys."
 en = "Mentioned in the text"
 
 [wiki.and_other_cards]
-note = "At the end of that list of cards, if it is long."
+note = "At the end of the list of cards under mentioned_in_the_text, if it is long."
 en = "and others"
 
 [wiki.report_abuse]
