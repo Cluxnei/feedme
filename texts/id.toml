@@ -133,12 +133,12 @@ id = "{minutes}\u00a0mnt"
 [common.hours]
 # As minutes.
 en = "{hours}\u00a0h"
-id = "{hours}\u00a0j"
+id = "{hours}\u00a0jam"
 
 [common.hours_and_minutes]
 # As minutes: 1 h 30 min.
 en = "{hours}\u00a0h\u00a0{minutes}\u00a0min"
-id = "{hours}\u00a0j\u00a0{minutes}\u00a0mnt"
+id = "{hours}\u00a0jam\u00a0{minutes}\u00a0mnt"
 
 [common.now]
 # Less than a minute ago. On cards, where there is little room.
@@ -375,6 +375,16 @@ id = "membuat token {label} untuk {agent}"
 en = "revoked the token {label} of {agent}"
 id = "mencabut token {label} milik {agent}"
 
+[activity.connected_with_code_ending_token]
+# After the agent's name: it connected with the other way that the page offered. {label} is the name of a token
+en = "connected with a code, which ended its token {label}, never used"
+id = "terhubung dengan kode, sehingga token {label} miliknya, yang belum pernah dipakai, tidak berlaku lagi"
+
+[activity.made_new_way_ending_token]
+# After a person's name. {label} is the name of a token
+en = "made a new way to connect {agent}, which ended the token {label}, never used"
+id = "membuat cara baru untuk menghubungkan {agent}, sehingga token {label}, yang belum pernah dipakai, tidak berlaku lagi"
+
 [activity.suspended_without_end]
 en = "suspended {subject}"
 id = "menangguhkan {subject}"
@@ -492,6 +502,13 @@ id = "memindahkan {page} ke tingkat teratas struktur halaman"
 en = "attached {file} to the page {page}"
 id = "melampirkan {file} ke halaman {page}"
 
+[activity.attached_files_to_page]
+# In the activity feed and in the history of a wiki page, after the name of who did it. {page} is the link to the wiki
+# page. {count} is how many files, attached one after the other: never below 2 in practice.
+en.one = "attached one file to the page {page}"
+en.other = "attached {count} files to the page {page}"
+id = "melampirkan {count} file ke halaman {page}"
+
 [activity.removed_file_from_page]
 en = "removed the file {file} from the page {page}"
 id = "menghapus file {file} dari halaman {page}"
@@ -582,6 +599,32 @@ id = "melepaskan {card}"
 en = "released the card"
 id = "melepaskan kartu"
 
+[activity.card_released_from_and_moved_back]
+# In the activity feed, after the name of who did it. {card} is the link to the card. Somebody other than {agent}, the
+# agent that had claimed it, did it. {from} and {to} are names of columns that people chose: the card goes from {from}
+# back to {to}.
+en = "released {card}, which was claimed by {agent}, and moved it back from {from} to {to}"
+id = "melepaskan {card}, yang tadinya diklaim oleh {agent}, dan mengembalikannya dari {from} ke {to}"
+
+[activity.this_card_released_from_and_moved_back]
+# In the history of a card, on its own page, after the name of who did it. Somebody other than {agent}, the agent that
+# had claimed it, did it. {from} and {to} are names of columns that people chose: the card goes from {from} back to
+# {to}.
+en = "released the card, which was claimed by {agent}, and moved it back from {from} to {to}"
+id = "melepaskan kartu, yang tadinya diklaim oleh {agent}, dan mengembalikannya dari {from} ke {to}"
+
+[activity.card_released_and_moved_back]
+# In the activity feed, after the name of who did it. {card} is the link to the card. Whoever had claimed it did it.
+# {from} and {to} are names of columns that people chose: the card goes from {from} back to {to}.
+en = "released {card} and moved it back from {from} to {to}"
+id = "melepaskan {card} dan mengembalikannya dari {from} ke {to}"
+
+[activity.this_card_released_and_moved_back]
+# In the history of a card, on its own page, after the name of who did it. Whoever had claimed the card did it. {from}
+# and {to} are names of columns that people chose: the card goes from {from} back to {to}.
+en = "released the card and moved it back from {from} to {to}"
+id = "melepaskan kartu dan mengembalikannya dari {from} ke {to}"
+
 [activity.card_completed]
 en = "completed {card} and moved it from {from} to {to}"
 id = "menyelesaikan {card} dan memindahkannya dari {from} ke {to}"
@@ -667,6 +710,20 @@ id = "melampirkan {file} ke {card}"
 en = "attached {file} to the card"
 id = "melampirkan {file} ke kartu"
 
+[activity.card_files_attached]
+# In the activity feed, after the name of who did it. {card} is the link to the card. {count} is how many files,
+# attached one after the other: never below 2 in practice.
+en.one = "attached one file to {card}"
+en.other = "attached {count} files to {card}"
+id = "melampirkan {count} file ke {card}"
+
+[activity.this_card_files_attached]
+# In the history of a card, on its own page, after the name of who did it. {count} is how many files, attached one
+# after the other: never below 2 in practice.
+en.one = "attached one file to the card"
+en.other = "attached {count} files to the card"
+id = "melampirkan {count} file ke kartu"
+
 [activity.card_file_removed]
 en = "removed the file {file} from {card}"
 id = "menghapus file {file} dari {card}"
@@ -735,6 +792,11 @@ id = "memulihkan {page} dari arsip"
 en.one = "unarchived {page} and one page below it"
 en.other = "unarchived {page} and {count} pages below it"
 id = "memulihkan {page} dan {count} halaman di bawahnya dari arsip"
+
+[activity.removed_a_file]
+# In the audit log. {kind} is a type, such as Web page, and {subject} a workspace.
+en = "removed a file ({kind}) from {subject}"
+id = "menghapus sebuah file ({kind}) dari {subject}"
 
 
 # ---- board ----
@@ -1043,19 +1105,443 @@ id = "Hanya gambar PNG, JPEG, WebP, dan GIF yang bisa ditambahkan. Pilih lagi ga
 en = "Edit your comment"
 id = "Edit komentar Anda"
 
+[comment.malware_in_image]
+en = "The antivirus of this server found malware in an image. Check your computer before you choose another."
+id = "Antivirus di server ini menemukan malware dalam sebuah gambar. Periksa komputer Anda sebelum memilih gambar lain."
+
+[comment.antivirus_down]
+en = "The antivirus that checks images does not answer. Post the comment without images, or try again later."
+id = "Antivirus yang memeriksa gambar tidak merespons. Kirim komentar tanpa gambar, atau coba lagi nanti."
+
 
 # ---- files ----
-# The dialog that shows an image larger.
+# Files attached to cards and pages.
 
 [files.download]
-# A link.
+# A link or a button.
 en = "Download"
 id = "Unduh"
 
 [files.close]
-# A button.
+# A button: closes the image that was opened larger.
 en = "Close"
 id = "Tutup"
+
+[files.type_text]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Text"
+id = "Teks"
+
+[files.type_csv]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "CSV table"
+id = "Tabel CSV"
+
+[files.type_json]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "JSON data"
+id = "Data JSON"
+
+[files.type_web_page]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Web page"
+id = "Halaman web"
+
+[files.type_svg]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "SVG drawing"
+id = "Gambar SVG"
+
+[files.type_pdf]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "PDF document"
+id = "Dokumen PDF"
+
+[files.type_rtf]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "RTF document"
+id = "Dokumen RTF"
+
+[files.type_word]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Word document"
+id = "Dokumen Word"
+
+[files.type_excel]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Excel workbook"
+id = "Buku kerja Excel"
+
+[files.type_powerpoint]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "PowerPoint slides"
+id = "Presentasi PowerPoint"
+
+[files.type_outlook]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Outlook message"
+id = "Pesan Outlook"
+
+[files.type_epub]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "EPUB book"
+id = "Buku EPUB"
+
+[files.type_zip]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Zip archive"
+id = "Arsip Zip"
+
+[files.type_gzip]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Gzip archive"
+id = "Arsip Gzip"
+
+[files.type_tar]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Tar archive"
+id = "Arsip Tar"
+
+[files.type_sqlite]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "SQLite database"
+id = "Database SQLite"
+
+[files.type_disk_image]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Disk image"
+id = "Image disk"
+
+[files.type_windows_program]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Windows program"
+id = "Program Windows"
+
+[files.type_linux_program]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Linux program"
+id = "Program Linux"
+
+[files.type_mac_program]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Mac program"
+id = "Program Mac"
+
+[files.type_opendocument]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "OpenDocument file"
+id = "File OpenDocument"
+
+[files.type_image]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Image"
+id = "Gambar"
+
+[files.type_video]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Video"
+id = "Video"
+
+[files.type_audio]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Audio"
+id = "Audio"
+
+[files.type_font]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Font"
+id = "Font"
+
+[files.type_unknown]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Unknown type"
+id = "Jenis tidak dikenal"
+
+[files.type_other]
+# What a type of file is called. On a small tile under its name and before a comma, and on the page of the file.
+# At most 30 characters.
+en = "Other file"
+id = "File lain"
+
+[files.mark_not_taken]
+# A tag: why a file was refused. This server does not accept files of that kind.
+# At most 30 characters.
+en = "type not taken here"
+id = "jenis tidak diterima di sini"
+
+[files.mark_malware]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "malware found"
+id = "malware ditemukan"
+
+[files.mark_program]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "program"
+id = "program"
+
+[files.mark_installer]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "installer"
+id = "penginstal"
+
+[files.mark_disk_image]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "disk image"
+id = "image disk"
+
+[files.mark_shortcut]
+# A tag under a file, a warning in a word or two. A small file that opens another one, as on a desktop.
+# At most 30 characters.
+en = "shortcut"
+id = "pintasan"
+
+[files.mark_macros]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "has macros"
+id = "berisi makro"
+
+[files.mark_disguised]
+# A tag under a file, a warning in a word or two. The name says one type, and the content is another.
+# At most 30 characters.
+en = "not what it says"
+id = "isinya tidak sesuai nama"
+
+[files.mark_hidden_extension]
+# A tag under a file, a warning in a word or two. invoice.pdf.js looks like a PDF and is not one.
+# At most 30 characters.
+en = "hidden extension"
+id = "ekstensi tersembunyi"
+
+[files.mark_starts_programs]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "starts programs"
+id = "menjalankan program"
+
+[files.mark_password]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "has a password"
+id = "berkata sandi"
+
+[files.mark_damaged]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "damaged"
+id = "rusak"
+
+[files.mark_too_large_to_check]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "too large to check"
+id = "terlalu besar untuk diperiksa"
+
+[files.mark_cannot_be_checked]
+# A tag under a file, a warning in a word or two. An archive of a format that the server does not read.
+# At most 30 characters.
+en = "cannot be checked"
+id = "tidak bisa diperiksa"
+
+[files.mark_has_scripts]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "has scripts"
+id = "berisi skrip"
+
+[files.mark_files_inside]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "has files inside"
+id = "berisi file"
+
+[files.mark_old_format]
+# A tag under a file, a warning in a word or two. Of Office, from before 2007.
+# At most 30 characters.
+en = "old format"
+id = "format lama"
+
+[files.mark_can_run_scripts]
+# A tag under a file, a warning in a word or two. A web page: it opens in the browser.
+# At most 30 characters.
+en = "can run scripts"
+id = "bisa menjalankan skrip"
+
+[files.mark_unknown_type]
+# A tag under a file, a warning in a word or two.
+# At most 30 characters.
+en = "unknown type"
+id = "jenis tidak dikenal"
+
+[files.about_infected]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "The antivirus of this server found malware in it."
+id = "Antivirus di server ini menemukan malware di dalamnya."
+
+[files.about_program]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "It is a program, or has one inside. Opening it lets it do anything that you can do on your computer."
+id = "Ini program, atau berisi program. Jika dibuka, ia bisa melakukan apa saja yang bisa Anda lakukan di komputer Anda."
+
+[files.about_installer]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "It installs programs, or carries them. Opening it lets them do anything that you can do on your computer."
+id = "File ini memasang program, atau membawanya. Jika dibuka, program itu bisa melakukan apa saja yang bisa Anda lakukan di komputer Anda."
+
+[files.about_shortcut]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "Opening it opens something else, or runs a command."
+id = "Membukanya akan membuka hal lain, atau menjalankan perintah."
+
+[files.about_macros]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "It has macros, which are programs. Do not turn them on unless you know who wrote them."
+id = "File ini berisi makro, yaitu program. Jangan aktifkan jika Anda tidak tahu siapa pembuatnya."
+
+[files.about_disguised]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "What is in it is not what its name says."
+id = "Isinya tidak sesuai dengan namanya."
+
+[files.about_hidden_extension]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "Its name is made to hide its real extension."
+id = "Namanya dibuat untuk menyembunyikan ekstensi aslinya."
+
+[files.about_starts_programs]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "This PDF asks to start a program. Say no."
+id = "PDF ini meminta untuk menjalankan program. Tolak."
+
+[files.about_password]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "It has a password, so nobody could check what is in it."
+id = "File ini berkata sandi, sehingga isinya tidak bisa diperiksa."
+
+[files.about_not_checked]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "Nobody could check what is in it."
+id = "Isinya tidak bisa diperiksa."
+
+[files.about_pdf_scripts]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "This PDF has scripts. Open it in the browser, which keeps them in, and not in another program."
+id = "PDF ini berisi skrip. Buka di browser, yang mengurung skripnya, bukan di program lain."
+
+[files.about_files_inside]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "It has other files inside, which were not all checked. Do not open those that you did not expect."
+id = "Ada file lain di dalamnya, dan tidak semuanya diperiksa. Jangan buka file yang tidak Anda duga ada."
+
+[files.about_old_format]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "An Office file of the old format can have macros that a check does not see. Do not turn them on."
+id = "File Office format lama bisa berisi makro yang tidak terlihat saat diperiksa. Jangan aktifkan."
+
+[files.about_scripts]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "It has scripts inside that a double click runs."
+id = "Ada skrip di dalamnya yang berjalan dengan klik ganda."
+
+[files.about_web_page]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "It opens in your browser, where it can run scripts and look like any site. Never type a password in it."
+id = "File ini terbuka di browser Anda, tempat ia bisa menjalankan skrip dan menyerupai situs apa pun. Jangan pernah mengetik kata sandi di dalamnya."
+
+[files.about_unknown_type]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "Nobody here could tell what it is."
+id = "Tidak bisa diketahui apa isinya."
+
+[files.mark_waiting]
+# A tag under a file, a warning in a word or two. Nobody can download it yet.
+# At most 30 characters.
+en = "waiting for the antivirus"
+id = "menunggu antivirus"
+
+[files.about_waiting]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "It can be downloaded once the antivirus of this server has seen it."
+id = "Bisa diunduh setelah diperiksa antivirus di server ini."
+
+[files.about_withheld]
+# What a warning about a file means, after its tag, for who is about to download it. “It” is the file.
+en = "The antivirus of this server found malware in it, so nobody can download it."
+id = "Antivirus di server ini menemukan malware di dalamnya, sehingga tidak bisa diunduh siapa pun."
+
+[files.what_it_is]
+# A label on the page of a file, before what it says. After it comes the type, such as Web page.
+en = "What it is"
+id = "Jenisnya"
+
+[files.size]
+# A label on the page of a file, before what it says.
+en = "Size"
+id = "Ukuran"
+
+[files.attached_by]
+# A label on the page of a file, before what it says. After it comes the name of a person or an agent.
+en = "Attached by"
+id = "Dilampirkan oleh"
+
+[files.attached_to]
+# A label on the page of a file, before what it says. After it comes the key of a card or the address of a page.
+en = "Attached to"
+id = "Dilampirkan di"
+
+[files.only_if_expected]
+en = "Only open it if you expected it from who attached it: no check finds everything."
+id = "Buka hanya jika Anda memang menunggu file ini dari yang melampirkannya: tidak ada pemeriksaan yang menemukan semuanya."
+
+[files.saved_as]
+# {name} is the name of a file.
+en = "It is saved as {name}, so that it opens as text and does not run."
+id = "File disimpan sebagai {name}, sehingga terbuka sebagai teks dan tidak dijalankan."
+
+[files.report_abuse]
+# A link.
+en = "Report abuse"
+id = "Laporkan penyalahgunaan"
+
+[files.not_available]
+# Title of the page that says why a file cannot be downloaded.
+en = "Not available"
+id = "Tidak tersedia"
+
+[files.type_and_size]
+# Under a file. {kind} is a type, such as Web page, and {size} a size, such as 53 KB.
+en = "{kind}, {size}"
+id = "{kind}, {size}"
 
 
 # ---- wiki ----
@@ -1523,6 +2009,11 @@ id = "Lakukan sendiri. Jangan tempel ke agen."
 en = "It has the token, which would stay in the conversation."
 id = "Teks ini berisi token, yang akan tersimpan di percakapan."
 
+[connect.code_first_ends_this_token]
+# Beside the token. “Give it to your agent” is connect.give_to_your_agent
+en = "If your agent uses the code of “Give it to your agent” before this token is first used, this token ends."
+id = "Jika agen Anda memakai kode dari “Serahkan ke agen Anda” sebelum token ini pertama kali dipakai, token ini tidak berlaku lagi."
+
 [connect.your_agent]
 # Heading of the choice between Claude Code, Codex, Cursor and another.
 en = "Your agent"
@@ -1541,6 +2032,11 @@ id = "Instruksi"
 # “It” is the text to paste.
 en = "It has a code instead of the token. The code works once, for 10 minutes."
 id = "Teks ini berisi kode, bukan token. Kode hanya berlaku sekali, selama 10 menit."
+
+[connect.using_it_ends_unused_token]
+# Beside the text with the code. “Set up MCP yourself” is connect.set_up_mcp_yourself
+en = "Using it ends the token of “Set up MCP yourself”, if nothing used that yet."
+id = "Memakainya membuat token dari “Atur MCP sendiri” tidak berlaku lagi, jika token itu belum dipakai."
 
 [connect.this_address_plain_http_anyone]
 en = "This address is plain http: anyone on the way can read the token. Use it only on a network you trust."
@@ -2768,3 +3264,912 @@ id = "ruang kerja"
 # A tab: only workspaces.
 en = "Workspaces"
 id = "Ruang kerja"
+
+[admin.files]
+# A tab, and the title of its page.
+en = "Files"
+id = "File"
+
+[admin.remove_this_file]
+# A link, and the button that does it.
+en = "Remove this file"
+id = "Hapus file ini"
+
+[admin.antivirus_down_refuses]
+# {since} is a date and a time.
+en = "The antivirus has not answered since {since}. Until it does, no file can be attached."
+id = "Antivirus tidak merespons sejak {since}. Selama itu, tidak ada file yang bisa dilampirkan."
+
+[admin.antivirus_down_holds]
+# {since} is a date and a time.
+en = "The antivirus has not answered since {since}. Until it does, new files are kept, and nobody can download them."
+id = "Antivirus tidak merespons sejak {since}. Selama itu, file baru tetap disimpan, tetapi tidak bisa diunduh siapa pun."
+
+[admin.refused_today]
+# Column of a table with how many files were refused.
+en = "Today"
+id = "Hari ini"
+
+[admin.refused_week]
+# Column of a table with how many files were refused.
+en = "Last 7 days"
+id = "7 hari terakhir"
+
+[admin.refused_all]
+# Column of a table with how many files were refused.
+en = "Last 90 days"
+id = "90 hari terakhir"
+
+[admin.refused_files]
+# Heading of the files that the server did not take.
+en = "Refused"
+id = "Ditolak"
+
+[admin.refused_files_hint]
+en = "Files that were not taken, by reason. Neither their names nor what was in them is kept."
+id = "File yang tidak diterima, menurut alasan. Nama dan isinya tidak disimpan."
+
+[admin.no_refused_files]
+# About files that were refused.
+en = "None in the last 90 days."
+id = "Tidak ada dalam 90 hari terakhir."
+
+[admin.refused_reason]
+# Column of a table: why files were refused.
+en = "Reason"
+id = "Alasan"
+
+[admin.malware_found]
+# Heading.
+en = "Malware found"
+id = "Malware ditemukan"
+
+[admin.malware_found_hint]
+en = "What the antivirus found, and who attached it. That account may be in somebody else's hands."
+id = "Temuan antivirus, dan siapa yang melampirkannya. Akun itu mungkin sudah dikuasai orang lain."
+
+[admin.no_antivirus]
+en = "This server has no antivirus. The documentation says how to connect one."
+id = "Server ini tidak punya antivirus. Dokumentasi menjelaskan cara menghubungkannya."
+
+[admin.remove_a_file]
+# Heading, and the title of a page.
+en = "Remove a file"
+id = "Hapus sebuah file"
+
+[admin.remove_a_file_hint]
+en = "By its id, as a report or a workspace's admin gives it. You see its type and size, never its name or what is in it."
+id = "Menurut id-nya, seperti yang disebut dalam laporan atau oleh admin ruang kerja. Anda melihat jenis dan ukurannya, tidak pernah nama atau isinya."
+
+[admin.no_file_with_id]
+en = "There is no file with this id."
+id = "Tidak ada file dengan id ini."
+
+[admin.file_id]
+# What to type in a field.
+en = "Id of the file"
+id = "Id file"
+
+[admin.find_file]
+# A button.
+en = "Find"
+id = "Cari"
+
+[admin.say_why]
+# The reason for removing a file was left out, or has several lines.
+en = "Say why, on one line."
+id = "Tulis alasannya, dalam satu baris."
+
+[admin.more_copies_by_now]
+# Somebody attached the same file again while the admin was reading.
+en = "There are more files like this one than a moment ago. Check how many, and send it again."
+id = "Sekarang file seperti ini lebih banyak daripada sesaat lalu. Periksa jumlahnya, lalu kirim lagi."
+
+[admin.the_file]
+# Heading.
+en = "The file"
+id = "File"
+
+[admin.file_attached_by]
+# Label: a person or an agent, and when.
+en = "Attached by"
+id = "Dilampirkan oleh"
+
+[admin.same_content]
+# Label: how many files have the same content as this one.
+en = "Same content"
+id = "Isi yang sama"
+
+[admin.only_this_file]
+# After the label Same content.
+en = "Only this file"
+id = "Hanya file ini"
+
+[admin.copies]
+# After the label Same content. {workspaces} is in how many workspaces they are, 1 or more.
+en.one = "{count} file, workspaces: {workspaces}"
+en.other = "{count} files, workspaces: {workspaces}"
+id = "{count} file, ruang kerja: {workspaces}"
+
+[admin.remove_file]
+# Heading of the form that removes a file.
+en = "Remove"
+id = "Hapus"
+
+[admin.remove_file_hint]
+en = "It is gone from its card or page at once, and its people see that the administration of the server removed it. They are not told why."
+id = "File langsung hilang dari kartu atau halamannya, dan orang di sana melihat bahwa administrasi server menghapusnya. Mereka tidak diberi tahu alasannya."
+
+[admin.remove_copies]
+# A button. {count} is 2 or more.
+en.one = "Remove {count} with the same content"
+en.other = "Remove all {count} with the same content"
+id = "Hapus semua {count} dengan isi yang sama"
+
+[admin.files_removed]
+# At the top of the page, after it was done.
+en.one = "{count} file was removed."
+en.other = "{count} files were removed."
+id = "{count} file dihapus."
+
+
+# ---- overview ----
+# /admin/overview: how agents use the whole server, in numbers, for its admins. Few people see it.
+
+[overview.overview]
+# Title and tab: how the whole server is used.
+en = "Overview"
+id = "Ringkasan"
+
+[overview.counts_only]
+# At the top of the page.
+en = "Counts only, never what was asked for or written. They stay in this instance: {product} sends nothing to anybody."
+id = "Hanya jumlah, tidak pernah isi yang diminta atau ditulis. Semuanya tetap di instans ini: {product} tidak mengirim apa pun ke siapa pun."
+
+[overview.days]
+# A period to choose, in a tab.
+en.one = "{count} day"
+en.other = "{count} days"
+id = "{count} hari"
+
+[overview.how_to_read]
+# Explains the small text under each number: “+12%”, or “3 before”.
+en = "Below each number is its change against the same time before: in percent, or as it was then if there were few."
+id = "Di bawah tiap angka ada perubahannya dibanding rentang waktu yang sama sebelumnya: dalam persen, atau angka saat itu jika jumlahnya kecil."
+
+[overview.calls_since]
+# {date} is a day.
+en = "Calls are counted since {date}."
+id = "Panggilan dihitung sejak {date}."
+
+[overview.active_since]
+# {date} is a day.
+en = "Who is active is counted since {date}."
+id = "Keaktifan dihitung sejak {date}."
+
+[overview.cards_since]
+# {date} is a day.
+en = "Cards are counted since {date}."
+id = "Kartu dihitung sejak {date}."
+
+[overview.counting_is_off]
+# FEEDME_OVERVIEW is the setting that turned it off.
+en = "This instance counts nothing any more (`FEEDME_OVERVIEW`). What was counted is deleted as it gets old."
+id = "Instans ini tidak lagi menghitung apa pun (`FEEDME_OVERVIEW`). Data yang sudah dihitung dihapus setelah usang."
+
+[overview.past_still_counted]
+en.one = "Past work is still being counted, in {count} workspace."
+en.other = "Past work is still being counted, in {count} workspaces."
+id = "Pekerjaan lama masih dihitung, di {count} ruang kerja."
+
+[overview.percent]
+# A change against the period before. {number} has its sign: +12, -7.
+en = "{number}%"
+id = "{number}%"
+
+[overview.the_same]
+# In the place of a change in percent: there was none.
+en = "the same"
+id = "tetap"
+
+[overview.before]
+# Under a number: how many there were in the period before.
+en.one = "{count} before"
+en.other = "{count} before"
+id = "sebelumnya {count}"
+
+[overview.needs_attention]
+# Heading: what an admin should look at first.
+en = "Needs attention"
+id = "Perlu perhatian"
+
+[overview.all_is_well]
+en = "All is well"
+id = "Semua baik"
+
+[overview.nothing_needs_attention]
+# Under “All is well”.
+en = "No errors that grew, no agent stuck on a refusal, no workspace near its limits."
+id = "Tidak ada error yang bertambah, tidak ada agen yang tertahan penolakan, tidak ada ruang kerja yang mendekati batasnya."
+
+[overview.failed_times]
+# {operation} is the name of a tool, a command or a route.
+en.one = "<code>{operation}</code> failed {count} time."
+en.other = "<code>{operation}</code> failed {count} times."
+id = "<code>{operation}</code> gagal {count} kali."
+
+[overview.error_is_ours]
+# {reason} is the error's code.
+en = "The error is of {product} or of its storage: <code>{reason}</code>. The server's log says more."
+id = "Kesalahannya ada pada {product} atau penyimpanannya: <code>{reason}</code>. Log server menjelaskan lebih lanjut."
+
+[overview.times_before]
+# After one of the sentences above it: how often in the period before.
+en.one = "{count} time in the period before."
+en.other = "{count} times in the period before."
+id = "{count} kali pada periode sebelumnya."
+
+[overview.refused_times]
+# {operation} is the name of a tool, a command or a route, {reason} an error's code.
+en.one = "<code>{operation}</code> was refused {count} time with <code>{reason}</code>."
+en.other = "<code>{operation}</code> was refused {count} times with <code>{reason}</code>."
+id = "<code>{operation}</code> ditolak {count} kali dengan <code>{reason}</code>."
+
+[overview.refusals_may_not_help]
+# About the message that an agent gets when a tool refuses.
+en = "More of its calls end like this than before: what it says to agents may not help them."
+id = "Panggilannya yang berakhir begini lebih banyak daripada sebelumnya: pesannya kepada agen mungkin tidak membantu."
+
+[overview.agent_repeats]
+# {agent} is a link to an agent, {operation} and {reason} as in refused_times.
+en.one = "{agent} was refused <code>{operation}</code> with <code>{reason}</code> {count} time in an hour."
+en.other = "{agent} was refused <code>{operation}</code> with <code>{reason}</code> {count} times in an hour."
+id = "{agent} mendapat penolakan untuk <code>{operation}</code> dengan <code>{reason}</code> {count} kali dalam satu jam."
+
+[overview.it_repeats_what_fails]
+# {time} is a date with its time.
+en = "It repeats what does not work. The hour began at {time}."
+id = "Mengulang hal yang tidak berhasil. Jam itu dimulai pada {time}."
+
+[overview.nearly_full]
+# {workspace} is a link.
+en = "{workspace} uses {percent}% of its room for files."
+id = "{workspace} memakai {percent}% dari ruang untuk file."
+
+[overview.size_of_limit]
+# Both are sizes: 882.1 MB of 1.0 GB.
+en = "{size} of {limit}."
+id = "{size} dari {limit}."
+
+[overview.told_to_wait]
+# {workspace} is a link.
+en.one = "The agents of {workspace} were told to wait {count} time."
+en.other = "The agents of {workspace} were told to wait {count} times."
+id = "Agen di {workspace} diminta menunggu {count} kali."
+
+[overview.see_who_asks]
+# A link to the page of who uses the server how much.
+en = "See who asks that much"
+id = "Lihat siapa yang mengirim permintaan sebanyak itu"
+
+[overview.who_uses_it]
+# Heading.
+en = "Who uses it"
+id = "Siapa yang memakai"
+
+[overview.active]
+# Heading of a column whose rows are workspaces, people and agents.
+en = "Active"
+id = "Aktif"
+
+[overview.workspaces]
+# A row, beside a number.
+en = "Workspaces"
+id = "Ruang kerja"
+
+[overview.people]
+# A row, beside a number.
+en = "People"
+id = "Orang"
+
+[overview.agents]
+# A row or a heading of a column, beside numbers.
+en = "Agents"
+id = "Agen"
+
+[overview.today]
+# Heading of a column.
+en = "Today"
+id = "Hari ini"
+
+[overview.in_seven_days]
+# Heading of a column.
+en = "In 7 days"
+id = "7 hari terakhir"
+
+[overview.new_in_period]
+# Heading of a column.
+en = "New in the period"
+id = "Baru pada periode ini"
+
+[overview.active_workspaces]
+# Title of a small chart.
+en = "Active workspaces"
+id = "Ruang kerja aktif"
+
+[overview.active_people]
+# Title of a small chart.
+en = "Active people"
+id = "Orang aktif"
+
+[overview.active_agents]
+# Title of a small chart.
+en = "Active agents"
+id = "Agen aktif"
+
+[overview.calls_of_agents]
+# Title of a small chart.
+en = "Calls of agents"
+id = "Panggilan dari agen"
+
+[overview.at_most]
+# Beside the title of a small chart: its highest day.
+en = "At most {number}, on {day}"
+id = "Paling banyak {number}, pada {day}"
+
+[overview.nothing_on_these_days]
+# In the place of at_most.
+en = "Nothing on these days"
+id = "Tidak ada data pada hari-hari tersebut"
+
+[overview.chart_label]
+# For who does not see the chart: {title} is its title, {summary} is at_most.
+en = "{title}. {summary}"
+id = "{title}. {summary}"
+
+[overview.day_and_number]
+# On hover, over a bar: a date and how many.
+en = "{day}: {number}"
+id = "{day}: {number}"
+
+[overview.day_by_day]
+# Opens a table with the numbers of the charts.
+en = "The same, day by day"
+id = "Data yang sama, per hari"
+
+[overview.day]
+# Heading of a column of dates.
+en = "Day (UTC)"
+id = "Hari (UTC)"
+
+[overview.texts_with_history]
+# A row: how many bytes all texts take.
+en = "Texts, with their history"
+id = "Teks, beserta riwayatnya"
+
+[overview.files]
+# A row: how many bytes all files take.
+en = "Files"
+id = "File"
+
+[overview.data]
+# Heading: how much is stored.
+en = "Data"
+id = "Data"
+
+[overview.now]
+# Heading of a column of sizes.
+en = "Now"
+id = "Sekarang"
+
+[overview.grew_in_period]
+# Heading of a column of sizes.
+en = "Grew in the period"
+id = "Bertambah pada periode ini"
+
+[overview.steps]
+# Heading of a table: created, connected, claimed a card, completed a card.
+en = "How far new agents got"
+id = "Sejauh mana agen baru melangkah"
+
+[overview.steps_are_of]
+en = "Of the agents created in the period, within 30 days from then."
+id = "Dari agen yang dibuat pada periode ini, dalam 30 hari sejak dibuat."
+
+[overview.step]
+# Heading of a column.
+en = "Step"
+id = "Langkah"
+
+[overview.of_those_created]
+# Heading of a column.
+en = "Of those created"
+id = "Dari yang dibuat"
+
+[overview.part_of]
+# A part of all: 5 of 6.
+en = "{part} of {all}"
+id = "{part} dari {all}"
+
+[overview.created]
+# A step of new agents.
+en = "Created"
+id = "Dibuat"
+
+[overview.connected]
+# A step of new agents.
+en = "Connected"
+id = "Terhubung"
+
+[overview.claimed_a_card]
+# A step of new agents.
+en = "Claimed a card"
+id = "Mengklaim kartu"
+
+[overview.completed_a_card]
+# A step of new agents.
+en = "Completed a card"
+id = "Menyelesaikan kartu"
+
+[overview.mcp_and_cli]
+# Heading.
+en = "MCP and command line"
+id = "MCP dan baris perintah"
+
+[overview.what]
+# Heading of a column with the names of tools, commands and routes.
+en = "What"
+id = "Operasi"
+
+[overview.calls]
+# Heading of a column.
+en = "Calls"
+id = "Panggilan"
+
+[overview.refused]
+# Heading of a column.
+en = "Refused"
+id = "Ditolak"
+
+[overview.failed]
+# Heading of a column.
+en = "Failed"
+id = "Gagal"
+
+[overview.half_took]
+# Heading of a column of times: half of the calls took less than this.
+en = "Half took"
+id = "Separuh di bawah"
+
+[overview.most_took]
+# Heading of a column of times: 95 of 100 calls took less than this.
+en = "95 in 100 took"
+id = "95 dari 100 di bawah"
+
+[overview.answer_on_average]
+# Heading of a column of sizes.
+en = "Answer, on average"
+id = "Rata-rata respons"
+
+[overview.no_calls]
+# Title.
+en = "No calls in this period"
+id = "Tidak ada panggilan pada periode ini"
+
+[overview.more]
+# Opens the rest of a table.
+en.one = "{count} more"
+en.other = "{count} more"
+id = "{count} lagi"
+
+[overview.slowest]
+# Heading of a table.
+en = "The slowest"
+id = "Yang paling lambat"
+
+[overview.slowest_hint]
+# A stream is a connection that stays open.
+en = "However seldom they are used. Of a stream, only the time until it opens."
+id = "Sejarang apa pun dipakai. Untuk stream, hanya waktu sampai terbuka."
+
+[overview.refusals_met_most]
+# Heading of a table.
+en = "Refusals met most"
+id = "Penolakan paling sering"
+
+[overview.refusals_are_texts]
+en = "One that many agents meet again and again is a text of {product}'s to improve. Agents are counted over 30 days at most."
+id = "Penolakan yang berulang kali dialami banyak agen adalah teks {product} yang perlu diperbaiki. Agen dihitung paling lama selama 30 hari."
+
+[overview.reason]
+# Heading of a column of error codes.
+en = "Reason"
+id = "Alasan"
+
+[overview.times]
+# Heading of a column of numbers.
+en = "Times"
+id = "Jumlah"
+
+[overview.clients]
+# Heading: the programs that agents connect with.
+en = "Clients"
+id = "Klien"
+
+[overview.clients_name_themselves]
+en = "As they name themselves."
+id = "Dengan nama yang mereka sebut sendiri."
+
+[overview.client_does_not_say]
+# In the place of a client's name.
+en = "does not say"
+id = "tidak disebut"
+
+[overview.other_clients]
+# In the place of a client's name.
+en = "others"
+id = "lainnya"
+
+[overview.older_command_lines]
+# Heading of a list of agents.
+en = "Older command lines"
+id = "Baris perintah versi lama"
+
+[overview.older_than_server]
+# {version} is a number such as 1.1.0.
+en = "The server is {version}. These agents still ask with an older one."
+id = "Server memakai versi {version}. Agen berikut masih mengirim permintaan dengan versi yang lebih lama."
+
+[overview.nobody_used]
+# Opens a list.
+en.one = "{count} tool or command that nobody used"
+en.other = "{count} tools and commands that nobody used"
+id = "{count} alat dan perintah yang tidak dipakai siapa pun"
+
+[overview.work]
+# Heading.
+en = "Work"
+id = "Pekerjaan"
+
+[overview.work_hint]
+en = "Days are whole, in UTC, and counted every ten minutes. The time is from a card's last claim until it was done."
+id = "Hari dihitung penuh, dalam UTC, dan diperbarui tiap sepuluh menit. Waktunya dari klaim terakhir sebuah kartu sampai selesai."
+
+[overview.workspace]
+# Heading of a column.
+en = "Workspace"
+id = "Ruang kerja"
+
+[overview.cards_created]
+# Heading of a column.
+en = "Cards created"
+id = "Kartu dibuat"
+
+[overview.claimed]
+# Heading of a column: cards.
+en = "Claimed"
+id = "Diklaim"
+
+[overview.completed]
+# Heading of a column: cards.
+en = "Completed"
+id = "Diselesaikan"
+
+[overview.claims_expired]
+# Heading of a column.
+en = "Claims expired"
+id = "Klaim kedaluwarsa"
+
+[overview.half_done_in]
+# Heading of a column of times: half of the cards were done in less than this.
+en = "Half done in"
+id = "Separuh selesai dalam"
+
+[overview.no_work]
+# Title.
+en = "No work in this period"
+id = "Tidak ada pekerjaan pada periode ini"
+
+[overview.no_work_hint]
+# Under no_work.
+en = "Cards that agents claim and complete are counted here."
+id = "Kartu yang diklaim dan diselesaikan agen dihitung di sini."
+
+[overview.under_milliseconds]
+# Less than so many milliseconds. In a narrow column, so as short as it can be. The spaces do not break.
+en = "under\u00a0{number}\u00a0ms"
+id = "di\u00a0bawah\u00a0{number}\u00a0ms"
+
+[overview.under_seconds]
+# As under_milliseconds.
+en = "under\u00a0{number}\u00a0s"
+id = "di\u00a0bawah\u00a0{number}\u00a0dtk"
+
+[overview.under_minutes]
+# As under_milliseconds.
+en = "under\u00a0{number}\u00a0min"
+id = "di\u00a0bawah\u00a0{number}\u00a0mnt"
+
+[overview.under_hours]
+# As under_milliseconds.
+en = "under\u00a0{number}\u00a0h"
+id = "di\u00a0bawah\u00a0{number}\u00a0jam"
+
+[overview.under_days]
+# As under_milliseconds.
+en.one = "under\u00a0{count}\u00a0day"
+en.other = "under\u00a0{count}\u00a0days"
+id = "di\u00a0bawah\u00a0{count}\u00a0hari"
+
+[overview.over_five_seconds]
+# A length of time.
+en = "over 5\u00a0s"
+id = "lebih dari 5\u00a0dtk"
+
+[overview.over_seven_days]
+# A length of time.
+en = "over 7 days"
+id = "lebih dari 7 hari"
+
+
+# ---- database ----
+# What the database is doing: for whoever runs the server, who may know SQL. Few people see it.
+
+[database.database]
+# The page “Database” of the administration, and the tab that leads to it. The database is SQLite: one file.
+en = "Database"
+id = "Database"
+
+[database.milliseconds]
+# How long something took. {number} is already written as the language writes numbers.
+en = "{number}\u00a0ms"
+id = "{number}\u00a0ms"
+
+[database.seconds]
+# As milliseconds.
+en = "{number}\u00a0s"
+id = "{number}\u00a0dtk"
+
+[database.numbers_of]
+# {time} is when the numbers are from, as “now” or “3 min ago”. {since} is when the server started, as “2 h ago”.
+en = "Numbers from {time}. The server counts in memory since it started, {since}: a restart begins again. Statements are those of the code, with ? for each value, never what people wrote."
+id = "Angka diambil {time}. Server menghitung di memori sejak dijalankan, {since}: jika dimulai ulang, hitungan mulai dari awal. Statement yang tampil adalah yang ada di kode, dengan ? untuk tiap nilai, tidak pernah tulisan orang."
+
+[database.counting_is_off]
+# {time} is when the numbers are from, as “now”. FEEDME_WATCH_DATABASE is the name of a setting.
+en = "Sizes from {time}. Nothing else is known: counting is off (FEEDME_WATCH_DATABASE)."
+id = "Ukuran diambil {time}. Tidak ada data lain: penghitungan dimatikan (FEEDME_WATCH_DATABASE)."
+
+[database.what_is_wrong]
+# Heading of a list of problems, which may be empty.
+en = "What is wrong"
+id = "Yang bermasalah"
+
+[database.nothing_wrong]
+# Under what_is_wrong, if there is no problem.
+en = "Nothing that asks for anything."
+id = "Tidak ada yang perlu ditindaklanjuti."
+
+[database.disk_will_be_full]
+# A problem. What to know follows, as disk_at_this_pace.
+en.one = "The disk will be full in {count} day."
+en.other = "The disk will be full in {count} days."
+id = "Disk akan penuh dalam {count} hari."
+
+[database.disk_at_this_pace]
+# {size} is how much room the disk has.
+en = "It has {size} left, at the pace of the last weeks."
+id = "Sisa {size}, dengan laju beberapa minggu terakhir."
+
+[database.disk_almost_full]
+# A problem.
+en = "The disk is almost full."
+id = "Disk hampir penuh."
+
+[database.disk_has_left]
+# {size} is how much room the disk has.
+en = "It has {size} left. When there is none, nothing can be saved."
+id = "Sisa {size}. Jika habis, tidak ada yang bisa disimpan."
+
+[database.log_does_not_shrink]
+# A problem. The write-ahead log is a file of SQLite (WAL) where changes go first.
+en = "The write-ahead log does not shrink."
+id = "Write-ahead log tidak mengecil."
+
+[database.log_has]
+# About the write-ahead log. {size} is how large it is.
+en = "It has {size}, where 4 MB is usual: something has been reading for very long."
+id = "Ukurannya {size}, padahal biasanya 4\u00a0MB: ada yang sudah sangat lama membaca."
+
+[database.became_slow]
+# A problem. A statement is one of SQL.
+en = "A statement became slow."
+id = "Sebuah statement menjadi lambat."
+
+[database.takes_and_took]
+# {now} and {before} are times, as “35 ms”. A statement of SQL comes after the colon.
+en = "It takes {now} on average, and took {before}:"
+id = "Rata-rata butuh {now}, sebelumnya {before}:"
+
+[database.changes_wait]
+# A problem.
+en = "Changes wait for each other."
+id = "Perubahan saling menunggu."
+
+[database.one_waited]
+# {time} is how long, as “2.1 s”.
+en = "One waited {time} in the last minutes. Only one is written at a time."
+id = "Salah satunya menunggu {time} dalam beberapa menit terakhir. Hanya satu yang ditulis pada satu waktu."
+
+[database.much_is_empty]
+# A problem. The file is the database.
+en = "Much of the file is empty."
+id = "Sebagian besar file kosong."
+
+[database.vacuum_gives_back]
+# {size} is how much of the file is empty. VACUUM is a command of SQLite.
+en = "{size} are kept for what comes next. A VACUUM gives them back to the disk."
+id = "{size} disimpan untuk data berikutnya. VACUUM mengembalikannya ke disk."
+
+[database.the_file]
+# Heading: the file of the database.
+en = "The file"
+id = "File"
+
+[database.size]
+# Of the file.
+en = "Size"
+id = "Ukuran"
+
+[database.growth_a_day]
+en = "Growth a day"
+id = "Pertumbuhan per hari"
+
+[database.empty_pages]
+# “It” is the file. Pages are how SQLite divides a file, not those of the wiki.
+en = "Empty pages in it"
+id = "Halaman database yang kosong"
+
+[database.left_on_disk]
+en = "Left on the disk"
+id = "Sisa di disk"
+
+[database.write_ahead_log]
+# A file of SQLite (WAL) where changes go first.
+en = "Write-ahead log"
+id = "Write-ahead log"
+
+[database.log_not_in_file]
+# “It” is the write-ahead log.
+en = "Of it, not in the file yet"
+id = "Di antaranya, belum masuk file"
+
+[database.log_started_over]
+# A number is beside it.
+en = "Times the log started over"
+id = "Berapa kali log mulai ulang"
+
+[database.changes_written]
+# A number is beside it.
+en = "Changes written"
+id = "Perubahan ditulis"
+
+[database.wait_to_write]
+# How long a change waits for its turn.
+en = "Wait to write"
+id = "Menunggu giliran tulis"
+
+[database.time_to_write]
+# How long a change takes once it has its turn.
+en = "Time to write"
+id = "Waktu menulis"
+
+[database.reading_now]
+# Two numbers are beside it, as “1 / 6”.
+en = "Reading now, and at most"
+id = "Pembacaan saat ini, dan maksimum"
+
+[database.mean_and_worst]
+# {mean} and {worst} are times, as “35 ms”.
+en = "{mean} on average, {worst} at worst"
+id = "rata-rata {mean}, terburuk {worst}"
+
+[database.statements_by_time]
+# Heading of a table: statements of SQL, those that took the most time first.
+en = "Statements, by the time they took in all"
+id = "Statement, menurut total waktunya"
+
+[database.first_of]
+# {shown} and {all} are numbers of statements.
+en = "The first {shown} of {all}."
+id = "{shown} pertama dari {all}."
+
+[database.statements]
+# What a table has, for who cannot see it: statements of SQL.
+en = "Statements"
+id = "Statement"
+
+[database.statement]
+# Heading of a column.
+en = "Statement"
+id = "Statement"
+
+[database.times]
+# Heading of a column: how many times it ran.
+en = "Times"
+id = "Dijalankan"
+
+[database.in_all]
+# Heading of a column: how long all the times took together.
+en = "In all"
+id = "Total"
+
+[database.average]
+# Heading of a column of times.
+en = "Average"
+id = "Rata-rata"
+
+[database.nine_in_ten]
+# Heading of a column of times: nine in ten took less than this.
+en = "9 in 10 under"
+id = "9 dari 10 di bawah"
+
+[database.worst]
+# Heading of a column: the longest time.
+en = "Worst"
+id = "Terburuk"
+
+[database.rows_each]
+# Heading of a column: how many rows it answers with, on average.
+en = "Rows each"
+id = "Baris per eksekusi"
+
+[database.slowest_in]
+# About a statement of SQL. {operation} is what the server was doing, as “GET /w/ws/board” or the name of a job.
+en = "Slowest in {operation}"
+id = "Paling lambat di {operation}"
+
+[database.goes_through]
+# About a statement of SQL: it reads this many rows of a table to find what it wants.
+en.one = "goes through {count} row of a table each time"
+en.other = "goes through {count} rows of a table each time"
+id = "membaca {count} baris sebuah tabel setiap kali"
+
+[database.how_long]
+# Before a list of how many times a statement took how long, as “under 1 ms: 40”.
+en = "How long it took:"
+id = "Lama eksekusinya:"
+
+[database.under]
+# {time} is a limit, as “10 ms”, and {times} how many times it took less.
+en = "under {time}: {times}"
+id = "di bawah {time}: {times}"
+
+[database.or_more]
+# {time} is a limit, as “1 s”, and {times} how many times it took that long or longer.
+en = "{time} or more: {times}"
+id = "{time} atau lebih: {times}"
+
+[database.largest_tables]
+# Heading. Tables and indexes of SQL.
+en = "The largest tables and indexes"
+id = "Tabel dan indeks terbesar"
+
+[database.tables_not_sized]
+en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
+id = "Diukur sepuluh menit setelah server dijalankan, lalu sekali sehari, hingga 2\u00a0GB."
+
+[database.tables_sized]
+# {time} is when, as “3 h ago”. Tables and indexes of SQL.
+en = "Sized {time}."
+id = "Diukur {time}."
+
+[database.tables_and_indexes]
+# What a table has, for who cannot see it.
+en = "Tables and indexes"
+id = "Tabel dan indeks"
+
+[database.index_of]
+# After the name of an index. {table} is the name of the table that it is of.
+en = "index of {table}"
+id = "indeks dari {table}"
