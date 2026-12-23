@@ -7,7 +7,7 @@ use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Kind, defaults, Place, Siblings, change_as};
+use super::{Kind, Place, Siblings, change_as, defaults};
 use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
@@ -290,7 +290,12 @@ pub(in crate::service) fn begin(tx: &Connection, workspace: &Workspace) -> Resul
     tx.execute(
         "INSERT INTO boards (id, project_id, name, position, created_at)
          VALUES (?1, ?2, ?3, 1, ?4)",
-        (&id, &workspace.id, defaults::board(workspace.language), workspace.created_at),
+        (
+            &id,
+            &workspace.id,
+            defaults::board(workspace.language),
+            workspace.created_at,
+        ),
     )?;
     add_columns(tx, &id, workspace.language, workspace.created_at)
 }

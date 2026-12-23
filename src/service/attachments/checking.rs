@@ -36,8 +36,7 @@ struct Waiting {
 
 fn next(connection: &Connection, after: &str, scan: bool) -> Result<Option<Waiting>> {
     // Two queries, each with its own index: one with OR would read every file.
-    const FROM: &str =
-        "SELECT id, name, type, width IS NOT NULL, sha256, size, checked < ?2,
+    const FROM: &str = "SELECT id, name, type, width IS NOT NULL, sha256, size, checked < ?2,
                ?3 AND (scan IS NULL OR scan = 'waiting')
         FROM attachments WHERE id > ?1";
     let read = |row: &rusqlite::Row| {
@@ -209,7 +208,10 @@ pub fn tidy(app: &App) -> Result<()> {
         let freed = freed.and_then(|waiting| match waiting {
             false => Ok(()),
             true => app.upkeep_write(&workspace, |tx| {
-                tx.execute("UPDATE attachments SET scan = NULL WHERE scan = 'waiting'", [])?;
+                tx.execute(
+                    "UPDATE attachments SET scan = NULL WHERE scan = 'waiting'",
+                    [],
+                )?;
                 Ok(())
             }),
         });

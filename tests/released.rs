@@ -17,7 +17,6 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use common::{PASSWORD, config, text};
 use feedme::db::Home;
 use feedme::service::board::comments;
-use feedme::service::search;
 use feedme::service::usage::Limits;
 use feedme::service::{Actor, Role, agents, auth, members, tokens, users, workspaces};
 use feedme::{App, Config, Error, Language, http};
@@ -212,13 +211,9 @@ fn a_database_of_every_release_is_upgraded_with_everything_in_it() {
             .collect();
         drop(old);
 
-        // Twice: starting again changes nothing, nor does what the server then does with the index.
-        for start in 0..2 {
-            let app = App::open(config.clone()).unwrap_or_else(|e| panic!("{name}: {e:?}"));
-            if start == 1 {
-                search::catch_up(&app).unwrap();
-            }
-            drop(app);
+        // Twice: starting again changes nothing.
+        for _ in 0..2 {
+            drop(App::open(config.clone()).unwrap_or_else(|e| panic!("{name}: {e:?}")));
             for (n, file) in common::databases(dir.path()).iter().enumerate() {
                 assert_sound(&Connection::open(file).unwrap(), name, n > 0);
             }
@@ -455,11 +450,7 @@ fn pattern(entry: &Value) -> String {
 
 #[tokio::test]
 async fn every_release_s_agents_and_people_find_their_work_after_an_upgrade() {
-    // Right after it, and once the server has indexed every text again.
-    for (release, indexed) in releases()
-        .iter()
-        .flat_map(|release| [(release, false), (release, true)])
-    {
+    for release in releases() {
         let name = &release.name;
         let dir = tempfile::tempdir().unwrap();
         let config = release.put(&dir);
@@ -469,9 +460,6 @@ async fn every_release_s_agents_and_people_find_their_work_after_an_upgrade() {
             .execute("UPDATE card_claims SET expires_at = 4102444800000", [])
             .unwrap();
         let app = App::open(config).unwrap();
-        if indexed {
-            search::catch_up(&app).unwrap();
-        }
         let router = http::router(app.clone());
 
         let mut comparison = Comparison::default();

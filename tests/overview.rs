@@ -563,9 +563,7 @@ async fn whoever_is_deleted_leaves_no_count_behind() {
     }
     report(&w, 7);
     assert!(everything(&w).contains(&as_bytes(&bot.id)));
-    w.app
-        .write(|tx| overview::forget(tx, Whose::Agent(&bot.id)))
-        .unwrap();
+    overview::forget(&w.raw(), Whose::Agent(&bot.id)).unwrap();
     assert!(!everything(&w).contains(&as_bytes(&bot.id)));
     let loja = w
         .raw()
@@ -574,9 +572,7 @@ async fn whoever_is_deleted_leaves_no_count_behind() {
         });
     let loja = loja.unwrap();
     assert!(everything(&w).contains(&as_bytes(&loja)));
-    w.app
-        .write(|tx| overview::forget(tx, Whose::Workspace(&loja)))
-        .unwrap();
+    overview::forget(&w.raw(), Whose::Workspace(&loja)).unwrap();
     let all = everything(&w);
     assert!(!all.contains(&as_bytes(&loja)) && !all.contains(&as_bytes(&other.id)));
 }

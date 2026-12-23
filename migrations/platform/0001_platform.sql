@@ -284,7 +284,7 @@ CREATE TABLE database_status (
 ) STRICT;
 
 CREATE TABLE database_sizes (
-    -- `platform`, or a workspace's id. `database` is what 1.x had.
+    -- `platform.db`, or `workspaces/<id>.db`. `database` is what 1.x had.
     file  TEXT NOT NULL,
     -- Whole days since 1970, in UTC.
     day   INTEGER NOT NULL,

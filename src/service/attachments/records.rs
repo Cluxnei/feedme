@@ -169,8 +169,11 @@ pub fn infected(app: &App, actor: &Actor, page: &PageRequest) -> Result<Page<Inf
     let mut gone = HashSet::new();
     for (workspace, ids) in asked.iter().filter(|(_, ids)| !ids.is_empty()) {
         let missing = app.upkeep_read(workspace, |connection| {
-            let sql = "SELECT value FROM json_each(?1) WHERE value NOT IN (SELECT id FROM attachments)";
-            query_all(connection, sql, [json!(ids).to_string()], |row| row.get::<_, String>(0))
+            let sql =
+                "SELECT value FROM json_each(?1) WHERE value NOT IN (SELECT id FROM attachments)";
+            query_all(connection, sql, [json!(ids).to_string()], |row| {
+                row.get::<_, String>(0)
+            })
         });
         gone.extend(missing.unwrap_or_default());
     }
@@ -179,7 +182,7 @@ pub fn infected(app: &App, actor: &Actor, page: &PageRequest) -> Result<Page<Inf
     }
     Ok(Page {
         items: found.items.into_iter().map(|(one, _)| one).collect(),
-        next: found.next,
+        next_cursor: found.next_cursor,
     })
 }
 
@@ -359,14 +362,18 @@ pub fn remove_copies(app: &App, actor: &Actor, via: Via, id: &str, reason: &str)
     let mut removed = 0;
     for (workspace, ids) in there {
         let sql = "SELECT slug FROM workspaces WHERE id = ?1";
-        let slug = app.platform_read(|db| Ok(db.query_row(sql, [&workspace], |row| row.get(0))?))?;
+        let slug =
+            app.platform_read(|db| Ok(db.query_row(sql, [&workspace], |row| row.get(0))?))?;
         let subject = Subject {
             kind: Kind::Workspace,
             id: workspace,
             name: slug,
         };
         for id in ids.into_iter().filter(|id| *id != first.id) {
-            let one = Facts { id, ..first.clone() };
+            let one = Facts {
+                id,
+                ..first.clone()
+            };
             remove_from(app, actor, via, &one, &subject, &reason)?;
             removed += 1;
         }

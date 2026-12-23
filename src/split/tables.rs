@@ -392,7 +392,9 @@ pub fn check_sound(connection: &Connection, name: &str, index: Index) -> Result<
                 |row| row.get(0),
             )?;
             if apart > 0 {
-                return Err(wrong(format!("the search index is wrong about {apart} entries")));
+                return Err(wrong(format!(
+                    "the search index is wrong about {apart} entries"
+                )));
             }
         }
     }

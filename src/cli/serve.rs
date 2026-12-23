@@ -14,7 +14,7 @@ use crate::service::attachments::rules::{self, Concern, Policy, Refuse};
 use crate::service::attachments::scanner::{Address, ScannerConfig, WhenDown};
 use crate::service::board::{claims, mentions};
 use crate::service::usage::{self, Limits};
-use crate::service::{database, overview, reports, search, tasks, upkeep};
+use crate::service::{database, overview, reports, tasks, upkeep};
 use crate::{App, Config, http};
 
 #[derive(clap::Args)]
@@ -202,15 +202,6 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
             tracing::warn!(
                 "cannot find the cards that older texts mention, until the next start: {error}"
             );
-        }
-    });
-    let old_entries = app.clone();
-    std::thread::spawn(move || {
-        // PORT: `split` indexes every text as it converts (`search::index_all`), and a workspace's file has no
-        // `search_pending`. Is there anything left for this job? `search::catch_up` has to exist, or this goes.
-        let index = || search::catch_up(&old_entries);
-        if let Err(error) = operation::during(job("search index of older texts"), index) {
-            tracing::warn!("cannot index the older texts again, until the next start: {error}");
         }
     });
     let counted = app.clone();

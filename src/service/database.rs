@@ -1,6 +1,8 @@
-//! What the database is doing, for the instance's admins: what is wrong first, then the numbers that say so.
-//! `db::watch` counts them. Here they are added up, set beside what the file itself tells, and kept for
+//! What the databases are doing, for the instance's admins: what is wrong first, then the numbers that say so.
+//! `db::watch` counts them. Here they are added up, set beside what the files themselves tell, and kept for
 //! `feedme admin database`, which is another process than the server.
+//!
+//! There may be a thousand files, so what is told of each every minute is read without opening it.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -10,7 +12,8 @@ use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use super::access::{Actor, require_instance_admin};
-use super::query_all;
+use super::{query_all, upkeep};
+use crate::db::PlatformTx;
 use crate::db::watch::{Counted, Lately, Spread, Statement, Writer};
 use crate::time::Timestamp;
 use crate::{App, Error, Result, os};
@@ -51,6 +54,8 @@ pub struct Facts {
     /// Of the disk that it is on.
     pub disk_free: Option<u64>,
     pub a_day: Option<i64>,
+    #[serde(skip)]
+    pub page_size: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -63,7 +68,11 @@ pub struct Table {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct File {
+    /// Where it is, from the folder of the database.
     pub name: String,
+    /// The workspace that it is of, by its slug.
+    #[serde(default)]
+    pub workspace: Option<String>,
     pub facts: Facts,
     pub writer: Writer,
     pub reading: usize,
@@ -145,18 +154,17 @@ impl Report {
     }
 }
 
-/// How the database is now, from the server that counts.
+/// How the databases are now, from the server that counts.
 pub fn report(app: &App, actor: &Actor) -> Result<Report> {
-    app.read(|connection| require_instance_admin(connection, actor))?;
+    app.platform_read(|connection| require_instance_admin(connection, actor))?;
     take(app)
 }
 
 /// The same for another process: the sizes as they are now, and the counts that the server last kept. Without
-/// any, nothing is counted in it. `sizing` sizes the tables again, which reads the whole file.
+/// any, nothing is counted in it. `sizing` sizes the tables again, which reads all files whole.
 pub fn kept(app: &App, actor: &Actor, sizing: bool) -> Result<Report> {
-    let now = report(app, actor)?;
-    let kept = app.read(last)?;
-    let mut report = match kept {
+    let mut now = report(app, actor)?;
+    let mut report = match app.platform_read(last)? {
         None => now,
         Some(mut report) => {
             for file in &mut report.files {
@@ -164,18 +172,47 @@ pub fn kept(app: &App, actor: &Actor, sizing: bool) -> Result<Report> {
                     file.facts = same.facts.clone();
                 }
             }
-            // What became slow is known of every statement, and only the first ones are kept.
-            let slower = report.warnings.into_iter();
-            let slower = slower.filter(|it| matches!(it, Warning::BecameSlow { .. }));
-            report.warnings = warnings(&report.files, slower.collect());
+            // The sizes are of now, for all files. What is slow is known of all only to who counts.
+            let counted = report.warnings.into_iter().filter(Warning::is_counted);
+            now.warnings.retain(|it| !it.is_counted());
+            now.warnings.extend(counted);
+            report.warnings = now.warnings;
+            report.warnings.sort_by_key(Warning::order);
             report
         }
     };
     if sizing {
-        report.tables = app.read(tables)?;
+        report.tables = tables(app, None)?.unwrap_or_default();
         report.tables_at = Some(Timestamp::now().0);
     }
     Ok(report)
+}
+
+impl Warning {
+    /// Known from what the server counts, and not from the files.
+    fn is_counted(&self) -> bool {
+        matches!(self, Self::BecameSlow { .. } | Self::WritersWait { .. })
+    }
+
+    /// The most urgent first.
+    fn order(&self) -> u8 {
+        match self {
+            Self::DiskFull { .. } | Self::DiskLow { .. } => 0,
+            Self::LogLarge { .. } | Self::WritersWait { .. } => 1,
+            Self::BecameSlow { .. } => 2,
+            Self::FreePages { .. } => 3,
+        }
+    }
+
+    /// The file that it is about, if it is about one.
+    pub fn file(&self) -> Option<&str> {
+        match self {
+            Self::DiskFull { .. } | Self::DiskLow { .. } | Self::BecameSlow { .. } => None,
+            Self::LogLarge { file, .. }
+            | Self::WritersWait { file, .. }
+            | Self::FreePages { file, .. } => Some(file),
+        }
+    }
 }
 
 fn last(connection: &Connection) -> Result<Option<Report>> {
@@ -185,33 +222,45 @@ fn last(connection: &Connection) -> Result<Option<Report>> {
     Ok(report.and_then(|report| serde_json::from_str(&report).ok()))
 }
 
+/// Every file that there should be, with the slug of its workspace.
+fn all_files(app: &App) -> Result<Vec<(String, Option<String>)>> {
+    let sql = "SELECT id, slug FROM workspaces WHERE state = 'active' ORDER BY id";
+    let workspaces = app.platform_read(|connection| {
+        query_all(connection, sql, [], |row| {
+            Ok((name_of(&row.get::<_, String>(0)?), row.get(1)?))
+        })
+    })?;
+    let platform = std::iter::once((FILE.to_owned(), None));
+    Ok(platform.chain(workspaces).collect())
+}
+
 fn take(app: &App) -> Result<Report> {
     let settings = app.watches().settings();
-    let path = &app.config().database;
-    let waiting = app.log_waiting();
-    let (facts, tables) = app.read(|connection| {
+    let (tables, growth) = app.platform_read(|connection| {
         let before = last(connection)?;
         let tables = before.map(|report| (report.tables, report.tables_at));
-        Ok((
-            facts(connection, path, FILE, waiting)?,
-            tables.unwrap_or_default(),
-        ))
+        Ok((tables.unwrap_or_default(), first_sizes(connection)?))
     })?;
-    let counted = app.watches().counted();
-    let mut statements = merged(&counted);
-    let mut files: Vec<File> = counted
-        .into_iter()
-        .map(|counted| file(counted, &facts))
-        .collect();
-    if files.is_empty() {
-        files.push(File {
-            name: FILE.into(),
-            facts: facts.clone(),
-            writer: Writer::default(),
-            reading: 0,
-            most_reading: 0,
-            statements_ns: 0,
-        });
+    let mut counted: HashMap<String, Counted> = HashMap::new();
+    for one in app.watches().counted() {
+        counted.insert(one.file.clone(), one);
+    }
+    let mut statements = merged(counted.values());
+    let folder = app.home().folder();
+    let disk_free = os::free_space(&folder).ok();
+    let mut files = Vec::new();
+    for (name, workspace) in all_files(app)? {
+        let mut facts = facts(&folder.join(&name), growth.get(&name));
+        facts.disk_free = disk_free;
+        if name == FILE {
+            facts.log_waiting_bytes = app.log_waiting().map(|pages| pages * facts.page_size);
+        }
+        let counted = counted.remove(&name);
+        files.push(file(name, workspace, facts, counted));
+    }
+    // Those that `watch` counts together, and any that is gone.
+    for (name, one) in counted {
+        files.push(file(name, None, Facts::default(), Some(one)));
     }
     let warnings = warnings(&files, slower(&statements));
     statements.sort_by_key(|statement| std::cmp::Reverse(statement.time.total_ns));
@@ -232,25 +281,34 @@ fn take(app: &App) -> Result<Report> {
     })
 }
 
-/// The name of the one file there is.
-pub const FILE: &str = "database";
+/// The name of the platform's file, here and in `watch`.
+pub const FILE: &str = "platform.db";
 
-fn file(counted: Counted, facts: &Facts) -> File {
-    let of = |statement: &Statement| statement.time.total_ns;
-    File {
-        name: counted.file,
-        facts: facts.clone(),
-        writer: counted.writer,
-        reading: counted.reading,
-        most_reading: counted.most_reading,
-        statements_ns: counted.statements.iter().map(of).sum(),
+/// That of a workspace's.
+pub fn name_of(workspace_id: &str) -> String {
+    format!("workspaces/{workspace_id}.db")
+}
+
+fn file(name: String, workspace: Option<String>, facts: Facts, counted: Option<Counted>) -> File {
+    let mut file = File {
+        name,
+        workspace,
+        facts,
+        ..File::default()
+    };
+    if let Some(counted) = counted {
+        file.writer = counted.writer;
+        file.reading = counted.reading;
+        file.most_reading = counted.most_reading;
+        file.statements_ns = counted.statements.iter().map(|it| it.time.total_ns).sum();
     }
+    file
 }
 
 /// Each statement once, whichever files it ran on.
-fn merged(counted: &[Counted]) -> Vec<Statement> {
+fn merged<'c>(counted: impl Iterator<Item = &'c Counted>) -> Vec<Statement> {
     let mut all: HashMap<&str, Statement> = HashMap::new();
-    for statement in counted.iter().flat_map(|file| &file.statements) {
+    for statement in counted.flat_map(|file| &file.statements) {
         match all.get_mut(statement.sql.as_str()) {
             Some(known) => known.merge(statement),
             None => {
@@ -261,20 +319,19 @@ fn merged(counted: &[Counted]) -> Vec<Statement> {
     all.into_values().collect()
 }
 
-/// Those that took the most time, with the others added up as one.
+/// The platform's, then those that took the most time, with the others added up as one.
 fn worst(mut files: Vec<File>) -> Vec<File> {
-    files.sort_by_key(|file| std::cmp::Reverse(file.statements_ns));
+    files.sort_by_key(|file| {
+        let of_all = file.name == FILE;
+        std::cmp::Reverse((of_all, file.statements_ns, file.facts.bytes))
+    });
     if files.len() <= FILES {
         return files;
     }
     let others = files.split_off(FILES - 1);
     let mut rest = File {
         name: format!("{} others", others.len()),
-        facts: Facts::default(),
-        writer: Writer::default(),
-        reading: 0,
-        most_reading: 0,
-        statements_ns: 0,
+        ..File::default()
     };
     for file in others {
         rest.facts.bytes += file.facts.bytes;
@@ -291,28 +348,36 @@ fn worst(mut files: Vec<File>) -> Vec<File> {
     files
 }
 
-fn facts(connection: &Connection, path: &Path, name: &str, waiting: Option<u64>) -> Result<Facts> {
-    let number = |pragma: &str| -> Result<u64> {
-        let value: i64 = connection.pragma_query_value(None, pragma, |row| row.get(0))?;
-        Ok(value.unsigned_abs())
-    };
-    let page = number("page_size")?;
+/// From the file's name and its first bytes: https://sqlite.org/fileformat2.html#the_database_header
+fn facts(path: &Path, before: Option<&(i64, i64)>) -> Facts {
     let mut log = path.as_os_str().to_owned();
     log.push("-wal");
     let log = Path::new(&log);
-    let folder = path
-        .parent()
-        .filter(|folder| !folder.as_os_str().is_empty());
-    let bytes = number("page_count")? * page;
-    Ok(Facts {
+    let size = |path: &Path| std::fs::metadata(path).map_or(0, |about| about.len());
+    let mut header = [0; 40];
+    let read = std::fs::File::open(path).and_then(|mut file| file.read_exact(&mut header));
+    let (mut page, mut free) = (0, 0);
+    if read.is_ok() {
+        // 1 stands for 65536, which does not fit.
+        page = match u16::from_be_bytes([header[16], header[17]]) {
+            1 => 65_536,
+            size => u64::from(size),
+        };
+        free = u64::from(u32::from_be_bytes([
+            header[36], header[37], header[38], header[39],
+        ]));
+    }
+    let bytes = size(path);
+    Facts {
         bytes,
-        free_bytes: number("freelist_count")? * page,
-        log_bytes: std::fs::metadata(log).map_or(0, |log| log.len()),
+        free_bytes: free * page,
+        log_bytes: size(log),
         log_restarts: restarts(log),
-        log_waiting_bytes: waiting.map(|pages| pages * page),
-        disk_free: os::free_space(folder.unwrap_or(Path::new("."))).ok(),
-        a_day: growth(connection, name, bytes)?,
-    })
+        log_waiting_bytes: None,
+        disk_free: None,
+        a_day: before.map(|(day, before)| (bytes as i64 - before) / (today() - day)),
+        page_size: page,
+    }
 }
 
 /// The log's header counts its restarts: https://sqlite.org/fileformat2.html#walformat
@@ -325,18 +390,18 @@ fn restarts(log: &Path) -> Option<u32> {
     Some(u32::from_be_bytes(header[12..].try_into().ok()?))
 }
 
-/// Bytes a day, over the days that are known. None: they are too few.
-fn growth(connection: &Connection, file: &str, bytes: u64) -> Result<Option<i64>> {
+/// The first day that is known of each file, and its size then. Not of those that are known for too few days.
+fn first_sizes(connection: &Connection) -> Result<HashMap<String, (i64, i64)>> {
     let today = today();
-    let first: Option<(i64, i64)> = connection
-        .query_row(
-            "SELECT day, bytes FROM database_sizes WHERE file = ?1 AND day >= ?2 ORDER BY day LIMIT 1",
-            (file, today - GROWTH_DAYS),
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?;
-    let known = first.filter(|(day, _)| today - day >= GROWTH_KNOWN);
-    Ok(known.map(|(day, before)| (bytes as i64 - before) / (today - day)))
+    // SQLite gives `bytes` of the row that has the least day.
+    let sql = "SELECT file, min(day), bytes FROM database_sizes WHERE day >= ?1 GROUP BY file";
+    let rows = query_all(connection, sql, [today - GROWTH_DAYS], |row| {
+        Ok((row.get(0)?, (row.get(1)?, row.get(2)?)))
+    })?;
+    let known = rows
+        .into_iter()
+        .filter(|(_, (day, _)): &(_, (i64, i64))| today - day >= GROWTH_KNOWN);
+    Ok(known.collect())
 }
 
 fn today() -> i64 {
@@ -346,15 +411,19 @@ fn today() -> i64 {
 /// What somebody should do something about, the most urgent first. docs/operations.md says what.
 fn warnings(files: &[File], slower: Vec<Warning>) -> Vec<Warning> {
     let mut found = Vec::new();
-    for File { name, facts, .. } in files {
-        let days = facts.disk_free.zip(facts.a_day.filter(|more| *more > 0));
-        let days = days.map(|(free, more)| free as i64 / more);
-        if let (Some(days @ ..=DAYS_TO_ACT), Some(free)) = (days, facts.disk_free) {
-            let file = name.clone();
-            found.push(Warning::DiskFull { file, days, free });
-        } else if let Some(free @ ..DISK_LOW) = facts.disk_free {
-            let file = name.clone();
-            found.push(Warning::DiskLow { file, free });
+    // They share a disk, and fill it together. The one that grows the most is the first to look at.
+    let grows = |file: &File| file.facts.a_day.unwrap_or(0);
+    if let Some(most) = files.iter().max_by_key(|file| grows(file)) {
+        let (file, free) = (most.name.clone(), most.facts.disk_free);
+        let more: i64 = files.iter().map(grows).sum();
+        let free = free.or_else(|| files.iter().find_map(|file| file.facts.disk_free));
+        let days = free.filter(|_| more > 0).map(|free| free as i64 / more);
+        match (days, free) {
+            (Some(days @ ..=DAYS_TO_ACT), Some(free)) => {
+                found.push(Warning::DiskFull { file, days, free });
+            }
+            (_, Some(free @ ..DISK_LOW)) => found.push(Warning::DiskLow { file, free }),
+            _ => {}
         }
     }
     for File {
@@ -412,18 +481,21 @@ pub fn keep(app: &App) -> Result<()> {
     let report = take(app)?;
     let json = serde_json::to_string(&report).map_err(Error::internal)?;
     let today = today();
-    app.write(|tx| {
-        tx.execute(
-            "INSERT INTO database_status (id, report) VALUES (1, ?1)
-             ON CONFLICT DO UPDATE SET report = excluded.report",
-            [&json],
+    let folder = app.home().folder();
+    let names = all_files(app)?;
+    let sizes = names.iter().filter_map(|(name, _)| {
+        let about = std::fs::metadata(folder.join(name)).ok()?;
+        Some((name, about.len() as i64))
+    });
+    let sizes: Vec<_> = sizes.collect();
+    app.platform_write(|tx| {
+        tx.execute(KEEP, [&json])?;
+        let mut keep = tx.prepare_cached(
+            "INSERT INTO database_sizes (file, day, bytes) VALUES (?1, ?2, ?3)
+             ON CONFLICT DO UPDATE SET bytes = excluded.bytes WHERE bytes <> excluded.bytes",
         )?;
-        for file in &report.files {
-            tx.execute(
-                "INSERT INTO database_sizes (file, day, bytes) VALUES (?1, ?2, ?3)
-                 ON CONFLICT DO UPDATE SET bytes = excluded.bytes",
-                (&file.name, today, file.facts.bytes as i64),
-            )?;
+        for (name, bytes) in &sizes {
+            keep.execute((name, today, bytes))?;
         }
         tx.execute(
             "DELETE FROM database_sizes WHERE day < ?1",
@@ -433,38 +505,72 @@ pub fn keep(app: &App) -> Result<()> {
     })
 }
 
-/// Sizes the tables and indexes, which reads the whole file: the server does it once a day.
+const KEEP: &str = "INSERT INTO database_status (id, report) VALUES (1, ?1)
+    ON CONFLICT DO UPDATE SET report = excluded.report";
+
+/// Deletes what is kept of a workspace's file. For whoever deletes one: call it in the same transaction.
+pub fn forget(app: &App, tx: &PlatformTx, workspace_id: &str) -> Result<()> {
+    let name = name_of(workspace_id);
+    tx.execute("DELETE FROM database_sizes WHERE file = ?1", [&name])?;
+    app.watches().forget(&name);
+    Ok(())
+}
+
+/// Sizes the tables and indexes, which reads all files whole: the server does it once a day.
 pub fn size_tables(app: &App) -> Result<()> {
-    let tables = app.read(|connection| {
-        let pages: i64 = connection.pragma_query_value(None, "page_count", |row| row.get(0))?;
-        let page: i64 = connection.pragma_query_value(None, "page_size", |row| row.get(0))?;
-        if (pages * page).unsigned_abs() > SIZED_UP_TO {
-            return Ok(None);
-        }
-        tables(connection).map(Some)
-    })?;
-    let Some(tables) = tables else {
+    let Some(tables) = tables(app, Some(SIZED_UP_TO))? else {
         return Ok(());
     };
     let mut report = take(app)?;
     (report.tables, report.tables_at) = (tables, Some(Timestamp::now().0));
     let json = serde_json::to_string(&report).map_err(Error::internal)?;
-    app.write(|tx| {
-        let sql = "INSERT INTO database_status (id, report) VALUES (1, ?1)
-                   ON CONFLICT DO UPDATE SET report = excluded.report";
-        tx.execute(sql, [&json])?;
+    app.platform_write(|tx| {
+        tx.execute(KEEP, [&json])?;
         Ok(())
     })
 }
 
-/// The largest, by the pages that they have. Reads the whole file.
-fn tables(connection: &Connection) -> Result<Vec<Table>> {
+/// The largest, by the pages that they have, added up over all files. One file after the other, each read whole. None
+/// if they are larger than `up_to`, all together. One that does not open is left out.
+fn tables(app: &App, up_to: Option<u64>) -> Result<Option<Vec<Table>>> {
+    let folder = app.home().folder();
+    let sizes = all_files(app)?
+        .into_iter()
+        .map(|(name, _)| std::fs::metadata(folder.join(name)).map_or(0, |about| about.len()));
+    if up_to.is_some_and(|most| sizes.sum::<u64>() > most) {
+        return Ok(None);
+    }
+    let mut all: HashMap<(String, Option<String>), u64> = HashMap::new();
+    let mut add = |tables: Vec<Table>| {
+        for table in tables {
+            *all.entry((table.name, table.index_of)).or_default() += table.bytes;
+        }
+    };
+    add(app.platform_read(tables_of)?);
+    for workspace in upkeep::active(app)? {
+        match app.upkeep_read(&workspace, tables_of) {
+            Ok(tables) => add(tables),
+            Err(error) => tracing::debug!("workspace {workspace} is not sized: {error}"),
+        }
+    }
+    let table = |((name, index_of), bytes)| Table {
+        name,
+        index_of,
+        bytes,
+    };
+    let mut all: Vec<Table> = all.into_iter().map(table).collect();
+    all.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.name.cmp(&b.name)));
+    all.truncate(LARGEST);
+    Ok(Some(all))
+}
+
+fn tables_of(connection: &Connection) -> Result<Vec<Table>> {
     query_all(
         connection,
-        "SELECT s.name, iif(m.type = 'index', m.tbl_name, NULL), sum(s.pgsize)
+        "SELECT s.name, iif(m.type = 'index', m.tbl_name, NULL), s.pgsize
          FROM dbstat s LEFT JOIN sqlite_schema m ON m.name = s.name
-         WHERE s.aggregate = 1 GROUP BY s.name ORDER BY 3 DESC, 1 LIMIT ?1",
-        [LARGEST as i64],
+         WHERE s.aggregate = 1",
+        [],
         |row| {
             Ok(Table {
                 name: row.get(0)?,

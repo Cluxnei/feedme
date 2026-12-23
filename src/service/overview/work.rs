@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, HashMap};
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::json;
 
-use super::super::{query_all, upkeep};
 use super::super::usage::hour_now;
+use super::super::{query_all, upkeep};
 use super::counting::{OTHER, ROWS_WITH_CLIENT, Times, UNDER};
 use super::{AGENT_DAYS_KEPT, DAYS_KEPT, HOURS_KEPT_FOR_DAYS};
 use crate::db::PlatformTx;

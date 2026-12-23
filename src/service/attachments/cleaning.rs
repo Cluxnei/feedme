@@ -294,7 +294,7 @@ fn copy_of(
                 && let Ok(bytes) = from.get(&key(workspace, &id), None)
             {
                 let examined = checking::look_again(&name, &kind, shown, &bytes);
-                checking::keep(app, workspace, &id, &examined)?;
+                app.upkeep_write(workspace, |tx| checking::keep(tx, &id, &examined))?;
             }
             let mut keys = vec![(key(workspace, &id), sha256)];
             keys.extend(small.then(|| (thumbnail_key(workspace, &id), None)));

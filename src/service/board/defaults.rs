@@ -18,7 +18,11 @@ const NAMES: [(&str, &str, [&str; 3]); 19] = [
     ("tr", "Pano", ["Yapılacak", "Devam ediyor", "Tamamlandı"]),
     ("ru", "Доска", ["К выполнению", "В работе", "Готово"]),
     ("uk", "Дошка", ["До виконання", "У роботі", "Готово"]),
-    ("id", "Papan", ["Akan dikerjakan", "Sedang dikerjakan", "Selesai"]),
+    (
+        "id",
+        "Papan",
+        ["Akan dikerjakan", "Sedang dikerjakan", "Selesai"],
+    ),
     ("vi", "Bảng", ["Cần làm", "Đang làm", "Đã xong"]),
     ("hi", "बोर्ड", ["करना है", "जारी", "पूरा"]),
     ("ar", "اللوحة", ["للتنفيذ", "قيد التنفيذ", "منجزة"]),

@@ -23,7 +23,7 @@ pub use report::{
 pub use work::{BATCH, tally, tidy, today};
 
 use crate::Result;
-use crate::db::PlatformTx;
+use rusqlite::Connection;
 
 /// How long what has an agent's id is kept, as in `usage`.
 pub const AGENT_DAYS_KEPT: i64 = super::usage::DAYS_KEPT;
@@ -41,7 +41,7 @@ pub enum Whose<'a> {
 
 /// Deletes whatever here has the id of a workspace, its agents' included, or of an agent. For whoever
 /// deletes one: call it in the same transaction. What is left names nobody.
-pub fn forget(tx: &PlatformTx, whose: Whose) -> Result<()> {
+pub fn forget(tx: &Connection, whose: Whose) -> Result<()> {
     let (column, id, tables): (_, _, &[&str]) = match whose {
         Whose::Agent(id) => ("agent_id", id, &OF_AGENTS),
         Whose::Workspace(id) => ("workspace_id", id, &OF_WORKSPACES),

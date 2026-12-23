@@ -275,7 +275,13 @@ pub fn report(app: &App, actor: &Actor, days: i64, max_files: u64) -> Result<Rep
     // Out of the workspaces' files, so before the rest is read.
     let to_count = far_behind(app)?;
     app.platform_read(|connection| {
-        build(connection, &period, app.counting().is_on(), max_files, to_count)
+        build(
+            connection,
+            &period,
+            app.counting().is_on(),
+            max_files,
+            to_count,
+        )
     })
 }
 

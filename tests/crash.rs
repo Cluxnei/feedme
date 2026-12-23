@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 use common::{World, databases, serve_file};
 use feedme::service::Role;
 use feedme::service::board::mentions;
-use feedme::service::search;
 use feedme::{App, Config};
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
@@ -412,7 +411,6 @@ fn kill_an_upgrade_of(release: &Path) {
     let finish = |file: &Path| {
         let app = App::open(Config::new(file)).unwrap();
         mentions::catch_up(&app).unwrap();
-        search::catch_up(&app).unwrap();
     };
 
     let whole = place("whole");
@@ -431,8 +429,15 @@ fn kill_an_upgrade_of(release: &Path) {
     let empty = |lines: &[&String]| lines.iter().all(|line| line.ends_with(" 0 rows"));
     let mentions_pending = rows_of("card_mentions_pending");
     assert!(!mentions_pending.is_empty() && empty(&mentions_pending));
-    // PORT: 2.x has no `search_pending`, since the conversion indexes every text itself. None may be left if it does.
-    assert!(empty(&rows_of("search_pending")));
+    // Every text is indexed, in the index of 2.x.
+    for file in common::databases(&whole).iter().skip(1) {
+        let apart = "SELECT count(*) FROM search_entries WHERE id NOT IN (SELECT id FROM search_words_docsize)";
+        let apart: i64 = Connection::open(file)
+            .unwrap()
+            .query_row(apart, [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(apart, 0);
+    }
 
     // At a different moment of the start each time, from before the first migration to after the last.
     const MOMENTS: u32 = 12;

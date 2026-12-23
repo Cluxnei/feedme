@@ -47,23 +47,22 @@ pub struct Move {
 
 /// How many pages the tree has, and the first of those at its top, for who does not need it whole.
 pub fn top(app: &App, actor: &Actor, slug: &str, limit: usize) -> Result<(i64, Vec<PageRef>)> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
         let count = connection.query_row(
             "SELECT count(*) FROM pages
-             WHERE workspace_id = ?1 AND place = 'wiki' AND archived_at IS NULL",
-            [&access.workspace.id],
+             WHERE project_id = ?1 AND place = 'wiki' AND archived_at IS NULL",
+            [access.project_id()],
             |row| row.get(0),
         )?;
         let top = query_all(
             connection,
             "SELECT p.id, p.slug, v.title, 0 FROM (
                  SELECT id, slug, version, position FROM pages
-                 WHERE workspace_id = ?1 AND +parent_id IS NULL AND place = 'wiki' AND archived_at IS NULL
+                 WHERE project_id = ?1 AND +parent_id IS NULL AND place = 'wiki' AND archived_at IS NULL
                  ORDER BY position, id LIMIT ?2) p
              JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
              ORDER BY p.position, p.id",
-            (&access.workspace.id, limit as i64),
+            (access.project_id(), limit as i64),
             ref_from_row,
         )?;
         Ok((count, top))

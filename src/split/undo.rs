@@ -18,7 +18,8 @@ use std::path::Path;
 use rusqlite::Connection;
 
 use super::tables::{
-    self, Columns, Index, MOVED, Moved, NEW_IN_PLATFORM, NEW_IN_WORKSPACE, Tallies, To, in_workspace,
+    self, Columns, Index, MOVED, Moved, NEW_IN_PLATFORM, NEW_IN_WORKSPACE, Tallies, To,
+    in_workspace,
 };
 use super::{Origin, Report, Steps, attach, close, hold, hurry, is_database, reopen, wrong};
 use crate::db::{FIRST, Home, PLATFORM, WORKSPACE, create, sync};
@@ -211,7 +212,10 @@ fn build(
         check_known(&file, &columns, false)?;
         tables::check_sound(&file, &format!("the workspace {id}"), Index::None)?;
         tables::tally_workspace(&mut before, &file, id, &columns, false)?;
-        uncounted.insert(id.clone(), events_after(&file, "project_id", id, read_to(platform, id)?)?);
+        uncounted.insert(
+            id.clone(),
+            events_after(&file, "project_id", id, read_to(platform, id)?)?,
+        );
         size += super::size_of(&path);
     }
     let free = os::free_space(&home.folder()).map_err(Error::internal)?;

@@ -204,12 +204,11 @@ pub fn list_joined(
     filter: &Filter,
     page: &PageRequest,
 ) -> Result<Page<Event>> {
-    app.read(|connection| {
-        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+    app.read(actor, slug, Role::Viewer, |connection, access| {
         let after = page.after::<i64>()?;
         let mut statement = connection.prepare_cached(&narrowed(filter, after.is_some()))?;
         let mut rows = statement.query((
-            &access.workspace.id,
+            access.project_id(),
             after,
             &filter.actor,
             &filter.subject_type,
