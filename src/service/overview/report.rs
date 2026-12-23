@@ -138,7 +138,8 @@ pub struct Refused {
     pub reason: String,
     pub calls: Number,
     /// How many agents it happened to, in the last 30 days of the period.
-    pub agents: i64,
+    /// None if it is not known, as of a token that was not accepted.
+    pub agents: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -154,7 +155,8 @@ pub struct ClientRow {
     pub client: String,
     pub version: String,
     pub calls: i64,
-    pub agents: i64,
+    /// None if it is not known whose they are, as of calls that do not say from what client.
+    pub agents: Option<i64>,
 }
 
 /// An agent whose command line is older than the server.
@@ -206,6 +208,21 @@ pub struct Report {
     pub server_version: &'static str,
     pub old_command_lines: Vec<Old>,
     pub work: Vec<WorkRow>,
+}
+
+impl Report {
+    /// What takes longest, however seldom it is used: by what 95 of 100 calls took less than, then by half.
+    pub fn slowest(&self) -> Vec<&OperationRow> {
+        const MOST: usize = 10;
+        let mut rows: Vec<&OperationRow> = self.operations.iter().collect();
+        let time = |under: Option<u64>| under.unwrap_or(u64::MAX);
+        rows.sort_by_key(|row| {
+            let times = (time(row.most_under), time(row.half_under), row.calls.now);
+            std::cmp::Reverse(times)
+        });
+        rows.truncate(MOST);
+        rows
+    }
 }
 
 struct Period {
@@ -413,10 +430,15 @@ fn refusals(c: &Connection, period: &Period, comparable: bool) -> Result<Vec<Ref
                 operation: row.get(1)?,
                 reason: row.get(2)?,
                 calls: Period::number(row.get(3)?, row.get(4)?, comparable),
-                agents: row.get(5)?,
+                agents: known(row.get(5)?),
             })
         },
     )
+}
+
+/// There were calls, so none means that nobody knows, not that it was no one.
+fn known(agents: i64) -> Option<i64> {
+    (agents > 0).then_some(agents)
 }
 
 fn is_ours(reason: &str) -> bool {
@@ -542,7 +564,7 @@ fn clients(c: &Connection, period: &Period) -> Result<Vec<ClientRow>> {
                 client: row.get(1)?,
                 version: row.get(2)?,
                 calls: row.get(3)?,
-                agents: row.get(4)?,
+                agents: known(row.get(4)?),
             })
         },
     )

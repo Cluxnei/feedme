@@ -43,7 +43,7 @@ against the same time before.
 
 **All of it stays in the instance's own database. feedme sends nothing about its use to its makers or to anybody
 else**: there is no telemetry and no check for updates. `--overview false` ([configuration](configuration.md)) stops the
-counting.
+counting. `admin overview` says so too if it has the same `FEEDME_OVERVIEW` as the server, as it does in the container.
 
 | What is counted | Kept |
 |---|---|

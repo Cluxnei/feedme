@@ -128,6 +128,10 @@ fn count(lang: Language, number: Number) -> Cell {
     }
 }
 
+fn agents(lang: Language, known: Option<i64>) -> Cell {
+    Cell::words(known.map_or("—".into(), |agents| grouped(lang, agents)))
+}
+
 fn surface(name: &str) -> &'static str {
     match name {
         "mcp" => "MCP",
@@ -472,12 +476,43 @@ fn tools(lang: Language, report: &Report) -> Html {
                         (table(rest))
                     }
                 }
-                (refusals(lang, report))
+                (slowest(lang, report))
+            (refusals(lang, report))
                 (clients(lang, report))
                 (unused(lang, report))
             }
         },
     )
+}
+
+fn slowest(lang: Language, report: &Report) -> Html {
+    let title = lang.pick("The slowest", "Os mais lentos");
+    let heads = [
+        lang.pick("What", "O quê"),
+        lang.pick("95 in 100 took", "95 de 100 levaram"),
+        lang.pick("Half took", "Metade levou"),
+        lang.pick("Calls", "Chamadas"),
+    ];
+    let rows: Vec<_> = report
+        .slowest()
+        .into_iter()
+        .map(|row| {
+            let cells = vec![
+                milliseconds(lang, row.most_under),
+                milliseconds(lang, row.half_under),
+                Cell::words(grouped(lang, row.calls.now)),
+            ];
+            (operation(&row.surface, &row.operation), cells)
+        })
+        .collect();
+    html! {
+        h3 { (title) }
+        p.hint { (lang.pick(
+            "However seldom they are used. Of a stream, only the time until it opens.",
+            "Por menos que sejam usados. De um stream, só o tempo até abrir.",
+        )) }
+        (numbers_table(lang, title, &heads, &rows))
+    }
 }
 
 fn refusals(lang: Language, report: &Report) -> Html {
@@ -496,7 +531,7 @@ fn refusals(lang: Language, report: &Report) -> Html {
             let cells = vec![
                 Cell::words(row.reason.as_str()),
                 count(lang, row.calls),
-                Cell::words(grouped(lang, row.agents)),
+                agents(lang, row.agents),
             ];
             (operation(&row.surface, &row.operation), cells)
         })
@@ -533,8 +568,8 @@ fn clients(lang: Language, report: &Report) -> Html {
                 tag: Some(surface(&row.surface)),
                 name,
             };
-            let counts = [row.calls, row.agents];
-            (about, counts.map(|n| Cell::words(grouped(lang, n))).into())
+            let calls = Cell::words(grouped(lang, row.calls));
+            (about, vec![calls, agents(lang, row.agents)])
         })
         .collect();
     let version = report.server_version;

@@ -185,7 +185,7 @@ async fn calls_are_counted_with_how_they_ended_and_who_made_them() {
     assert!(get.largest.unwrap() > 50 && get.largest.unwrap() < answer.len() as i64);
     let reasons: Vec<_> = r.refusals.iter().map(|row| row.reason.as_str()).collect();
     assert_eq!(reasons, ["bad_request", "not_found:card"]);
-    assert_eq!(r.refusals[0].agents, 1);
+    assert_eq!(r.refusals[0].agents, Some(1));
     let [client] = &r.clients[..] else {
         panic!("{:?}", r.clients)
     };
@@ -193,7 +193,7 @@ async fn calls_are_counted_with_how_they_ended_and_who_made_them() {
         (client.client.as_str(), client.version.as_str()),
         ("claude-code", "2.1.0")
     );
-    assert_eq!((client.calls, client.agents), (6, 1));
+    assert_eq!((client.calls, client.agents), (6, Some(1)));
 
     let [casa] = &r.work[..] else {
         panic!("{:?}", r.work)
@@ -266,6 +266,14 @@ async fn a_command_counts_once_and_an_old_one_by_its_route() {
         !clients.iter().any(|(name, _)| name.contains("curl")),
         "{clients:?}"
     );
+    // Nobody knows whose these are, which is not that they are no one's.
+    let silent = r.clients.iter().find(|c| c.client.is_empty()).unwrap();
+    assert_eq!((silent.calls, silent.agents), (2, None));
+    let refused = r
+        .refusals
+        .iter()
+        .find(|row| row.reason == "unauthenticated");
+    assert_eq!(refused.unwrap().agents, None);
     let [old] = &r.old_command_lines[..] else {
         panic!("{:?}", r.old_command_lines)
     };
@@ -494,6 +502,54 @@ async fn what_is_turned_off_counts_nothing() {
     // The brake goes on, and so do its counts.
     usage::flush(&w.app).unwrap();
     assert!(w.count("SELECT count(*) FROM usage") > 0);
+}
+
+#[test]
+fn what_is_slow_is_listed_however_seldom_it_is_used() {
+    let w = World::new();
+    // Thirty busy and quick ones, and one that was called once and took seconds.
+    w.raw()
+        .execute_batch(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 30)
+             INSERT INTO overview_calls
+             SELECT unixepoch() / 3600, 'mcp', 'quick ' || i, '', '', 'done', '', 100, 0, 0 FROM n;
+             INSERT INTO overview_calls VALUES
+                 (unixepoch() / 3600, 'mcp', 'slow', '', '', 'done', '', 1, 0, 0);
+             INSERT INTO overview_times
+             SELECT hour, surface, operation, iif(operation = 'slow', 0, 100),
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, iif(operation = 'slow', 1, 0), 0 FROM overview_calls;",
+        )
+        .unwrap();
+    let r = overview::report(&w.app, &w.root, 7, ROOM).unwrap();
+    assert_eq!(r.operations.last().unwrap().operation, "slow");
+    let slowest = r.slowest();
+    assert_eq!(slowest[0].operation, "slow");
+    assert_eq!((slowest[0].most_under, slowest.len()), (Some(5000), 10));
+}
+
+/// Another process than the server, which only knows what it is told.
+#[test]
+fn the_command_says_whether_the_server_counts() {
+    let w = World::new();
+    let run = |counting: Option<&str>, json: bool| {
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_feedme"));
+        command
+            .args(["admin", "--db"])
+            .arg(w.dir.path().join("test.db"));
+        command.arg("overview").env_remove("FEEDME_OVERVIEW");
+        command.args(json.then_some("--json"));
+        command.envs(counting.map(|counting| ("FEEDME_OVERVIEW", counting)));
+        let output = command.output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let off = "counts nothing any more";
+    assert!(run(Some("false"), false).contains(off));
+    assert!(!run(None, false).contains(off));
+    for (counting, is) in [(Some("false"), false), (Some("true"), true), (None, true)] {
+        let report: Value = serde_json::from_str(&run(counting, true)).unwrap();
+        assert_eq!(report["counting"], is);
+    }
 }
 
 #[tokio::test]

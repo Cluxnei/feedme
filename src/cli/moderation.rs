@@ -1,6 +1,7 @@
 //! `feedme admin suspend`, `ban`, `reinstate` and what there is to read about them.
 
 use clap::Subcommand;
+use clap::builder::BoolishValueParser;
 
 use crate::page::PageRequest;
 use crate::service::audit::{self, Entry, Via};
@@ -101,6 +102,10 @@ pub enum Command {
             default_value_t = 1024
         )]
         max_files_total_mb: u64,
+        /// Whether the server counts, as `serve` has it: the database does not say
+        #[arg(long, env = "FEEDME_OVERVIEW", value_name = "BOOL", default_value_t = true,
+              action = clap::ArgAction::Set, value_parser = BoolishValueParser::new())]
+        overview: bool,
     },
     /// List what people and agents reported and waits, the oldest first
     Reports {
@@ -256,9 +261,12 @@ pub fn run(app: &App, command: Command) -> Result<()> {
             since,
             json,
             max_files_total_mb,
+            overview: counting,
         } => {
             let room = max_files_total_mb.saturating_mul(1024 * 1024);
-            let report = overview::report(app, &Actor::System, since, room)?;
+            let mut report = overview::report(app, &Actor::System, since, room)?;
+            // This process counts nothing: what matters is whether the server does.
+            report.counting = counting;
             if json {
                 let report =
                     serde_json::to_string_pretty(&report).map_err(crate::Error::internal)?;

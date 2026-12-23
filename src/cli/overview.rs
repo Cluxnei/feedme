@@ -23,6 +23,10 @@ fn number(number: Number) -> String {
     }
 }
 
+fn agents(known: Option<i64>) -> String {
+    known.map_or("-".into(), |agents| agents.to_string())
+}
+
 fn milliseconds(under: Option<u64>) -> String {
     under.map_or(">5000 ms".into(), |under| format!("<{under} ms"))
 }
@@ -47,6 +51,12 @@ fn table(out: &mut String, heads: &[&str], rows: &[Vec<String>]) -> std::fmt::Re
 fn write(out: &mut String, report: &Report) -> std::fmt::Result {
     let (from, to) = (report.from.rfc3339(), report.to.rfc3339());
     writeln!(out, "{} days, from {from} to {to}", report.days)?;
+    if !report.counting {
+        writeln!(
+            out,
+            "this instance counts nothing any more (FEEDME_OVERVIEW): what was counted is deleted as it gets old"
+        )?;
+    }
     match report.calls_since {
         Some(since) => writeln!(out, "calls are counted since {}", since.rfc3339())?,
         None => writeln!(out, "no call was counted yet")?,
@@ -174,6 +184,21 @@ fn write(out: &mut String, report: &Report) -> std::fmt::Result {
         &rows,
     )?;
 
+    writeln!(out, "\nthe slowest, however seldom used:")?;
+    let rows: Vec<_> = report
+        .slowest()
+        .into_iter()
+        .map(|row| {
+            vec![
+                format!("{} {}", row.surface, row.operation),
+                milliseconds(row.most_under),
+                milliseconds(row.half_under),
+                row.calls.now.to_string(),
+            ]
+        })
+        .collect();
+    table(out, &["", "95%", "half", "calls"], &rows)?;
+
     writeln!(out, "\nrefusals and failures met most:")?;
     let rows: Vec<_> = report
         .refusals
@@ -183,7 +208,7 @@ fn write(out: &mut String, report: &Report) -> std::fmt::Result {
                 format!("{} {}", row.surface, row.operation),
                 row.reason.clone(),
                 number(row.calls),
-                row.agents.to_string(),
+                agents(row.agents),
             ]
         })
         .collect();
@@ -212,7 +237,7 @@ fn write(out: &mut String, report: &Report) -> std::fmt::Result {
             vec![
                 format!("{} {name} {}", row.surface, row.version),
                 row.calls.to_string(),
-                row.agents.to_string(),
+                agents(row.agents),
             ]
         })
         .collect();
