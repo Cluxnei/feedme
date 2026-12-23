@@ -19,7 +19,8 @@ use crate::{Error, Result, os};
 pub struct Limits {
     /// The most files open at once. In use, one takes some 0.6 MB and 5 to 9 descriptors.
     pub open: usize,
-    /// The most threads at work in one of them, or waiting to be.
+    /// The most threads at work in one of them, or waiting to be. All requests share 512: this leaves room for the others,
+    /// and for who logs in, when several files are stuck.
     pub inside: usize,
     /// How long somebody waits for a file to be closed, when `open` are in use.
     pub patience: Duration,
@@ -31,7 +32,7 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             open: 64,
-            inside: 64,
+            inside: 32,
             patience: Duration::from_secs(2),
             idle: Duration::from_secs(5 * 60),
         }
@@ -124,8 +125,11 @@ impl Workspaces {
         self
     }
 
-    pub fn path(&self, id: &str) -> PathBuf {
-        self.folder.join(format!("{id}.db"))
+    /// Refuses an id that is none.
+    pub fn path(&self, id: &str) -> Result<PathBuf> {
+        let name = super::name_of_workspace(id)?;
+        let name = Path::new(&name).file_name().expect("a file");
+        Ok(self.folder.join(name))
     }
 
     /// How many files are open now.
@@ -259,7 +263,7 @@ impl Workspaces {
 
     /// Opens a file, and brings it to this version's schema.
     fn open(&self, id: &str) -> Result<Db> {
-        let path = self.path(id);
+        let path = self.path(id)?;
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
         let mut connection = Connection::open_with_flags(&path, flags)?;
         configure(&connection)?;
@@ -282,7 +286,7 @@ impl Workspaces {
         id: &str,
         fill: impl FnOnce(&Transaction) -> Result<()>,
     ) -> Result<()> {
-        let path = self.path(id);
+        let path = self.path(id)?;
         os::private_directory(&self.folder).map_err(Error::internal)?;
         if path.exists() {
             return Ok(());
@@ -351,9 +355,9 @@ impl Workspaces {
 
     /// Without opening the file. Another process that writes to it shows too, `feedme admin` say.
     pub fn stamp(&self, id: &str) -> Stamp {
-        let path = self.path(id);
+        let path = self.path(id).ok();
         let of = |suffix: &str| {
-            let mut name = path.as_os_str().to_owned();
+            let mut name = path.as_ref()?.as_os_str().to_owned();
             name.push(suffix);
             let about = std::fs::metadata(name).ok()?;
             // SQLite makes an empty -wal to read, too.
@@ -440,6 +444,12 @@ mod tests {
 
     use super::*;
 
+    const A: &str = "01970000-0000-7000-8000-00000000000a";
+    const B: &str = "01970000-0000-7000-8000-00000000000b";
+    const C: &str = "01970000-0000-7000-8000-00000000000c";
+    const D: &str = "01970000-0000-7000-8000-00000000000d";
+    const E: &str = "01970000-0000-7000-8000-00000000000e";
+
     fn few(folder: &Path, open: usize) -> Workspaces {
         let limits = Limits {
             open,
@@ -448,7 +458,7 @@ mod tests {
             idle: Duration::ZERO,
         };
         let all = Workspaces::new(folder.join("workspaces"), folder.join("undo/1"), limits);
-        for id in ["a", "b", "c"] {
+        for id in [A, B, C] {
             all.create(id, |_| Ok(())).unwrap();
         }
         all
@@ -464,15 +474,15 @@ mod tests {
     fn no_more_files_are_open_than_the_limit_and_the_oldest_makes_room() {
         let folder = tempfile::tempdir().unwrap();
         let all = few(folder.path(), 2);
-        for id in ["a", "b", "a", "c"] {
+        for id in [A, B, A, C] {
             touch(&all, id).unwrap();
             assert!(all.open_now() <= 2);
         }
         let open: Vec<String> = lock(&all.open).keys().cloned().collect();
-        assert!(!open.contains(&"b".to_owned()), "{open:?}");
+        assert!(!open.contains(&B.to_owned()), "{open:?}");
         all.close_idle();
         assert_eq!(all.open_now(), 0);
-        touch(&all, "b").unwrap();
+        touch(&all, B).unwrap();
     }
 
     #[test]
@@ -484,17 +494,17 @@ mod tests {
         std::thread::scope(|scope| {
             scope.spawn(|| {
                 let (began, ended) = (began, ended);
-                all.read("a", |_| {
+                all.read(A, |_| {
                     began.send(()).unwrap();
                     ended.recv().unwrap();
                     Ok(())
                 })
             });
             wait.recv().unwrap();
-            let refused = touch(&all, "b");
+            let refused = touch(&all, B);
             assert!(matches!(refused, Err(Error::WorkspaceBusy)), "{refused:?}");
-            touch(&all, "a").unwrap();
-            let waits = scope.spawn(|| touch(&all, "b"));
+            touch(&all, A).unwrap();
+            let waits = scope.spawn(|| touch(&all, B));
             end.send(()).unwrap();
             waits.join().unwrap().unwrap();
         });
@@ -514,13 +524,13 @@ mod tests {
                     ended.recv().unwrap();
                     Ok(())
                 };
-                all.write("a", hold, || Ok(()))
+                all.write(A, hold, || Ok(()))
             });
             wait.recv().unwrap();
             let others: Vec<_> = (0..7)
                 .map(|_| {
                     scope.spawn(|| {
-                        if all.write("a", |_| Ok(()), || Ok(())).is_err() {
+                        if all.write(A, |_| Ok(()), || Ok(())).is_err() {
                             refused.fetch_add(1, Ordering::Relaxed);
                         }
                     })
@@ -528,8 +538,8 @@ mod tests {
                 .collect();
             // It ends only when all of this was done, so none of it waits for it.
             while !others.iter().all(|other| other.is_finished()) {
-                touch(all, "b").unwrap();
-                assert!(lock(&all.open)["a"].inside <= all.limits.inside);
+                touch(all, B).unwrap();
+                assert!(lock(&all.open)[A].inside <= all.limits.inside);
             }
             assert_eq!(refused.load(Ordering::Relaxed), 7);
             end.send(()).unwrap();
@@ -541,10 +551,10 @@ mod tests {
     fn a_damaged_file_is_refused_and_the_others_go_on() {
         let folder = tempfile::tempdir().unwrap();
         let all = few(folder.path(), 3);
-        std::fs::write(all.path("a"), b"nothing that SQLite knows, and long enough to be read as something. It is not a database at all, whatever its name says.").unwrap();
-        std::fs::copy(all.path("c"), all.path("d")).unwrap();
+        std::fs::write(all.path(A).unwrap(), b"nothing that SQLite knows, and long enough to be read as something. It is not a database at all, whatever its name says.").unwrap();
+        std::fs::copy(all.path(C).unwrap(), all.path(D).unwrap()).unwrap();
         // Damaged; another's; gone.
-        for id in ["a", "d", "e"] {
+        for id in [A, D, E] {
             let refused = touch(&all, id);
             assert!(
                 matches!(refused, Err(Error::WorkspaceUnavailable(_))),
@@ -555,8 +565,8 @@ mod tests {
                 Err(Error::WorkspaceUnavailable(_))
             ));
         }
-        assert!(!all.path("e").exists(), "it was made up");
-        touch(&all, "b").unwrap();
+        assert!(!all.path(E).unwrap().exists(), "it was made up");
+        touch(&all, B).unwrap();
     }
 
     #[test]
@@ -567,17 +577,17 @@ mod tests {
             let sql = "INSERT INTO board_settings (project_id, card_prefix) VALUES ('a', 'A')";
             Ok(tx.execute(sql, [])?)
         };
-        let revoked = all.write("a", write, || Err(Error::Unauthenticated));
+        let revoked = all.write(A, write, || Err(Error::Unauthenticated));
         assert!(matches!(revoked, Err(Error::Unauthenticated)));
         let count = |db: &Connection| {
             let sql = "SELECT count(*) FROM board_settings";
             Ok(db.query_row(sql, [], |row| row.get::<_, i64>(0))?)
         };
-        assert_eq!(all.read("a", count).unwrap(), 0);
-        let before = all.stamp("a");
-        all.write("a", write, || Ok(())).unwrap();
-        assert_ne!(all.stamp("a"), before);
-        assert_eq!(all.read("a", count).unwrap(), 1);
+        assert_eq!(all.read(A, count).unwrap(), 0);
+        let before = all.stamp(A);
+        all.write(A, write, || Ok(())).unwrap();
+        assert_ne!(all.stamp(A), before);
+        assert_eq!(all.read(A, count).unwrap(), 1);
     }
 
     #[test]
@@ -585,6 +595,6 @@ mod tests {
     fn nobody_is_in_two_workspaces_at_once() {
         let folder = tempfile::tempdir().unwrap();
         let all = few(folder.path(), 3);
-        let _ = all.read("a", |_| touch(&all, "b"));
+        let _ = all.read(A, |_| touch(&all, B));
     }
 }

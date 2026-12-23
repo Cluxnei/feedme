@@ -4,7 +4,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use rusqlite::backup::Backup;
-use rusqlite::{Connection, TransactionBehavior};
+use rusqlite::{Connection, ErrorCode, TransactionBehavior};
 
 use crate::{Error, Result, os, time::Timestamp};
 
@@ -40,7 +40,7 @@ impl Schema {
         )?;
         for (name, sql) in &self.migrations[there..] {
             tx.execute_batch(sql)
-                .map_err(|error| Error::internal(anyhow::anyhow!("migration {name}: {error}")))?;
+                .map_err(|error| at_fault(name, error))?;
             tx.execute(
                 "INSERT INTO schema_migrations (name, applied_at) VALUES (?1, ?2)",
                 (name, Timestamp::now()),
@@ -55,11 +55,35 @@ impl Schema {
         let there: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
         match usize::try_from(there) {
             Ok(there) if there <= self.migrations.len() => Ok(there),
-            _ => Err(Error::internal(anyhow::anyhow!(
+            _ => Err(Error::internal(VersionAtFault(format!(
                 "it is from a later version of feedme than this one, {}",
                 env!("CARGO_PKG_VERSION")
-            ))),
+            )))),
         }
+    }
+}
+
+/// Why a file that is whole does not open with this version: another one may open it.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub(crate) struct VersionAtFault(String);
+
+fn at_fault(migration: &str, error: rusqlite::Error) -> Error {
+    let what = format!("migration {migration}: {error}");
+    match error.sqlite_error_code() {
+        // Of the file, or of the disk.
+        Some(
+            ErrorCode::DatabaseCorrupt
+            | ErrorCode::NotADatabase
+            | ErrorCode::SystemIoFailure
+            | ErrorCode::DiskFull
+            | ErrorCode::CannotOpen
+            | ErrorCode::PermissionDenied
+            | ErrorCode::ReadOnly
+            | ErrorCode::DatabaseBusy
+            | ErrorCode::DatabaseLocked,
+        ) => Error::internal(anyhow::Error::new(error).context(what)),
+        _ => Error::internal(VersionAtFault(what)),
     }
 }
 
@@ -77,7 +101,7 @@ pub fn copy(from: &Connection, to: &Path) -> Result<()> {
     let partial = folder.join(format!(".{name}.{}.partial", std::process::id()));
     remove(&partial)?;
     os::private_sqlite_files().map_err(Error::internal)?;
-    drop(os::private_file(&partial, true).map_err(Error::internal)?);
+    super::plain::write_new(&partial, b"").map_err(Error::internal)?;
     let copied = (|| {
         let mut target = Connection::open(&partial)?;
         copy_to(from, &mut target)?;
@@ -96,9 +120,7 @@ pub fn copy(from: &Connection, to: &Path) -> Result<()> {
 
 /// Puts what was written to a file on the disk.
 pub fn sync(path: &Path) -> Result<()> {
-    let file = std::fs::OpenOptions::new().write(true).open(path);
-    file.and_then(|file| file.sync_all())
-        .map_err(Error::internal)
+    super::plain::sync(path).map_err(Error::internal)
 }
 
 /// Deletes a database and what SQLite put beside it, if they are there.

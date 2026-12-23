@@ -15,7 +15,9 @@ use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::db::{Home, PLATFORM, RESTORING as SCRATCH, WORKSPACE, copy, ours, sync};
+use crate::db::{
+    Home, PLATFORM, RESTORING as SCRATCH, WORKSPACE, copy, name_of_workspace, ours, plain,
+};
 use crate::service::query_all;
 use crate::split::tables::{Index, check_known, check_sound};
 use crate::split::{hold, is_database, size_of};
@@ -76,7 +78,7 @@ pub fn make(app: &App, to: &Path) -> Result<Manifest> {
     let mut files = vec![described(to, "platform.db")?];
     let mut failed = Vec::new();
     for id in ids {
-        let name = format!("workspaces/{id}.db");
+        let name = name_of_workspace(&id)?;
         let path = to.join(&name);
         let copied = app
             .upkeep_read(&id, |db| copy(db, &path))
@@ -103,10 +105,8 @@ pub fn make(app: &App, to: &Path) -> Result<Manifest> {
         failed,
     };
     let path = to.join(MANIFEST);
-    drop(os::private_file(&path, true).map_err(Error::internal)?);
     let text = serde_json::to_string_pretty(&manifest).map_err(Error::internal)?;
-    fs::write(&path, text).map_err(Error::internal)?;
-    sync(&path)?;
+    plain::write_new(&path, text.as_bytes()).map_err(Error::internal)?;
     os::sync_directory(to).map_err(Error::internal)?;
     Ok(manifest)
 }
@@ -169,15 +169,7 @@ fn restore_in_steps(
     ours::make(&scratch)?;
     os::private_directory(&scratch.join("workspaces")).map_err(Error::internal)?;
     let put = |from: &Path, name: &str| -> Result<()> {
-        let to = scratch.join(name);
-        drop(os::private_file(&to, true).map_err(Error::internal)?);
-        let mut target = fs::OpenOptions::new()
-            .write(true)
-            .open(&to)
-            .map_err(Error::internal)?;
-        let mut source = fs::File::open(from).map_err(Error::internal)?;
-        std::io::copy(&mut source, &mut target).map_err(Error::internal)?;
-        target.sync_all().map_err(Error::internal)
+        plain::copy_new(from, &scratch.join(name)).map_err(Error::internal)
     };
     for file in &files {
         put(&from.join(&file.name), &file.name)?;
@@ -235,7 +227,7 @@ fn restore_in_steps(
 
 /// Reads a backup's list, and refuses one that is not whole or that this version does not know.
 fn check_whole(from: &Path) -> Result<Vec<Copied>> {
-    let list = fs::read_to_string(from.join(MANIFEST)).map_err(|error| {
+    let list = plain::text(&from.join(MANIFEST)).map_err(|error| {
         wrong(format_args!(
             "{} has no {MANIFEST}, so it is no backup, or one that was cut short: {error}",
             from.display()
@@ -245,12 +237,10 @@ fn check_whole(from: &Path) -> Result<Vec<Copied>> {
     let mut platform = false;
     for file in &manifest.files {
         // Written by us, and still a file that somebody may have changed: it names nothing outside the folder.
-        let id = file
-            .name
-            .strip_prefix("workspaces/")
-            .and_then(|name| name.strip_suffix(".db"));
+        let id = file.name.strip_prefix("workspaces/");
+        let id = id.and_then(|name| name.strip_suffix(".db"));
         let known = match id {
-            Some(id) => uuid::Uuid::parse_str(id).is_ok(),
+            Some(id) => name_of_workspace(id).is_ok(),
             None => file.name == "platform.db",
         };
         if !known {
@@ -273,6 +263,19 @@ fn check_whole(from: &Path) -> Result<Vec<Copied>> {
     if !platform {
         return Err(wrong("the backup has no platform.db"));
     }
+    // Each that it says there is, but those that it says could not be copied.
+    let sql = "SELECT id FROM workspaces WHERE state = 'active'";
+    let active: Vec<String> =
+        query_all(&open(&from.join("platform.db"))?, sql, [], |row| row.get(0))?;
+    for id in active {
+        let name = name_of_workspace(&id)?;
+        let failed = manifest.failed.iter().any(|failed| failed.workspace == id);
+        if !failed && !manifest.files.iter().any(|file| file.name == name) {
+            return Err(wrong(format_args!(
+                "the backup is not whole: it lacks {name}"
+            )));
+        }
+    }
     Ok(manifest.files)
 }
 
@@ -290,9 +293,8 @@ fn open(path: &Path) -> Result<Connection> {
 }
 
 fn described(folder: &Path, name: &str) -> Result<Copied> {
-    let mut file = fs::File::open(folder.join(name)).map_err(Error::internal)?;
     let mut hash = Hashing(Sha256::new());
-    let bytes = std::io::copy(&mut file, &mut hash).map_err(Error::internal)?;
+    let bytes = plain::read_into(&folder.join(name), &mut hash).map_err(Error::internal)?;
     let sha256 = hash.0.finalize();
     Ok(Copied {
         name: name.into(),

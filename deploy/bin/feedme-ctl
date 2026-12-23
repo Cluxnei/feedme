@@ -331,7 +331,7 @@ roll_back() {
         after=$(tool migrations feedme.db) || after=unreadable
         if [ "$before" = "$after" ]; then
             tool remove undo.db || true
-        elif tool swap undo.db; then
+        elif tool swap undo.db || tool finish; then
             say "it had migrated the database: put back the copy from before"
             archive_replaced
         else
@@ -488,7 +488,10 @@ restore() {
     # Before feedme stops: they are only added, and the running database does not know of them.
     restore_files incoming.db || die "the files of this backup could not be put back: the database is as it was"
     compose stop feedme || die "feedme does not stop: nothing was changed"
-    if ! tool swap incoming.db; then
+    # What is stopped half way is ended by whatever asks next. If it is not to be done at all, it was undone.
+    if ! tool swap incoming.db && ! tool finish; then
+        # Never on nothing: feedme would begin anew there.
+        database_exists feedme.db || die "the backup could not be put in place, and feedme is stopped: it needs a person"
         start || true
         die "the backup could not be put in place: the database is as it was"
     fi
@@ -501,7 +504,7 @@ restore() {
     say "feedme is not healthy on this backup: putting the database back"
     compose logs --no-color --tail 100 feedme 2>&1 | sed 's/^/  | /' || true
     compose stop feedme || true
-    tool unswap || say "THE DATABASE COULD NOT BE PUT BACK: it is replaced.db in the volume"
+    tool unswap || tool finish || say "THE DATABASE COULD NOT BE PUT BACK: it is replaced.db in the volume"
     start || true
     wait_healthy "$FEEDME_IMAGE" || say "FEEDME IS NOT HEALTHY EITHER WAY: it needs a person"
     return 1

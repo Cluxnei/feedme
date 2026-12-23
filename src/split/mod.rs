@@ -19,7 +19,6 @@ pub mod tables;
 mod undo;
 
 use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -27,7 +26,9 @@ use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::db::{Home, PLATFORM, WORKSPACE, copy, create, ours, remove, sync};
+use crate::db::{
+    Home, PLATFORM, WORKSPACE, copy, create, name_of_workspace, ours, plain, remove, sync,
+};
 use crate::service::{query_all, search};
 use crate::time::Timestamp;
 use crate::{Error, Result, os};
@@ -62,7 +63,11 @@ impl Origin {
         let sql = "SELECT value FROM settings WHERE name = 'origin'";
         let value: Option<String> = platform.query_row(sql, [], |row| row.get(0)).optional()?;
         let value = value.map(|value| serde_json::from_str(&value));
-        value.transpose().map_err(Error::internal)
+        let origin: Option<Self> = value.transpose().map_err(Error::internal)?;
+        if let Some(origin) = &origin {
+            check_kept_as(&origin.kept_as)?;
+        }
+        Ok(origin)
     }
 
     fn write(&self, platform: &Connection) -> Result<()> {
@@ -92,13 +97,10 @@ fn wrong(what: impl std::fmt::Display) -> Error {
 
 /// Whether there is a SQLite database here. The text that takes a converted one's place is none.
 pub(crate) fn is_database(path: &Path) -> Result<bool> {
-    let mut start = [0; 16];
-    match fs::File::open(path).and_then(|mut file| file.read_exact(&mut start)) {
-        Ok(()) => Ok(&start == b"SQLite format 3\0"),
-        Err(error) => match error.kind() {
-            std::io::ErrorKind::NotFound | std::io::ErrorKind::UnexpectedEof => Ok(false),
-            _ => Err(wrong(format_args!("{}: {error}", path.display()))),
-        },
+    match plain::start(path, 16) {
+        Ok(start) => Ok(start == b"SQLite format 3\0"),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(wrong(format_args!("{}: {error}", path.display()))),
     }
 }
 
@@ -233,9 +235,7 @@ fn leave_a_note(home: &Home, kept_as: &str) -> Result<()> {
     );
     let partial = home.join(".note.partial");
     remove(&partial)?;
-    drop(os::private_file(&partial, true).map_err(Error::internal)?);
-    fs::write(&partial, text).map_err(Error::internal)?;
-    sync(&partial)?;
+    plain::write_new(&partial, text.as_bytes()).map_err(Error::internal)?;
     fs::rename(&partial, &home.first).map_err(Error::internal)?;
     os::sync_directory(&home.folder()).map_err(Error::internal)
 }
@@ -263,6 +263,26 @@ fn check_room(home: &Home) -> Result<()> {
         mb(needed),
         home.folder().display(),
         free / (1024 * 1024)
+    )))
+}
+
+/// Refuses a name that `free_name` does not give. It is read from a database that may have come from elsewhere, and what
+/// has it is moved and deleted.
+fn check_kept_as(name: &str) -> Result<()> {
+    let number = |rest: &str| {
+        let digits = rest.strip_prefix('-');
+        rest.is_empty()
+            || digits.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let given = name
+        .strip_suffix(".db")
+        .and_then(|name| name.rsplit_once(".v1"));
+    let plain = |stem: &str| !stem.starts_with('.') && !stem.contains(['/', '\\', '\0']);
+    if given.is_some_and(|(stem, rest)| plain(stem) && number(rest)) && os::is_file_name(name) {
+        return Ok(());
+    }
+    Err(wrong(format_args!(
+        "platform.db names a database of 1.x that is none of feedme's: {name:?}"
     )))
 }
 
@@ -319,7 +339,7 @@ fn build(old: &Connection, first: &Path, scratch: &Path, steps: Steps) -> Result
     make_platform(&scratch.join("platform.db"), &copied, &columns, &origin)?;
     steps("platform.db is made")?;
     for id in &ids {
-        make_workspace(&workspaces.join(format!("{id}.db")), &copied, &columns, id)?;
+        make_workspace(&scratch.join(name_of_workspace(id)?), &copied, &columns, id)?;
         steps("a workspace is made")?;
     }
 
@@ -329,14 +349,15 @@ fn build(old: &Connection, first: &Path, scratch: &Path, steps: Steps) -> Result
     tables::check_sound(&platform, "platform.db", Index::None)?;
     tables::tally_platform(&mut after, &platform, &columns, true)?;
     for id in &ids {
-        let file = reopen(&workspaces.join(format!("{id}.db")))?;
+        let file = reopen(&scratch.join(name_of_workspace(id)?))?;
         tables::check_sound(&file, &format!("the workspace {id}"), Index::Words)?;
         tables::tally_workspace(&mut after, &file, id, &columns, true)?;
     }
+    drop(platform);
     tables::check_same(&before, &after)?;
     // `check_sound` asks the search index with a write that changes nothing: what it left goes too.
     for id in &ids {
-        sync(&workspaces.join(format!("{id}.db")))?;
+        sync(&scratch.join(name_of_workspace(id)?))?;
     }
     sync(&scratch.join("platform.db"))?;
     os::sync_directory(&workspaces).map_err(Error::internal)?;

@@ -10,6 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use super::attachments::kinds::VERSION as CHECKS;
 use super::{query_all, tasks, workspaces};
+use crate::db::VersionAtFault;
 use crate::db::workspaces::Stamp;
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -39,6 +40,9 @@ pub(super) struct Waits {
     pub to_check: bool,
     pub to_scan: bool,
     pub last_event: i64,
+    /// Of the file: how large a page is, and how many are empty.
+    pub page_size: u64,
+    pub free_pages: u64,
 }
 
 /// Whether this version can go on.
@@ -49,7 +53,7 @@ pub enum Health {
     Unknown,
     Starting,
     Good,
-    /// The files do not open with it: more than one, or the only ones there are.
+    /// This version fails to migrate one, or most of those used last do not open.
     Bad,
 }
 
@@ -83,14 +87,15 @@ fn open_all(app: &App) -> Result<()> {
     let mut ids: Vec<String> =
         app.platform_read(|db| query_all(db, "SELECT id FROM workspaces", [], |row| row.get(0)))?;
     ids.sort_by_cached_key(|id| Reverse(app.stamp(id).last_change()));
-    let (mut opened, mut failed) = (0, 0);
-    let judge = |opened: usize, failed: usize| {
-        let bad = failed > 1 || (failed > 0 && opened == 0);
+    let (mut opened, mut failed, mut at_fault) = (0, 0, false);
+    // A few damaged files are nobody's fault here, and another version would not open them either.
+    let judge = |opened: usize, failed: usize, at_fault: bool| {
+        let bad = at_fault || failed > opened;
         *lock(&app.upkeep().health) = if bad { Health::Bad } else { Health::Good };
     };
     for (n, id) in ids.iter().enumerate() {
         if n == FIRST {
-            judge(opened, failed);
+            judge(opened, failed, at_fault);
         }
         match workspaces::finish(app, id).and_then(|()| look(app, id)) {
             Ok(_) => opened += 1,
@@ -98,17 +103,25 @@ fn open_all(app: &App) -> Result<()> {
             Err(Error::WorkspaceBusy) => opened += 1,
             Err(error) => {
                 failed += 1;
+                at_fault |= is_version_s_fault(&error);
                 tracing::error!("workspace {id} does not open: {error}");
             }
         }
     }
     if ids.len() <= FIRST {
-        judge(opened, failed);
+        judge(opened, failed, at_fault);
     }
     if failed > 0 {
         tracing::error!("{failed} workspaces do not open: `feedme admin status` lists them");
     }
     Ok(())
+}
+
+fn is_version_s_fault(error: &Error) -> bool {
+    let (Error::Internal(cause) | Error::WorkspaceUnavailable(cause)) = error else {
+        return false;
+    };
+    cause.downcast_ref::<VersionAtFault>().is_some()
 }
 
 /// From memory if nobody wrote to the file since.
@@ -126,7 +139,8 @@ pub(super) fn look(app: &App, id: &str) -> Result<Waits> {
                     (SELECT min(delete_after) FROM unattached_files),
                     EXISTS (SELECT 1 FROM attachments WHERE checked < ?1),
                     EXISTS (SELECT 1 FROM attachments WHERE scan IS NULL OR scan = 'waiting'),
-                    (SELECT coalesce(max(id), 0) FROM events)",
+                    (SELECT coalesce(max(id), 0) FROM events),
+                    (SELECT page_size FROM pragma_page_size), (SELECT freelist_count FROM pragma_freelist_count)",
             [CHECKS],
             |row| {
                 Ok(Waits {
@@ -135,6 +149,8 @@ pub(super) fn look(app: &App, id: &str) -> Result<Waits> {
                     to_check: row.get(2)?,
                     to_scan: row.get(3)?,
                     last_event: row.get(4)?,
+                    page_size: row.get(5)?,
+                    free_pages: row.get(6)?,
                 })
             },
         )?)

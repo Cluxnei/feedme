@@ -191,7 +191,7 @@ fn build(
         [],
         |row| row.get(0),
     )?;
-    let file_of = |id: &str| home.workspaces().join(format!("{id}.db"));
+    let file_of = |id: &str| home.workspace(id);
 
     // What there is, before anything is written. A file that does not open stops it here.
     let mut before = Tallies::new();
@@ -200,7 +200,7 @@ fn build(
     // How many events of each are not in the counts of `overview` yet.
     let mut uncounted = BTreeMap::new();
     for id in &ids {
-        let path = file_of(id);
+        let path = file_of(id)?;
         // Brings the -wal into the file, too.
         let file = hold(&path)?;
         if version(&file)? > expected.1 {
@@ -270,7 +270,7 @@ fn make_first(
     path: &Path,
     platform: &Path,
     ids: &[String],
-    file_of: &dyn Fn(&str) -> std::path::PathBuf,
+    file_of: &dyn Fn(&str) -> Result<std::path::PathBuf>,
     columns: &Columns,
     origin: &Origin,
 ) -> Result<()> {
@@ -317,7 +317,7 @@ fn make_first(
 
     let mut highest = 0i64;
     for id in ids {
-        attach(&first, &file_of(id), "old")?;
+        attach(&first, &file_of(id)?, "old")?;
         let tx = first.transaction()?;
         for Moved { table, to } in MOVED {
             let into = list(table);

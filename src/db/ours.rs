@@ -2,9 +2,10 @@
 //! that they made: nothing is deleted there, and nothing is put there, that a file of ours does not say is ours.
 
 use std::fs;
-use std::io::{ErrorKind, Read};
+use std::io::ErrorKind;
 use std::path::Path;
 
+use super::plain;
 use crate::{Error, Result, os};
 
 const MARK: &str = ".feedme-made-this";
@@ -21,12 +22,15 @@ fn wrong(what: impl std::fmt::Display) -> Error {
 
 pub(crate) fn is_ours(folder: &Path) -> bool {
     let is_folder = fs::symlink_metadata(folder).is_ok_and(|about| about.is_dir());
-    is_folder && fs::read_to_string(folder.join(MARK)).is_ok_and(|text| text == SAYS)
+    is_folder && plain::text(&folder.join(MARK)).is_ok_and(|text| text == SAYS)
 }
 
 fn mark(folder: &Path) -> Result<()> {
-    drop(os::private_file(&folder.join(MARK), false).map_err(Error::internal)?);
-    fs::write(folder.join(MARK), SAYS).map_err(Error::internal)
+    let mark = folder.join(MARK);
+    if mark.exists() {
+        return Ok(());
+    }
+    plain::write_new(&mark, SAYS.as_bytes()).map_err(Error::internal)
 }
 
 /// Whether nothing is there, or a folder with nothing in it.
@@ -125,13 +129,10 @@ pub(crate) fn has_only_workspaces(folder: &Path) -> Result<bool> {
 
 /// Refuses to take the name of the database of 1.x from what is neither one, nor the text that took its place.
 pub(crate) fn check_name(first: &Path) -> Result<()> {
-    let mut start = Vec::new();
-    let read =
-        fs::File::open(first).and_then(|file| file.take(NOTE.len() as u64).read_to_end(&mut start));
-    let free = match read {
+    let free = match plain::start(first, NOTE.len() as u64) {
         Err(error) if error.kind() == ErrorKind::NotFound => true,
         Err(error) => return Err(wrong(format_args!("{}: {error}", first.display()))),
-        Ok(_) => {
+        Ok(start) => {
             start.is_empty() || start == NOTE.as_bytes() || start.starts_with(b"SQLite format 3\0")
         }
     };

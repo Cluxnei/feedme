@@ -7,6 +7,11 @@ feedme 1 has one database, feedme.db. feedme 2 has platform.db and a file for ea
 a text called feedme.db. NAME is what feedme uses, `feedme.db`, or a copy that is kept beside it: `undo.db`,
 `incoming.db` and `replaced.db`. A copy is a file if it is of feedme 1, and a folder with the same files if it is of 2.
 
+A copy of feedme 2 is whole if it has the file of each workspace that its platform.db lists: any other is refused. Whatever
+changes several files writes down first what it is about to do (`moving.json`), and every command begins by ending what an
+earlier one left half done.
+
+  finish        only that; exits 3 if nothing was left
   backup NAME   a verified copy of NAME on stdout, gzipped: the database, or a tar of all of them; safe while feedme runs
   kind NAME     what such a copy is: `db` or `tar`
   snapshot      the same copy, kept in the volume as undo.db
@@ -27,6 +32,7 @@ a text called feedme.db. NAME is what feedme uses, `feedme.db`, or a copy that i
 
 import gzip
 import io
+import json
 import os
 import shutil
 import re
@@ -45,7 +51,11 @@ FILE = re.compile(r"[0-9a-f-]{36}/[0-9a-f-]{36}(-thumbnail)?")
 PART = re.compile(r"platform\.db|workspaces/[0-9a-f-]{36}\.db")
 # The -wal is only beside one that is damaged.
 PACKED = re.compile(f"({PART.pattern})(-wal)?")
-NAMES = {LIVE, "undo.db", "incoming.db", "replaced.db", "backup.tmp", "undo.tmp", "incoming.tmp"}
+NAMES = {LIVE, "undo.db", "incoming.db", "replaced.db", "backup.tmp", "undo.tmp", "incoming.tmp", "discard.tmp"}
+# What is to be moved, while it is.
+MOVING = os.path.join(DATA, "moving.json")
+# How the text begins that feedme 2 leaves in the place of a database of feedme 1.
+NOTE = b"This is not a database any more. feedme 2"
 MIN_FREE = int(os.environ.get("MIN_FREE_MB", "0")) * 1024 * 1024
 
 
@@ -55,10 +65,26 @@ def path(name):
     return os.path.join(DATA, name)
 
 
+def there(file):
+    # Not os.path.exists, which says no when it cannot tell.
+    try:
+        os.stat(file)
+        return True
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+
+
+def is_note(file):
+    if not os.path.isfile(file):
+        return False
+    with open(file, "rb") as text:
+        return text.read(len(NOTE)) == NOTE
+
+
 def folder(name):
     """Where the files of feedme 2 are, if this is of feedme 2."""
     place = DATA if name == LIVE else path(name)
-    return place if os.path.exists(os.path.join(place, PLATFORM)) else None
+    return place if there(os.path.join(place, PLATFORM)) else None
 
 
 def parts(name):
@@ -67,10 +93,30 @@ def parts(name):
     place = folder(name)
     if not place:
         return {LIVE: path(name)}
-    there = os.path.join(place, WORKSPACES)
-    names = sorted(os.listdir(there)) if os.path.isdir(there) else []
-    names = [PLATFORM] + [f"{WORKSPACES}/{name}" for name in names]
-    return {name: os.path.join(place, name) for name in names if PART.fullmatch(name)}
+    # As it says itself, and not what happens to be in the folder.
+    listed = [PLATFORM] + [f"{WORKSPACES}/{id}.db" for id in active(os.path.join(place, PLATFORM))]
+    for part in listed:
+        if not PART.fullmatch(part):
+            sys.exit(f"{name}: its {PLATFORM} lists a workspace with an id that feedme does not give")
+    return {part: os.path.join(place, part) for part in listed}
+
+
+def active(platform):
+    try:
+        database = connect(platform)
+        try:
+            return [row[0] for row in database.execute("SELECT id FROM workspaces WHERE state = 'active' ORDER BY id")]
+        finally:
+            database.close()
+    except sqlite3.DatabaseError as error:
+        sys.exit(f"{PLATFORM}: {error}")
+
+
+def check_whole(name):
+    """A damaged file is there. One that is not would be lost with whatever this copy takes the place of."""
+    lost = [part for part, file in parts(name).items() if not there(file)]
+    if lost:
+        sys.exit(f"{name} is not whole: it lacks {', '.join(lost)}")
 
 
 def remove_file(file):
@@ -81,55 +127,116 @@ def remove_file(file):
             pass
 
 
-def remove(name):
-    if name == LIVE:
-        remove_file(os.path.join(DATA, PLATFORM))
-        shutil.rmtree(os.path.join(DATA, WORKSPACES), ignore_errors=True)
-    if os.path.isdir(path(name)):
-        shutil.rmtree(path(name))
-    remove_file(path(name))
-
-
-def move_file(source, target):
-    """The -wal goes first and with its database: it holds committed changes."""
-    for suffix in ("-wal", ""):
-        if os.path.exists(source + suffix):
-            os.rename(source + suffix, target + suffix)
-    remove_file(source)
-
-
 def exists(name):
-    # Not os.path.exists, which says no when it cannot tell.
-    for file in [os.path.join(DATA, PLATFORM)] * (name == LIVE) + [path(name)]:
-        try:
-            os.stat(file)
+    if name == LIVE:
+        if any(there(os.path.join(DATA, part)) for part in (PLATFORM, WORKSPACES)):
             return True
+        return there(path(LIVE)) and not is_note(path(LIVE))
+    return there(path(name))
+
+
+# ---- Moving ----
+
+def is_of_two(name):
+    if name == LIVE:
+        return any(there(os.path.join(DATA, item)) for item in (PLATFORM, WORKSPACES))
+    return os.path.isdir(path(name))
+
+
+def items(name, of_two):
+    """The files of NAME that are moved. A -wal has committed changes: it goes before its database."""
+    if of_two:
+        place = DATA if name == LIVE else path(name)
+        return [os.path.join(place, item) for item in (PLATFORM + "-wal", PLATFORM, WORKSPACES)]
+    return [path(name) + "-wal", path(name)]
+
+
+def take_step(source, target, of_two):
+    """Moves what was not moved yet: nothing was at `target` when this was written down."""
+    if of_two and target != LIVE:
+        os.makedirs(path(target), exist_ok=True)
+    pairs = list(zip(items(source, of_two), items(target, of_two)))
+    if of_two and target == LIVE:
+        # platform.db is the last to come and, above, the first to go: feedme does not start without it beside workspaces.
+        pairs = pairs[2:] + pairs[:2]
+    for file, place in pairs:
+        if there(file):
+            os.rename(file, place)
+    # What SQLite left beside them, and the text about where the data is.
+    for suffix in ("-shm", "-journal"):
+        try:
+            os.remove(items(source, of_two)[1] + suffix)
         except FileNotFoundError:
             pass
-    return False
+    if source == LIVE and is_note(path(LIVE)):
+        os.remove(path(LIVE))
+    if source != LIVE and os.path.isdir(path(source)):
+        shutil.rmtree(path(source))
 
 
-def move(source, target):
-    if not exists(source):
-        sys.exit(f"no {source}")
-    here = folder(source)
-    remove(target)
-    if not here:
-        move_file(path(source), path(target))
-        return
-    there = DATA if target == LIVE else path(target)
-    os.makedirs(there, exist_ok=True)
-    platform = [(os.path.join(place, PLATFORM)) for place in (here, there)]
-    workspaces = [(os.path.join(place, WORKSPACES)) for place in (here, there)]
-    # feedme does not start with workspaces and no platform.db, so that is what the other place never lacks for long.
-    if source == LIVE:
-        move_file(*platform)
-    if os.path.isdir(workspaces[0]):
-        os.rename(*workspaces)
-    if source != LIVE:
-        move_file(*platform)
-    # The text that says where the data is, or what is left of the folder.
-    remove(source)
+def write_down(steps):
+    with open(MOVING + ".tmp", "w") as file:
+        json.dump(steps, file)
+        file.flush()
+        os.fsync(file.fileno())
+    os.rename(MOVING + ".tmp", MOVING)
+    folder = os.open(DATA, os.O_RDONLY)
+    try:
+        os.fsync(folder)
+    finally:
+        os.close(folder)
+
+
+def written_down():
+    try:
+        with open(MOVING) as file:
+            return json.load(file)
+    except FileNotFoundError:
+        return None
+
+
+def finish():
+    """Ends what is written down, from wherever it stopped. Whether there was anything."""
+    steps = written_down()
+    if steps is not None:
+        while steps:
+            take_step(*steps[0])
+            # Never again: what comes next may be put where this was taken from.
+            steps = steps[1:]
+            write_down(steps)
+        os.remove(MOVING)
+    # Only what was given up is ever in here.
+    if there(path("discard.tmp")):
+        if os.path.isdir(path("discard.tmp")):
+            shutil.rmtree(path("discard.tmp"))
+        remove_file(path("discard.tmp"))
+    return steps is not None
+
+
+def move(*pairs):
+    """Each (source, target) after the other, all of them or none. What a target has is given up."""
+    steps, gone = [], set()
+    for source, target in pairs:
+        if not exists(source):
+            sys.exit(f"no {source}")
+        if target not in gone and exists(target):
+            steps.append((target, "discard.tmp", is_of_two(target)))
+        steps.append((source, target, is_of_two(source)))
+        gone.add(source)
+    write_down(steps)
+    try:
+        finish()
+    except OSError:
+        # The disk does not let it: back, from the one that was under way.
+        begun = len(steps) - len(written_down() or []) + 1
+        write_down([(target, source, of_two) for source, target, of_two in reversed(steps[:begun])])
+        finish()
+        raise
+
+
+def remove(name):
+    if exists(name):
+        move((name, "discard.tmp"))
 
 
 def connect(file):
@@ -199,6 +306,7 @@ def copy_file(source, target):
 def copy(source, target):
     if not exists(source):
         sys.exit(f"no {source}")
+    check_whole(source)
     wanted = parts(source)
     size = sum(os.path.getsize(file + suffix) for file in wanted.values() for suffix in ("", "-wal") if os.path.exists(file + suffix))
     # The copy in the volume, and its compressed form on the host.
@@ -209,8 +317,10 @@ def copy(source, target):
         whole(LIVE, path(source), lambda file: copy_file(file, path(target)))
         return
     os.makedirs(os.path.join(path(target), WORKSPACES))
-    for name, file in wanted.items():
-        place = os.path.join(path(target), name)
+    copied = [PLATFORM]
+    # The list is that of the copy: a workspace may be made just now. Its file is there before it is listed.
+    for name in copied:
+        file, place = os.path.join(folder(source), name), os.path.join(path(target), name)
 
         def as_it_is():
             remove_file(place)
@@ -219,6 +329,9 @@ def copy(source, target):
                     shutil.copyfile(file + suffix, place + suffix)
 
         whole(name, file, lambda file: copy_file(file, place), as_it_is)
+        if name == PLATFORM:
+            copied += [part for part in parts(target) if part != PLATFORM]
+    check_whole(target)
 
 
 def unpack(source, target):
@@ -310,6 +423,7 @@ def receive_files():
 
 def main(command, *names):
     os.umask(0o077)
+    finished = finish()
     if command == "backup":
         try:
             copy(names[0], "backup.tmp")
@@ -329,14 +443,15 @@ def main(command, *names):
             remove("backup.tmp")
     elif command == "snapshot":
         copy(LIVE, "undo.tmp")
-        move("undo.tmp", "undo.db")
+        move(("undo.tmp", "undo.db"))
     elif command == "receive":
         remove("incoming.tmp")
         try:
             unpack(sys.stdin.buffer, "incoming.tmp")
+            check_whole("incoming.tmp")
             for name, file in parts("incoming.tmp").items():
                 whole(name, file, verify)
-            move("incoming.tmp", "incoming.db")
+            move(("incoming.tmp", "incoming.db"))
         finally:
             remove("incoming.tmp")
     elif command == "migrations":
@@ -350,17 +465,17 @@ def main(command, *names):
             sys.exit(f"no {names[0]}")
         if exists("replaced.db"):
             sys.exit("there is a replaced.db already")
+        check_whole(names[0])
+        if is_of_two(LIVE) and there(path(LIVE)) and not is_note(path(LIVE)):
+            sys.exit("there is a database of feedme 1 beside those of feedme 2: a person has to say which it is")
         # Restoring is also for when the database is gone.
-        if exists(LIVE):
-            move(LIVE, "replaced.db")
-        try:
-            move(names[0], LIVE)
-        except OSError:
-            if exists("replaced.db"):
-                move("replaced.db", LIVE)
-            raise
+        move(*[(LIVE, "replaced.db")] * exists(LIVE), (names[0], LIVE))
     elif command == "unswap":
-        move("replaced.db", LIVE)
+        check_whole("replaced.db")
+        move(("replaced.db", LIVE))
+    elif command == "finish":
+        if not finished:
+            sys.exit(3)
     elif command == "exists":
         if not exists(names[0]):
             sys.exit(3)

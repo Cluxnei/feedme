@@ -8,6 +8,7 @@
 
 mod migrate;
 pub(crate) mod ours;
+pub(crate) mod plain;
 mod trace;
 pub mod watch;
 pub mod workspaces;
@@ -24,6 +25,7 @@ use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 use crate::service::Actor;
 use crate::service::tasks::Owed;
 use crate::{Error, Result, os};
+pub(crate) use migrate::VersionAtFault;
 pub use migrate::{Schema, copy, copy_to, remove, sync};
 use watch::Watch;
 
@@ -77,15 +79,14 @@ impl Home {
 
     /// Runs `f` while no other process is in here: for what makes files, and gives them their names.
     pub fn alone<T>(&self, f: impl FnOnce() -> Result<T>) -> Result<T> {
-        let lock = os::private_file(&self.join(".lock"), false).map_err(Error::internal)?;
-        match lock.lock() {
-            Ok(()) => {}
-            // Of a file system that has none, there is nothing better to do than go on.
-            Err(error) if error.kind() == std::io::ErrorKind::Unsupported => {}
-            Err(error) => return Err(Error::internal(error)),
-        }
+        let _alone = plain::lock(&self.join(".lock")).map_err(Error::internal)?;
         f()
         // Closing the file lets go of it, also if the process is killed.
+    }
+
+    /// Where the file of a workspace is. Refuses an id that is none: it may come from a database that somebody else had.
+    pub(crate) fn workspace(&self, id: &str) -> Result<PathBuf> {
+        Ok(self.join(&name_of_workspace(id)?))
     }
 
     /// Whether there is any workspace's file.
@@ -128,6 +129,16 @@ impl Home {
     }
 }
 
+/// The name of a workspace's file, in the folder of the instance and in a backup.
+pub(crate) fn name_of_workspace(id: &str) -> Result<String> {
+    if uuid::Uuid::try_parse(id).is_ok_and(|known| known.hyphenated().to_string() == id) {
+        return Ok(format!("workspaces/{id}.db"));
+    }
+    Err(Error::internal(anyhow::anyhow!(
+        "a workspace has an id that feedme gives to none: {id:?}"
+    )))
+}
+
 /// The folder of a restore that has not ended (src/backup.rs).
 pub(crate) const RESTORING: &str = "restore.tmp";
 
@@ -162,6 +173,7 @@ pub struct Db {
     freed: Condvar,
     /// None: nothing is counted.
     watch: Option<Arc<Watch>>,
+    _held: plain::Held,
 }
 
 #[derive(Default)]
@@ -193,6 +205,7 @@ impl Db {
             pool: Mutex::default(),
             freed: Condvar::new(),
             watch: None,
+            _held: plain::Held::new(path),
         }
     }
 
@@ -456,7 +469,7 @@ fn configure(connection: &Connection) -> Result<()> {
 /// Creates an empty database that only its owner can read, in WAL. Refused if there is a file already.
 pub(crate) fn create(path: &Path) -> Result<Connection> {
     os::private_sqlite_files().map_err(Error::internal)?;
-    drop(os::private_file(path, true).map_err(Error::internal)?);
+    plain::write_new(path, b"").map_err(Error::internal)?;
     let connection = Connection::open(path)?;
     configure(&connection)?;
     connection.pragma_update(None, "journal_mode", "WAL")?;

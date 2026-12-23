@@ -5,7 +5,6 @@
 //! There may be a thousand files, so what is told of each every minute is read without opening it.
 
 use std::collections::HashMap;
-use std::io::Read;
 use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension};
@@ -13,8 +12,8 @@ use serde::{Deserialize, Serialize};
 
 use super::access::{Actor, require_instance_admin};
 use super::{query_all, upkeep};
-use crate::db::PlatformTx;
 use crate::db::watch::{Counted, Lately, Spread, Statement, Writer};
+use crate::db::{PlatformTx, plain};
 use crate::time::Timestamp;
 use crate::{App, Error, Result, os};
 
@@ -222,12 +221,13 @@ fn last(connection: &Connection) -> Result<Option<Report>> {
     Ok(report.and_then(|report| serde_json::from_str(&report).ok()))
 }
 
-/// Every file that there should be, with the slug of its workspace.
-fn all_files(app: &App) -> Result<Vec<(String, Option<String>)>> {
+/// Every file that there should be, with the id and the slug of its workspace.
+fn all_files(app: &App) -> Result<Vec<(String, Option<[String; 2]>)>> {
     let sql = "SELECT id, slug FROM workspaces WHERE state = 'active' ORDER BY id";
     let workspaces = app.platform_read(|connection| {
         query_all(connection, sql, [], |row| {
-            Ok((name_of(&row.get::<_, String>(0)?), row.get(1)?))
+            let id: String = row.get(0)?;
+            Ok((name_of(&id), Some([id, row.get(1)?])))
         })
     })?;
     let platform = std::iter::once((FILE.to_owned(), None));
@@ -250,13 +250,16 @@ fn take(app: &App) -> Result<Report> {
     let disk_free = os::free_space(&folder).ok();
     let mut files = Vec::new();
     for (name, workspace) in all_files(app)? {
-        let mut facts = facts(&folder.join(&name), growth.get(&name));
+        // One that does not open has its size, and is told of by `feedme admin status`.
+        let id = workspace.as_ref().map(|[id, _]| id.as_str());
+        let pages = pages(app, &name, id).unwrap_or_default();
+        let mut facts = facts(&folder.join(&name), pages, growth.get(&name));
         facts.disk_free = disk_free;
         if name == FILE {
             facts.log_waiting_bytes = app.log_waiting().map(|pages| pages * facts.page_size);
         }
         let counted = counted.remove(&name);
-        files.push(file(name, workspace, facts, counted));
+        files.push(file(name, workspace.map(|[_, slug]| slug), facts, counted));
     }
     // Those that `watch` counts together, and any that is gone.
     for (name, one) in counted {
@@ -348,46 +351,35 @@ fn worst(mut files: Vec<File>) -> Vec<File> {
     files
 }
 
-/// From the file's name and its first bytes: https://sqlite.org/fileformat2.html#the_database_header
-fn facts(path: &Path, before: Option<&(i64, i64)>) -> Facts {
+/// How large a page of a file is, and how many are empty. Asked through SQLite, never of the file (`db::plain`).
+fn pages(app: &App, name: &str, workspace: Option<&str>) -> Result<(u64, u64)> {
+    if name == FILE {
+        let sql = "SELECT page_size, freelist_count FROM pragma_page_size, pragma_freelist_count";
+        return app.platform_read(|connection| {
+            Ok(connection.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?)))?)
+        });
+    }
+    let waits = upkeep::look(app, workspace.unwrap_or_default())?;
+    Ok((waits.page_size, waits.free_pages))
+}
+
+fn facts(path: &Path, (page, free): (u64, u64), before: Option<&(i64, i64)>) -> Facts {
     let mut log = path.as_os_str().to_owned();
     log.push("-wal");
-    let log = Path::new(&log);
     let size = |path: &Path| std::fs::metadata(path).map_or(0, |about| about.len());
-    let mut header = [0; 40];
-    let read = std::fs::File::open(path).and_then(|mut file| file.read_exact(&mut header));
-    let (mut page, mut free) = (0, 0);
-    if read.is_ok() {
-        // 1 stands for 65536, which does not fit.
-        page = match u16::from_be_bytes([header[16], header[17]]) {
-            1 => 65_536,
-            size => u64::from(size),
-        };
-        free = u64::from(u32::from_be_bytes([
-            header[36], header[37], header[38], header[39],
-        ]));
-    }
     let bytes = size(path);
     Facts {
         bytes,
         free_bytes: free * page,
-        log_bytes: size(log),
-        log_restarts: restarts(log),
+        log_bytes: size(Path::new(&log)),
+        // Its header counts them: https://sqlite.org/fileformat2.html#walformat
+        log_restarts: plain::log_start::<16>(path)
+            .map(|start| u32::from_be_bytes([start[12], start[13], start[14], start[15]])),
         log_waiting_bytes: None,
         disk_free: None,
         a_day: before.map(|(day, before)| (bytes as i64 - before) / (today() - day)),
         page_size: page,
     }
-}
-
-/// The log's header counts its restarts: https://sqlite.org/fileformat2.html#walformat
-fn restarts(log: &Path) -> Option<u32> {
-    let mut header = [0; 16];
-    std::fs::File::open(log)
-        .ok()?
-        .read_exact(&mut header)
-        .ok()?;
-    Some(u32::from_be_bytes(header[12..].try_into().ok()?))
 }
 
 /// The first day that is known of each file, and its size then. Not of those that are known for too few days.
