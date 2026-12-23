@@ -341,6 +341,24 @@ fn the_database_is_its_owners_alone() {
     server.wait().unwrap();
 }
 
+/// Its log goes to a file or a journal: colours are for a terminal.
+#[test]
+fn the_log_has_no_colours_in_a_file() {
+    let w = World::new();
+    let mut server = common::server(&w.dir.path().join("test.db"), "127.0.0.1:0")
+        .env_remove("NO_COLOR")
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(server.stdout.take().unwrap()).lines();
+    let line = lines.next().unwrap().unwrap();
+    server.kill().unwrap();
+    server.wait().unwrap();
+    assert!(
+        line.contains("http://") && !line.contains('\u{1b}'),
+        "{line:?}"
+    );
+}
+
 /// The commands that make a workspace take each language of the web UI.
 #[test]
 fn a_workspace_can_be_made_in_any_language() {

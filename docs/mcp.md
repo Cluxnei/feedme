@@ -101,7 +101,8 @@ Turn it on in Cursor's settings, or with `cursor-agent mcp enable feedme`. Check
 }
 ```
 
-Check with `gemini mcp list`.
+Check with `gemini mcp list`. It says Disabled in a folder that you have not trusted yet: start `gemini` there, trust the
+folder when it asks (or with `/permissions trust`), and look again.
 [Its documentation](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md)
 
 ### Clients that only run commands

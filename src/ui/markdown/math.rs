@@ -79,17 +79,21 @@ fn depth(mathml: &str) -> usize {
 }
 
 /// The styles that formulas come with, as classes: the pages' policy refuses a `style`.
-const STYLES: [(&str, &str); 7] = [
+const STYLES: [(&str, &str); 9] = [
     ("text-align: left", "start"),
     ("text-align: right", "end"),
     ("padding-right: 0;", "joined"),
+    ("padding-left: 0;", "flush"),
+    ("padding-left:1em;", "apart"),
     ("border-top", "top"),
     ("border-bottom", "bottom"),
     ("border-left", "left"),
     ("border-right", "right"),
 ];
 
-pub const CLASSES: [&str; 7] = ["start", "end", "joined", "top", "bottom", "left", "right"];
+pub const CLASSES: [&str; 9] = [
+    "start", "end", "joined", "flush", "apart", "top", "bottom", "left", "right",
+];
 
 fn with_classes(mathml: &str) -> String {
     let mut parts = mathml.split(" style=\"");

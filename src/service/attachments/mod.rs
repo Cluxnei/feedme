@@ -796,7 +796,8 @@ pub fn mentioned(
     if !body.contains(SCHEME) {
         return Ok(HashMap::new());
     }
-    let ids: BTreeSet<String> = Parser::new_ext(body, wiki::text::OPTIONS)
+    let read = wiki::formulas::escaped(body, wiki::text::OPTIONS);
+    let ids: BTreeSet<String> = Parser::new_ext(&read.text, wiki::text::OPTIONS)
         .filter_map(|event| match event {
             Event::Start(Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. }) => {
                 dest_url.strip_prefix(SCHEME).map(str::to_owned)

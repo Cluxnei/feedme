@@ -13,5 +13,8 @@ addEventListener('message', ({ source, data: { svg, background } }) => {
   document.body.style.cssText = `margin: 0; height: 100vh; overflow: hidden; background: ${background === 'dark' ? '#1f1f1c' : '#fff'}`;
   document.body.inert = true;
   document.body.replaceChildren(drawn);
+  // Where the first box of a flowchart is, for a drawing that is larger than its place.
+  const { x = 0, y = 0, width = 0, height = 0 } = drawn.querySelector('.node, .mindmap-node')?.getBoundingClientRect() ?? {};
+  parent.postMessage({ x: (x + width / 2) / innerWidth, y: (y + height / 2) / innerHeight }, '*');
 });
 parent.postMessage('ready', '*');

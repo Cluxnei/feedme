@@ -1446,6 +1446,192 @@ fn what_is_read_in_a_text_stays_when_the_text_changes() {
     assert!(browser.holds("document.querySelector('.comment:last-of-type, .comment:last-child').closest('.is-new') !== null"));
 }
 
+/// A slow connection, stood in for by keeping what the frame of a drawing asks for from being heard.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_text_of_a_diagram_stays_until_it_is_drawn() {
+    let site = Site::new();
+    let (key, _) = site.card("Slow");
+    site.comment(&key, "```mermaid\nflowchart LR\n  A --> B\n```");
+    let browser = Browser::of(&site);
+    let hold = "window.held = [];
+        addEventListener('message', (event) => {
+            if (event.data !== 'ready' || !held) return;
+            event.stopImmediatePropagation();
+            held.push(event);
+        });";
+    browser.chrome(
+        "Page.addScriptToEvaluateOnNewDocument",
+        json!({ "source": hold }),
+    );
+    browser.open(&site.url(&format!("/w/casa/cards/{key}")));
+    browser.wait("its frame", "held.length");
+    assert!(browser.holds("document.querySelector('.diagram details').open"));
+    assert!(browser.holds("!document.querySelector('.diagram .drawing')"));
+    browser.run(
+        "const { source, data } = held[0];
+         held = null;
+         dispatchEvent(new MessageEvent('message', { source, data }));",
+    );
+    browser.wait("the drawing", "document.querySelector('.diagram .drawing')");
+    assert!(browser.holds("!document.querySelector('.diagram details').open"));
+}
+
+/// The reader's side of an agent that works on a diagram.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn an_edited_diagram_stays_as_the_reader_left_it() {
+    let site = Site::new();
+    let drawn =
+        |name: &str| format!("Before.\n\n```mermaid\nflowchart TD\n  A --> {name}\n```\n\nAfter.");
+    let page = json!({ "title": "Plan", "body": drawn("One") });
+    site.agent("POST", "/pages", page);
+    let edit = |body: String| {
+        let page = site.agent("GET", "/pages/plan", json!({}));
+        let edit = json!({ "body": body, "base_version": page["version"] });
+        site.agent("PATCH", "/pages/plan", edit);
+    };
+    let browser = Browser::of(&site);
+    browser.follow(&site.url("/w/casa/pages/plan"));
+    browser.wait("the drawing", "document.querySelector('.drawing')");
+    // At each frame: whether there is a drawing, and where what is below it is.
+    browser.run(
+        "window.errors = []; window.gone = 0; window.jumps = 0;
+         addEventListener('error', ({ message }) => errors.push(message));
+         addEventListener('unhandledrejection', ({ reason }) => errors.push(String(reason)));
+         window.last = () => [...document.querySelectorAll('.markdown > p')].at(-1).getBoundingClientRect().top;
+         const was = last();
+         (function look() {
+            gone += !document.querySelector('.drawing');
+            jumps += Math.abs(last() - was) > 2;
+            requestAnimationFrame(look);
+         })();",
+    );
+    let has = |name: &str| {
+        format!("document.querySelector('.diagram pre').textContent.includes('{name}') && !document.querySelector('.coming')
+            && document.querySelector('.larger').id === document.querySelector('.diagram details').id + ':larger'")
+    };
+    for name in ["Two", "One", "Two"] {
+        edit(drawn(name));
+        browser.wait(name, &has(name));
+        assert!(
+            browser.holds("!document.querySelector('.diagram details').open"),
+            "{name}"
+        );
+    }
+    assert_eq!(browser.see("[gone, jumps]"), json!([0, 0]));
+
+    // Open, it stays open.
+    browser.click(".diagram summary");
+    for name in ["One", "Two"] {
+        edit(drawn(name));
+        browser.wait(name, &has(name));
+        assert!(
+            browser.holds("document.querySelector('.diagram details').open"),
+            "{name}"
+        );
+    }
+    browser.click(".diagram summary");
+    // A mistake shows the text, and its correction puts it away again.
+    edit(drawn("|oops"));
+    browser.wait("what is wrong", "document.querySelector('.failed')");
+    assert!(browser.holds("document.querySelector('.diagram details').open"));
+    edit(drawn("Right"));
+    browser.wait("the right one", "document.querySelector('.drawing')");
+    assert!(browser.holds("!document.querySelector('.diagram details').open"));
+
+    // Edits that come while it is being drawn.
+    for i in 0..12 {
+        edit(drawn(&format!("Fast{i}")));
+        std::thread::sleep(Duration::from_millis(30 * (i % 4)));
+    }
+    // The same text again, while its drawing may be on its way.
+    edit(format!("{}\n\nMore.", drawn("Fast11")));
+    browser.wait("the last", &has("Fast11"));
+    assert_eq!(browser.see("errors"), json!([]));
+
+    // Larger, while it is edited.
+    browser.click(".diagram .larger");
+    browser.wait(
+        "the viewer",
+        "document.querySelector('.viewer[open] .stage iframe')",
+    );
+    edit(drawn("Meanwhile"));
+    browser.wait("the edit", &has("Meanwhile"));
+    browser.press(ESCAPE);
+    browser.wait("the end", "!document.querySelector('.viewer[open]')");
+    browser.wait(
+        "the focus",
+        "document.activeElement.matches('.diagram .larger')",
+    );
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_wide_diagram_opens_where_it_begins() {
+    let site = Site::new();
+    let (key, _) = site.card("Wide");
+    let boxes: String = (1..=150).map(|i| format!("  Root --> Box{i}\n")).collect();
+    site.comment(&key, &format!("```mermaid\nflowchart TD\n{boxes}```"));
+    let browser = Browser::of(&site);
+    browser.open(&site.url(&format!("/w/casa/cards/{key}")));
+    browser.wait("the drawing", "document.querySelector('.drawing')");
+    assert!(browser.holds("document.querySelector('.drawing').scrollWidth > 5000"));
+    let place = browser.see("(({ scrollLeft, clientWidth }) => [scrollLeft, clientWidth])(document.querySelector('.drawing'))");
+    let (from, width) = (place[0].as_f64().unwrap(), place[1].as_f64().unwrap());
+    let frame = browser.see("document.querySelector('.drawing iframe')");
+    browser.post("frame", &json!({ "id": frame }));
+    let root = browser.see("(({ left, right }) => [left, right])(document.querySelector('.node').getBoundingClientRect())");
+    let (left, right) = (root[0].as_f64().unwrap(), root[1].as_f64().unwrap());
+    assert!(
+        from < left && right < from + width,
+        "{left} to {right}, from {from}"
+    );
+}
+
+/// The width of a phone, and a finger.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_text_on_a_phone_is_covered_by_nothing() {
+    let site = Site::new();
+    let (key, _) = site.card("Code");
+    let line = "const a_line_that_is_as_long_as_a_phone_is_wide = 'and longer still than that';";
+    site.comment(
+        &key,
+        &format!(
+            "```js\n{line}\n```\n\n$$\\begin{{cases}} 1 & x>0 \\\\ 0 & x \\le 0 \\end{{cases}}$$"
+        ),
+    );
+    let browser = Browser::of(&site);
+    let phone = json!({"width": 390, "height": 800, "deviceScaleFactor": 1, "mobile": true});
+    browser.chrome("Emulation.setDeviceMetricsOverride", phone);
+    browser.chrome(
+        "Emulation.setTouchEmulationEnabled",
+        json!({ "enabled": true }),
+    );
+    browser.open(&site.url(&format!("/w/casa/cards/{key}")));
+    assert!(browser.holds("matchMedia('(hover: none) and (pointer: coarse)').matches"));
+    browser.wait(
+        "its style",
+        "getComputedStyle(document.querySelector('.code button')).position === 'absolute'",
+    );
+    let covered = "document.querySelector('.code button').getBoundingClientRect().bottom
+        - document.querySelector('.code code').getClientRects()[0].top";
+    assert!(
+        browser.holds(&format!("{covered} <= 0")),
+        "{}",
+        browser.see(covered)
+    );
+    // The columns of a formula.
+    let gap = "((cells) => cells[1].firstElementChild.getBoundingClientRect().left
+        - cells[0].firstElementChild.getBoundingClientRect().right)(document.querySelectorAll('mtd'))";
+    assert!(
+        browser.see(gap).as_f64().unwrap() > 10.0,
+        "{}",
+        browser.see(gap)
+    );
+}
+
 /// Whatever a diagram asks for, nobody hears of it, and the page goes on.
 #[test]
 #[ignore = "needs ChromeDriver"]
@@ -1528,6 +1714,11 @@ fn a_token_is_copied_whole_and_not_made_again() {
     browser.type_in("form input[name=name]", "newcomer");
     browser.click("form:has(input[name=name]) button");
     browser.wait("the token", "document.querySelector('[data-once]')");
+    // Whoever follows a link comes back to the token.
+    assert!(browser.holds(
+        "[...document.querySelectorAll('main .hint a')].every((a) => a.target === '_blank')
+            && document.querySelector('main .hint a')"
+    ));
     let tokens = || site.w.count("SELECT count(*) FROM agent_tokens");
     let made = tokens();
 

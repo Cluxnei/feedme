@@ -12,6 +12,8 @@
 .markdown .code button { position: absolute; inset-block-start: 5px; inset-inline-end: 5px; margin: 0; padding: 2px 8px; font-size: 12px; opacity: 0; }
 .markdown .code:is(:hover, :focus-within) button { opacity: 1; }
 @media (hover: none) { .markdown .code button { opacity: 1; } .markdown .code pre { padding-top: 34px; } }
+/* The button is larger there: assets/css/10-base.css. */
+@media (hover: none) and (pointer: coarse) { .markdown .code pre { padding-top: 50px; } }
 /* 40 lines, until its button opens it. */
 .markdown .long:not(:has(> details[open])) pre { max-height: 720px; overflow: auto hidden; }
 .markdown .long summary { padding: 6px 10px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 4px 4px; background: var(--surface); color: var(--muted); font-size: 12px; cursor: pointer; }
@@ -26,9 +28,11 @@
 .markdown .math.block { display: block; padding-block: 4px; overflow-x: auto; overflow-y: hidden; }
 .markdown .broken { text-decoration: underline wavy; text-decoration-thickness: 1px; cursor: help; }
 mtd { padding: .25em .4em; }
-mtd.start { text-align: start; padding-inline-start: 0; }
+mtd.start { text-align: start; }
 mtd.end { text-align: end; }
 mtd.joined { padding-inline-end: 0; }
+mtd.flush { padding-inline-start: 0; }
+mtd.apart { padding-inline-start: 1em; }
 mtd.top { border-top: 1px solid; }
 mtd.bottom { border-bottom: 1px solid; }
 mtd.left { border-left: 1px solid; }
@@ -50,7 +54,12 @@ mtd.right { border-right: 1px solid; }
 /* A diagram, over its text. assets/diagram/draw.js puts it there. */
 .markdown .diagram { position: relative; margin-inline: 0; }
 .markdown .diagram > .drawing { max-height: 80vh; overflow: auto; border: 1px solid var(--line); border-radius: 4px; background: light-dark(#fff, #1f1f1c); cursor: zoom-in; }
-.drawing iframe { display: block; margin: auto; border: 0; pointer-events: none; color-scheme: auto; }
+/* From its left in every language, as it was drawn. */
+:is(.drawing, .coming) { direction: ltr; }
+:is(.drawing, .coming) iframe { display: block; margin: auto; border: 0; pointer-events: none; color-scheme: auto; }
+/* On its way, with no height: the text stays until it can be seen. Not `absolute`, or the browser would lose the line
+   that is being read when it takes its place. */
+.markdown .diagram > .coming { height: 0; overflow: hidden; visibility: hidden; }
 .markdown .diagram > .larger { float: inline-end; margin: 4px 0; padding: 2px 8px; font-size: 12px; }
 .markdown .diagram .code { clear: both; }
 .markdown .diagram > .failed { margin: 0 0 6px; color: light-dark(#a4262c, #f59a9a); font-size: 12px; }

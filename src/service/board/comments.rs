@@ -15,6 +15,7 @@ use crate::page::{self, Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
 use crate::service::attachments::{self, FileRef, Owner, SCHEME, Upload};
 use crate::service::search::Entry;
+use crate::service::wiki::formulas::escaped;
 use crate::service::wiki::text::OPTIONS;
 use crate::service::{new_id, query_all};
 use crate::time::Timestamp;
@@ -190,7 +191,7 @@ pub fn openings(
 /// The first line of a markdown text that says something, without its marks, cut near `OPENING_MAX`.
 fn opening(body: &str) -> String {
     let mut line = String::new();
-    for event in Parser::new_ext(body, OPTIONS) {
+    for event in Parser::new_ext(&escaped(body, OPTIONS).text, OPTIONS) {
         match event {
             Event::Text(text) | Event::Code(text) => {
                 let ends = text.trim_start().contains('\n');

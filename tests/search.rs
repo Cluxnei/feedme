@@ -277,6 +277,18 @@ fn an_excerpt_shows_the_text_and_not_its_marks() {
     // Where a link leads is found, as it was, and is not shown. The id of a file is not.
     excerpt("pull 77", "", "");
     assert!(find(&w.app, &w, "0197aaaa").is_empty());
+    // A price is found and shown as it was written, with no mark of the text around it.
+    put(
+        &w.app,
+        &w,
+        "q",
+        "Plano",
+        "De **$5** a **US$ 10**, já (R$ 25)",
+    );
+    assert_eq!(
+        find(&w.app, &w, "US$ 10"),
+        ["De $5 a [US]$ [10], já (R$ 25)"]
+    );
 }
 
 #[test]
