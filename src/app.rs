@@ -8,6 +8,8 @@ use tokio::sync::{Semaphore, broadcast, watch};
 use crate::db::watch::{Settings, Watches};
 use crate::db::{Db, WriteTx};
 use crate::mcp::upload::Addresses;
+use crate::service::attachments::Policy;
+use crate::service::attachments::scanner::{Scanner, ScannerConfig};
 use crate::service::database;
 use crate::service::overview::Counting;
 use crate::service::throttle::Throttle;
@@ -40,6 +42,10 @@ pub struct Config {
     pub limits: Limits,
     /// Whether what the database does is counted, and what the log is told of.
     pub watch: Settings,
+    /// Which files are taken.
+    pub files: Policy,
+    /// The antivirus that sees every file first, if there is one.
+    pub scanner: Option<ScannerConfig>,
     /// Count how agents use the instance, for its admins (`service::overview`). It stays in the database.
     pub overview: bool,
 }
@@ -59,6 +65,8 @@ impl Config {
             contact: None,
             limits: Limits::default(),
             watch: Settings::default(),
+            files: Policy::default(),
+            scanner: None,
             overview: true,
         }
     }
@@ -91,6 +99,7 @@ struct Inner {
     upload_addresses: Addresses,
     usage: Usage,
     watches: Watches,
+    scanner: Option<Scanner>,
     counting: Counting,
     /// Of the tokens that a person asks for, by their id.
     token_throttle: Throttle,
@@ -108,6 +117,7 @@ impl App {
             db: Db::open(&config.database, watches.file(database::FILE))?,
             watches,
             usage: Usage::new(config.limits),
+            scanner: config.scanner.clone().map(Scanner::new),
             counting: Counting::new(config.overview),
             config,
             changes: broadcast::Sender::new(256),
@@ -223,6 +233,10 @@ impl App {
 
     pub(crate) fn usage(&self) -> &Usage {
         &self.0.usage
+    }
+
+    pub fn scanner(&self) -> Option<&Scanner> {
+        self.0.scanner.as_ref()
     }
 
     pub(crate) fn counting(&self) -> &Counting {

@@ -70,6 +70,12 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   A workspace has a language too, English or Portuguese, which only names the columns that its new boards start with.
 - **Content is untrusted.** Agents write it, so markdown is sanitized, images from elsewhere become links, and
   the content security policy allows no inline script and no third-party request.
+- **A file has one way in, `attachments::store`, which looks at it first.** `kinds` tells the type and what
+  there is to say against it, with a parser of our own for each container (`archives`, `compound`, `pdf`): they read what
+  an attacker wrote, so each has a limit on files, bytes, memory and depth, refuses what two programs could read in two
+  ways, and is tried with changed files in `tests/file_checks/fuzz.rs`. `rules` has the words and what an instance decides;
+  `scanner` asks an antivirus. A file keeps the version of the checks that saw it (`kinds::VERSION`): one more, and
+  `checking` looks at the old ones again.
 - **Attached files are in a store beside the database** (`src/store`): a directory by default, so that self-hosting
   stays one binary, or a bucket of any service that speaks S3's protocol. The database has what is known about them,
   and the objects are named by ids alone, `workspace/attachment`, so a workspace's files are one prefix. No call to

@@ -459,6 +459,25 @@ def write_history(mcp, cli):
         tried(f"version {version + 1}", mcp, "edit_page", page=page, base_version=version, body=text, summary=f"Change {version}: " + "why " * version * 3)
 
 
+def write_mentions(mcp, web):
+    """The keys of cards in every place that a text has, and in those that are none."""
+    a, b, old = (key_of(mcp("create_card", title=title)) for title in (
+        "Cited everywhere", "عنوان <b>cited</b> [with](https://example.com) " + "long words " * 14, "Cited, then archived"))
+    text = (
+        f"{a}, ({a}), {a}. {a}: \"{a}\" {a}/{b} {a}-{b} #{a} {a}? **{a}** *{a}* ~~{a}~~ {a.lower()} {a}'s\n\n{old} is archived, {a.split('-')[0]}-99999 is none.\n\n"
+        f"Not here: `{a}`, x{a}, {a}x, {a}.txt, {a}_b, https://example.com/{a}, https://example.com/?q={a}&x=1, [a link with {a}](https://example.com), ![{a}](https://example.com/x.png), ana+{a}@example.com\n\n"
+        f"看{a}然后，「{a}」。{a}を見て {a}에서 انظر {a} الآن، ראו {a}. 👩‍💻{a}👍\n\n# {a} in a heading\n\n- [ ] {a}\n- {b}\n\n> {b}\n\n| Card | |\n|---|--:|\n| {a} | {b} |\n\n"
+        + fenced("", a) + f"\n<b>{a}</b> \\{a} {a[:-1]}\\{a[-1]}\n"
+    )
+    key = key_of(mcp("create_card", title="Links to cards", description=text))
+    web.comment(key, text)
+    mcp("create_page", title="Links to cards", body=text, card=key)
+    mcp("comment_on_card", card=a, body=f"It mentions itself, {a}.")
+    for number in range(30):
+        mcp("create_card", title=f"Mentions it, {number}", description=f"See {a}.")
+    mcp("update_card", card=old, archived=True)
+
+
 def write_ordinary(mcp, count):
     """Enough of the rest for the lists to go on."""
     for number in range(count):
@@ -516,6 +535,7 @@ def main():
             together.submit(write_ordinary, mcp, 60),
             together.submit(write_titles, mcp, cli),
             together.submit(write_long_page, mcp),
+            together.submit(write_mentions, mcp, web),
         ]
         jobs += [together.submit(write_text, mcp, cli, web, number, *text) for number, text in enumerate(TEXTS.items())]
     for job in jobs:

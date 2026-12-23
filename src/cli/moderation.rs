@@ -4,6 +4,7 @@ use clap::Subcommand;
 use clap::builder::BoolishValueParser;
 
 use crate::page::PageRequest;
+use crate::service::attachments::records::{self, Facts};
 use crate::service::audit::{self, Entry, Via};
 use crate::service::overview;
 use crate::service::reports::{self, Summary};
@@ -130,6 +131,36 @@ pub enum Command {
         #[arg(long)]
         outcome: String,
         /// The instance admin who did it, for the audit log
+        #[arg(long = "as", value_name = "USERNAME")]
+        acting: String,
+    },
+    /// Print how many files were refused and why, and what the antivirus found
+    Files {
+        /// As JSON, for a script
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print what is known of an attached file, and how many have the same bytes. Never its name
+    ShowFile {
+        /// Its id, as a report says it
+        id: String,
+    },
+    /// Remove an attached file, whichever workspace it is in
+    ///
+    /// Its people see that the instance's administration removed it. Its bytes are deleted some weeks after,
+    /// or by `delete-removed-files`.
+    RemoveFile {
+        id: String,
+        /// Why, for the audit log
+        #[arg(long)]
+        reason: String,
+        /// Also every other file with the same bytes, in all workspaces. Asks first, with how many
+        #[arg(long)]
+        every_copy: bool,
+        /// Do not ask
+        #[arg(long, requires = "every_copy")]
+        yes: bool,
+        /// The instance admin who does it, for the audit log
         #[arg(long = "as", value_name = "USERNAME")]
         acting: String,
     },
@@ -296,7 +327,10 @@ pub fn run(app: &App, command: Command) -> Result<()> {
             // Others wrote it: no control character of theirs reaches the terminal.
             println!("\n{}\n", plain(&report.title));
             match &report.file {
-                Some(file) => println!("{} {} bytes sha256:{}", file.kind, file.size, file.sha256),
+                Some(file) => println!(
+                    "{} {} {} bytes sha256:{}\nto remove it: feedme admin remove-file",
+                    report.subject_id, file.kind, file.size, file.sha256
+                ),
                 None => println!("{}", plain(&report.body)),
             }
             Ok(())
@@ -308,6 +342,43 @@ pub fn run(app: &App, command: Command) -> Result<()> {
         } => {
             let report = reports::close(app, &admin(&acting)?, Via::Cli, &reference, &outcome)?;
             println!("closed report {}", report.reference);
+            Ok(())
+        }
+        Command::Files { json } => files(app, json),
+        Command::ShowFile { id } => {
+            println!("{}", file_line(&records::facts(app, &Actor::System, &id)?));
+            Ok(())
+        }
+        Command::RemoveFile {
+            id,
+            reason,
+            every_copy,
+            yes,
+            acting,
+        } => {
+            let admin = admin(&acting)?;
+            if !every_copy {
+                let removed = records::remove(app, &admin, Via::Cli, &id, &reason)?;
+                println!("removed {}", file_line(&removed));
+                return Ok(());
+            }
+            let facts = records::facts(app, &admin, &id)?;
+            println!("{}", file_line(&facts));
+            if !yes {
+                eprint!(
+                    "remove {} files from {} workspaces? Type {} to go on: ",
+                    facts.copies, facts.workspaces, facts.copies
+                );
+                let mut answer = String::new();
+                std::io::stdin()
+                    .read_line(&mut answer)
+                    .map_err(crate::Error::internal)?;
+                if answer.trim() != facts.copies.to_string() {
+                    return Err(crate::Error::Conflict("nothing was removed".into()));
+                }
+            }
+            let removed = records::remove_copies(app, &admin, Via::Cli, &id, &reason)?;
+            println!("removed {removed} files");
             Ok(())
         }
         Command::Show { kind, name } => show(app, kind, &name),
@@ -326,6 +397,61 @@ pub fn run(app: &App, command: Command) -> Result<()> {
             Ok(())
         }
     }
+}
+
+fn file_line(facts: &Facts) -> String {
+    format!(
+        "{} {} {} bytes sha256:{}\nin {}, attached by {} {}; {} files with these bytes, in {} workspaces",
+        facts.id,
+        facts.kind,
+        facts.size,
+        facts.sha256,
+        facts.workspace,
+        facts.author,
+        facts.created_at.rfc3339(),
+        facts.copies,
+        facts.workspaces,
+    )
+}
+
+/// Whether the antivirus answers is in the log of the server and at /admin/files: this is another process.
+fn files(app: &App, json: bool) -> Result<()> {
+    let refused = records::refusals(app, &Actor::System)?;
+    let page = PageRequest {
+        limit: Some(100),
+        cursor: None,
+    };
+    let infected = records::infected(app, &Actor::System, &page)?.items;
+    if json {
+        let all = serde_json::json!({ "refused": refused, "infected": infected });
+        let all = serde_json::to_string_pretty(&all).map_err(crate::Error::internal)?;
+        println!("{all}");
+        return Ok(());
+    }
+    println!("   today     week  90 days  refused for");
+    for row in &refused {
+        println!(
+            "{:>8} {:>8} {:>8}  {}",
+            row.day, row.week, row.all, row.reason
+        );
+    }
+    for found in &infected {
+        println!(
+            "{} {} {} {}: {} {} bytes sha256:{}{}",
+            found.created_at.rfc3339(),
+            plain(&found.signature),
+            found.author_kind,
+            found.author,
+            found.kind,
+            found.size,
+            found.sha256,
+            found
+                .attachment_id
+                .as_ref()
+                .map_or(String::new(), |id| format!(", still there as {id}")),
+        );
+    }
+    Ok(())
 }
 
 fn suspend(app: &App, actor: &Actor, kind: Kind, name: &str, new: NewSuspension) -> Result<()> {

@@ -8,7 +8,8 @@ use axum::body::Body;
 use axum::http::{Request, Response, StatusCode, header};
 use common::{PASSWORD, World, text};
 use feedme::operation::{Operation, Surface};
-use feedme::service::attachments::{self, Owner, Upload};
+use feedme::service::attachments::rules::Concern;
+use feedme::service::attachments::{self, Owner, Upload, records};
 use feedme::service::audit::Via;
 use feedme::service::board::boards;
 use feedme::service::board::cards::{self, CardPatch, NewCard};
@@ -433,12 +434,19 @@ fn is_data(text: &str) -> bool {
         "-missing]]",
         "-top]]",
         "TXT",
+        "HTML",
         "SHA-256",
         "text/plain",
+        "text/html",
+        "image/png",
         "feedme",
         "· feedme",
         "Design system",
     ];
+    // Why files are refused, as the settings call it, beside the words.
+    if text == "type_not_allowed" || Concern::of_code(text).is_some() {
+        return true;
+    }
     let text = text.strip_suffix(" · feedme").unwrap_or(text);
     // A name before what it is, `root (⟦human⟧)`, and a date after its label.
     let text = text.strip_suffix(" ()").unwrap_or(text);
@@ -487,9 +495,12 @@ fn may_be_shared(text: &str) -> bool {
         "Design system",
         // On the tiles of files.
         "TXT",
+        "HTML",
         // What is known of a reported one.
         "SHA-256",
         "text/plain",
+        "text/html",
+        "image/png",
         // A workspace's columns are its own data.
         "To do",
         "In progress",
@@ -509,6 +520,14 @@ fn may_be_shared(text: &str) -> bool {
         "system",
         "test",
     ];
+    // Why files are refused, as the settings call it, beside the words.
+    if text == "type_not_allowed" || Concern::of_code(text).is_some() {
+        return true;
+    }
+    // A size in a report, which is the same unless it has a point.
+    if text.ends_with(" bytes)") {
+        return true;
+    }
     // The end of a sentence with a version, and the durations.
     let short = text.chars().filter(|c| c.is_alphabetic()).count() <= 2;
     let duration = text
@@ -627,10 +646,19 @@ fn furnish(w: &World) -> Vec<String> {
     let mut png = std::io::Cursor::new(Vec::new());
     photo.write_to(&mut png, image::ImageFormat::Png).unwrap();
     let png = png.into_inner();
+    let attach = |name: &str, bytes: &[u8]| {
+        let upload = Upload::new(name, bytes.to_vec()).unwrap();
+        let owner = Owner::Card(main.clone());
+        attachments::attach(app, root, "zz", &owner, &upload)
+            .unwrap()
+            .file
+            .id
+    };
     for owner in [Owner::Card(base.clone()), Owner::Page(top.clone())] {
         for (name, bytes) in [
             ("zz photo.png", &png[..]),
             ("zz log.txt", &[b'z'; 1_500_000]),
+            ("zz page.html", b"<html>zz"),
         ] {
             let upload = Upload::new(name, bytes.to_vec()).unwrap();
             let file = attachments::attach(app, root, "zz", &owner, &upload)
@@ -735,6 +763,36 @@ fn furnish(w: &World) -> Vec<String> {
             send(root, What::File, Some(&file.id)),
         ]
     };
+    // A file with every mark there is, one of each that is withheld, and what the admins are told of files.
+    let files = attachments::list(app, root, "zz", None, &Default::default())
+        .unwrap()
+        .items;
+    let id = |n: usize| files[n].file.id.clone();
+    let codes: Vec<&str> = Concern::ALL.into_iter().map(Concern::code).collect();
+    let set = |id: &str, column: &str, value: &str| {
+        let sql = format!("UPDATE attachments SET {column} = ?2 WHERE id = ?1");
+        w.raw().execute(&sql, [id, value]).unwrap();
+    };
+    set(&id(0), "marks", &json!(codes).to_string());
+    set(&id(1), "scan", "infected");
+    for code in codes.iter().chain(&["type_not_allowed"]) {
+        let sql = "INSERT INTO file_refusals VALUES (unixepoch() / 86400, ?1, 3)";
+        w.raw().execute(sql, [code]).unwrap();
+    }
+    let gone = attach("zz gone.html", b"<html>");
+    records::remove(app, root, Via::Cli, &gone, "zz gone").unwrap();
+    for file in &files {
+        paths.push(format!("/w/zz/files/{}/about", file.file.id));
+    }
+    for query in [
+        String::new(),
+        "?missing=true".into(),
+        "?removed=1".into(),
+        "?removed=2".into(),
+        format!("/{}", id(0)),
+    ] {
+        paths.push(format!("/admin/files{query}"));
+    }
     for reference in &reported {
         paths.push(format!("/admin/reports/{reference}"));
     }
@@ -1162,10 +1220,13 @@ async fn activity_sentences_are_whole_in_each_language() {
         ("card", "completed", card(moved), "completed X-1 Pix and moved it from A to B", "concluiu X-1 Pix, movido de A para B"),
         ("card", "claim_expired", card(json!({})), "went silent and lost X-1 Pix: the claim expired", "ficou sem sinal e perdeu X-1 Pix: o claim expirou"),
         ("card", "claim_expired", card(json!({"expired_at": "2026-12-01T00:00:00Z"})), "went silent and lost X-1 Pix: the claim expired 1 Dec 2026", "ficou sem sinal e perdeu X-1 Pix: o claim expirou 01/12/2026"),
+        ("card", "released", card(json!({"agent_id": "a", "agent": "bot", "from": "A", "to": "B"})), "released X-1 Pix, which was claimed by bot, and moved it back from A to B", "liberou X-1 Pix, que estava com bot, de volta de A para B"),
         ("card", "file_attached", card(json!({"file": "a.png"})), "attached a.png to X-1 Pix", "anexou a.png a X-1 Pix"),
         ("card", "file_removed", card(json!({"file": "a.png"})), "removed the file a.png from X-1 Pix", "removeu o arquivo a.png de X-1 Pix"),
+        ("card", "file_attached", card(json!({"count": 3})), "attached 3 files to X-1 Pix", "anexou 3 arquivos a X-1 Pix"),
         ("page", "file_attached", json!({"title": "P", "file": "a.png"}), "attached a.png to the page P", "anexou a.png à página P"),
         ("page", "file_removed", json!({"title": "P", "file": "a.png"}), "removed the file a.png from the page P", "removeu o arquivo a.png da página P"),
+        ("page", "file_attached", json!({"title": "P", "count": 3}), "attached 3 files to the page P", "anexou 3 arquivos à página P"),
         ("card", "commented", card(json!({})), "commented on X-1 Pix", "comentou em X-1 Pix"),
         ("card", "comment_edited", card(json!({})), "edited a comment on X-1 Pix", "editou um comentário em X-1 Pix"),
         ("card", "blocked", card(other.clone()), "marked X-1 Pix as blocked by X-2 QR", "marcou X-1 Pix como bloqueado por X-2 QR"),

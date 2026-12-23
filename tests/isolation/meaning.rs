@@ -132,6 +132,8 @@ fn means(name: &str) -> Option<Means> {
             Is(&["agent"])
         }
         // What was just dealt with.
+        "copies" | "removed" => Text("9"),
+        "missing" => Text("true"),
         "GET /admin/reports.done" => Is(&["report"]),
         "GET /admin/reports/{id}.id" | "POST /admin/reports/{id}.id" => Is(&["report"]),
 

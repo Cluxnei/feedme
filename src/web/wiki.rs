@@ -10,6 +10,7 @@ use serde::Deserialize;
 
 use super::activity::{author, back_to_latest};
 use super::{Cx, WebResult, activity, board, files};
+use crate::http::segment;
 use crate::page::{Page, PageRequest};
 use crate::service::Actor;
 use crate::service::attachments;
@@ -46,7 +47,7 @@ pub fn router() -> Router<App> {
 
 /// The address of a page, by its slug, a former slug or its id.
 pub(super) fn page_url(ws: &str, page: &str) -> String {
-    format!("/w/{ws}/pages/{page}")
+    format!("/w/{ws}/pages/{}", segment(page))
 }
 
 /// Runs a service call as the person looking.
@@ -328,10 +329,13 @@ pub(super) fn render_body(
     let base = files::files_url(ws);
     let file = |id: &str| {
         mentioned.get(id).map(|file| FileLink {
-            href: format!("{base}{}", file.id),
+            href: files::file_href(ws, file),
             name: file.name.clone(),
             size: file_size(lang, file.size),
-            image: file.width.zip(file.height),
+            image: file
+                .width
+                .zip(file.height)
+                .filter(|_| file.withheld.is_none()),
         })
     };
     Ok(markdown_of_workspace(lang, body, page, card, &base, file))
@@ -773,6 +777,14 @@ pub fn describe(lang: Language, ws: &str, event: &Event) -> Option<Html> {
             say_html!(lang, activity::unarchived_pages, page = page, count = below)
         }
         "unarchived" => say_html!(lang, activity::unarchived_page, page = page),
+        "file_attached" if let Some(count) = activity::file_count(event) => {
+            say_html!(
+                lang,
+                activity::attached_files_to_page,
+                count = count,
+                page = page
+            )
+        }
         "file_attached" => say_html!(
             lang,
             activity::attached_to_page,

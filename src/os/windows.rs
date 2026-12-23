@@ -483,6 +483,14 @@ pub fn exit_code(status: ExitStatus) -> u8 {
     }
 }
 
+/// Programs here listen on an address and a port instead.
+pub fn connect_to_socket(_path: &Path, _silence: Duration) -> Result<Box<dyn super::Connection>> {
+    Err(Error::new(
+        ErrorKind::Unsupported,
+        "there are no such sockets on Windows: use HOST:PORT",
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::is_file_name;

@@ -17,13 +17,14 @@ use serde_json::Value;
 use super::upload::{self, Address};
 use super::{schema, text};
 use crate::page::{Page, PageRequest};
-use crate::service::attachments::{self, Owner, content};
+use crate::service::attachments::{self, Owner, Withheld, content, kinds};
 use crate::service::auth::Credential;
 use crate::service::board::boards::{ColumnPatch, NewColumn, Refusal};
 use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
 use crate::service::board::claims::{self, ClaimRequest};
 use crate::service::board::{Kind, Place, Priority, boards, comments, mentions, pages};
 use crate::service::reports::{self, NewReport, What};
+use crate::service::wiki::text::slugify;
 use crate::service::wiki::{
     self, Content, Edit, Move, NewPage, NewSection, Replace, Restore, View,
 };
@@ -241,6 +242,11 @@ pub fn advise(tool: &str, error: &Error) -> String {
             );
         }
         Error::NotFound("attachment") => "get_card and read_page list the files with their ids",
+        // Each says by itself what to do.
+        Error::File(_) => return error.to_string(),
+        Error::Withheld(Withheld::Waiting) => "try again in a few minutes",
+        Error::Withheld(Withheld::Infected) => "attach_file with `remove` takes it away",
+        Error::ScannerDown(_) => "go on without the file, and tell your user",
         Error::NotFound("comment") if tool == "comment_on_card" => {
             "copy words from one of your own, from get_card: nobody else's can be replaced"
         }
@@ -404,7 +410,8 @@ fn overview(call: &Call, args: Overview) -> Result<String> {
     for card in held.iter().take(20) {
         if let Some(claim) = &card.claim {
             let (key, left) = (&card.key, text::left(claim));
-            write!(out, "\n  {key}, {left} — {}", card.title).unwrap();
+            let title = text::clip(&card.title, 120);
+            write!(out, "\n  {key}, {left} — {title}").unwrap();
         }
     }
     match held.len() {
@@ -416,7 +423,8 @@ fn overview(call: &Call, args: Overview) -> Result<String> {
     let (pages, top) = wiki::top(app, actor, ws, 21)?;
     write!(out, "wiki: {pages} pages").unwrap();
     for page in top.iter().take(20) {
-        write!(out, "\n  {} — {}", page.slug, page.title).unwrap();
+        let title = text::clip(&page.title, 120);
+        write!(out, "\n  {} — {title}", page.slug).unwrap();
     }
     if top.len() > 20 {
         out.push_str("\n  and more: list_pages");
@@ -526,7 +534,7 @@ fn activity(call: &Call, args: Activity) -> Result<String> {
     };
     let fetch = |limit| {
         let page = request(Some(limit), limit, args.cursor.clone());
-        events::list(app, actor, ws, &filter, &page)
+        events::list_joined(app, actor, ws, &filter, &page)
     };
     text::list(limit(args.limit, 20), "nothing yet", fetch, || text::event)
 }
@@ -1054,15 +1062,23 @@ fn read_page(call: &Call, args: ReadPage) -> Result<String> {
         // The whole text says so itself.
         text::page_cards(&mut head, "mentions", &read.mentions);
     }
-    if !read.attachments.is_empty() {
+    if !read.attachments.is_empty() && !outline {
         head.push('\n');
-        text::files(&mut head, &read.attachments);
+        text::first_files(&mut head, &read.attachments);
         head.truncate(head.trim_end().len());
     }
     let body = match read.content {
         Content::Body(body) if body.is_empty() => "empty".into(),
         Content::Body(body) => body,
-        Content::Outline(headings) => text::outline(&headings),
+        Content::Outline(headings) => {
+            let mut all = text::outline(&headings);
+            if !read.attachments.is_empty() {
+                all.truncate(all.trim_end().len());
+                all.push('\n');
+                text::files(&mut all, &read.attachments);
+            }
+            all
+        }
         Content::Section(section) => {
             write!(head, "\nsection: {}", section.heading.heading).unwrap();
             section.body
@@ -1092,6 +1108,8 @@ struct CreatePage {
 }
 
 fn create_page(call: &Call, args: CreatePage) -> Result<String> {
+    // A title of nothing but emoji, say.
+    let nameless = args.slug.is_none() && slugify(&args.title).is_empty();
     let new = NewPage {
         title: args.title,
         body: args.body,
@@ -1103,7 +1121,13 @@ fn create_page(call: &Call, args: CreatePage) -> Result<String> {
         card: args.card,
     };
     let page = wiki::create(call.app, call.actor, call.ws, new)?;
-    Ok(text::page(&page))
+    let mut out = text::page(&page);
+    if nameless {
+        out.push_str(
+            "\nnothing in the title can be in an address: give the page one with organize_page slug",
+        );
+    }
+    Ok(out)
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -1392,7 +1416,7 @@ fn view_file(call: &Call, args: ViewFile) -> Result<Answer> {
             });
         }
         head += "\ntoo large to be shown here";
-    } else if found.file.kind == "text/plain" {
+    } else if kinds::is_text(&found.file.kind) {
         let bytes = attachments::content(app, actor, ws, id, None)?;
         return Ok(with_text(&head, &String::from_utf8_lossy(&bytes), args.offset).into());
     }

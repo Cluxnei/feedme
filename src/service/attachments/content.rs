@@ -9,7 +9,9 @@ use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbImage};
 use sha2::{Digest, Sha256};
 
+use super::kinds::{self, Examined};
 use super::metadata;
+use super::rules::Finding;
 use crate::{Error, Result};
 
 /// The largest image, in pixels and on a side: a browser spends four bytes on each pixel, however
@@ -31,9 +33,13 @@ const NAME_MAX: usize = 200;
 pub struct Upload {
     pub name: String,
     pub kind: &'static str,
+    /// What there is to say against it, the worst first.
+    pub found: Vec<Finding>,
     pub sha256: String,
     pub bytes: Vec<u8>,
     pub image: Option<Picture>,
+    /// Whether the antivirus is still to see what was sent, which is not what is kept.
+    pub(super) unseen: bool,
 }
 
 /// An image that can be shown.
@@ -47,35 +53,65 @@ pub struct Picture {
 
 impl Upload {
     /// Finds out what the file is, and takes what a photo tells of its place and time out of it.
+    ///
+    /// For what comes from outside, `attachments::receive`: with an antivirus, a photo made here is refused.
     pub fn new(name: &str, bytes: Vec<u8>) -> Result<Self> {
         if bytes.is_empty() {
             return Err(Error::invalid("file", "is empty"));
         }
         let name = clean_name(name);
-        let (kind, bytes, image) = match open_image(&bytes)? {
-            Some((format, clean, image)) => (format.to_mime_type(), clean, Some(image)),
-            None => (other_type(&bytes), bytes, None),
+        let (shown, bytes, image, unseen) = match open_image(&bytes)? {
+            Some((format, clean, image)) => {
+                let changed = clean != bytes;
+                (Some(format.to_mime_type()), clean, Some(image), changed)
+            }
+            None => (None, bytes, None, false),
         };
-        let sha256 = Sha256::digest(&bytes);
+        let Examined { kind, found } = examine(&name, &bytes, shown);
         Ok(Self {
             name,
             kind,
-            sha256: sha256.iter().map(|byte| format!("{byte:02x}")).collect(),
+            found,
+            sha256: hash(&bytes),
             bytes,
             image,
+            unseen,
         })
     }
 }
 
-/// A name for a file on anyone's disk: without folders, nor characters that do not show or that turn
-/// the text around to make one extension look like another. Never empty.
+/// In hexadecimal.
+pub(super) fn hash(bytes: &[u8]) -> String {
+    let hash = Sha256::digest(bytes);
+    hash.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Whether it begins as one of the images that are shown, which are changed before they are kept.
+pub(super) fn is_image(bytes: &[u8]) -> bool {
+    image_format(bytes).is_some()
+}
+
+/// What a file is, one at a time: it may have to be unpacked in memory.
+pub(super) fn examine(name: &str, bytes: &[u8], shown: Option<&'static str>) -> Examined {
+    let _one = one_at_a_time();
+    kinds::examine(name, bytes, shown)
+}
+
+/// The type of an image that is shown, as `kinds` takes it.
+pub(super) fn shown_type(kind: &str) -> Option<&'static str> {
+    ImageFormat::from_mime_type(kind).map(|format| format.to_mime_type())
+}
+
+/// Characters that do not show, or that turn the text around to make one extension look like another.
+pub(super) fn is_unseen(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+                     | '\u{2060}'..='\u{206f}' | '\u{feff}')
+}
+
+/// A name for a file on anyone's disk: without folders, nor characters that are unseen. Never empty.
 pub fn clean_name(name: &str) -> String {
-    let unseen = |c: char| {
-        c.is_control()
-            || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
-                         | '\u{2060}'..='\u{206f}' | '\u{feff}')
-    };
-    let name: String = name.chars().filter(|c| !unseen(*c)).collect();
+    let name: String = name.chars().filter(|c| !is_unseen(*c)).collect();
     let name = name.rsplit(['/', '\\']).next().unwrap_or_default().trim();
     if name.is_empty() || name.chars().all(|c| c == '.') {
         return "file".into();
@@ -88,18 +124,6 @@ pub fn clean_name(name: &str) -> String {
     let start: String = name.chars().take(NAME_MAX - 21).collect();
     let end: String = name.chars().skip(length - 20).collect();
     format!("{start}…{end}")
-}
-
-/// The type of what is not an image to show. Only a hint of how to read it: it is never opened by a
-/// browser, so HTML and SVG need no name of their own here.
-fn other_type(bytes: &[u8]) -> &'static str {
-    match bytes {
-        [b'%', b'P', b'D', b'F', b'-', ..] => "application/pdf",
-        [b'P', b'K', 3, 4, ..] => "application/zip",
-        [0x1f, 0x8b, ..] => "application/gzip",
-        _ if !bytes.contains(&0) && std::str::from_utf8(bytes).is_ok() => "text/plain",
-        _ => "application/octet-stream",
-    }
 }
 
 /// One of the four formats that every browser shows and none runs.
@@ -215,7 +239,8 @@ fn memory(format: ImageFormat, bytes: &[u8], decoder: &impl ImageDecoder) -> u64
     }
 }
 
-/// So that a few large images at once do not take the server's memory.
+/// So that a few large images or archives at once do not take the server's memory. Images and archives take
+/// turns with each other too.
 fn one_at_a_time() -> impl Drop {
     static ONE: Mutex<()> = Mutex::new(());
     ONE.lock().unwrap_or_else(PoisonError::into_inner)
@@ -330,9 +355,9 @@ mod tests {
             (
                 "a.png",
                 &b"<html><script>alert(1)</script>"[..],
-                "text/plain",
+                "text/html",
             ),
-            ("a.svg", b"<svg onload='alert(1)'/>", "text/plain"),
+            ("a.svg", b"<svg onload='alert(1)'/>", "image/svg+xml"),
             (
                 "a.png",
                 b"\x89PNG\r\n\x1a\n<script>",

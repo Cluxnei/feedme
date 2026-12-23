@@ -364,6 +364,11 @@ en = "moved {page} to the top of the tree"
 [activity.attached_to_page]
 en = "attached {file} to the page {page}"
 
+[activity.attached_files_to_page]
+note = "In the activity feed and in the history of a wiki page, after the name of who did it. {page} is the link to the wiki page. {count} is how many files, attached one after the other: never below 2 in practice."
+en.one = "attached one file to the page {page}"
+en.other = "attached {count} files to the page {page}"
+
 [activity.removed_file_from_page]
 en = "removed the file {file} from the page {page}"
 
@@ -432,6 +437,22 @@ en = "released {card}"
 [activity.this_card_released]
 en = "released the card"
 
+[activity.card_released_from_and_moved_back]
+note = "In the activity feed, after the name of who did it. {card} is the link to the card. Somebody other than {agent}, the agent that had claimed it, did it. {from} and {to} are names of columns that people chose: the card goes from {from} back to {to}."
+en = "released {card}, which was claimed by {agent}, and moved it back from {from} to {to}"
+
+[activity.this_card_released_from_and_moved_back]
+note = "In the history of a card, on its own page, after the name of who did it. Somebody other than {agent}, the agent that had claimed it, did it. {from} and {to} are names of columns that people chose: the card goes from {from} back to {to}."
+en = "released the card, which was claimed by {agent}, and moved it back from {from} to {to}"
+
+[activity.card_released_and_moved_back]
+note = "In the activity feed, after the name of who did it. {card} is the link to the card. Whoever had claimed it did it. {from} and {to} are names of columns that people chose: the card goes from {from} back to {to}."
+en = "released {card} and moved it back from {from} to {to}"
+
+[activity.this_card_released_and_moved_back]
+note = "In the history of a card, on its own page, after the name of who did it. Whoever had claimed the card did it. {from} and {to} are names of columns that people chose: the card goes from {from} back to {to}."
+en = "released the card and moved it back from {from} to {to}"
+
 [activity.card_completed]
 en = "completed {card} and moved it from {from} to {to}"
 
@@ -497,6 +518,16 @@ en = "attached {file} to {card}"
 [activity.this_card_file_attached]
 en = "attached {file} to the card"
 
+[activity.card_files_attached]
+note = "In the activity feed, after the name of who did it. {card} is the link to the card. {count} is how many files, attached one after the other: never below 2 in practice."
+en.one = "attached one file to {card}"
+en.other = "attached {count} files to {card}"
+
+[activity.this_card_files_attached]
+note = "In the history of a card, on its own page, after the name of who did it. {count} is how many files, attached one after the other: never below 2 in practice."
+en.one = "attached one file to the card"
+en.other = "attached {count} files to the card"
+
 [activity.card_file_removed]
 en = "removed the file {file} from {card}"
 
@@ -549,6 +580,10 @@ en = "unarchived {page}"
 [activity.unarchived_pages]
 en.one = "unarchived {page} and one page below it"
 en.other = "unarchived {page} and {count} pages below it"
+
+[activity.removed_a_file]
+note = "In the audit log. {kind} is a type, such as Web page, and {subject} a workspace."
+en = "removed a file ({kind}) from {subject}"
 
 
 [board]
@@ -794,17 +829,365 @@ en = "Only PNG, JPEG, WebP and GIF images can be added. Choose the images again.
 [comment.edit_your_comment]
 en = "Edit your comment"
 
+[comment.malware_in_image]
+en = "The antivirus of this server found malware in an image. Check your computer before you choose another."
+
+[comment.antivirus_down]
+en = "The antivirus that checks images does not answer. Post the comment without images, or try again later."
+
 
 [files]
-note = "The dialog that shows an image larger."
+note = "Files attached to cards and pages."
 
 [files.download]
-note = "A link."
+note = "A link or a button."
 en = "Download"
 
 [files.close]
-note = "A button."
+note = "A button: closes the image that was opened larger."
 en = "Close"
+
+[files.type_text]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "Text"
+
+[files.type_csv]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "CSV table"
+
+[files.type_json]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "JSON data"
+
+[files.type_web_page]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "Web page"
+
+[files.type_svg]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "SVG drawing"
+
+[files.type_pdf]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "PDF document"
+
+[files.type_rtf]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "RTF document"
+
+[files.type_word]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "Word document"
+
+[files.type_excel]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "Excel workbook"
+
+[files.type_powerpoint]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "PowerPoint slides"
+
+[files.type_outlook]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "Outlook message"
+
+[files.type_epub]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "EPUB book"
+
+[files.type_zip]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "Zip archive"
+
+[files.type_gzip]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "Gzip archive"
+
+[files.type_tar]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "Tar archive"
+
+[files.type_sqlite]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "SQLite database"
+
+[files.type_disk_image]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "Disk image"
+
+[files.type_windows_program]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "Windows program"
+
+[files.type_linux_program]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "Linux program"
+
+[files.type_mac_program]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "Mac program"
+
+[files.type_opendocument]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "OpenDocument file"
+
+[files.type_image]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "Image"
+
+[files.type_video]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "Video"
+
+[files.type_audio]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "Audio"
+
+[files.type_font]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "Font"
+
+[files.type_unknown]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "Unknown type"
+
+[files.type_other]
+note = "What a type of file is called. On a small tile under its name and before a comma, and on the page of the file."
+max = "30"
+en = "Other file"
+
+[files.mark_not_taken]
+note = "A tag: why a file was refused. This server does not accept files of that kind."
+max = "30"
+en = "type not taken here"
+
+[files.mark_malware]
+note = "A tag under a file, a warning in a word or two."
+max = "30"
+en = "malware found"
+
+[files.mark_program]
+note = "A tag under a file, a warning in a word or two."
+max = "30"
+en = "program"
+
+[files.mark_installer]
+note = "A tag under a file, a warning in a word or two."
+max = "30"
+en = "installer"
+
+[files.mark_disk_image]
+note = "A tag under a file, a warning in a word or two."
+max = "30"
+en = "disk image"
+
+[files.mark_shortcut]
+note = "A tag under a file, a warning in a word or two. A small file that opens another one, as on a desktop."
+max = "30"
+en = "shortcut"
+
+[files.mark_macros]
+note = "A tag under a file, a warning in a word or two."
+max = "30"
+en = "has macros"
+
+[files.mark_disguised]
+note = "A tag under a file, a warning in a word or two. The name says one type, and the content is another."
+max = "30"
+en = "not what it says"
+
+[files.mark_hidden_extension]
+note = "A tag under a file, a warning in a word or two. invoice.pdf.js looks like a PDF and is not one."
+max = "30"
+en = "hidden extension"
+
+[files.mark_starts_programs]
+note = "A tag under a file, a warning in a word or two."
+max = "30"
+en = "starts programs"
+
+[files.mark_password]
+note = "A tag under a file, a warning in a word or two."
+max = "30"
+en = "has a password"
+
+[files.mark_damaged]
+note = "A tag under a file, a warning in a word or two."
+max = "30"
+en = "damaged"
+
+[files.mark_too_large_to_check]
+note = "A tag under a file, a warning in a word or two."
+max = "30"
+en = "too large to check"
+
+[files.mark_cannot_be_checked]
+note = "A tag under a file, a warning in a word or two. An archive of a format that the server does not read."
+max = "30"
+en = "cannot be checked"
+
+[files.mark_has_scripts]
+note = "A tag under a file, a warning in a word or two."
+max = "30"
+en = "has scripts"
+
+[files.mark_files_inside]
+note = "A tag under a file, a warning in a word or two."
+max = "30"
+en = "has files inside"
+
+[files.mark_old_format]
+note = "A tag under a file, a warning in a word or two. Of Office, from before 2007."
+max = "30"
+en = "old format"
+
+[files.mark_can_run_scripts]
+note = "A tag under a file, a warning in a word or two. A web page: it opens in the browser."
+max = "30"
+en = "can run scripts"
+
+[files.mark_unknown_type]
+note = "A tag under a file, a warning in a word or two."
+max = "30"
+en = "unknown type"
+
+[files.about_infected]
+note = "What a warning about a file means, after its tag, for who is about to download it. “It” is the file."
+en = "The antivirus of this server found malware in it."
+
+[files.about_program]
+note = "What a warning about a file means, after its tag, for who is about to download it. “It” is the file."
+en = "It is a program, or has one inside. Opening it lets it do anything that you can do on your computer."
+
+[files.about_installer]
+note = "What a warning about a file means, after its tag, for who is about to download it. “It” is the file."
+en = "It installs programs, or carries them. Opening it lets them do anything that you can do on your computer."
+
+[files.about_shortcut]
+note = "What a warning about a file means, after its tag, for who is about to download it. “It” is the file."
+en = "Opening it opens something else, or runs a command."
+
+[files.about_macros]
+note = "What a warning about a file means, after its tag, for who is about to download it. “It” is the file."
+en = "It has macros, which are programs. Do not turn them on unless you know who wrote them."
+
+[files.about_disguised]
+note = "What a warning about a file means, after its tag, for who is about to download it. “It” is the file."
+en = "What is in it is not what its name says."
+
+[files.about_hidden_extension]
+note = "What a warning about a file means, after its tag, for who is about to download it. “It” is the file."
+en = "Its name is made to hide its real extension."
+
+[files.about_starts_programs]
+note = "What a warning about a file means, after its tag, for who is about to download it. “It” is the file."
+en = "This PDF asks to start a program. Say no."
+
+[files.about_password]
+note = "What a warning about a file means, after its tag, for who is about to download it. “It” is the file."
+en = "It has a password, so nobody could check what is in it."
+
+[files.about_not_checked]
+note = "What a warning about a file means, after its tag, for who is about to download it. “It” is the file."
+en = "Nobody could check what is in it."
+
+[files.about_pdf_scripts]
+note = "What a warning about a file means, after its tag, for who is about to download it. “It” is the file."
+en = "This PDF has scripts. Open it in the browser, which keeps them in, and not in another program."
+
+[files.about_files_inside]
+note = "What a warning about a file means, after its tag, for who is about to download it. “It” is the file."
+en = "It has other files inside, which were not all checked. Do not open those that you did not expect."
+
+[files.about_old_format]
+note = "What a warning about a file means, after its tag, for who is about to download it. “It” is the file."
+en = "An Office file of the old format can have macros that a check does not see. Do not turn them on."
+
+[files.about_scripts]
+note = "What a warning about a file means, after its tag, for who is about to download it. “It” is the file."
+en = "It has scripts inside that a double click runs."
+
+[files.about_web_page]
+note = "What a warning about a file means, after its tag, for who is about to download it. “It” is the file."
+en = "It opens in your browser, where it can run scripts and look like any site. Never type a password in it."
+
+[files.about_unknown_type]
+note = "What a warning about a file means, after its tag, for who is about to download it. “It” is the file."
+en = "Nobody here could tell what it is."
+
+[files.mark_waiting]
+note = "A tag under a file, a warning in a word or two. Nobody can download it yet."
+max = "30"
+en = "waiting for the antivirus"
+
+[files.about_waiting]
+note = "What a warning about a file means, after its tag, for who is about to download it. “It” is the file."
+en = "It can be downloaded once the antivirus of this server has seen it."
+
+[files.about_withheld]
+note = "What a warning about a file means, after its tag, for who is about to download it. “It” is the file."
+en = "The antivirus of this server found malware in it, so nobody can download it."
+
+[files.what_it_is]
+note = "A label on the page of a file, before what it says. After it comes the type, such as Web page."
+en = "What it is"
+
+[files.size]
+note = "A label on the page of a file, before what it says."
+en = "Size"
+
+[files.attached_by]
+note = "A label on the page of a file, before what it says. After it comes the name of a person or an agent."
+en = "Attached by"
+
+[files.attached_to]
+note = "A label on the page of a file, before what it says. After it comes the key of a card or the address of a page."
+en = "Attached to"
+
+[files.only_if_expected]
+en = "Only open it if you expected it from who attached it: no check finds everything."
+
+[files.saved_as]
+note = "{name} is the name of a file."
+en = "It is saved as {name}, so that it opens as text and does not run."
+
+[files.report_abuse]
+note = "A link."
+en = "Report abuse"
+
+[files.not_available]
+note = "Title of the page that says why a file cannot be downloaded."
+en = "Not available"
+
+[files.type_and_size]
+note = "Under a file. {kind} is a type, such as Web page, and {size} a size, such as 53 KB."
+en = "{kind}, {size}"
 
 
 [wiki]
@@ -2142,6 +2525,123 @@ en = "workspace"
 note = "A tab: only workspaces."
 en = "Workspaces"
 
+[admin.files]
+note = "A tab, and the title of its page."
+en = "Files"
+
+[admin.remove_this_file]
+note = "A link, and the button that does it."
+en = "Remove this file"
+
+[admin.antivirus_down_refuses]
+note = "{since} is a date and a time."
+en = "The antivirus has not answered since {since}. Until it does, no file can be attached."
+
+[admin.antivirus_down_holds]
+note = "{since} is a date and a time."
+en = "The antivirus has not answered since {since}. Until it does, new files are kept, and nobody can download them."
+
+[admin.refused_today]
+note = "Column of a table with how many files were refused."
+en = "Today"
+
+[admin.refused_week]
+note = "Column of a table with how many files were refused."
+en = "Last 7 days"
+
+[admin.refused_all]
+note = "Column of a table with how many files were refused."
+en = "Last 90 days"
+
+[admin.refused_files]
+note = "Heading of the files that the server did not take."
+en = "Refused"
+
+[admin.refused_files_hint]
+en = "Files that were not taken, by reason. Neither their names nor what was in them is kept."
+
+[admin.no_refused_files]
+note = "About files that were refused."
+en = "None in the last 90 days."
+
+[admin.refused_reason]
+note = "Column of a table: why files were refused."
+en = "Reason"
+
+[admin.malware_found]
+note = "Heading."
+en = "Malware found"
+
+[admin.malware_found_hint]
+en = "What the antivirus found, and who attached it. That account may be in somebody else's hands."
+
+[admin.no_antivirus]
+en = "This server has no antivirus. The documentation says how to connect one."
+
+[admin.remove_a_file]
+note = "Heading, and the title of a page."
+en = "Remove a file"
+
+[admin.remove_a_file_hint]
+en = "By its id, as a report or a workspace's admin gives it. You see its type and size, never its name or what is in it."
+
+[admin.no_file_with_id]
+en = "There is no file with this id."
+
+[admin.file_id]
+note = "What to type in a field."
+en = "Id of the file"
+
+[admin.find_file]
+note = "A button."
+en = "Find"
+
+[admin.say_why]
+note = "The reason for removing a file was left out, or has several lines."
+en = "Say why, on one line."
+
+[admin.more_copies_by_now]
+note = "Somebody attached the same file again while the admin was reading."
+en = "There are more files like this one than a moment ago. Check how many, and send it again."
+
+[admin.the_file]
+note = "Heading."
+en = "The file"
+
+[admin.file_attached_by]
+note = "Label: a person or an agent, and when."
+en = "Attached by"
+
+[admin.same_content]
+note = "Label: how many files have the same content as this one."
+en = "Same content"
+
+[admin.only_this_file]
+note = "After the label Same content."
+en = "Only this file"
+
+[admin.copies]
+note = "After the label Same content. {workspaces} is in how many workspaces they are, 1 or more."
+en.one = "{count} file, workspaces: {workspaces}"
+en.other = "{count} files, workspaces: {workspaces}"
+
+[admin.remove_file]
+note = "Heading of the form that removes a file."
+en = "Remove"
+
+[admin.remove_file_hint]
+en = "It is gone from its card or page at once, and its people see that the administration of the server removed it. They are not told why."
+
+[admin.remove_copies]
+note = "A button. {count} is 2 or more."
+en.one = "Remove {count} with the same content"
+en.other = "Remove all {count} with the same content"
+
+[admin.files_removed]
+note = "At the top of the page, after it was done."
+en.one = "{count} file was removed."
+en.other = "{count} files were removed."
+
 
 [overview]
 note = "/admin/overview: how agents use the whole server, in numbers, for its admins. Few people see it."
@@ -2581,6 +3081,9 @@ en = "Database schema and migrations"
 
 [design.load_report]
 en = "Load report"
+
+[design.load_test_html]
+en = "load-test.html"
 
 [design.old_plan]
 en = "Old plan"

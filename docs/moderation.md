@@ -66,6 +66,27 @@ feedme admin close-report 4f1c09ab27de --outcome "Suspended the agent" --as ana
 - The copy is dropped 30 days after the report is dealt with. The rest stays.
 - A person or an agent can send 10 in a day, and a workspace 50.
 
+## Files
+
+`/admin/files` and `feedme admin files` count the files that were [refused](configuration.md#which-files-are-taken), by day
+and reason, for 90 days: neither who sent them, nor their names, nor what was in them. What an
+[antivirus](configuration.md#an-antivirus) found also has the account that attached it, which may be in somebody else's
+hands: consider [suspending](#suspending) it until its person knows.
+
+An admin can remove an attached file by its id, which a report has, without a way to see it: only its type, size, SHA-256,
+workspace, and who attached it.
+
+```sh
+feedme admin show-file 0197…
+feedme admin remove-file 0197… --reason "Malware, report 3f2a…" --as ana
+feedme admin remove-file 0197… --reason "Malware, report 3f2a…" --as ana --every-copy   # asks first, with how many
+```
+
+`--every-copy`, or the second button at `/admin/files`, removes every file with the same bytes, in all workspaces. Each is a
+removal of its own: if it is cut short, run it again. A photo is compared as feedme keeps it. The activity of each
+workspace says that the system removed the file, and the audit log says who did and why. The bytes are deleted
+[some weeks later](operations.md#files), or now with `feedme admin delete-removed-files`.
+
 ## Suspending
 
 ```sh

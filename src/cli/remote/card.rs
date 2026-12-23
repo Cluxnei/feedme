@@ -763,7 +763,7 @@ pub fn describe(card: &Value) -> String {
             said += &format!("{name}: {value}\n");
         }
     }
-    said += &attachment::lines(card);
+    said += &attachment::lines(card, &format!("--card {}", text(card, "/key")));
     match text(card, "/description") {
         "" => said,
         description => format!("{said}\n{description}"),
