@@ -12,6 +12,8 @@ pub const NOTHING_READY: u8 = 5;
 pub const AUTH: u8 = 6;
 pub const NETWORK: u8 = 7;
 
+const NONE_IN_TIME: &str = "no card became ready in time";
+
 #[derive(Debug)]
 pub struct Failure {
     pub exit: u8,
@@ -53,6 +55,11 @@ impl Failure {
 
     pub fn nothing_ready() -> Self {
         Self::new(NOTHING_READY, "nothing_ready", "no card is ready to claim")
+    }
+
+    /// The same, after having waited for one with `--wait --timeout`.
+    pub fn none_in_time() -> Self {
+        Self::new(NOTHING_READY, "nothing_ready", NONE_IN_TIME)
     }
 
     /// The API's `error` object, or None if the answer was not from feedme.
@@ -117,6 +124,9 @@ impl Failure {
             }
             AUTH if message.starts_with("this code does not work") => {
                 "ask for a new one. `feedme whoami` says whether you are signed in already"
+            }
+            NOTHING_READY if message == NONE_IN_TIME => {
+                "`feedme card list` shows what the cards wait for"
             }
             NOTHING_READY => {
                 "add --wait to wait for one; `feedme card list` shows what the others wait for"

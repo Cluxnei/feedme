@@ -15,7 +15,8 @@ use crate::service::board::boards::{
 };
 use crate::service::board::{Kind, Place};
 use crate::ui::form::{
-    Form, Move, field, form, move_button, name_input, panel, refusal, select, submit,
+    Form, Move, field, form, move_button, name_input, name_input_with, panel, refusal, select,
+    submit,
 };
 use crate::ui::shell::{Nav, page_header_with};
 use crate::ui::tag;
@@ -87,6 +88,8 @@ struct After {
     /// The column that was just moved, and the button that did it.
     earlier: Option<String>,
     later: Option<String>,
+    /// The column that was just created or renamed.
+    named: Option<String>,
 }
 
 async fn show(
@@ -131,7 +134,8 @@ async fn change(
                     let alike = now.columns.iter().rfind(|column| column.kind == kind);
                     let place = alike.map(|column| Place::After(column.id.clone()));
                     let new = NewColumn { name, kind, place };
-                    boards::create_column(app, &actor, &slug, &board, new)?;
+                    let column = boards::create_column(app, &actor, &slug, &board, new)?;
+                    next.1 = format!("?named={}", column.id);
                 }
                 Change::RenameColumn { column, name } => {
                     let patch = ColumnPatch {
@@ -139,6 +143,7 @@ async fn change(
                         place: None,
                     };
                     update(&column, patch)?;
+                    next.1 = format!("?named={column}");
                 }
                 Change::ColumnEarlier { column } => {
                     let columns = boards::get(app, &actor, &slug, Some(&board))?.columns;
@@ -470,7 +475,7 @@ fn column_row(
         Some(Change::RenameColumn { column: id, name }) if *id == column.id => name,
         _ => name,
     };
-    let is = |moved: &Option<String>| moved.as_ref() == Some(&column.id);
+    let is = |changed: &Option<String>| changed.as_ref() == Some(&column.id);
     let (first, last) = (at == 0, at + 1 == columns.len());
     let label = match lang {
         Language::English => format!("Name of the column {name}"),
@@ -487,7 +492,7 @@ fn column_row(
     html! {
         input type="hidden" name="column" value=(column.id);
         div.row {
-            (name_input(Some(&label), typed, NAME_MAX))
+            (name_input_with(Some(&label), typed, NAME_MAX, is(&after.named)))
             (submit("rename_column", lang.pick("Rename", "Renomear"), false))
             div.row.end {
                 (tag(kind_words(lang, column.kind)))

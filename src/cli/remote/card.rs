@@ -615,7 +615,7 @@ pub fn claim(
                     if output.json {
                         output.show(&json!({ "card": null }), |_| String::new());
                     }
-                    return Err(Failure::nothing_ready());
+                    return Err(Failure::none_in_time());
                 }
             }
         }

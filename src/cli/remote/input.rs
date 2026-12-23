@@ -78,7 +78,7 @@ pub fn duration(text: &str) -> Result<Duration, String> {
 pub fn lease(text: &str) -> Result<Duration, String> {
     match duration(text)? {
         lease if (60..=4 * 3600).contains(&lease.as_secs()) => Ok(lease),
-        _ => Err("a claim lasts from 1m to 4h: renew it with `feedme card heartbeat`".into()),
+        _ => Err("a claim lasts from 1m to 4h, and `feedme card heartbeat` renews it".into()),
     }
 }
 

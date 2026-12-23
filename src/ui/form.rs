@@ -54,8 +54,14 @@ pub fn field(label: &str, hint: Option<&str>, control: Html) -> Html {
 
 /// A line for a name. `label` says it when there is no `field` around it.
 pub fn name_input(label: Option<&str>, value: &str, max: usize) -> Html {
+    name_input_with(label, value, max, false)
+}
+
+/// `name_input`, which takes the focus when the name in it was just saved: that says so, and keeps the place.
+pub fn name_input_with(label: Option<&str>, value: &str, max: usize, focus: bool) -> Html {
     html! {
-        input name="name" value=(value) required maxlength=(max) autocomplete="off" aria-label=[label];
+        input name="name" value=(value) required maxlength=(max) autocomplete="off" aria-label=[label]
+            autofocus[focus];
     }
 }
 

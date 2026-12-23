@@ -278,7 +278,7 @@ pub fn advise(tool: &str, error: &Error) -> String {
         Error::Invalid {
             field: "lease_seconds",
             ..
-        } => "for longer work, renew the claim with update_claim action=heartbeat",
+        } => "leave it out for 15 min; update_claim action=heartbeat renews it while you work",
         Error::Invalid {
             field: "section", ..
         } => "read_page with outline=true lists the headings",

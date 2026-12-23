@@ -1052,7 +1052,11 @@ fn a_wait_ends_when_a_card_is_ready() {
 
     let start = Instant::now();
     let args = ["card", "claim", "--next", "--wait", "--timeout", "1"];
-    other.run(&args).exits(5);
+    let late = other
+        .run(&args)
+        .exits(5)
+        .says("no card became ready in time");
+    assert!(!late.err.contains("--wait"), "{:?}", late.err);
     assert!((1..5).contains(&start.elapsed().as_secs()));
 }
 
