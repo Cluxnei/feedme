@@ -16,6 +16,12 @@ A README that names a new version is merged only once that release exists: peopl
 The release pull request leaves the READMEs alone, and another one opens after the release to change them
 (docs/operations.md, "Releasing").
 
+This repository is public, and so is a branch from its first push. Before the first commit in a clone, run
+`scripts/guard.sh install`: its hooks refuse secrets and internal data (addresses, machines, home directories, e-mail
+addresses, metadata of images). Check a pull request's description before publishing it with `scripts/guard.sh text <file>`:
+output pasted from a terminal has paths and names. Never skip it with `--no-verify`. If it finds a real secret, stop and
+say so to whoever you work for, and never in the repository, a commit or a pull request.
+
 UI copy is in English and Brazilian Portuguese, below. Code, comments, API, MCP, CLI and docs are English only.
 
 ## Commands
@@ -30,6 +36,7 @@ uv run scripts/video/record.py                            # the demo videos and 
 scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 10 KB, gzipped
 scripts/test-s3.sh                                        # the tests of files again, on a real S3 service
 docker build -t feedme . && scripts/smoke-test-image.sh feedme
+scripts/guard.sh staged                                   # what the hooks and the check `leaks` look for; its tests: scripts/test-guard.py
 python3 site/build.py --check                             # the public site, its own rules in site/README.md
 scripts/test-nginx.sh feedme                              # a new first segment of an address goes in deploy/nginx/feedme.conf
 ```
