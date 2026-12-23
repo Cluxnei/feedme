@@ -1458,6 +1458,15 @@ async fn people_see_what_a_file_is_before_they_download_it() {
     let admin = get(&root, "/admin/files".into()).await;
     assert!(admin.contains("<code class=\"muted\">program</code>"));
     assert!(!admin.contains("my-secret-tool"));
+    // An id that is no file's comes back to be corrected, whatever is in it.
+    let find = Request::get("/admin/files/find?id=01%26x%3D%22%3C")
+        .header(header::COOKIE, format!("feedme_session={root}"));
+    let answer = w.send(find.body(Body::empty()).unwrap()).await;
+    let to = answer.headers()[header::LOCATION].to_str().unwrap();
+    let lost = get(&root, to.to_owned()).await;
+    assert!(lost.contains("There is no file with this id"), "{lost}");
+    let kept = "name=\"id\" value=\"01&amp;x=&quot;&lt;\"";
+    assert!(lost.contains(kept), "{lost}");
     let file = get(&root, format!("/admin/files/{page}")).await;
     assert!(file.contains("text/html") && !file.contains("a.html"));
     assert!(

@@ -78,6 +78,26 @@ impl Origin {
         )?;
         Ok(())
     }
+
+    /// Whether this is the database that it tells of: by its name, and by when each migration was applied to it, which no
+    /// other instance shares to the millisecond.
+    fn is_of(&self, path: &Path) -> bool {
+        let named = path.file_name().is_some_and(|name| *name == *self.kept_as);
+        let is_file = fs::symlink_metadata(path).is_ok_and(|about| about.is_file());
+        if !named || !is_file || !self.settled || self.migrations.is_empty() {
+            return false;
+        }
+        is_database(path).is_ok_and(|is| is)
+            && reopen(path)
+                .and_then(|database| applied(&database))
+                .is_ok_and(|applied| applied == self.migrations)
+    }
+}
+
+/// When each migration was applied to a database of 1.x.
+fn applied(first: &Connection) -> Result<Vec<(String, i64)>> {
+    let sql = "SELECT name, applied_at FROM schema_migrations ORDER BY name";
+    query_all(first, sql, [], |row| Ok((row.get(0)?, row.get(1)?)))
 }
 
 /// What a conversion found and made.
@@ -306,12 +326,7 @@ fn build(old: &Connection, first: &Path, scratch: &Path, steps: Steps) -> Result
     copy(old, &copied)?;
     steps("the database is copied")?;
     let mut source = Connection::open(&copied)?;
-    let applied: Vec<(String, i64)> = query_all(
-        &source,
-        "SELECT name, applied_at FROM schema_migrations ORDER BY name",
-        [],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?;
+    let migrations = applied(&source)?;
     tables::migrate_first(&mut source)?;
     tables::check_sound(&source, "the old database", Index::Texts)?;
     steps("the copy is brought to the last 1.x")?;
@@ -334,7 +349,7 @@ fn build(old: &Connection, first: &Path, scratch: &Path, steps: Steps) -> Result
         settled: false,
         undoing: None,
         last_account_event,
-        migrations: applied,
+        migrations,
     };
     make_platform(&scratch.join("platform.db"), &copied, &columns, &origin)?;
     steps("platform.db is made")?;
@@ -522,23 +537,79 @@ pub fn check(database: &Path) -> Result<Report> {
     report
 }
 
-/// What `forget` deletes, with its size.
-pub fn forgettable(home: &Home) -> Result<Vec<(PathBuf, u64)>> {
-    let mut found = Vec::new();
-    if let Some(origin) = origin_of(home)?.filter(|origin| origin.settled) {
-        let kept = home.join(&origin.kept_as);
-        if is_database(&kept)? {
-            found.push(kept);
+/// What there is of feedme 1, and of having gone back to it, each with its size.
+#[derive(Debug, Default)]
+pub struct Left {
+    /// What `forget` deletes, in that order.
+    pub ours: Vec<(PathBuf, u64)>,
+    /// What only has such a name: nothing shows that feedme made it.
+    pub others: Vec<(PathBuf, u64)>,
+}
+
+/// Looks for what is left. A database is feedme's if a `platform.db` that was converted from it says so: the one in use,
+/// or one in a folder of ours that going back left.
+pub fn forgettable(home: &Home) -> Result<Left> {
+    if is_database(&home.first)? {
+        return Err(wrong(format_args!(
+            "{} is a database of feedme 1 that is in use: start feedme 2, which converts it, or run `feedme admin split \
+             undo` again if it was cut short. Nothing was deleted",
+            home.first.display()
+        )));
+    }
+    let origin = origin_of(home)?;
+    if origin.as_ref().is_some_and(|origin| !origin.settled) {
+        return Err(wrong(
+            "the conversion was cut short: start feedme 2, which ends it. Nothing was deleted",
+        ));
+    }
+    let (mut named, mut folders) = (Vec::new(), Vec::new());
+    let stem = home.first.file_stem().unwrap_or_default();
+    let kept = format!("{}.v1", stem.to_string_lossy());
+    for file in fs::read_dir(home.folder()).map_err(Error::internal)? {
+        let path = file.map_err(Error::internal)?.path();
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if check_kept_as(&name).is_ok() {
+            named.push(path);
+        } else if is_undone(&name) {
+            folders.push(path);
         }
     }
-    let scratch = home.join(SCRATCH);
-    if ours::is_ours(&scratch) {
-        found.push(scratch);
+    named.sort();
+    folders.sort();
+    let mut left = Left::default();
+    let is_whole = |folder: &PathBuf| ours::is_ours(folder) && folder.join("platform.db").exists();
+    let (undone, others): (Vec<_>, Vec<_>) = folders.into_iter().partition(is_whole);
+    let sized = |path: PathBuf| {
+        let bytes = size_of(&path);
+        (path, bytes)
+    };
+    left.others.extend(others.into_iter().map(sized));
+    // One that cannot be read proves nothing.
+    let earlier = undone
+        .iter()
+        .filter_map(|folder| origin_of(&Home::new(&folder.join("feedme.db"))).ok()?);
+    let origins: Vec<Origin> = origin.into_iter().chain(earlier).collect();
+    for path in named {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if origins.iter().any(|origin| origin.is_of(&path)) {
+            left.ours.push(sized(path));
+        } else if name.starts_with(&kept) {
+            left.others.push(sized(path));
+        }
     }
-    Ok(found
-        .into_iter()
-        .map(|path| (path.clone(), size_of(&path)))
-        .collect())
+    // After the databases that they are the proof of: whoever is stopped in between can go on.
+    left.ours.extend(undone.into_iter().map(sized));
+    let work = [SCRATCH, undo::SCRATCH].map(|name| home.join(name));
+    let work = work.into_iter().filter(|folder| ours::is_ours(folder));
+    left.ours.extend(work.map(sized));
+    Ok(left)
+}
+
+/// `undone`, `undone-2`, …
+fn is_undone(name: &str) -> bool {
+    let digits = |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+    let rest = name.strip_prefix("undone");
+    rest.is_some_and(|rest| rest.is_empty() || rest.strip_prefix('-').is_some_and(digits))
 }
 
 fn origin_of(home: &Home) -> Result<Option<Origin>> {
@@ -550,16 +621,18 @@ fn origin_of(home: &Home) -> Result<Option<Origin>> {
     Origin::read(&platform)
 }
 
-/// Deletes the old database of 1.x and what the conversion left. Going back is then only possible with `undo`.
+/// Deletes the old databases of 1.x, and what converting and going back left. Going back is then only possible with `undo`.
 pub fn forget(home: &Home) -> Result<()> {
-    for (path, _) in forgettable(home)? {
-        let deleted = match path.is_dir() {
-            true => ours::clear_place(&path),
-            false => fs::remove_file(&path).map_err(Error::internal),
-        };
-        deleted.map_err(|error| wrong(format_args!("{}: {error}", path.display())))?;
-    }
-    Ok(())
+    home.alone(|| {
+        for (path, _) in forgettable(home)?.ours {
+            let deleted = match path.is_dir() {
+                true => ours::clear_place(&path),
+                false => remove(&path),
+            };
+            deleted.map_err(|error| wrong(format_args!("{}: {error}", path.display())))?;
+        }
+        Ok(())
+    })
 }
 
 #[cfg(test)]
@@ -1034,13 +1107,96 @@ mod tests {
         assert_eq!(fs::read(&home.first).unwrap(), bytes);
 
         convert_if_needed(&home).unwrap();
-        assert_eq!(forgettable(&home).unwrap().len(), 2);
+        assert_eq!(names_of(&forgettable(&home).unwrap().ours).len(), 2);
         forget(&home).unwrap();
-        assert!(forgettable(&home).unwrap().is_empty());
+        assert!(forgettable(&home).unwrap().ours.is_empty());
         convert_if_needed(&home).unwrap();
         // Going back does not need them.
         undo(&home).unwrap();
         assert!(is_database(&home.first).unwrap());
+    }
+
+    fn names_of(found: &[(PathBuf, u64)]) -> Vec<String> {
+        let name = |path: &Path| path.file_name().unwrap().to_string_lossy().into_owned();
+        found
+            .iter()
+            .inspect(|(path, bytes)| assert!(*bytes > 0 || path.is_dir(), "{path:?}"))
+            .map(|(path, _)| name(path))
+            .collect()
+    }
+
+    #[test]
+    fn all_that_going_there_and_back_left_is_forgotten_and_nothing_of_anybody_else_s() {
+        let (_, bytes) = released().pop().unwrap();
+        let (_folder, home) = put(&bytes);
+        for _ in 0..2 {
+            convert_if_needed(&home).unwrap();
+            undo(&home).unwrap();
+        }
+        // While it is a feedme 1, what is there may be needed.
+        let refused = format!("{:?}", forgettable(&home).unwrap_err());
+        assert!(refused.contains("in use"), "{refused}");
+        convert_if_needed(&home).unwrap();
+
+        // Somebody's own: a copy of the same database, another one, a text, a folder, a database that only a folder
+        // of somebody else's names.
+        fs::write(home.join("feedme.v1-7.db"), &bytes).unwrap();
+        create(&home.join("feedme.v1-8.db")).unwrap();
+        fs::write(home.join("feedme.v1-9.db"), "mine").unwrap();
+        fs::write(home.join("feedme.v1-old.db"), "mine").unwrap();
+        fs::create_dir(home.join("undone-7")).unwrap();
+        fs::copy(
+            home.join("undone/platform.db"),
+            home.join("undone-7/platform.db"),
+        )
+        .unwrap();
+
+        let left = forgettable(&home).unwrap();
+        let databases = ["feedme.v1-2.db", "feedme.v1-3.db", "feedme.v1.db"];
+        let folders = ["undone", "undone-2", SCRATCH];
+        assert_eq!(names_of(&left.ours), [databases, folders].concat());
+        let others = [
+            "undone-7",
+            "feedme.v1-7.db",
+            "feedme.v1-8.db",
+            "feedme.v1-9.db",
+        ];
+        assert_eq!(names_of(&left.others), others);
+        forget(&home).unwrap();
+        let left = forgettable(&home).unwrap();
+        assert!(left.ours.is_empty());
+        assert_eq!(names_of(&left.others), others);
+        assert!(home.join("feedme.v1-old.db").exists());
+        drop(open(&home));
+        undo(&home).unwrap();
+    }
+
+    /// The name alone proves nothing: with a `platform.db` from a backup, it is another instance's.
+    #[test]
+    fn a_database_that_another_instance_left_is_not_forgotten() {
+        let mut all = released();
+        let (_folder, home) = put(&all.pop().unwrap().1);
+        convert_if_needed(&home).unwrap();
+        let other = all.pop().unwrap().1;
+        fs::write(home.join("feedme.v1.db"), &other).unwrap();
+        let left = forgettable(&home).unwrap();
+        assert_eq!(names_of(&left.others), ["feedme.v1.db"]);
+        forget(&home).unwrap();
+        assert_eq!(fs::read(home.join("feedme.v1.db")).unwrap(), other);
+    }
+
+    #[test]
+    fn an_instance_with_no_workspaces_goes_back_like_any_other() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = Home::new(&folder.path().join("feedme.db"));
+        let refused = format!("{:?}", undo(&home).unwrap_err());
+        assert!(refused.contains("nothing to go back from"), "{refused}");
+        drop(open(&home));
+        let report = undo(&home).unwrap();
+        assert_eq!(report.workspaces, 0);
+        assert!(!home.join(undo::SCRATCH).exists() && !home.platform().exists());
+        convert_if_needed(&home).unwrap();
+        assert!(!home.has_workspaces());
     }
 
     /// A row that is lost, changed, doubled or in another's file is found.

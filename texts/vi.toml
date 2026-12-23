@@ -2960,9 +2960,14 @@ en = "That is not your password. Nothing was changed."
 vi = "Mật khẩu không đúng. Không có gì thay đổi."
 
 [admin.end_has_to_day_to]
-# The date typed was in the past, or came with a ban.
+# A date was typed with a ban.
 en = "The end has to be a day to come, and a ban has none: leave it empty."
 vi = "Ngày kết thúc phải là một ngày trong tương lai, và lệnh cấm không có ngày kết thúc: hãy để trống."
+
+[admin.end_is_past]
+# The date typed for the end of a suspension was in the past.
+en = "The end has to be a day to come. Leave it empty for no end."
+vi = "Ngày kết thúc phải là một ngày trong tương lai. Để trống nếu không có ngày kết thúc."
 
 [admin.write_reason_and_note_on]
 en = "Write the reason and the note on one line each, of up to {reason_max}\u00a0characters."
@@ -3467,7 +3472,7 @@ en = "Find"
 vi = "Tìm"
 
 [admin.say_why]
-# The reason for removing a file was left out, or has several lines.
+# The reason for removing a file was left out, or has several lines. Or the one for suspending somebody was left out.
 en = "Say why, on one line."
 vi = "Nêu lý do, trên một dòng."
 
@@ -4061,6 +4066,15 @@ vi = "Các vấn đề hiện tại"
 # Under what_is_wrong, if there is no problem.
 en = "Nothing that asks for anything."
 vi = "Không có gì cần xử lý."
+
+[database.workspace_does_not_open]
+# A problem: its file is damaged or gone. What to do follows, as put_its_file_back.
+en = "The workspace {workspace} does not open."
+vi = "Không gian làm việc {workspace} không mở được."
+
+[database.put_its_file_back]
+en = "Nobody can use it, and the others go on. With feedme stopped, put its file back from a backup."
+vi = "Không ai dùng được nó, còn các không gian khác vẫn hoạt động. Khi feedme đã dừng, hãy khôi phục tệp của nó từ bản sao lưu."
 
 [database.disk_will_be_full]
 # A problem. What to know follows, as disk_at_this_pace.

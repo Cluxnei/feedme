@@ -138,6 +138,12 @@ fn spread(spread: &Spread) -> String {
 
 fn words(warning: &Warning) -> String {
     match warning {
+        Warning::DoesNotOpen { workspace, why, .. } => {
+            format!(
+                "the workspace {workspace} does not open: {why}. With feedme stopped, put its file back from a backup: \
+                 see docs/operations.md, \"A workspace that does not open\""
+            )
+        }
         Warning::DiskFull { days, free, .. } => {
             format!(
                 "the disk will be full in {days} days, with {} left",

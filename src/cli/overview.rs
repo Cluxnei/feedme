@@ -75,6 +75,9 @@ fn write(out: &mut String, report: &Report) -> std::fmt::Result {
     }
     for attention in &report.attention {
         let line = match attention {
+            Attention::Closed { workspace } => {
+                format!("workspace {workspace} does not open: see `feedme admin status`")
+            }
             Attention::Failing {
                 surface,
                 operation,

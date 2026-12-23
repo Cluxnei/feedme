@@ -26,7 +26,7 @@ use crate::db::{FIRST, Home, PLATFORM, WORKSPACE, create, ours, sync};
 use crate::service::query_all;
 use crate::{Error, Result, os};
 
-const SCRATCH: &str = "undo.tmp";
+pub(super) const SCRATCH: &str = "undo.tmp";
 
 /// Whether the database of 1.x that is here is the one that going back made.
 pub(super) fn is_ours(home: &Home, origin: &Origin) -> Result<bool> {

@@ -143,8 +143,16 @@ struct LimitArgs {
     limit_refused: u32,
 }
 
+/// What is logged unless RUST_LOG says otherwise.
+const QUIET: &str = "info,rmcp=warn";
+
 pub fn run(args: Args) -> anyhow::Result<()> {
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());
+    let asked = std::env::var(EnvFilter::DEFAULT_ENV).unwrap_or_else(|_| "info".into());
+    let filter = match asked.trim() {
+        // The SDK tells of each call of MCP in three lines, and they would bury what is wrong.
+        "info" => QUIET.into(),
+        asked => EnvFilter::try_new(asked).unwrap_or_else(|_| QUIET.into()),
+    };
     // Colours are for a terminal: in a file or a journal they are noise.
     let colours = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
     tracing_subscriber::fmt()

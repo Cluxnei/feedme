@@ -182,7 +182,10 @@ enum Split {
     ///
     /// Makes one database in the place of the old one. What feedme 2 had is kept in the folder `undone`.
     Undo,
-    /// Delete the old database of feedme 1 and what the conversion left. Says what, and asks
+    /// Delete the old databases of feedme 1, and what converting and going back left. Says what, and asks
+    ///
+    /// The folders `undone` have what feedme 2 had each time that `undo` was run. What has such a name and is not
+    /// provably feedme's is named, and stays.
     Forget {
         /// Do not ask
         #[arg(long)]
@@ -191,7 +194,13 @@ enum Split {
 }
 
 pub fn run(args: Args) -> anyhow::Result<()> {
-    let database = args.database.prepared()?;
+    let database = args.database.path.clone();
+    match &args.command {
+        // The only ones that may find nothing here: they make an instance, or are about another file.
+        Command::Init { .. } | Command::Restore { .. } => drop(args.database.prepared()?),
+        Command::Split(Split::Check { file: Some(_) }) => {}
+        _ => require_instance(&Home::new(&database))?,
+    }
     // These come before there is an instance, or end it.
     match &args.command {
         Command::Split(Split::Check { file }) => {
@@ -384,6 +393,19 @@ pub fn run(args: Args) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// A new instance in the place of one that is somewhere else would look as if all were well: `backup` would copy it.
+fn require_instance(home: &Home) -> anyhow::Result<()> {
+    if home.has_instance().map_err(super::explain)? {
+        return Ok(());
+    }
+    let folder = home.folder();
+    bail!(
+        "there is no feedme in {}: it has no platform.db. Say where it is with --db or FEEDME_DB, as for `feedme serve`, \
+         or make one there with `feedme admin init`. Nothing was changed",
+        std::path::absolute(&folder).unwrap_or(folder).display()
+    )
+}
+
 fn print_report(report: &split::Report) {
     for (table, rows) in &report.rows {
         println!("{rows:>9} {table}");
@@ -392,15 +414,24 @@ fn print_report(report: &split::Report) {
 }
 
 fn forget(home: &Home, yes: bool) -> anyhow::Result<()> {
-    let found = split::forgettable(home).map_err(super::explain)?;
-    if found.is_empty() {
-        println!("there is nothing left of feedme 1");
+    let left = split::forgettable(home).map_err(super::explain)?;
+    let list = |found: &[(PathBuf, u64)]| {
+        for (path, bytes) in found {
+            println!("  {} ({} MB)", path.display(), bytes.div_ceil(1024 * 1024));
+        }
+    };
+    if !left.others.is_empty() {
+        println!(
+            "this stays, since nothing shows that feedme made it. Look at it, and delete it yourself:"
+        );
+        list(&left.others);
+    }
+    if left.ours.is_empty() {
+        println!("there is nothing left of feedme 1 that feedme can delete");
         return Ok(());
     }
     println!("this deletes, for good:");
-    for (path, bytes) in &found {
-        println!("  {} ({} MB)", path.display(), bytes.div_ceil(1024 * 1024));
-    }
+    list(&left.ours);
     println!("going back to feedme 1 is still possible after it, with `split undo`");
     if !yes {
         if !std::io::stdin().is_terminal() {

@@ -6,8 +6,8 @@ use rusqlite::Connection;
 use serde::Serialize;
 
 use super::super::access::{Actor, require_instance_admin};
-use super::super::query_all;
 use super::super::usage::hour_now;
+use super::super::{query_all, upkeep};
 use super::counting::{Times, UNDER, surface_name};
 use super::work::{TOOK, TOOK_LONGER, far_behind, sums_of_times, times_from};
 use super::{AGENT_DAYS_KEPT, DAYS_KEPT};
@@ -49,6 +49,8 @@ impl Number {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "what", rename_all = "snake_case")]
 pub enum Attention {
+    /// Its file is damaged or gone, and nobody can use it.
+    Closed { workspace: String },
     /// It is our fault, and more often than before.
     Failing {
         surface: String,
@@ -274,7 +276,9 @@ pub fn report(app: &App, actor: &Actor, days: i64, max_files: u64) -> Result<Rep
     app.platform_read(|connection| require_instance_admin(connection, actor))?;
     // Out of the workspaces' files, so before the rest is read.
     let to_count = far_behind(app)?;
-    app.platform_read(|connection| {
+    let closed = upkeep::closed(app)?.into_iter();
+    let closed = closed.map(|workspace| Attention::Closed { workspace });
+    let mut report = app.platform_read(|connection| {
         build(
             connection,
             &period,
@@ -282,7 +286,9 @@ pub fn report(app: &App, actor: &Actor, days: i64, max_files: u64) -> Result<Rep
             max_files,
             to_count,
         )
-    })
+    })?;
+    report.attention.splice(0..0, closed);
+    Ok(report)
 }
 
 fn build(

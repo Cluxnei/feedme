@@ -2967,9 +2967,14 @@ en = "That is not your password. Nothing was changed."
 ja = "パスワードが違います。何も変更されていません。"
 
 [admin.end_has_to_day_to]
-# The date typed was in the past, or came with a ban.
+# A date was typed with a ban.
 en = "The end has to be a day to come, and a ban has none: leave it empty."
 ja = "終了日には将来の日付を指定してください。永久停止には終了日がないので、空欄にしてください。"
+
+[admin.end_is_past]
+# The date typed for the end of a suspension was in the past.
+en = "The end has to be a day to come. Leave it empty for no end."
+ja = "終了日には将来の日付を指定してください。終了日を設けない場合は空欄にしてください。"
 
 [admin.write_reason_and_note_on]
 en = "Write the reason and the note on one line each, of up to {reason_max}\u00a0characters."
@@ -3474,7 +3479,7 @@ en = "Find"
 ja = "検索"
 
 [admin.say_why]
-# The reason for removing a file was left out, or has several lines.
+# The reason for removing a file was left out, or has several lines. Or the one for suspending somebody was left out.
 en = "Say why, on one line."
 ja = "理由を1行で入力してください。"
 
@@ -4068,6 +4073,15 @@ ja = "問題点"
 # Under what_is_wrong, if there is no problem.
 en = "Nothing that asks for anything."
 ja = "対応が必要なものはありません。"
+
+[database.workspace_does_not_open]
+# A problem: its file is damaged or gone. What to do follows, as put_its_file_back.
+en = "The workspace {workspace} does not open."
+ja = "ワークスペース {workspace} を開けません。"
+
+[database.put_its_file_back]
+en = "Nobody can use it, and the others go on. With feedme stopped, put its file back from a backup."
+ja = "このワークスペースは誰も利用できませんが、ほかは引き続き利用できます。feedmeを停止して、バックアップからファイルを戻してください。"
 
 [database.disk_will_be_full]
 # A problem. What to know follows, as disk_at_this_pace.

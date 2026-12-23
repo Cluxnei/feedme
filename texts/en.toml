@@ -2310,8 +2310,12 @@ en = "This agent was deactivated, and can never act again."
 en = "That is not your password. Nothing was changed."
 
 [admin.end_has_to_day_to]
-note = "The date typed was in the past, or came with a ban."
+note = "A date was typed with a ban."
 en = "The end has to be a day to come, and a ban has none: leave it empty."
+
+[admin.end_is_past]
+note = "The date typed for the end of a suspension was in the past."
+en = "The end has to be a day to come. Leave it empty for no end."
 
 [admin.write_reason_and_note_on]
 en = "Write the reason and the note on one line each, of up to {reason_max}\u00a0characters."
@@ -2703,7 +2707,7 @@ note = "A button."
 en = "Find"
 
 [admin.say_why]
-note = "The reason for removing a file was left out, or has several lines."
+note = "The reason for removing a file was left out, or has several lines. Or the one for suspending somebody was left out."
 en = "Say why, on one line."
 
 [admin.more_copies_by_now]
@@ -3486,6 +3490,13 @@ en = "What is wrong"
 [database.nothing_wrong]
 note = "Under what_is_wrong, if there is no problem."
 en = "Nothing that asks for anything."
+
+[database.workspace_does_not_open]
+note = "A problem: its file is damaged or gone. What to do follows, as put_its_file_back."
+en = "The workspace {workspace} does not open."
+
+[database.put_its_file_back]
+en = "Nobody can use it, and the others go on. With feedme stopped, put its file back from a backup."
 
 [database.disk_will_be_full]
 note = "A problem. What to know follows, as disk_at_this_pace."

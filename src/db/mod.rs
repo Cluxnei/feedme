@@ -99,6 +99,14 @@ impl Home {
         })
     }
 
+    /// Whether there is an instance here, of 1.x too, or what is left of one, of which `App::open` says what is wrong.
+    pub(crate) fn has_instance(&self) -> Result<bool> {
+        Ok(self.platform().exists()
+            || crate::split::is_database(&self.first)?
+            || self.has_workspaces()
+            || ours::is_ours(&self.join(RESTORING)))
+    }
+
     /// Opens `platform.db`, bringing it to this version's schema. Made, if there is nothing here at all.
     pub fn open_platform(&self) -> Result<Db> {
         let path = self.platform();

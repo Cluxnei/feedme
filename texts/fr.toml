@@ -2988,9 +2988,14 @@ en = "That is not your password. Nothing was changed."
 fr = "Ce n’est pas votre mot de passe. Rien n’a été modifié."
 
 [admin.end_has_to_day_to]
-# The date typed was in the past, or came with a ban.
+# A date was typed with a ban.
 en = "The end has to be a day to come, and a ban has none: leave it empty."
 fr = "La date de fin doit être à venir, et un bannissement n’en a pas\u00a0: laissez le champ vide."
+
+[admin.end_is_past]
+# The date typed for the end of a suspension was in the past.
+en = "The end has to be a day to come. Leave it empty for no end."
+fr = "La date de fin doit être à venir. Laissez le champ vide s’il n’y a pas de fin."
 
 [admin.write_reason_and_note_on]
 en = "Write the reason and the note on one line each, of up to {reason_max}\u00a0characters."
@@ -3498,7 +3503,7 @@ en = "Find"
 fr = "Rechercher"
 
 [admin.say_why]
-# The reason for removing a file was left out, or has several lines.
+# The reason for removing a file was left out, or has several lines. Or the one for suspending somebody was left out.
 en = "Say why, on one line."
 fr = "Indiquez le motif, sur une ligne."
 
@@ -4106,6 +4111,15 @@ fr = "Ce qui ne va pas"
 # Under what_is_wrong, if there is no problem.
 en = "Nothing that asks for anything."
 fr = "Rien qui demande une action."
+
+[database.workspace_does_not_open]
+# A problem: its file is damaged or gone. What to do follows, as put_its_file_back.
+en = "The workspace {workspace} does not open."
+fr = "L’espace de travail {workspace} ne s’ouvre pas."
+
+[database.put_its_file_back]
+en = "Nobody can use it, and the others go on. With feedme stopped, put its file back from a backup."
+fr = "Personne ne peut l’utiliser, et les autres continuent de fonctionner. Avec feedme arrêté, remettez son fichier à partir d’une sauvegarde."
 
 [database.disk_will_be_full]
 # A problem. What to know follows, as disk_at_this_pace.

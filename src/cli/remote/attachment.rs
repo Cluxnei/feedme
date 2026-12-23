@@ -1,7 +1,7 @@
 //! Files on cards and pages: sending them, and having them on disk again.
 
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -202,8 +202,11 @@ fn get(client: &Client, output: Output, id: &str, to: Option<&Path>) -> Result<(
     let mut content = client.download(&["attachments", id, "content"])?;
     let cut = |error: std::io::Error| Failure::network(format!("the download failed: {error}"));
     if to == Some(Path::new("-")) {
-        std::io::copy(&mut content, &mut std::io::stdout().lock()).map_err(cut)?;
-        return Ok(());
+        return match std::io::copy(&mut content, &mut std::io::stdout().lock()) {
+            // Whoever was reading has what it wanted.
+            Err(error) if error.kind() == ErrorKind::BrokenPipe => Ok(()),
+            copied => copied.map(drop).map_err(cut),
+        };
     }
     // The server cleans names, but it is not up to it where a file goes on this disk.
     let own = text(&about, "/name");

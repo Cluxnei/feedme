@@ -411,7 +411,7 @@ async fn apply(
         Ok(subject) => return Ok(Redirect::to(&path(&subject)).into_response()),
         Err(error) => error,
     };
-    let Some(message) = explain(admin.lang, &error) else {
+    let Some(message) = explain(admin.lang, &change, &error) else {
         return Err(error.into());
     };
     let status = StatusCode::from_u16(error.status()).unwrap_or(StatusCode::CONFLICT);
@@ -421,7 +421,7 @@ async fn apply(
 }
 
 /// Why it was refused, and what to do. None for what is not about the form.
-fn explain(lang: Language, error: &Error) -> Option<String> {
+fn explain(lang: Language, change: &Change, error: &Error) -> Option<String> {
     let words = match error {
         Error::Suspending(refusal) => match refusal {
             Refusal::Yourself => say!(lang, admin::you_cannot_suspend_yourself_ask),
@@ -434,7 +434,9 @@ fn explain(lang: Language, error: &Error) -> Option<String> {
         },
         Error::Invalid { field, .. } => match *field {
             "password" => say!(lang, admin::that_not_your_password_nothing),
-            "until" => say!(lang, admin::end_has_to_day_to),
+            "until" if change.action == "ban" => say!(lang, admin::end_has_to_day_to),
+            "until" => say!(lang, admin::end_is_past),
+            "reason" if change.reason.trim().is_empty() => say!(lang, admin::say_why),
             _ => {
                 return Some(say!(
                     lang,
@@ -1016,8 +1018,7 @@ struct FilesQuery {
     /// How many were just removed.
     removed: Option<u32>,
     /// What was looked for is not there.
-    #[serde(default)]
-    missing: bool,
+    missing: Option<String>,
 }
 
 async fn show_files(
@@ -1103,11 +1104,11 @@ async fn show_files(
             Some(say!(lang, admin::remove_a_file_hint)),
             html! {
                 form.form method="get" action="/admin/files/find" {
-                    @if query.missing {
+                    @if query.missing.is_some() {
                         (refusal(say!(lang, admin::no_file_with_id)))
                     }
                     div.row {
-                        input name="id" required maxlength="80" autocomplete="off" aria-label=(say!(lang, admin::file_id));
+                        input name="id" value=[&query.missing] required maxlength="80" autocomplete="off" aria-label=(say!(lang, admin::file_id));
                         button { (say!(lang, admin::find_file)) }
                     }
                 }
@@ -1128,10 +1129,11 @@ async fn find_file(
     Query(FindFile { id }): Query<FindFile>,
 ) -> WebResult<Redirect> {
     let actor = admin.session.actor.clone();
+    let query = serde_urlencoded::to_string([("missing", &id)]).unwrap_or_default();
     let found = app.call(move |app| records::facts(app, &actor, &id)).await;
     match found {
         Ok(facts) => Ok(Redirect::to(&format!("/admin/files/{}", facts.id))),
-        Err(Error::NotFound(_)) => Ok(Redirect::to("/admin/files?missing=true")),
+        Err(Error::NotFound(_)) => Ok(Redirect::to(&format!("/admin/files?{query}"))),
         Err(error) => Err(error.into()),
     }
 }

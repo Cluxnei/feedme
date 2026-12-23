@@ -10,8 +10,10 @@ use common::{PASSWORD, World, config, text};
 use feedme::db::watch::Settings;
 use feedme::service::board::cards::{self, CardFilter, NewCard};
 use feedme::service::database::{self, Report, Warning};
-use feedme::service::{Actor, auth, search};
+use feedme::service::overview::{self, Attention};
+use feedme::service::{Actor, auth, search, workspaces};
 use feedme::{App, Error};
+use tower::ServiceExt;
 
 fn world(watch: Settings) -> World {
     let w = World::new();
@@ -48,6 +50,71 @@ fn runs(report: &Report, start: &str) -> (u64, u64) {
     let found = report.statements.iter().find(|s| s.sql.starts_with(start));
     let found = found.unwrap_or_else(|| panic!("no {start}"));
     (found.time.count, found.rows)
+}
+
+/// It is what an instance's admins look at, and `feedme admin status` alone told of it.
+#[tokio::test]
+async fn a_workspace_that_does_not_open_is_the_first_thing_there() {
+    let w = World::new();
+    let casa = workspaces::get(&w.app, &w.root, "casa").unwrap();
+    let file = format!("workspaces/{}.db", casa.workspace.id);
+    // The server saw it whole once.
+    database::keep(&w.app).unwrap();
+    assert_eq!(database::report(&w.app, &w.root).unwrap().warnings, []);
+    let World { app, dir, root, .. } = w;
+    drop(app);
+    let path = dir.path().join(&file);
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes[..4096].fill(b'x');
+    std::fs::write(&path, bytes).unwrap();
+
+    let app = App::open(config(&dir)).unwrap();
+    let is_told = |report: Report| match &report.warnings[..] {
+        [
+            Warning::DoesNotOpen {
+                file: of,
+                workspace,
+                why,
+            },
+        ] => {
+            assert_eq!((of, workspace.as_str()), (&file, "casa"));
+            assert!(why.contains("not a database"), "{why}");
+        }
+        other => panic!("{other:?}"),
+    };
+    is_told(database::report(&app, &root).unwrap());
+    is_told(database::kept(&app, &Actor::System, false).unwrap());
+    let overview = overview::report(&app, &root, 7, 1).unwrap();
+    let closed = Attention::Closed {
+        workspace: "casa".into(),
+    };
+    assert_eq!(overview.attention.first(), Some(&closed));
+
+    let command = |arguments: &[&str]| {
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_feedme"));
+        command.args(["admin", "--db"]).arg(&app.config().database);
+        let output = command.args(arguments).output().unwrap();
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let said = command(&["database"]);
+    let first = said.split("what is wrong:\n").nth(1).unwrap();
+    assert!(
+        first.starts_with("  - the workspace casa does not open: "),
+        "{said}"
+    );
+    assert!(command(&["overview"]).contains("workspace casa does not open"));
+
+    let session = auth::log_in(&app, "root", PASSWORD, "a").unwrap();
+    for page in ["/admin/database", "/admin/overview"] {
+        let request = Request::get(page)
+            .header(header::COOKIE, format!("feedme_session={session}"))
+            .body(Body::empty())
+            .unwrap();
+        let answer = feedme::http::router(app.clone()).oneshot(request).await;
+        let html = text(answer.unwrap()).await;
+        assert!(html.contains("does not open."), "{page}: {html}");
+        assert!(html.contains("casa"), "{page}");
+    }
 }
 
 #[test]

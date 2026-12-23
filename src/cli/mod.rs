@@ -1,6 +1,18 @@
 //! The command line. `admin` works directly on the database files, as the operator who holds them.
 //! The commands for agents, in `remote`, talk to a server's API instead.
 
+/// `std`'s panic when nobody reads any more, as after `| head -1`. These go on without a word instead: what a command does
+/// does not depend on who reads it, and its exit code still says how it went. Here first, for all the modules below.
+macro_rules! println {
+    ($($what:tt)*) => { $crate::cli::tell(&mut std::io::stdout(), format_args!("{}\n", format_args!($($what)*))) };
+}
+macro_rules! print {
+    ($($what:tt)*) => { $crate::cli::tell(&mut std::io::stdout(), format_args!($($what)*)) };
+}
+macro_rules! eprintln {
+    ($($what:tt)*) => { $crate::cli::tell(&mut std::io::stderr(), format_args!("{}\n", format_args!($($what)*))) };
+}
+
 mod admin;
 mod database;
 mod mcp;
@@ -13,7 +25,7 @@ mod storage;
 pub use remote::http::agent as http_agent;
 
 use std::collections::BTreeSet;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -93,7 +105,8 @@ pub fn run() -> ExitCode {
         Command::Completions { shell } => {
             let mut script = Vec::new();
             clap_complete::generate(shell, &mut Cli::command(), "feedme", &mut script);
-            std::io::stdout().write_all(&script).map_err(Into::into)
+            print!("{}", String::from_utf8_lossy(&script));
+            Ok(())
         }
     };
     match result {
@@ -102,6 +115,16 @@ pub fn run() -> ExitCode {
             eprintln!("error: {error:#}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// Writes for whoever reads. That they left is no error; that a disk is full is one.
+fn tell(to: &mut dyn Write, what: std::fmt::Arguments) {
+    let written = to.write_all(what.to_string().as_bytes());
+    if let Err(error) = written.and_then(|()| to.flush())
+        && error.kind() != ErrorKind::BrokenPipe
+    {
+        panic!("cannot write what there is to say: {error}");
     }
 }
 
