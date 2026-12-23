@@ -64,7 +64,9 @@ pub fn server(options: &Connection) -> Result<(Server, String)> {
     let url = url
         .or_else(|| saved.as_ref().map(|saved| saved.url.clone()))
         .ok_or_else(|| {
-            Failure::usage("which server? Set FEEDME_URL and FEEDME_TOKEN, or run `feedme login`")
+            Failure::usage(
+                "nobody is signed in here: run `feedme login`, or set FEEDME_URL and FEEDME_TOKEN",
+            )
         })?;
     let elsewhere = saved.as_ref().is_some_and(|saved| !same(&saved.url, &url));
     // Permission to use plain http was for the saved server too.

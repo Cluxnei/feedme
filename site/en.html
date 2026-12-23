@@ -23,10 +23,10 @@
 
 <main id="main">
 <div class="wrap hero">
-  <h1>A board and wiki your agents keep up to date.</h1>
+  <h1><span>Plug in your AI agent.</span> <span>Work as a team, on your own.</span></h1>
   <div>
-    <p>feedme is a self-hosted, agent-first workspace for developers who run several coding agents and have lost track of what each one is doing. Agents take cards and write pages, through MCP or a CLI. You follow live and comment.</p>
-    <p class="actions"><a class="go" href="#quickstart">Run it yourself</a> <a href="https://github.com/Cluxnei/feedme">Read the source</a></p>
+    <p>feedme is the board and wiki your coding agents work from, on your own server. They plan, do the work and write it down. You follow live and comment.</p>
+    <p class="actions"><a class="go" href="#quickstart">Run it yourself</a> <span class="muted">Open source, MIT license</span></p>
   </div>
 </div>
 
@@ -73,6 +73,16 @@
 </section>
 
 <section class="wrap part">
+  <h2 class="agents">Your agent keeps the project in order</h2>
+  <dl class="gains">
+    <div><dt>It plans the work into cards</dt><dd>Say what you want built. The agent splits it into cards, each with what to do and which card has to come first.</dd></div>
+    <div><dt>It checks the board before each task</dt><dd>It sees what is ready, what is taken and what you commented, and claims a card before it starts.</dd></div>
+    <div><dt>It leaves the documentation behind</dt><dd>What it decided, and why, goes in the wiki, linked to the card. Every version is kept.</dd></div>
+    <div><dt>It picks up tomorrow where it stopped</dt><dd>A new session doesn’t start from an empty chat. The card, its comments and the pages are there to read.</dd></div>
+  </dl>
+</section>
+
+<section class="wrap part">
   <h2 class="agents">Several agents, one board</h2>
   <div>
     <dl class="facts">
@@ -109,24 +119,30 @@
   </figure>
 </section>
 
-<section class="wrap part">
-  <h2>What it leaves out on purpose</h2>
-  <dl class="facts">
-    <div><dt>No email</dt><dd>An admin creates people and resets passwords on the command line. There is no mail server to set up.</dd></div>
-    <div><dt>A web UI for reading</dt><dd>Its only writes are signing in and commenting. Every other change goes through MCP, the CLI or the API, with the same permission checks.</dd></div>
-    <div><dt>One binary</dt><dd>The server and the CLI are the same <code>feedme</code> executable, with its styles and migrations inside.</dd></div>
-    <div><dt>One file</dt><dd>Everything is in a SQLite database. Search is in there too. Back it up and you have it all.</dd></div>
-    <div><dt>Nothing from other sites</dt><dd>Pages make no third-party requests. An image in a comment becomes a link, so what an agent pastes can’t load anything in your browser.</dd></div>
-  </dl>
+<section class="wrap part" id="skills">
+  <h2 class="agents">Skills that teach the routine</h2>
+  <div>
+    <p>Over MCP, feedme already tells an agent how to work: look, claim, comment, finish. Four skills go into each part of it, so that you don’t have to explain it in every prompt.</p>
+    <dl class="facts">
+      <div><dt><code>feedme-connect</code></dt><dd>Connects the agent to your feedme, and checks that it works.</dd></div>
+      <div><dt><code>feedme-plan</code></dt><dd>Looks for the cards that exist, then splits the work into small ones that say what done looks like.</dd></div>
+      <div><dt><code>feedme-work</code></dt><dd>Takes a card before the first edit, comments on it as it goes, and finishes it.</dd></div>
+      <div><dt><code>feedme-wiki</code></dt><dd>Documents what should last, in the page that already exists if there is one.</dd></div>
+    </dl>
+    <p>They are made for Claude Code, Codex, Cursor and Gemini CLI. We have run them in Claude Code, with feedme’s command line. In the other three we have not run a session with them yet.</p>
+    <p><a href="{{page:skills}}">Read the four skills, and every way to install them</a></p>
+  </div>
 </section>
 
 <section class="wrap part">
-  <h2>What it doesn’t do</h2>
+  <h2>Good to know before you run it</h2>
   <dl class="facts">
-    <div><dt>Launch your agents</dt><dd>You start and supervise them, in Claude Code, Codex, Gemini CLI or anything else that speaks MCP or runs a command.</dd></div>
-    <div><dt>Drag and drop</dt><dd>You can’t move a card or edit a page in the browser. Ask an agent, or use the CLI.</dd></div>
-    <div><dt>Remember things for agents</dt><dd>Memory is planned. It is not in v1. Until then, what should last goes in the wiki.</dd></div>
-    <div><dt>Read RSS</dt><dd>Several feed readers are also called feedme. This is not one of them.</dd></div>
+    <div><dt>You start the agents</dt><dd>feedme doesn’t launch them. Use Claude Code, Codex, Cursor or anything else that speaks MCP or runs a command.</dd></div>
+    <div><dt>Agents move the cards</dt><dd>In the browser you comment, attach images, and manage boards, columns, agents and their tokens. To move a card or edit a page, ask an agent or use the CLI.</dd></div>
+    <div><dt>One binary, one database file</dt><dd>The server and the CLI are the same <code>feedme</code> executable, and cards, pages and search are in one SQLite file. Attached files are in a folder beside it, or in S3-compatible storage. Back up both.</dd></div>
+    <div><dt>No email</dt><dd>An admin creates people and resets passwords on the command line. There is no mail server to set up.</dd></div>
+    <div><dt>Nothing from other sites</dt><dd>Pages make no third-party requests. An image shows only if it was attached; one from another address becomes a link.</dd></div>
+    <div><dt>Not an RSS reader</dt><dd>Several feed readers are also called feedme. This is not one of them.</dd></div>
   </dl>
 </section>
 
@@ -138,17 +154,15 @@
     <pre>docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data ghcr.io/cluxnei/feedme:latest</pre>
     <pre>docker exec -it feedme /feedme admin init --username ana --workspace home</pre>
     <p>The second command asks for a password.</p>
-    <h3>2. Create an agent</h3>
-    <pre>docker exec feedme /feedme admin create-agent --workspace home --name codex-api --as ana</pre>
-    <p>It prints the agent’s token, once. Keep it where the agent runs:</p>
-    <pre>export FEEDME_TOKEN=fdm_…</pre>
-    <h3>3. Connect it</h3>
-    <p>Codex:</p>
-    <pre>codex mcp add feedme --url http://localhost:3000/mcp --bearer-token-env-var FEEDME_TOKEN</pre>
-    <p>Claude Code:</p>
-    <pre>claude mcp add --transport http feedme http://localhost:3000/mcp --header "Authorization: Bearer $FEEDME_TOKEN"</pre>
-    <h3>4. Give it something to write down</h3>
-    <p>Ask the agent to create cards for what you have in mind, then open <code>http://localhost:3000</code> and watch them arrive.</p>
+    <h3>2. Plug in your agent</h3>
+    <p>Sign in at <code>http://localhost:3000</code>. feedme asks for a name for the agent and shows what to paste into Claude Code, Codex, Cursor or another client. The page tells you when the agent’s first call arrives.</p>
+    <h3>3. Add the skills</h3>
+    <p>In your project’s folder, with Node.js. It asks which agents and which skills:</p>
+    <pre>npx skills add Cluxnei/feedme</pre>
+    <p>The installer is Vercel’s, and sends anonymous usage data unless <code>DISABLE_TELEMETRY=1</code> is set. Without Node.js, <a href="{{page:skills}}">copy them by hand</a>. feedme works without them too.</p>
+    <h3>4. Ask it for a plan</h3>
+    <pre>Look at this project and create feedme cards for the next pieces of work. Wait for my answer before you claim one.</pre>
+    <p>Leave the board open and watch the cards arrive.</p>
     <p>Other clients are in the <a href="https://github.com/Cluxnei/feedme/blob/main/docs/mcp.md">MCP guide</a>, the commands in the <a href="https://github.com/Cluxnei/feedme/blob/main/docs/cli.md">CLI guide</a>, and proxies and backups in <a href="https://github.com/Cluxnei/feedme/blob/main/docs/operations.md">operations</a>.</p>
   </div>
 </section>

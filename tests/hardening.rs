@@ -426,12 +426,18 @@ fn every_way_to_a_token_takes_over_an_agent_left_behind() {
 fn an_agent_whose_person_is_suspended_but_still_there_stays_stopped() {
     let w = World::new();
     let (old, actor, _) = with_anas_agent(&w);
+    let made = codes::create(&w.app, &w.root, "casa", "bot").unwrap();
+    let raw = |sql: &str| w.raw().execute_batch(sql).unwrap();
+    raw("CREATE TABLE kept AS SELECT * FROM agent_codes");
     suspend(&w, "ana");
     let new = tokens::create(&w.app, &w.root, "casa", "bot", "new").unwrap();
     for token in [&old, &new.secret] {
         assert_eq!(authenticates(&w, token), "suspended");
     }
-    let made = codes::create(&w.app, &w.root, "casa", "bot").unwrap();
+    let another = codes::create(&w.app, &w.root, "casa", "bot");
+    assert_eq!(code(another), "conflict");
+    // Nor does one work that outlived the suspension's beginning.
+    raw("INSERT INTO agent_codes SELECT * FROM kept");
     let exchanged = codes::exchange(&w.app, &made.code, "x");
     assert_eq!(code(exchanged), "forbidden");
     let agent = agents::get(&w.app, &w.root, "casa", "bot").unwrap();

@@ -9,7 +9,7 @@ use ureq::http::Method;
 
 use super::failure::{Failure, NETWORK, Result};
 use super::http::{Client, Follow, Paging, backoff};
-use super::input::{Body, duration, labels};
+use super::input::{Body, duration, labels, lease};
 use super::output::{Output, text, when, words};
 use super::page::ATTEMPTS;
 use super::{attachment, show_list, work};
@@ -94,7 +94,7 @@ pub enum Command {
     Heartbeat {
         card: String,
         /// From now: 15m, 2h, or seconds. From 1m to 4h [default: as when it was claimed]
-        #[arg(long, value_parser = duration)]
+        #[arg(long, value_parser = lease)]
         lease: Option<Duration>,
     },
     /// Give up a claim, and leave the card where it is for anyone to take
@@ -262,7 +262,7 @@ pub struct ClaimArgs {
     #[arg(long, requires = "wait", value_parser = duration)]
     timeout: Option<Duration>,
     /// How long the claim lasts without a renewal, from 1m to 4h [default: 15m]
-    #[arg(long, value_parser = duration)]
+    #[arg(long, value_parser = lease)]
     lease: Option<Duration>,
 }
 
@@ -615,7 +615,7 @@ pub fn claim(
                     if output.json {
                         output.show(&json!({ "card": null }), |_| String::new());
                     }
-                    return Err(Failure::nothing_ready());
+                    return Err(Failure::none_in_time());
                 }
             }
         }

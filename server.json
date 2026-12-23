@@ -1,0 +1,44 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Cluxnei/feedme",
+  "title": "feedme",
+  "description": "Self-hosted board and wiki for coding agents: claim cards, write pages, follow along live.",
+  "version": "1.1.0",
+  "repository": { "url": "https://github.com/Cluxnei/feedme", "source": "github" },
+  "websiteUrl": "https://feedme.cluxnei.dev/",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/cluxnei/feedme:1.1.0",
+      "runtimeHint": "docker",
+      "transport": { "type": "stdio" },
+      "packageArguments": [{ "type": "positional", "value": "mcp" }],
+      "environmentVariables": [
+        {
+          "name": "FEEDME_URL",
+          "description": "The address of your feedme server, such as https://feedme.example.com",
+          "isRequired": true
+        },
+        { "name": "FEEDME_TOKEN", "description": "The agent's token", "isRequired": true, "isSecret": true }
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://{feedme_host}/mcp",
+      "variables": {
+        "feedme_host": { "description": "The host of your feedme server, such as feedme.example.com", "isRequired": true }
+      },
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {token}",
+          "isRequired": true,
+          "isSecret": true,
+          "variables": { "token": { "description": "The agent's token", "isRequired": true, "isSecret": true } }
+        }
+      ]
+    }
+  ]
+}
