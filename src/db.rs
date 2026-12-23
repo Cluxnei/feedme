@@ -106,31 +106,11 @@ impl Db {
     /// Returns what it did along with the result.
     pub(crate) fn write<T>(&self, f: impl FnOnce(&WriteTx) -> Result<T>) -> Result<(T, Committed)> {
         let wanted = watch::timer(self.watch.as_ref());
+        let mut had = None;
         let mut writer = lock(&self.writer);
-        let tx = WriteTx {
-            tx: writer.transaction_with_behavior(TransactionBehavior::Immediate)?,
-            touched: RefCell::default(),
-            changes: RefCell::default(),
-        };
-        let had = watch::timer(self.watch.as_ref());
-        // Refused or not, it had the writer until its transaction ended.
-        let done = match f(&tx) {
-            Ok(value) => {
-                let WriteTx {
-                    tx,
-                    touched,
-                    changes,
-                } = tx;
-                let (touched, changes) = (touched.into_inner(), changes.into_inner());
-                let committed = tx.commit().map_err(Error::from);
-                committed.map(|()| (value, Committed { touched, changes }))
-            }
-            Err(error) => {
-                drop(tx);
-                Err(error)
-            }
-        };
+        let done = transact(&mut writer, f, || had = watch::timer(self.watch.as_ref()));
         drop(writer);
+        // Refused or not, it had the writer until its transaction ended.
         if let (Some(watch), Some(wanted), Some(had)) = (&self.watch, wanted, had) {
             watch.wrote(had - wanted, had.elapsed());
         }
@@ -143,6 +123,27 @@ impl Db {
             watch.tell();
         }
     }
+}
+
+/// One write transaction, over by the time it returns. `begun` is told once it has begun.
+fn transact<T>(
+    writer: &mut Connection,
+    f: impl FnOnce(&WriteTx) -> Result<T>,
+    begun: impl FnOnce(),
+) -> Result<(T, Committed)> {
+    let tx = WriteTx {
+        tx: writer.transaction_with_behavior(TransactionBehavior::Immediate)?,
+        touched: RefCell::default(),
+        changes: RefCell::default(),
+    };
+    begun();
+    let value = f(&tx)?;
+    tx.tx.commit()?;
+    let committed = Committed {
+        touched: tx.touched.into_inner(),
+        changes: tx.changes.into_inner(),
+    };
+    Ok((value, committed))
 }
 
 fn configure(connection: &Connection) -> Result<()> {
