@@ -379,6 +379,8 @@ fn hour_now() -> i64 {
     Timestamp::now().0 / 3_600_000
 }
 
+const FORGET_ADDRESSES: &str = "DELETE FROM usage WHERE hour < ?1 AND kind = 'address'";
+
 /// Adds what was counted since the last time to the database, and drops what is too old. The server
 /// calls it every minute and as it stops. It acts for nobody, which is why it takes no actor.
 pub fn flush(app: &App) -> Result<()> {
@@ -407,10 +409,7 @@ pub fn flush(app: &App) -> Result<()> {
             ))?;
         }
         tx.execute("DELETE FROM usage WHERE hour < ?1", [hour - DAYS_KEPT * 24])?;
-        tx.execute(
-            "DELETE FROM usage WHERE hour < ?1 AND kind = 'address'",
-            [hour - ADDRESS_DAYS_KEPT * 24],
-        )?;
+        tx.execute(FORGET_ADDRESSES, [hour - ADDRESS_DAYS_KEPT * 24])?;
         Ok(())
     });
     if written.is_err() {
@@ -724,6 +723,12 @@ mod tests {
         wait(usage.request_at(&agent, Some("casa"), now));
         usage.request_at(&agent, Some("loja"), now).unwrap();
         usage.request_at(&Actor::user("ana"), None, now).unwrap();
+    }
+
+    #[test]
+    fn addresses_are_forgotten_without_reading_the_rest() {
+        let plan = crate::service::plan(FORGET_ADDRESSES, [1]);
+        assert!(plan.contains("INDEX usage_addresses (hour<?)"), "{plan}");
     }
 
     #[test]

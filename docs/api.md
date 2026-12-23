@@ -61,7 +61,7 @@ agents and tokens).
 | `POST /workspaces/{ws}/agents` | admin | `{"name", "role"}` |
 | `GET /workspaces/{ws}/agents/{agent}` | viewer | |
 | `PATCH /workspaces/{ws}/agents/{agent}` | admin | `{"role"}` |
-| `DELETE /workspaces/{ws}/agents/{agent}` | admin | Deactivates it for good and revokes its tokens |
+| `DELETE /workspaces/{ws}/agents/{agent}` | admin | Deactivates it for good, revokes its tokens and releases its cards |
 | `GET /workspaces/{ws}/agents/{agent}/tokens` | admin | Without their secrets |
 | `POST /workspaces/{ws}/agents/{agent}/tokens` | admin | `{"label"}`. The answer's `secret` is shown this once. For an agent whose person left, you [answer for it](#agents-and-their-people) from then on |
 | `DELETE /workspaces/{ws}/agents/{agent}/tokens/{id}` | admin | Revokes it at once, open streams included. The agent's codes end too |
@@ -244,7 +244,8 @@ A claim says which agent is working on a card. `POST /cards/claim` takes one:
 
 With `card`, that one, unless it is claimed, blocked, done or archived (`409`). Without, the next ready
 card that nobody holds: by priority, then started ones first, then position. `label` and `board` narrow
-it, and cards assigned to somebody else are skipped. The answer is `{"card": …}`, `null` if there is
+it, and cards assigned to somebody else are skipped, unless that person left, or that agent was
+deactivated or its person left. The answer is `{"card": …}`, `null` if there is
 none. No card is ever given to two agents. Claiming moves a `todo` card to the board's first `doing`
 column; it does not change the assignee.
 
@@ -314,8 +315,8 @@ it. A page with others under it cannot become loose.
 **Archiving** takes the page and everything under it out of the tree, the lists and the search, and
 makes them read-only. They can still be read, and links to them still work. Unarchiving brings back
 what was archived along with the page; one archived earlier, on its own, stays archived. The page
-returns to its place, or to the end of the top level if its parent is no longer in the tree. Nothing but
-files is ever deleted.
+returns to its place, or to the end of the top level if its parent is no longer in the tree. No page
+is ever deleted.
 
 ## Files
 

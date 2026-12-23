@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Installs the scanners of .github/workflows/security.yml, each at one version and one checksum, on x86_64 Linux.
+# gitleaks also on macOS, Windows and arm64, for the hooks of scripts/guard.sh.
 #
 #   scripts/security-tools.sh <dir> cargo-deny|gitleaks|zizmor|grype...
 #
@@ -22,9 +23,34 @@ for tool in "$@"; do
             ;;
         gitleaks)
             repository=gitleaks/gitleaks tag=v8.30.1
-            asset=gitleaks_8.30.1_linux_x64.tar.gz
-            sha256=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+            case $(uname -sm) in
+                "Linux x86_64")
+                    asset=gitleaks_8.30.1_linux_x64.tar.gz
+                    sha256=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+                    ;;
+                "Linux aarch64")
+                    asset=gitleaks_8.30.1_linux_arm64.tar.gz
+                    sha256=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
+                    ;;
+                "Darwin arm64")
+                    asset=gitleaks_8.30.1_darwin_arm64.tar.gz
+                    sha256=b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
+                    ;;
+                "Darwin x86_64")
+                    asset=gitleaks_8.30.1_darwin_x64.tar.gz
+                    sha256=dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709
+                    ;;
+                MINGW64*x86_64 | MSYS*x86_64)
+                    asset=gitleaks_8.30.1_windows_x64.zip
+                    sha256=d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e
+                    ;;
+                *)
+                    echo "no gitleaks for $(uname -sm): install it yourself, and have it in PATH" >&2
+                    exit 2
+                    ;;
+            esac
             member=gitleaks
+            case $asset in *.zip) member=gitleaks.exe ;; esac
             ;;
         zizmor)
             repository=zizmorcore/zizmor tag=v1.33.1
@@ -43,8 +69,20 @@ for tool in "$@"; do
             exit 2
             ;;
     esac
-    curl -fsSL --retry 3 -o "$work/$asset" "https://github.com/$repository/releases/download/$tag/$asset"
-    echo "$sha256  $work/$asset" | sha256sum -c --quiet -
-    tar -xzf "$work/$asset" -C "$work" "$member"
-    install -m 755 "$work/$member" "$dir/$tool"
+    # GitHub refuses a download now and then, with a 403 too, which --retry alone takes for an answer.
+    curl -fsSL --retry 5 --retry-all-errors -o "$work/$asset" "https://github.com/$repository/releases/download/$tag/$asset"
+    if command -v sha256sum >/dev/null; then
+        echo "$sha256  $work/$asset" | sha256sum -c --quiet -
+    else
+        echo "$sha256  $work/$asset" | shasum -a 256 -c - >/dev/null # macOS
+    fi
+    case $asset in
+        # Git for Windows has no unzip, and its tar knows no zip; the one of Windows does.
+        *.zip) (cd "$work" && "$SYSTEMROOT/System32/tar.exe" -xf "$asset" "$member") ;;
+        *) tar -xzf "$work/$asset" -C "$work" "$member" ;;
+    esac
+    case $member in *.exe) tool=$tool.exe ;; esac
+    # A program that is running cannot be written over, only replaced.
+    install -m 755 "$work/$member" "$dir/.new-$tool"
+    mv -f "$dir/.new-$tool" "$dir/$tool"
 done

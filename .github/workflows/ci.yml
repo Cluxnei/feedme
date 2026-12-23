@@ -11,9 +11,19 @@ permissions:
   contents: read
 
 concurrency:
+  # A push to a pull request cancels the run before it. On main each commit has a run of its own, which ends.
   # The workflow's name too: called from a release, it is the release's.
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Caches are read by every run and written only by main's, whose own a pull request cannot write: GitHub keeps what one
+# saves to itself. They hold the dependencies, built; feedme is compiled again whenever a file of it differs. main
+# starts a new one from nothing, so that none grows with what is not used any more; a pull request that changes
+# Cargo.lock starts from the last one. What a release publishes is built in release.yml, without any.
+env:
+  CARGO_INCREMENTAL: 0
+  # Smaller, and faster to link. A panic still says its line; for a whole backtrace, run the test on your machine.
+  CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
   check:
@@ -23,12 +33,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
         with:
           path: |
             ~/.cargo/registry
             target
-          key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          key: cargo-deps-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: ${{ github.event_name == 'pull_request' && format('cargo-deps-{0}-', runner.os) || '' }}
       # rustup is on the runner; rust-toolchain.toml says which version and components.
       - run: rustup toolchain install
       - run: scripts/check-asset-budget.sh
@@ -37,6 +49,15 @@ jobs:
       - run: cargo test --locked
       # The files again, in a real S3 service in a container.
       - run: scripts/test-s3.sh
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        run: cargo clean --package feedme
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   windows:
     # A release has these tests in its own Windows job, so as not to wait for a runner that GitHub may not have.
@@ -50,15 +71,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
         with:
           path: |
             ~/.cargo/registry
             target
-          key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          key: cargo-deps-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: ${{ github.event_name == 'pull_request' && format('cargo-deps-{0}-', runner.os) || '' }}
+      # The tests write a lot of small files, a little faster on this disk than on the one they would use.
+      - run: printf '%s\n' "TEMP=$RUNNER_TEMP" "TMP=$RUNNER_TEMP" >>"$GITHUB_ENV"
       - run: rustup toolchain install
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked --no-fail-fast
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        run: cargo clean --package feedme
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   image:
     runs-on: ubuntu-latest
@@ -67,11 +101,39 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build -t feedme .
-      - run: scripts/smoke-test-image.sh feedme
-      # deploy/ against that image: a good deploy, rollbacks, refusals, a restore; then nginx, with the site.
-      - run: scripts/test-deploy.sh feedme
-      - run: scripts/test-nginx.sh feedme
+      # The image it is built from is in the key: a new one makes a new cache.
+      - id: base
+        run: |
+          image=$(awk '$1 == "FROM" { print $2; exit }' Dockerfile)
+          echo "digest=$(docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}')" >>"$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: ~/image-cache
+          key: image-${{ hashFiles('Dockerfile', 'Cargo.toml', 'Cargo.lock', 'scripts/build-image-for-tests.sh') }}-${{ steps.base.outputs.digest }}
+          restore-keys: ${{ github.event_name == 'pull_request' && 'image-' || '' }}
+          lookup-only: ${{ github.event_name != 'pull_request' }}
+      # The release's own build takes over five minutes, most of them to optimise. main and releases test that one, and
+      # so does the dry run of a release, for a pull request that changes how it is built.
+      - if: github.event_name == 'pull_request'
+        run: scripts/build-image-for-tests.sh feedme ~/image-cache
+      - if: github.event_name != 'pull_request'
+        run: docker build -t feedme .
+      # deploy/ against that image: a good deploy, rollbacks, refusals, a restore; and nginx, with the site.
+      - run: >
+          scripts/side-by-side.sh
+          'scripts/smoke-test-image.sh feedme'
+          'scripts/test-nginx.sh feedme'
+          'scripts/test-deploy.sh feedme deploys'
+          'scripts/test-deploy.sh feedme interrupted'
+          'scripts/test-deploy.sh feedme restores'
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        run: scripts/build-image-for-tests.sh --save ~/image-cache
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/image-cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   scripts:
     runs-on: ubuntu-latest
