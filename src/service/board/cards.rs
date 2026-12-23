@@ -1199,7 +1199,7 @@ mod tests {
         let held = plan_of(HELD);
         let claims = plan_of(&finding(From::Claims, false));
         assert!(
-            claims.contains("card_claims USING INDEX card_claims_to_expire"),
+            claims.contains("INDEX card_claims_to_expire (expires_at>?)"),
             "{claims}"
         );
         for plan in [words, claims, held] {
