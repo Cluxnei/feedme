@@ -22,7 +22,7 @@ addresses, metadata of images). Check a pull request's description before publis
 output pasted from a terminal has paths and names. Never skip it with `--no-verify`. If it finds a real secret, stop and
 say so to whoever you work for, and never in the repository, a commit or a pull request.
 
-UI copy is in English and Brazilian Portuguese, below. Code, comments, API, MCP, CLI and docs are English only.
+UI copy is in English and Brazilian Portuguese, and translated from there, below. Code, comments, API, MCP, CLI and docs are English only.
 
 ## Commands
 
@@ -35,6 +35,7 @@ cargo test --test browser -- --ignored                    # assets/live.js in Ch
 scripts/seed-demo.py                                      # a realistic workspace, in either language; see its header
 scripts/seed-hard.py                                      # everything that is hard to show, to look at a change of the UI with
 uv run scripts/video/record.py                            # the demo videos and the README's; see its README.md
+python3 scripts/texts.py                                  # the UI's languages: what is wrong, missing or old
 scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 10 KB, gzipped
 scripts/test-s3.sh                                        # the tests of files again, on a real S3 service
 docker build -t feedme . && scripts/smoke-test-image.sh feedme
@@ -60,7 +61,8 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 | `src/cli/remote/` | The commands for agents, over the API: `http.rs` is the client. Prints the API's JSON as it is |
 | `src/ui/` | Design system: functions from data to markup, no database |
 | `src/store/` | Where the bytes of attached files are: a directory or S3, behind one trait. Only `service/attachments` uses it |
-| `src/language.rs`, `src/web/language.rs` | The two languages; how a request gets one, and the switcher |
+| `texts/`, `build/texts.rs`, `src/texts.rs` | What the web UI says, in each language; the build checks and embeds it, `say!` says it |
+| `src/language.rs`, `src/web/language.rs` | Which language a request gets, and the chooser |
 | `src/http.rs` | Joins the surfaces; the SSE stream both `api` and `web` serve |
 | `src/operation.rs` | The name of what is being done (route, tool, command, job), out of a fixed list, wherever `App::call` goes |
 | `src/os/` | What Unix and Windows do differently, behind the same functions. No `cfg` for a system elsewhere in `src/` |
@@ -72,24 +74,50 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 
 ## Adding a text
 
-Every text of the UI is written in both languages where it is used, so that one cannot be missing:
+Every text of the UI is in `texts/`, one file a language, and in no other place. Write it in two of them, `en.toml` and
+`pt-BR.toml`, or nothing builds; the other seventeen show the English until their translators get to it, and are not yours
+to edit (docs/translating.md):
 
+```toml
+[board.no_cards]
+note = "In a column. Only if the English alone leaves a doubt: where it shows, what a placeholder is"
+max = "20"
+en = "No cards"
+```
+```toml
+[board.no_cards]
+en = "No cards"
+pt-BR = "Nenhum card"
+```
 ```rust
-p { (lang.pick("No cards", "Nenhum card")) }
+p { (say!(lang, board::no_cards)) }
+title=(say!(lang, board::went_silent, name = agent))              // text: a String
+(say_html!(lang, activity::moved_to, page = link, parent = title)) // Html
+(say_html!(lang, wiki::old_version; current: |text| html! { a href=(url) { (text) } }, …)) // <current>…</current>
 ```
 
 - `lang` is `cx.lang`, or a `Language` argument of a handler that has no `Cx`. A component that says anything
   takes it first. `title`, `aria-label` and `placeholder` are texts too.
-- Write whole sentences, markup and all: `lang.pick(html! { … }, html! { … })`. Order, gender and prepositions
-  differ, so do not join translated pieces. Activity sentences are the model (`describe` in `web/board.rs`).
-- A date is `Timestamp::date(lang)`, a relative time `relative_time(lang, at)`. `live.js` has no words: it gets
-  them from the page.
+- Write whole sentences, with `{names}` and `<tags>` in them. Order, gender, cases and prepositions differ, so never put a
+  sentence together from pieces, nor a number beside a word: a text with `{count}` has `en.one` and `en.other`, and each
+  language its own forms. Activity sentences are the model (`describe` in `web/board.rs`).
+- A key is `section.name`, and never changes. The same English in two places is two texts if it is about two things.
+- `code`, `em` and `strong` are written as they are; any other tag gets its element from the call. A translation is data
+  from contributors: whatever else is in it is escaped, and it cannot change what is in `<code>` or between `` ` ``.
+- A key that does not exist, or other placeholders, does not compile. A text that nothing says is a warning, which fails CI.
+- After changing the English: the Portuguese, then `scripts/texts.py keep pt-BR KEY`. `python3 scripts/texts.py` says what is
+  wrong, and what each language lacks. Do not add to `texts/required.txt`: a language that lacks one is no longer offered.
+- A date is `Timestamp::date(lang)`, a relative time `relative_time(lang, at)`, a number `lang.number(n)`. `live.js` has no
+  words and no rules: it gets them from the page.
+- CSS says `inline-start` and `inline-end`, never `left` and `right` (but a column that its author aligned to the right). What is typed (`code`, `pre`, `.key`) stays left to
+  right, and what people wrote takes the direction it has (`dir="auto"`, `unicode-bidi: plaintext`).
 - English follows docs/brand.md, with these terms: Board, Wiki, Activity, Search, claimed by, To do, In progress,
   Done. "Human", not "user".
-- `tests/languages.rs` renders every page in both languages, and fails on a text that is the same in both. A new
-  page goes in its list, a new event in its table of sentences.
-- Column names are data, in the language of the workspace (`default_columns` in the migrations). The reader's
-  language never changes them.
+- A debug build also has two languages made of the English: `en-XA`, longer and with accents, and `ar-XB`, from right to
+  left. What is not between ⟦ and ⟧ there is in no file. `tests/languages.rs` renders every page in both, and fails on that,
+  and on a text that is the same in English and Portuguese. A new page goes in its list, a new event in its table of sentences.
+- Column names are data, in the language of the workspace (`default_columns` in the migrations): English or Portuguese.
+  The reader's language never changes them.
 
 ## Adding a module
 
@@ -188,7 +216,7 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - A heartbeat is no event: `live.js` asks again for the regions with something `.working`.
 - Live updates keep the scroll of an element only if it has an `id`.
 - An accent border means a card is being worked on; do not use it for anything else on a card.
-- `relative_time` counts in `ui/basics.rs` and in `assets/live.js`: change both. The words are only in the first.
+- `relative_time` counts in `ui/basics.rs` and in `assets/live.js`: change both. The words and the plurals are only in the first.
 - A change of `assets/live.js`, or of what it swaps, needs `tests/browser.rs`: what broke once is a scenario there.
 - An error of the web UI gets its page in `pages` (`web/error.rs`), which knows the reader's language.
 - `[[slug]]` links pages only where `ui::markdown::markdown_with_pages` renders the text, with

@@ -1,49 +1,16 @@
-//! The languages of the web UI, and of what a new board starts with.
+//! Which language somebody reads, and how it is written elsewhere. What it says is in texts.rs.
 
 use std::str::FromStr;
 
+use clap::ValueEnum;
+use clap::builder::PossibleValue;
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
-pub enum Language {
-    #[serde(rename = "en")]
-    #[value(name = "en")]
-    English,
-    #[serde(rename = "pt-BR")]
-    #[value(name = "pt-BR")]
-    Portuguese,
-}
+use crate::texts::Language;
 
 impl Language {
-    pub const ALL: [Self; 2] = [Self::English, Self::Portuguese];
-
-    /// The language's tag: in `<html lang>`, the cookie, the database and the API.
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::English => "en",
-            Self::Portuguese => "pt-BR",
-        }
-    }
-
-    /// Its name, in itself.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::English => "English",
-            Self::Portuguese => "Português",
-        }
-    }
-
-    /// A text of the UI. Both are written where it is used, so that neither can be missing.
-    pub fn pick<T>(self, english: T, portuguese: T) -> T {
-        match self {
-            Self::English => english,
-            Self::Portuguese => portuguese,
-        }
-    }
-
-    /// The one that an `Accept-Language` header likes best, if it names any of them. Every
-    /// Portuguese counts: it is closer than English to who asks for it.
+    /// The one that an `Accept-Language` header likes best, of those that people are offered.
     pub fn accepted(header: &str) -> Option<Self> {
         let mut best = None;
         for range in header.split(',') {
@@ -53,19 +20,68 @@ impl Language {
                 Some(value) => value.parse::<f32>().unwrap_or(0.0),
                 None => 1.0,
             };
-            let primary = tag.split('-').next().unwrap_or_default();
-            let known = Self::ALL.into_iter().find(|language| {
-                let code = language.code().split('-').next().unwrap_or_default();
-                code.eq_ignore_ascii_case(primary)
-            });
             // Between equals, the first.
-            if let Some(language) = known
-                && quality > best.map_or(0.0, |(_, quality)| quality)
+            if quality > best.map_or(0.0, |(_, quality)| quality)
+                && let Some(language) = Self::closest(tag)
+                && language.is_offered()
             {
                 best = Some((language, quality));
             }
         }
         best.map(|(language, _)| language)
+    }
+
+    /// For a tag of BCP 47. Every Portuguese is the one there is, and every Spanish: closer than English to who asks
+    /// for it. Chinese has two scripts, and a region says which one is read there.
+    fn closest(tag: &str) -> Option<Self> {
+        if let Some(exact) = Self::known().find(|known| known.code().eq_ignore_ascii_case(tag)) {
+            return Some(exact);
+        }
+        let mut parts = tag.split('-');
+        let primary = parts.next()?.to_ascii_lowercase();
+        if primary == "zh" {
+            let traditional = parts.find_map(|part| match part.to_ascii_lowercase().as_str() {
+                "hant" | "tw" | "hk" | "mo" => Some(true),
+                "hans" | "cn" | "sg" => Some(false),
+                _ => None,
+            });
+            return Some(match traditional {
+                Some(true) => Self::TraditionalChinese,
+                _ => Self::SimplifiedChinese,
+            });
+        }
+        // What Java and old browsers call Indonesian.
+        let primary = if primary == "in" { "id" } else { &primary };
+        Self::known().find(|known| known.code().split('-').next() == Some(primary))
+    }
+
+    pub fn is_offered(self) -> bool {
+        Self::offered().any(|offered| offered == self)
+    }
+}
+
+/// In the options of the command line: what a new board starts with is in these two.
+impl ValueEnum for Language {
+    fn value_variants<'a>() -> &'a [Self] {
+        &[Self::English, Self::Portuguese]
+    }
+
+    fn to_possible_value(&self) -> Option<PossibleValue> {
+        Some(PossibleValue::new(self.code()))
+    }
+}
+
+impl Serialize for Language {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.code())
+    }
+}
+
+impl<'de> Deserialize<'de> for Language {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let code = String::deserialize(deserializer)?;
+        code.parse()
+            .map_err(|()| de::Error::custom("not a language of the web UI"))
     }
 }
 
@@ -73,8 +89,7 @@ impl FromStr for Language {
     type Err = ();
 
     fn from_str(code: &str) -> Result<Self, ()> {
-        Self::ALL
-            .into_iter()
+        Self::known()
             .find(|language| language.code() == code)
             .ok_or(())
     }
@@ -97,24 +112,63 @@ impl FromSql for Language {
 
 #[cfg(test)]
 mod tests {
-    use super::Language::{self, English, Portuguese};
+    use super::Language::{
+        self, English, Indonesian, Portuguese, SimplifiedChinese, Spanish, TraditionalChinese,
+        Ukrainian,
+    };
 
     #[test]
     fn accepts_the_best_known_language() {
         for (header, expected) in [
             ("pt-BR,pt;q=0.9,en;q=0.8", Some(Portuguese)),
             ("en-GB,pt-BR;q=0.9", Some(English)),
-            ("fr-FR, en;q=0.3, PT;q=0.7", Some(Portuguese)),
+            ("xx-FR, en;q=0.3, PT;q=0.7", Some(Portuguese)),
             ("pt-PT", Some(Portuguese)),
             ("en;q=0.5,pt;q=0.5", Some(English)),
             ("pt;q=0, en;q=0.1", Some(English)),
             ("pt;q=0", None),
             ("pt;q=x", None),
-            ("fr, *;q=0.5", None),
+            ("xx, *;q=0.5", None),
             ("ptx, english", None),
             ("", None),
         ] {
             assert_eq!(Language::accepted(header), expected, "{header:?}");
+        }
+    }
+
+    #[test]
+    fn regions_and_scripts_lead_to_the_closest() {
+        for (tag, expected) in [
+            ("es-419", Some(Spanish)),
+            ("ES-mx", Some(Spanish)),
+            ("pt-PT", Some(Portuguese)),
+            ("zh", Some(SimplifiedChinese)),
+            ("zh-CN", Some(SimplifiedChinese)),
+            ("zh-SG", Some(SimplifiedChinese)),
+            ("zh-Hans-HK", Some(SimplifiedChinese)),
+            ("zh-TW", Some(TraditionalChinese)),
+            ("zh-HK", Some(TraditionalChinese)),
+            ("zh-hant", Some(TraditionalChinese)),
+            ("zh-Hant-CN", Some(TraditionalChinese)),
+            ("in-ID", Some(Indonesian)),
+            ("uk-UA", Some(Ukrainian)),
+            ("yue", None),
+            ("", None),
+        ] {
+            assert_eq!(Language::closest(tag), expected, "{tag:?}");
+        }
+    }
+
+    #[test]
+    fn only_what_is_offered_is_accepted() {
+        for language in Language::known() {
+            let accepted = Language::accepted(&format!("{};q=0.9,en;q=0.1", language.code()));
+            let expected = if language.is_offered() {
+                language
+            } else {
+                English
+            };
+            assert_eq!(accepted, Some(expected), "{language:?}");
         }
     }
 }

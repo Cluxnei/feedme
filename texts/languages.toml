@@ -1,0 +1,223 @@
+# The languages of the web UI, in the order the chooser shows them. build.rs makes `Language` from this list, and
+# scripts/texts.py reads it too. A translator has nothing to change here: a language's texts are in its own file,
+# <code>.toml, and it is offered to people once that has every key of required.txt.
+#
+# plurals   the forms that a text with {count} needs, named as in CLDR. The numbers each one is for: src/texts.rs
+# numbers   what each form is for, told to the translator
+# date      a day, as jiff's strftime takes it. `join` is what is between it and the time
+# group, decimal   how a number is written: 12,345.6
+
+[en]
+variant = "English"
+name = "English"
+english = "English"
+direction = "ltr"
+plurals = "one other"
+date = "%-d %b %Y"
+join = ", "
+group = ","
+decimal = "."
+
+[pt-BR]
+variant = "Portuguese"
+name = "Português"
+english = "Portuguese (Brazil)"
+direction = "ltr"
+plurals = "one other"
+date = "%d/%m/%Y"
+join = " "
+group = "."
+decimal = ","
+
+[es]
+variant = "Spanish"
+name = "Español"
+english = "Spanish"
+direction = "ltr"
+plurals = "one other"
+date = "%d/%m/%Y"
+join = " "
+group = "."
+decimal = ","
+
+[fr]
+variant = "French"
+name = "Français"
+english = "French"
+direction = "ltr"
+plurals = "one other"
+numbers = "one is for 0 and 1, so it needs {count}; other for the rest"
+date = "%d/%m/%Y"
+join = " "
+group = "\u202f"
+decimal = ","
+
+[de]
+variant = "German"
+name = "Deutsch"
+english = "German"
+direction = "ltr"
+plurals = "one other"
+date = "%d.%m.%Y"
+join = " "
+group = "."
+decimal = ","
+
+[it]
+variant = "Italian"
+name = "Italiano"
+english = "Italian"
+direction = "ltr"
+plurals = "one other"
+date = "%d/%m/%Y"
+join = " "
+group = "."
+decimal = ","
+
+[nl]
+variant = "Dutch"
+name = "Nederlands"
+english = "Dutch"
+direction = "ltr"
+plurals = "one other"
+date = "%d-%m-%Y"
+join = " "
+group = "."
+decimal = ","
+
+[pl]
+variant = "Polish"
+name = "Polski"
+english = "Polish"
+direction = "ltr"
+plurals = "one few many"
+numbers = "one is for 1 alone; few for 2, 3, 4, 22, 23, 24, 32…; many for 0, 5 to 21, 25…"
+date = "%d.%m.%Y"
+join = " "
+group = "\u00a0"
+decimal = ","
+
+[tr]
+variant = "Turkish"
+name = "Türkçe"
+english = "Turkish"
+direction = "ltr"
+plurals = "one other"
+date = "%d.%m.%Y"
+join = " "
+group = "."
+decimal = ","
+
+[ru]
+variant = "Russian"
+name = "Русский"
+english = "Russian"
+direction = "ltr"
+plurals = "one few many"
+numbers = "one is for 1, 21, 31…, but not 11; few for 2, 3, 4, 22, 23, 24…; many for 0, 5 to 20, 25…"
+date = "%d.%m.%Y"
+join = " "
+group = "\u00a0"
+decimal = ","
+
+[uk]
+variant = "Ukrainian"
+name = "Українська"
+english = "Ukrainian"
+direction = "ltr"
+plurals = "one few many"
+numbers = "one is for 1, 21, 31…, but not 11; few for 2, 3, 4, 22, 23, 24…; many for 0, 5 to 20, 25…"
+date = "%d.%m.%Y"
+join = " "
+group = "\u00a0"
+decimal = ","
+
+[id]
+variant = "Indonesian"
+name = "Bahasa Indonesia"
+english = "Indonesian"
+direction = "ltr"
+plurals = "other"
+date = "%d/%m/%Y"
+join = " "
+group = "."
+decimal = ","
+
+[vi]
+variant = "Vietnamese"
+name = "Tiếng Việt"
+english = "Vietnamese"
+direction = "ltr"
+plurals = "other"
+date = "%d/%m/%Y"
+join = " "
+group = "."
+decimal = ","
+
+[hi]
+variant = "Hindi"
+name = "हिन्दी"
+english = "Hindi"
+direction = "ltr"
+plurals = "one other"
+numbers = "one is for 0 and 1, so it needs {count}; other for the rest"
+date = "%d/%m/%Y"
+join = " "
+group = ","
+decimal = "."
+
+[ar]
+variant = "Arabic"
+name = "العربية"
+english = "Arabic"
+direction = "rtl"
+plurals = "zero one two few many other"
+numbers = "zero is for 0, one for 1, two for 2, few for 3 to 10, 103…; many for 11 to 99, 111…; other for 100, 101, 102, 200…"
+date = "%d/%m/%Y"
+join = " "
+group = ","
+decimal = "."
+
+[ja]
+variant = "Japanese"
+name = "日本語"
+english = "Japanese"
+direction = "ltr"
+plurals = "other"
+date = "%Y/%m/%d"
+join = " "
+group = ","
+decimal = "."
+
+[ko]
+variant = "Korean"
+name = "한국어"
+english = "Korean"
+direction = "ltr"
+plurals = "other"
+date = "%Y-%m-%d"
+join = " "
+group = ","
+decimal = "."
+
+[zh-Hans]
+variant = "SimplifiedChinese"
+name = "简体中文"
+english = "Chinese (simplified)"
+direction = "ltr"
+plurals = "other"
+date = "%Y/%m/%d"
+join = " "
+group = ","
+decimal = "."
+
+[zh-Hant]
+variant = "TraditionalChinese"
+name = "繁體中文"
+english = "Chinese (traditional)"
+direction = "ltr"
+plurals = "other"
+date = "%Y/%m/%d"
+join = " "
+group = ","
+decimal = "."

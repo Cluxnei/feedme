@@ -2,6 +2,8 @@
 !Cargo.toml
 !Cargo.lock
 !build.rs
+!build
 !src
 !assets
 !migrations
+!texts

@@ -26,6 +26,7 @@ use super::{Cx, Session, WebError, WebResult, login};
 use crate::files::Reading;
 use crate::service::attachments::{self, Upload};
 use crate::service::board::comments;
+use crate::texts::say;
 use crate::ui::comment::{CommentForm, comment_form};
 use crate::ui::shell::{Nav, page_header};
 use crate::{App, Error, Language, files};
@@ -108,19 +109,12 @@ pub(super) fn why_refused(
         return None;
     };
     Some(match *field {
-        "body" if body.trim().is_empty() && images => lang.pick(
-            "Write something, or choose an image.",
-            "Escreva algo ou escolha uma imagem.",
-        ),
-        "body" if body.trim().is_empty() => lang.pick("Write something.", "Escreva algo."),
-        "body" => lang.pick(
-            "The comment is too long: it can have up to 20,000 characters.",
-            "O comentário é longo demais: ele pode ter até 20.000 caracteres.",
-        ),
-        "images" => lang.pick(
-            "Only PNG, JPEG, WebP and GIF images can be added. Choose the images again.",
-            "Só dá para juntar imagens PNG, JPEG, WebP e GIF. Escolha as imagens de novo.",
-        ),
+        "body" if body.trim().is_empty() && images => {
+            say!(lang, comment::write_something_or_choose_image)
+        }
+        "body" if body.trim().is_empty() => say!(lang, comment::write_something),
+        "body" => say!(lang, comment::comment_too_long_can_have),
+        "images" => say!(lang, comment::only_png_jpeg_webp_and),
         _ => return None,
     })
 }
@@ -522,7 +516,7 @@ async fn edit_page(
     };
     let (card, comment) = found.await?;
     let path = card_path(cx.slug(), &card.key);
-    let title = lang.pick("Edit your comment", "Editar seu comentário");
+    let title = say!(lang, comment::edit_your_comment);
     let action = edit_path(cx.slug(), &card.key, &comment.id);
     let cancel = comment_path(app, cx, &card.key, &comment.id).await?;
     let mut form = CommentForm {

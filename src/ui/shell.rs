@@ -3,6 +3,7 @@ use maud::{Html, html};
 use super::brand::symbol;
 use super::{Sample, Who, avatar};
 use crate::Language;
+use crate::texts::say;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Nav {
@@ -26,27 +27,27 @@ impl Nav {
     fn parts(self, lang: Language) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::Board => (
-                lang.pick("Board", "Board"),
+                say!(lang, shell::board),
                 "board",
                 "M2.5 2.5h3v11h-3zM6.5 2.5h3v7h-3zM10.5 2.5h3v9h-3z",
             ),
             Self::Wiki => (
-                lang.pick("Wiki", "Wiki"),
+                say!(lang, shell::wiki),
                 "wiki",
                 "M3.5 2.5h9v11h-9zM6 5.5h4M6 8h4",
             ),
             Self::Activity => (
-                lang.pick("Activity", "Atividade"),
+                say!(lang, shell::activity),
                 "activity",
                 "M1.5 8.5h3l2-5 3 9 2-4h3",
             ),
             Self::Agents => (
-                lang.pick("Agents", "Agentes"),
+                say!(lang, shell::agents),
                 "agents",
                 "M3 5.5h10v8H3zM8 5.5v-3M6 8.5v2M10 8.5v2",
             ),
             Self::Search => (
-                lang.pick("Search", "Buscar"),
+                say!(lang, shell::search),
                 "search",
                 "M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.5 10.5l3 3",
             ),
@@ -87,9 +88,9 @@ pub fn navigation(shell: &Shell) -> Html {
                         (name)
                     }
                 }
-                @if shell.is_admin { a.apart href="/admin" { (lang.pick("Administration", "Administração")) } }
+                @if shell.is_admin { a.apart href="/admin" { (say!(lang, shell::administration)) } }
             }
-            nav aria-label=(lang.pick("Main", "Principal")) {
+            nav aria-label=(say!(lang, shell::main)) {
                 @for item in Nav::ALL {
                     @let (label, path, icon) = item.parts(lang);
                     a href={ "/w/" (slug) "/" (path) }
@@ -107,22 +108,31 @@ pub fn navigation(shell: &Shell) -> Html {
                 (language_switch(lang, shell.csrf, shell.here))
                 form.logout method="post" action="/logout" {
                     (csrf_field(shell.csrf))
-                    button.quiet { (lang.pick("Log out", "Sair")) }
+                    button.quiet { (say!(lang, shell::log_out)) }
                 }
             }
         }
     }
 }
 
-/// A button for each other language, named in itself. It leads back to `here`.
+/// The languages, each named in itself, behind a button with the one of the page. It leads back to `here`. No script:
+/// the list is a popover, and each language in it sends the form.
 pub fn language_switch(lang: Language, csrf: &str, here: &str) -> Html {
     html! {
         form.language method="post" action="/login/language" {
             (csrf_field(csrf))
             input type="hidden" name="next" value=(here);
-            @for other in Language::ALL {
-                @if other != lang {
-                    button.quiet name="language" value=(other.code()) lang=(other.code()) { (other.name()) }
+            button.quiet type="button" popovertarget="languages" title=(say!(lang, shell::change_language)) {
+                svg viewBox="0 0 16 16" aria-hidden="true" {
+                    path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM1.5 8h13M8 1.5c-5 5-5 8 0 13M8 1.5c5 5 5 8 0 13" {}
+                }
+                span.unseen { (say!(lang, shell::change_language)) }
+                span.name lang=(lang.code()) { (lang.name()) }
+            }
+            div.menu.languages #languages popover role="group" aria-label=(say!(lang, shell::language)) {
+                @for other in Language::offered() {
+                    button.quiet name="language" value=(other.code()) lang=(other.code()) dir=(other.direction())
+                      aria-current=[(other == lang).then_some("true")] { (other.name()) }
                 }
             }
         }
@@ -144,7 +154,7 @@ pub fn page_header_with(lang: Language, title: &str, live: bool, links: Html) ->
     html! {
         div.page-header {
             h1 { (title) }
-            @if live { span.live role="status" { span.on { (lang.pick("live", "ao vivo")) } span.off { (lang.pick("reconnecting", "reconectando")) } } }
+            @if live { span.live role="status" { span.on { (say!(lang, shell::live)) } span.off { (say!(lang, shell::reconnecting)) } } }
             (links)
         }
     }
@@ -152,12 +162,12 @@ pub fn page_header_with(lang: Language, title: &str, live: bool, links: Html) ->
 
 pub fn samples(lang: Language) -> Vec<Sample> {
     let workspaces = [
-        ("casa".into(), lang.pick("Home", "Casa").into()),
-        ("loja".into(), lang.pick("Shop", "Loja").into()),
+        ("casa".into(), say!(lang, design::home).into()),
+        ("loja".into(), say!(lang, design::shop).into()),
     ];
     let shell = Shell {
         lang,
-        workspace: ("casa", lang.pick("Home", "Casa")),
+        workspace: ("casa", say!(lang, design::home)),
         workspaces: &workspaces,
         user: "Ana Lima",
         is_admin: false,
@@ -167,7 +177,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         here: "/design",
     };
     vec![(
-        lang.pick("Navigation", "Navegação"),
+        say!(lang, design::navigation),
         html! { div.shell-sample { (navigation(&shell)) } },
     )]
 }
