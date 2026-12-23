@@ -421,16 +421,31 @@ fn settled(text: &str, known: &HashSet<String>) -> String {
             None
         }
     });
-    // Of a claim.
-    let mut parts: Vec<&str> = text.split(" min left").collect();
-    let last = parts.pop().unwrap();
-    let before = parts
-        .iter()
-        .map(|part| part.trim_end_matches(char::is_numeric));
-    let text = before
-        .map(|part| format!("{part}<n> min left"))
-        .collect::<String>()
-        + last;
+    let mut text = text;
+    // Of a claim. Then of the limits, in MCP and on the command line: what is left grows by the second.
+    // That it is nobody else's count is in tests/usage.rs, with no clock in it.
+    for unit in [
+        " min left",
+        " calls (and ",
+        " changes (and ",
+        " left now, and ",
+    ] {
+        let mut parts: Vec<&str> = text.split(unit).collect();
+        let last = parts.pop().unwrap();
+        let before = parts
+            .iter()
+            .map(|part| part.trim_end_matches(char::is_numeric));
+        text = before
+            .map(|part| format!("{part}<n>{unit}"))
+            .collect::<String>()
+            + last;
+    }
+    // And in the API.
+    let mut parts = text.split("\"left\":");
+    let first = parts.next().unwrap().to_owned();
+    let text = parts.fold(first, |whole, part| {
+        whole + "\"left\":<n>" + part.trim_start_matches(char::is_numeric)
+    });
     // `2026-12-22T14:03:00Z`, and what a `<time>` says of it.
     let mut out = String::new();
     let mut rest = text.as_str();

@@ -1698,3 +1698,120 @@ async fn a_401_says_whether_a_token_was_sent() {
         }
     }
 }
+
+#[tokio::test]
+async fn the_people_and_agents_of_the_workspace_and_nobody_else() {
+    let s = serve().await;
+    let (_, bot) = s.agent("bot", Role::Viewer).await;
+    s.w.agent("casa", "gone", Role::Member);
+    agents::deactivate(&s.w.app, &s.w.root, "casa", "gone").unwrap();
+    s.w.agent("loja", "spy", Role::Member);
+    let everyone = bot.ok("overview", json!({ "people": true })).await;
+    has(
+        &everyone,
+        &[
+            "people:\n  ana (member)",
+            "rui (viewer)",
+            "agents:\n  bot (viewer), last seen",
+        ],
+    );
+    for hidden in ["outsider", "spy", "gone"] {
+        assert!(!everyone.contains(hidden), "{everyone}");
+    }
+    has(
+        &bot.ok("overview", json!({})).await,
+        &[
+            "\nlimits: ",
+            "calls (and 1200 more a minute)",
+            "changes (and 300 more a minute)",
+            "0 of 1024 MB",
+        ],
+    );
+    bot.refused("overview", json!({ "offset": 10 }), &["people"])
+        .await;
+}
+
+#[tokio::test]
+async fn an_agent_corrects_its_own_comment() {
+    let s = serve().await;
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    let (_, other) = s.agent("other", Role::Member).await;
+    let (_, viewer) = s.agent("viewer", Role::Viewer).await;
+    bot.ok("create_card", json!({ "title": "Card" })).await;
+    let say = |body: &str| json!({ "card": "CAS-1", "body": body });
+    bot.ok("comment_on_card", say("Limited to 5\nattempts a minute"))
+        .await;
+    bot.ok("comment_on_card", say("Limited in the API too"))
+        .await;
+    let fix = |words: &str| json!({ "card": "CAS-1", "body": "Limited to 6", "replaces": words });
+
+    let why = ["comment not found", "your own"];
+    other
+        .refused("comment_on_card", fix("attempts a minute"), &why)
+        .await;
+    // As get_card shows it to who may only read, and they may not.
+    assert!(
+        viewer
+            .call("comment_on_card", fix("attempts"))
+            .await
+            .is_err()
+    );
+    bot.refused(
+        "comment_on_card",
+        fix("Limited"),
+        &["several of your comments"],
+    )
+    .await;
+    bot.refused("comment_on_card", fix(" "), &["some words"])
+        .await;
+    // Across the lines, as get_card indents them.
+    let words = "5\n  attempts";
+    assert_eq!(
+        bot.ok("comment_on_card", fix(words)).await,
+        "comment replaced"
+    );
+    let card = bot.ok("get_card", json!({ "card": "CAS-1" })).await;
+    has(
+        &card,
+        &["comments (2", "edited:\n  Limited to 6", "in the API too"],
+    );
+    assert!(!card.contains("attempts"), "{card}");
+    let edits = "SELECT count(*) FROM events WHERE verb = 'comment_edited'";
+    assert_eq!(s.w.count(edits), 1);
+
+    let spy = s.w.agent("loja", "spy", Role::Admin);
+    let spy = s.http(&spy, modern()).await;
+    spy.refused("comment_on_card", fix("Limited to 6"), &["card not found"])
+        .await;
+}
+
+#[tokio::test]
+async fn what_links_to_a_page_and_what_a_person_did() {
+    let s = serve().await;
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    let page = |title: &str, body: &str| json!({ "title": title, "body": body });
+    bot.ok("create_page", page("Login", "text")).await;
+    let links = json!({ "page": "login", "backlinks": true });
+    has(
+        &bot.ok("read_page", links.clone()).await,
+        &["pages that link to login:", "none"],
+    );
+    bot.ok("create_page", page("Limits", "See [[login]]")).await;
+    let found = bot.ok("read_page", links).await;
+    has(&found, &["  limits — Limits"]);
+    let both = json!({ "page": "login", "backlinks": true, "outline": true });
+    bot.refused("read_page", both, &["give one of"]).await;
+
+    let new = cards::NewCard {
+        title: "By a person".into(),
+        ..Default::default()
+    };
+    cards::create(&s.w.app, &s.w.ana, "casa", new).unwrap();
+    let did = bot.ok("activity", json!({ "agent": "ana" })).await;
+    has(&did, &["By a person"]);
+    assert!(!did.contains("Login"), "{did}");
+    // Someone who is not here is nobody.
+    let why = ["not found", "overview people=true"];
+    bot.refused("activity", json!({ "agent": "outsider" }), &why)
+        .await;
+}

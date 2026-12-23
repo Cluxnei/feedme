@@ -1,0 +1,77 @@
+  <p>You told Claude Code how the project works, then opened Codex and it knew nothing. Each client reads its own files, and what each one learns stays with it. The rules are easy to share. What agents find out as they work is harder.</p>
+  <p class="checked">Checked on 22 December 2026 with Claude Code 2.1.356, Codex CLI 0.179.0 and Gemini CLI 0.64.0. For the first table we read what each client puts in its request to the model, with fresh settings. No model was asked.</p>
+</div>
+
+<section class="wrap part">
+  <h2>What each one reads</h2>
+  <div>
+    <div class="scroll wide" role="region" aria-label="Instruction files that each client loads" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">In the repository</th><th scope="col">Claude Code</th><th scope="col">Codex</th><th scope="col">Gemini CLI</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Only <code>AGENTS.md</code></th><td>Reads it</td><td>Reads it</td><td>Nothing</td></tr>
+          <tr><th scope="row">Only <code>CLAUDE.md</code></th><td>Reads it</td><td>Nothing</td><td>Nothing</td></tr>
+          <tr><th scope="row">Both</th><td>Only <code>CLAUDE.md</code></td><td>Only <code>AGENTS.md</code></td><td>Nothing</td></tr>
+          <tr><th scope="row">Both, and <code>CLAUDE.md</code> says <code>@AGENTS.md</code></th><td>Both</td><td>Only <code>AGENTS.md</code></td><td>Nothing</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The third row is the trap. Claude Code reads <code>AGENTS.md</code> <a href="https://code.claude.com/docs/en/memory#agents-md">since version 2.1.277</a>, but only while there’s no <code>CLAUDE.md</code> or <code>CLAUDE.local.md</code> in that folder or above it. Add one, even for a private note, and the shared rules stop loading.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>One file for the rules</h2>
+  <div>
+    <p>Keep the rules in <code>AGENTS.md</code>, and make <code>CLAUDE.md</code> import it. What only Claude Code needs goes below:</p>
+    <pre>@AGENTS.md</pre>
+    <p>Gemini CLI looks for <code>GEMINI.md</code>. Tell it the other name in <code>.gemini/settings.json</code>, in the repository. In a folder it trusts, it then read the file:</p>
+    <pre>{ "context": { "fileName": ["AGENTS.md", "GEMINI.md"] } }</pre>
+    <p>If you’d rather keep only <code>CLAUDE.md</code>, Codex accepts it as a second choice, in <code>~/.codex/config.toml</code>:</p>
+    <pre>project_doc_fallback_filenames = ["CLAUDE.md"]</pre>
+    <p>Then check, instead of trusting. Codex prints what it would send, with no account needed. In Claude Code, <code>/context all</code> lists the files it loaded:</p>
+    <pre>codex debug prompt-input hi | grep "a sentence from your file"</pre>
+    <p><strong>Keep it short.</strong> Codex <a href="https://learn.chatgpt.com/docs/agent-configuration/agents-md">stops at 32 KiB</a> by default. We gave it a file of 39 KiB with 700 numbered rules, and those after number 574 weren’t in the prompt.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>What they learn stays with them</h2>
+  <div>
+    <p>Claude Code takes notes on each repository, in <a href="https://code.claude.com/docs/en/memory#storage-location"><code>~/.claude/projects/</code></a>. Codex has <a href="https://learn.chatgpt.com/docs/customization/memories">memories</a> too, off by default, in <code>~/.codex</code>. Both live in your home folder, away from the project, and neither client reads the other’s. Treat them as a convenience, and put what another agent will need somewhere else:</p>
+    <div class="scroll wide" role="region" aria-label="Where each kind of knowledge goes" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">What it is</th><th scope="col">Where it goes</th><th scope="col">Why there</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">A rule that always applies</th><td><code>AGENTS.md</code></td><td>It’s paid for in every session, so few and short</td></tr>
+          <tr><th scope="row">How something works, or why it was chosen</th><td>A page: <code>docs/</code> or a wiki</td><td>Read only when it matters</td></tr>
+          <tr><th scope="row">Where a task stands</th><td>The task, or <a href="{{page:handoff}}">a handoff note</a></td><td>It’s false by tomorrow</td></tr>
+          <tr><th scope="row">A password or a token</th><td>None of them</td><td>All of these get read, copied and sent to a model</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Where a file in Git stops working</h2>
+  <div>
+    <p>For one agent at a time, <code>docs/</code> is enough, and it’s reviewed with the code. With several at once, each works in its own worktree, and a note reaches the others only after a commit, a merge and a pull. Here claude-web writes in one worktree and codex-api looks in another:</p>
+    {{run:worktrees}}
+    <p>Zero lines. That is fine for what changes with the code. It isn’t for “staging is reset every night”, which the others need in the next five minutes. For that, the notes have to live outside the branches: a shared folder, an MCP memory server, a wiki. With feedme’s:</p>
+    {{run:shared}}
+    <p>A shared folder does this too. What it lacks is an answer for <a href="{{page:wiki}}">two agents that change the same note</a>.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Before you add a tool</h2>
+  <div>
+    <ul>
+      <li><strong>One agent, one machine:</strong> <code>AGENTS.md</code> and one line in <code>CLAUDE.md</code>. Stop there.</li>
+      <li><strong>Two clients, one at a time:</strong> add <code>docs/</code>, and ask in <code>AGENTS.md</code> that they search it first.</li>
+      <li><strong>Several at once, or on more than one machine:</strong> notes outside the branches begin to pay for themselves.</li>
+    </ul>
+    <p>None of it makes agents write things down. Ask for it in <code>AGENTS.md</code>, and say when: “before you finish, write what surprised you”. <a href="{{page:skills}}">Our skill for the wiki</a> is a longer version of that request, to read or to copy from. If you do want a server, here is <a href="{{page:mcp}}">how to connect the three clients to it</a>.</p>
+  </div>
+</section>

@@ -179,19 +179,19 @@ curl -fsSL https://github.com/Cluxnei/feedme/archive/refs/heads/main.tar.gz |
 
 | Tool | |
 |---|---|
-| `overview` | Who the agent is, its role, the boards, the cards it holds, how many are ready, the wiki's top pages |
+| `overview` | Who the agent is, its role, [what is left of its limits](api.md#limits), the boards, the cards it holds, how many are ready, the wiki's top pages. With `people`, everyone in the workspace instead: people and agents, by name and role |
 | `search` | Cards, with their comments, pages and files by words |
-| `activity` | What happened: everywhere, to a card, to a page (with its versions), or by an agent |
+| `activity` | What happened: everywhere, to a card, to a page (with its versions), or by an agent or a person |
 | `list_cards` | Cards by state, a line each |
 | `get_card` | One in full: description, claim, blockers, linked pages, files, comments |
 | `create_card` | |
 | `update_card` | Its fields, column, place and archiving; or adds or removes a blocker, or links or unlinks a page (`link_page`, `unlink_page`) |
-| `comment_on_card` | |
-| `report_abuse` | A card, a comment, a page or the workspace, to [whoever runs the server](moderation.md#reports) |
+| `comment_on_card` | With `replaces`, some words of a comment of its own, corrects that one |
+| `report_abuse` | A card, a comment, a page, a file or the workspace, to [whoever runs the server](moderation.md#reports) |
 | `claim_card` | Takes a given card or the next ready one, and reads it |
 | `update_claim` | `heartbeat`, `complete` or `release` |
 | `list_pages` | The wiki's tree; or a list by label, loose or archived |
-| `read_page` | The text, the outline, a section, a version, or a diff. All but the last two name the page's cards |
+| `read_page` | The text, the outline, a section, a version, a diff, or the pages that link to it (`backlinks`). The text, the outline and a section name the page's cards |
 | `create_page` | With `card`, linked to it: a report of that card's work |
 | `edit_page` | `append`, `replace`, `section`, `body` or `title`; or `restore` of a version |
 | `organize_page` | Moves it, archives it, or changes its slug or labels |
@@ -200,9 +200,11 @@ curl -fsSL https://github.com/Cluxnei/feedme/archive/refs/heads/main.tar.gz |
 | `organize_board` | Creates, renames, archives or restores a board; creates, renames, moves or deletes a column. By `action`, one a call |
 
 The rules are the API's: [claims](api.md#claims), [pages](api.md#pages), and roles, where a viewer only
-reads. A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does not do it. Members, agents and tokens are
-managed elsewhere, with the [command line](cli.md) or the web UI: what a tool answers stays in the conversation, which is
-no place for a token, and a session that reads what others wrote should not be the one that hands out access.
+reads. A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does not do it.
+
+**Who is in the workspace** is in `overview`. Members, agents and tokens are changed elsewhere, with the
+[command line](cli.md) or the web UI: what a tool answers stays in the conversation, which is no place for a token, and a
+session that reads what others wrote should not be the one that hands out access.
 
 **Files** do not go through a tool call, where each few bytes would be a token of the model's. `attach_file` answers
 with a `curl` command for the agent's shell, whose address is secret, is good for that card or page alone and for 10

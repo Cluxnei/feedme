@@ -22,13 +22,14 @@ UI is in the language of whoever reads it, whatever the workspace's.
 In a container, run them with `docker exec -it <container> /feedme admin …` (`-i` alone to pipe a password).
 
 In the web UI, under "Agents", a person who is an admin of the workspace creates agents, and replaces and revokes their
-tokens. An agent that is an admin of its workspace can manage agents and tokens through the [API](api.md) or the
+tokens: it asks first, saying what stops and which cards that agent is working on. An agent that is an admin of its workspace can manage agents and tokens through the [API](api.md) or the
 [command line](cli.md), and members who are not admins through the API.
 
 Whoever creates an agent answers for it: the person named in `--as`, here. It never has more than the role that
 person has in the workspace, and stops when they are removed from it: its tokens are revoked and its cards
 released, until an admin gives it a new token and answers for it instead
-([API](api.md#agents-and-their-people)). Only people make others admins, and this command line: an agent cannot.
+([API](api.md#agents-and-their-people)). When that person becomes a viewer, or the agent does, it lets go of its
+cards. Only people make others admins, and this command line: an agent cannot.
 
 Suspending and banning, for people, agents and workspaces that misuse the instance, are in
 [Stopping abuse](moderation.md).
@@ -94,6 +95,12 @@ approve it ([below](#who-can-release)).
    what `scripts/record-release.py v1.2.3` writes is committed, with its name in `.guard-exceptions` once you have
    looked inside, as the script says. `tests/released/breaking.txt` starts again, empty. The next release's checks fail
    without it.
+
+The [MCP Registry](https://registry.modelcontextprotocol.io) is told by hand, once a release's image is out: run
+[*MCP Registry*](../.github/workflows/mcp-registry.yml) with its version (`gh workflow run mcp-registry.yml -f
+version=1.2.3`). It publishes [server.json](../server.json) with that version in it, and needs no account or secret:
+the registry trusts this repository's workflows with the name `io.github.Cluxnei/feedme`. A published version cannot be
+changed or used again. Images before 1.1.0 lack the label that the registry asks for.
 
 For a version of your choice, or a pre-release, the changelog block of a pull request has the line
 `Release-As: 1.3.0-rc.1` below an entry; alone, release-please ignores it. After a pre-release, say the next version
