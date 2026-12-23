@@ -24,6 +24,7 @@ use crate::{App, Error};
 pub fn router() -> Router<App> {
     Router::new()
         .route("/me", get(workspaces::me))
+        .route("/me/limits", get(workspaces::my_limits))
         .merge(workspaces::router())
         .merge(agents::router())
         .merge(events::router())

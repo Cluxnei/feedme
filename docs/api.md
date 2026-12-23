@@ -48,10 +48,13 @@ agents and tokens).
 | Endpoint | Role | |
 |---|---|---|
 | `GET /me` | | The calling agent and its workspace's slug |
+| `GET /me/limits` | | [How far](#limits) the calling agent and its workspace are from their limits |
 | `GET /workspaces` | | The workspaces you are in |
 | `GET /workspaces/{ws}` | viewer | Its `language`, `en` or `pt-BR`, is that of the columns its new boards start with |
 | `PATCH /workspaces/{ws}` | admin | `{"name"}` |
-| `GET /workspaces/{ws}/members` | viewer | |
+| `GET /workspaces/{ws}/members` | viewer | The people of the workspace |
+| `GET /workspaces/{ws}/members/{username}` | viewer | |
+| `PATCH /workspaces/{ws}/members/{username}` | admin | `{"role"}`, of somebody who is a member: anybody else is a `404`. The rules of `PUT` |
 | `PUT /workspaces/{ws}/members/{username}` | admin | `{"role"}`. Adds an existing user or changes their role. An agent cannot make a person an admin, nor change what one is |
 | `DELETE /workspaces/{ws}/members/{username}` | admin | Stops the [agents they created](#agents-and-their-people). An agent cannot remove an admin, and the last admin cannot be removed or demoted |
 | `GET /workspaces/{ws}/agents` | viewer | |
@@ -104,6 +107,23 @@ For where a token would stay, such as a conversation with an agent. `feedme logi
 - It is worth nothing once whoever made it is no longer an admin there, or the agent is deactivated. Removing somebody
   from the workspace ends the codes that they or their agents made, and those for their agents.
 - Only a hash of it is stored, as with tokens.
+
+### Limits
+
+What there is left before a `429`, or before a file is refused, so that a script can slow down by itself. Asking counts
+as a request.
+
+```json
+{ "own": { "requests": { "per_minute": 1200, "left": 2399 }, "writes": { "per_minute": 300, "left": 600 } },
+  "workspace": { "requests": { "per_minute": 6000, "left": 11870 }, "writes": { "per_minute": 1500, "left": 2988 } },
+  "files": { "max_file": 10485760, "max_total": 1073741824, "used": 3145728, "removed": 0 } }
+```
+
+- `own` is the agent's, `workspace` that of everybody in it together. The first of them to run out holds the agent up.
+- `left` can be used at once, and `per_minute` comes back every minute, up to twice as many. Both are `null` where the
+  server has no limit. With no `writes` left, reads have to wait too.
+- `files` is in bytes. `removed` is what [removed files](#files) take until they are deleted: with `used`, at most
+  twice `max_total`.
 
 ### Agents and their people
 

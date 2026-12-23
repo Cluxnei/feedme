@@ -471,3 +471,86 @@ async fn a_comment_posted_is_one_request() {
         assert_eq!(requests(), before + 1, "{kind}");
     }
 }
+
+#[tokio::test]
+async fn an_agent_sees_what_is_left_before_it_is_refused() {
+    let w = world(Limits {
+        requests: 0,
+        writes: 5,
+        workspace_writes: 20,
+        ..Limits::default()
+    });
+    let bot = w.agent("casa", "bot", Role::Member);
+    let other = w.agent("casa", "other", Role::Viewer);
+    let spy = w.agent("loja", "spy", Role::Viewer);
+    let limits = async |agent: &TestAgent| {
+        let (status, limits) = w.api(&agent.token, "GET", "/me/limits", None).await;
+        assert_eq!(status, 200);
+        limits
+    };
+    let none = json!({ "per_minute": null, "left": null });
+    let card = |n: i32| Some(json!({ "title": format!("Card {n}") }));
+    let before = limits(&bot).await;
+    assert_eq!(before["own"]["requests"], none);
+    assert_eq!(before["own"]["writes"]["per_minute"], 5);
+    for n in 0..2 {
+        let made = w
+            .api(&bot.token, "POST", "/workspaces/casa/cards", card(n))
+            .await;
+        assert_eq!(made.0, 201);
+    }
+    let left =
+        |limits: &serde_json::Value, of: &str| limits[of]["writes"]["left"].as_i64().unwrap();
+    let after = limits(&bot).await;
+    assert!(left(&after, "own") < left(&before, "own"), "{after}");
+    assert!(left(&after, "workspace") < left(&before, "workspace"));
+    // Another agent has its own, and shares the workspace's; another workspace notices nothing.
+    let others = limits(&other).await;
+    assert!(left(&others, "own") > left(&after, "own"), "{others}");
+    assert!(left(&others, "workspace") < left(&before, "workspace"));
+    let elsewhere = limits(&spy).await;
+    assert!(left(&elsewhere, "workspace") > left(&others, "workspace"));
+    assert_eq!(elsewhere["files"]["used"], 0);
+
+    // It is the same count that refuses: whoever is told so had one change left at most.
+    for n in 2..20 {
+        let last = left(&limits(&bot).await, "own");
+        w.api(&bot.token, "POST", "/workspaces/casa/cards", card(n))
+            .await;
+        if w.api(&bot.token, "GET", "/me", None).await.0 == 429 {
+            assert!(last <= 1, "{last}");
+            return;
+        }
+    }
+    panic!("never refused");
+}
+
+/// Without a clock: nothing comes back to a count that is full, and none was used here before.
+#[test]
+fn what_one_workspace_uses_is_nothing_to_another() {
+    let w = world(Limits::default());
+    let left = |actor: &Actor, slug: &str| {
+        let of = usage::standing(&w.app, actor, slug).unwrap();
+        [of.own.writes.left, of.workspace.writes.left].map(Option::unwrap)
+    };
+    let full = [600, 3000];
+    assert_eq!(left(&w.ana, "casa"), full);
+    for _ in 0..400 {
+        let new = NewCard {
+            title: "Card".into(),
+            ..NewCard::default()
+        };
+        cards::create(&w.app, &w.ana, "casa", new).unwrap();
+    }
+    let [own, workspace] = left(&w.ana, "casa");
+    assert!(own < full[0] && workspace < full[1], "{own} {workspace}");
+    assert_eq!(left(&w.root, "loja"), full);
+    // The workspace's is shared, and one's own is not.
+    let [own, workspace] = left(&w.root, "casa");
+    assert!(own == full[0] && workspace < full[1], "{own} {workspace}");
+    // Who is not there learns nothing, not even that it is.
+    for actor in [&w.ana, &w.outsider] {
+        let refused = usage::standing(&w.app, actor, "loja");
+        assert!(matches!(refused, Err(Error::NotFound(_))));
+    }
+}

@@ -1307,3 +1307,127 @@ fn help_and_completions() {
     assert!(run(&["serve", "--help"]).contains("--listen"));
     assert!(!run(&["admin", "--help"]).contains("--json"));
 }
+
+#[test]
+fn the_workspace_its_people_and_the_limits() {
+    let s = Server::new();
+    let boss = s.agent("boss", Role::Admin);
+    let viewer = s.agent("viewer", Role::Viewer);
+    assert_eq!(viewer.ok(&["workspace", "show"]), "Casa (casa)\n");
+    viewer.run(&["workspace", "rename", "Lar"]).exits(6);
+    assert_eq!(boss.ok(&["workspace", "rename", "Lar"]), "Lar (casa)\n");
+
+    let people = viewer.ok(&["member", "list"]);
+    assert!(people.contains("ana (member) ana\n"), "{people}");
+    assert!(!people.contains("outsider"), "{people}");
+    assert_eq!(viewer.json(&["member", "show", "ana"])["role"], "member");
+    viewer
+        .run(&["member", "set-role", "rui", "member"])
+        .exits(6);
+    let set = boss.ok(&["member", "set-role", "rui", "member"]);
+    assert_eq!(set, "rui (member) rui\n");
+    boss.run(&["member", "set-role", "outsider", "member"])
+        .exits(3)
+        .says("member not found");
+    viewer.run(&["member", "remove", "rui"]).exits(6);
+    assert_eq!(boss.ok(&["member", "remove", "rui"]), "removed rui\n");
+    boss.run(&["member", "show", "rui"]).exits(3);
+
+    let limits = viewer.ok(&["limits"]);
+    // The first call of an agent is a change too, `connected`, and may not have been given back yet.
+    let changes = limits.lines().find_map(|line| {
+        let left = line.strip_prefix("your changes: ")?;
+        left.strip_suffix(" left now, and 300 a minute")?
+            .parse()
+            .ok()
+    });
+    assert!(matches!(changes, Some(598..=600)), "{limits}");
+    assert!(limits.contains("files: 0 of 1024 MB, up to 10 MB each\n"));
+    assert!(viewer.json(&["limits"])["files"]["used"] == 0);
+}
+
+#[test]
+fn what_a_person_did_by_username() {
+    let s = Server::new();
+    let cli = s.member();
+    cli.card("By an agent");
+    let by_root = cli.ok(&["activity", "--actor", "root"]);
+    assert!(by_root.contains("root created agent"), "{by_root}");
+    assert!(!by_root.contains("By an agent"), "{by_root}");
+    cli.run(&["activity", "--actor", "outsider"])
+        .exits(3)
+        .says("no agent or person here");
+}
+
+#[test]
+fn an_agent_is_connected_from_a_terminal() {
+    let s = Server::new();
+    let boss = s.agent("boss", Role::Admin);
+    s.member().run(&["agent", "connect", "worker"]).exits(6);
+    let first = boss.json(&["agent", "connect", "worker"]);
+    // It never connected, so this is the same agent again, with another code.
+    let made = boss.run(&["agent", "connect", "worker"]).exits(0);
+    assert!(made.err.contains("works once"), "{}", made.err);
+    assert!(!made.out.contains("fdm_"), "{}", made.out);
+    assert!(!made.out.contains(first["code"].as_str().unwrap()));
+    boss.run(&["agent", "connect", "worker", "--role", "admin"])
+        .exits(4)
+        .says("as member");
+
+    let line = made.out.lines().find(|line| line.contains("--code"));
+    let login: Vec<&str> = line.unwrap().split_whitespace().skip(1).collect();
+    let worker = Cli {
+        url: None,
+        token: None,
+        home: s.w.dir.path().join("worker"),
+    };
+    worker.ok(&login);
+    assert!(worker.ok(&["whoami"]).starts_with("worker (member)"));
+    boss.run(&["agent", "connect", "worker"])
+        .exits(4)
+        .says("--again");
+    let again = boss.json(&["agent", "connect", "worker", "--again"]);
+    assert!(again["instructions"].as_str().unwrap().contains("fdc_"));
+    boss.run(&["agent", "connect", "nobody", "--again"])
+        .exits(3);
+}
+
+#[test]
+fn the_operator_reads_who_somebody_is() {
+    let s = Server::new();
+    s.agent("codex", Role::Member);
+    let database = s.w.dir.path().join("test.db");
+    let admin = |args: &[&str]| {
+        let mut command = Command::new(FEEDME);
+        command.args(["admin", "--db"]).arg(&database).args(args);
+        Ran::from(command.output().unwrap())
+    };
+    let name = "casa/codex";
+    let suspend = [
+        "suspend",
+        "agent",
+        name,
+        "--reason",
+        "It floods",
+        "--as",
+        "root",
+    ];
+    admin(&suspend).exits(0);
+    let shown = admin(&["show", "agent", name]).exits(0).out;
+    for part in [
+        "agent casa/codex (codex), since",
+        "agent casa/codex suspended without an end",
+        "answers to:\n  root",
+        "workspaces:\n  casa",
+        "history, newest first:\n",
+        "root (cli)",
+    ] {
+        assert!(shown.contains(part), "{part:?} is not in {shown}");
+    }
+    let shown = admin(&["show", "workspace", "casa"]).exits(0).out;
+    assert!(shown.contains("people:\n  ana (member)"), "{shown}");
+    assert!(shown.contains("agents:\n  casa/codex (member)"), "{shown}");
+    let shown = admin(&["show", "user", "root"]).exits(0).out;
+    assert!(shown.contains("instance admin"), "{shown}");
+    admin(&["show", "user", "nobody"]).exits(1);
+}

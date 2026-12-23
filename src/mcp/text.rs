@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use crate::Result;
 use crate::page::Page;
+use crate::service::agents::Agent;
 use crate::service::attachments::{FileRef, SCHEME};
 use crate::service::board::Priority;
 use crate::service::board::boards::Board;
@@ -15,7 +16,9 @@ use crate::service::board::cards::{Card, Link};
 use crate::service::board::claims::Claim;
 use crate::service::board::comments::Comment;
 use crate::service::events::Event;
-use crate::service::wiki::{PageInfo, TreeNode, VersionInfo, text::Heading};
+use crate::service::members::Member;
+use crate::service::usage::{Allowance, Standing};
+use crate::service::wiki::{PageInfo, PageRef, TreeNode, VersionInfo, text::Heading};
 use crate::time::Timestamp;
 
 /// The most characters of an answer's text, some 4000 tokens: clients warn about or refuse more than
@@ -137,6 +140,54 @@ pub fn column(card: &Card) -> String {
         column.name,
         column.kind.as_str()
     )
+}
+
+/// What the caller may still do: on one line what it can send now, on another the space for files.
+pub fn standing(standing: &Standing) -> String {
+    let words = |mine: Allowance, all: Allowance, what: &str| {
+        let Allowance { per_minute, left } = mine.tighter(all);
+        match (left, per_minute) {
+            (Some(left), Some(more)) => format!("{left} {what} (and {more} more a minute)"),
+            _ => format!("any number of {what}"),
+        }
+    };
+    let (own, all, files) = (&standing.own, &standing.workspace, &standing.files);
+    let mb = |bytes: u64| bytes.div_ceil(1024 * 1024);
+    format!(
+        "limits: {}, {} now; files take {} of {} MB, up to {} MB each\n",
+        words(own.requests, all.requests, "calls"),
+        words(own.writes, all.writes, "changes"),
+        mb(files.used),
+        mb(files.max_total),
+        mb(files.max_file),
+    )
+}
+
+/// The people of a workspace, then its agents, each on a line. An assignee is named as here.
+pub fn everyone(members: &[Member], agents: &[Agent]) -> String {
+    let mut out = String::from("people:\n");
+    for member in members {
+        let (name, role) = (&member.username, member.role.as_str());
+        writeln!(out, "  {name} ({role}) — {}", member.display_name).unwrap();
+    }
+    out.push_str("agents:\n");
+    for agent in agents.iter().filter(|agent| agent.deactivated_at.is_none()) {
+        let seen = agent.last_seen_at.map_or("never connected".into(), |at| {
+            format!("last seen {}", time(at))
+        });
+        writeln!(out, "  {} ({}), {seen}", agent.name, agent.role.as_str()).unwrap();
+    }
+    out
+}
+
+pub fn backlinks(pages: &[PageRef]) -> String {
+    if pages.is_empty() {
+        return "none".into();
+    }
+    let lines = pages
+        .iter()
+        .map(|page| format!("  {} — {}\n", page.slug, page.title));
+    lines.collect()
 }
 
 /// One line: `Board: To do (todo) 3 | …`

@@ -74,6 +74,7 @@ feedme admin suspend agent casa/codex-api --reason "It retries without a pause" 
 feedme admin suspend workspace casa --reason "…" --note "third time" --as ana
 feedme admin ban rui --reason "…" --as ana                    # a person, without an end
 feedme admin reinstate user rui --reason "Talked it over" --as ana
+feedme admin show user rui                                     # who that is, and what was done about them
 feedme admin suspensions                                      # who is, and workspaces with no active admin
 feedme admin audit-log
 ```
