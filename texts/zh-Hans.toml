@@ -2041,7 +2041,7 @@ zh-Hans = "其中不含 token，只有一个授权码。授权码只能使用一
 [connect.using_it_ends_unused_token]
 # Beside the text with the code. “Set up MCP yourself” is connect.set_up_mcp_yourself
 en = "Using it ends the token of “Set up MCP yourself”, if nothing used that yet."
-zh-Hans = "使用它会让“自行配置 MCP”中尚未用过的 token 失效。"
+zh-Hans = "使用它会让“手动配置 MCP”中尚未用过的 token 失效。"
 
 [connect.this_address_plain_http_anyone]
 en = "This address is plain http: anyone on the way can read the token. Use it only on a network you trust."

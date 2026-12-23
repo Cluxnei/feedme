@@ -1365,7 +1365,7 @@ ko = "손상됨"
 # A tag under a file, a warning in a word or two.
 # At most 30 characters, and each of these counts as two.
 en = "too large to check"
-ko = "커서 검사 불가"
+ko = "너무 커서 검사 불가"
 
 [files.mark_cannot_be_checked]
 # A tag under a file, a warning in a word or two. An archive of a format that the server does not read.
@@ -2011,7 +2011,7 @@ ko = "token이 포함되어 있어 대화에 그대로 남게 됩니다."
 [connect.code_first_ends_this_token]
 # Beside the token. “Give it to your agent” is connect.give_to_your_agent
 en = "If your agent uses the code of “Give it to your agent” before this token is first used, this token ends."
-ko = "이 token을 처음 사용하기 전에 에이전트가 ‘에이전트에게 전달하기’의 코드를 사용하면 이 token은 종료됩니다."
+ko = "이 token을 처음 사용하기 전에 에이전트가 ‘에이전트에게 붙여넣기’의 코드를 사용하면 이 token은 종료됩니다."
 
 [connect.your_agent]
 # Heading of the choice between Claude Code, Codex, Cursor and another.
@@ -2035,7 +2035,7 @@ ko = "token 대신 코드가 들어 있습니다. 코드는 10분 동안 한 번
 [connect.using_it_ends_unused_token]
 # Beside the text with the code. “Set up MCP yourself” is connect.set_up_mcp_yourself
 en = "Using it ends the token of “Set up MCP yourself”, if nothing used that yet."
-ko = "이것을 사용하면, 아직 사용된 적 없는 ‘MCP 직접 설정하기’의 token은 종료됩니다."
+ko = "이것을 사용하면, 아직 사용된 적 없는 ‘MCP 직접 설정’의 token은 종료됩니다."
 
 [connect.this_address_plain_http_anyone]
 en = "This address is plain http: anyone on the way can read the token. Use it only on a network you trust."

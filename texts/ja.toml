@@ -2017,7 +2017,7 @@ ja = "tokenが含まれているため、貼り付けると会話履歴に残り
 [connect.code_first_ends_this_token]
 # Beside the token. “Give it to your agent” is connect.give_to_your_agent
 en = "If your agent uses the code of “Give it to your agent” before this token is first used, this token ends."
-ja = "このtokenが初めて使われる前に、エージェントが「エージェントに渡す」のコードを使うと、このtokenは無効になります。"
+ja = "このtokenが初めて使われる前に、エージェントが「エージェントに任せる」のコードを使うと、このtokenは無効になります。"
 
 [connect.your_agent]
 # Heading of the choice between Claude Code, Codex, Cursor and another.
@@ -2041,7 +2041,7 @@ ja = "tokenの代わりにコードが含まれています。コードは10分�
 [connect.using_it_ends_unused_token]
 # Beside the text with the code. “Set up MCP yourself” is connect.set_up_mcp_yourself
 en = "Using it ends the token of “Set up MCP yourself”, if nothing used that yet."
-ja = "これを使うと、「MCPを自分で設定する」のtokenは、まだ一度も使われていなければ無効になります。"
+ja = "これを使うと、「MCPを手動で設定」のtokenは、まだ一度も使われていなければ無効になります。"
 
 [connect.this_address_plain_http_anyone]
 en = "This address is plain http: anyone on the way can read the token. Use it only on a network you trust."

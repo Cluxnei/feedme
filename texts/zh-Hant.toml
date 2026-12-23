@@ -2011,7 +2011,7 @@ zh-Hant = "其中含有 token，貼給代理程式就會留在對話紀錄裡。
 [connect.code_first_ends_this_token]
 # Beside the token. “Give it to your agent” is connect.give_to_your_agent
 en = "If your agent uses the code of “Give it to your agent” before this token is first used, this token ends."
-zh-Hant = "如果在這個 token 第一次使用之前，你的代理程式使用了「交給代理程式」中的代碼，這個 token 就會失效。"
+zh-Hant = "如果在這個 token 第一次使用之前，你的代理程式使用了「交給你的代理程式」中的代碼，這個 token 就會失效。"
 
 [connect.your_agent]
 # Heading of the choice between Claude Code, Codex, Cursor and another.
