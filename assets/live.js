@@ -96,11 +96,14 @@
     const url = new URL(body.dataset.events, location);
     if (last) url.searchParams.set('since', last);
     source = new EventSource(url);
-    source.onopen = () => { root.dataset.stream = 'on'; };
+    source.onopen = () => { root.dataset.stream = 'on'; retry = 0; };
     source.onerror = () => {
       root.dataset.stream = 'off';
       // The browser reconnects by itself, resuming with Last-Event-ID, unless it was refused.
-      if (source.readyState === EventSource.CLOSED) retry = setTimeout(connect, 5000);
+      if (source.readyState !== EventSource.CLOSED) return;
+      // No event will come to say why: asking does, if the session ended. Once, as the server may be busy.
+      if (!retry) regions().forEach(refresh);
+      retry = setTimeout(connect, 5000);
     };
     source.onmessage = ({ data, lastEventId }) => {
       last = lastEventId;
