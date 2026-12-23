@@ -103,6 +103,8 @@ was none. A token's first call is an event, `connected`, of the agent.
 For where a token would stay, such as a conversation with an agent. `feedme login --code` exchanges one.
 
 - A code works once, for 10 minutes, and makes a token with the label `cli`.
+- Making one for an agent that is [suspended](moderation.md#suspending), by itself or with its person, is a `409`: it
+  would not work. The codes there were end with the suspension.
 - A wrong, a used and an expired code get the same `403`. After 10 failures in 15 minutes, an address gets `429`.
 - It is worth nothing once whoever made it is no longer an admin there, or the agent is deactivated. Removing somebody
   from the workspace ends the codes that they or their agents made, and those for their agents.

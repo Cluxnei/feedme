@@ -499,6 +499,24 @@ async fn taking_a_token_away_asks_first_and_says_what_stops() {
         .to_owned();
     assert!(to.contains("cursor="), "{to}");
     assert!(focused(&root.get(&to).await.1).contains("revoked"));
+    // Of a suspended agent one can revoke, and there is nothing to replace a token with.
+    let why = NewSuspension {
+        reason: "zz".into(),
+        ..NewSuspension::default()
+    };
+    suspensions::suspend(&w.app, &w.root, Via::Web, Kind::Agent, "casa/other", why).unwrap();
+    let of_other = |what: &str| {
+        let (agent, token) = (&other.id, &other.token_id);
+        format!("/w/casa/agents/token?ask={what}&agent={agent}&token={token}")
+    };
+    assert_eq!(root.get(&of_other("revoke")).await.0, StatusCode::OK);
+    let sent = root.send("GET", &of_other("replace"), &[]).await;
+    assert_eq!(sent.status(), StatusCode::SEE_OTHER);
+    let to = sent.headers()[header::LOCATION]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(root.get(&to).await.1.contains("This agent is suspended"));
     // That one is over, and there is nothing to ask about.
     let gone = root.send("GET", &ask("revoke", &spare.token.id), &[]).await;
     assert_eq!(gone.status(), StatusCode::SEE_OTHER);

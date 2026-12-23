@@ -174,6 +174,8 @@ pub fn samples(lang: Language) -> Vec<Sample> {
                 "The column has 3 cards. Ask an agent to move them, then delete it.",
                 "A coluna tem 3 cards. Peça a um agente para movê-los e depois exclua.",
             )) }
+            // `focused_note`, also without the focus.
+            p.note { (lang.pick("The token was revoked.", "O token foi revogado.")) }
         },
     )]
 }

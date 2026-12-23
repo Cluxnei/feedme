@@ -10,10 +10,11 @@ use super::activity::role_label;
 use super::board::card_path;
 use super::{CsrfForm, Cx, WebResult, connect};
 use crate::page::PageRequest;
-use crate::service::Role;
 use crate::service::agents::{self, Agent};
 use crate::service::board::claims;
+use crate::service::connect::Progress;
 use crate::service::tokens::{self, Token};
+use crate::service::{self, Role};
 use crate::ui::form::{Form, focused_note, form, panel, submit};
 use crate::ui::shell::{Nav, page_header, page_header_with};
 use crate::ui::{Who, avatar, empty_state, relative_time, tag};
@@ -194,8 +195,9 @@ struct Asked {
 async fn ask(State(app): State<App>, cx: Cx, Query(asked): Query<Asked>) -> WebResult<Response> {
     let lang = cx.lang;
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
+    let about = connect::path(&cx, &asked.agent);
     let (name, id) = (asked.agent, asked.token);
-    let (agent, token, others, held, cursor) = app
+    let found = app
         .call(move |app| {
             let working = tokens::list_working(app, &actor, &slug)?;
             let agent = agents::get(app, &actor, &slug, &name)?;
@@ -213,9 +215,19 @@ async fn ask(State(app): State<App>, cx: Cx, Query(asked): Query<Asked>) -> WebR
             };
             let held = claims::cards_held(app, &actor, &slug, &agent.id)?;
             let cursor = agents::cursor_to(app, &actor, &slug, &agent)?;
-            Ok((agent, token, others.len(), held, cursor))
+            // Of a suspended one nothing is replaced: the page that would give the new token says so.
+            if matches!(asked.ask, What::Replace)
+                && let Progress::Suspended { .. } =
+                    service::connect::progress(app, &actor, &slug, Some(&agent.id))?
+            {
+                return Ok(None);
+            }
+            Ok(Some((agent, token, others.len(), held, cursor)))
         })
         .await?;
+    let Some((agent, token, others, held, cursor)) = found else {
+        return Ok(Redirect::to(&about).into_response());
+    };
     let back = format!(
         "{}#agent-{}",
         list_path(&cx, cursor.as_deref(), &[]),
