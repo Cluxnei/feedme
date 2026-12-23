@@ -2975,9 +2975,14 @@ en = "That is not your password. Nothing was changed."
 tr = "Parola yanlış. Hiçbir şey değiştirilmedi."
 
 [admin.end_has_to_day_to]
-# The date typed was in the past, or came with a ban.
+# A date was typed with a ban.
 en = "The end has to be a day to come, and a ban has none: leave it empty."
 tr = "Bitiş, gelecekteki bir gün olmalı; yasaklamanın ise bitişi olmaz: boş bırakın."
+
+[admin.end_is_past]
+# The date typed for the end of a suspension was in the past.
+en = "The end has to be a day to come. Leave it empty for no end."
+tr = "Bitiş, gelecekteki bir gün olmalı. Bitiş olmaması için boş bırakın."
 
 [admin.write_reason_and_note_on]
 en = "Write the reason and the note on one line each, of up to {reason_max}\u00a0characters."
@@ -3484,7 +3489,7 @@ en = "Find"
 tr = "Bul"
 
 [admin.say_why]
-# The reason for removing a file was left out, or has several lines.
+# The reason for removing a file was left out, or has several lines. Or the one for suspending somebody was left out.
 en = "Say why, on one line."
 tr = "Nedenini tek satırda yazın."
 
@@ -4092,6 +4097,15 @@ tr = "Sorunlar"
 # Under what_is_wrong, if there is no problem.
 en = "Nothing that asks for anything."
 tr = "İşlem gerektiren bir şey yok."
+
+[database.workspace_does_not_open]
+# A problem: its file is damaged or gone. What to do follows, as put_its_file_back.
+en = "The workspace {workspace} does not open."
+tr = "{workspace} çalışma alanı açılmıyor."
+
+[database.put_its_file_back]
+en = "Nobody can use it, and the others go on. With feedme stopped, put its file back from a backup."
+tr = "Onu kimse kullanamıyor, diğerleri ise çalışmaya devam ediyor. feedme durdurulmuşken dosyasını bir yedekten geri koyun."
 
 [database.disk_will_be_full]
 # A problem. What to know follows, as disk_at_this_pace.

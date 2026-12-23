@@ -2961,9 +2961,14 @@ en = "That is not your password. Nothing was changed."
 ko = "비밀번호가 올바르지 않습니다. 변경된 것은 없습니다."
 
 [admin.end_has_to_day_to]
-# The date typed was in the past, or came with a ban.
+# A date was typed with a ban.
 en = "The end has to be a day to come, and a ban has none: leave it empty."
 ko = "종료일은 앞으로 올 날짜여야 합니다. 영구 정지에는 종료일이 없으므로 비워 두세요."
+
+[admin.end_is_past]
+# The date typed for the end of a suspension was in the past.
+en = "The end has to be a day to come. Leave it empty for no end."
+ko = "종료일은 앞으로 올 날짜여야 합니다. 종료일을 두지 않으려면 비워 두세요."
 
 [admin.write_reason_and_note_on]
 en = "Write the reason and the note on one line each, of up to {reason_max}\u00a0characters."
@@ -3468,7 +3473,7 @@ en = "Find"
 ko = "찾기"
 
 [admin.say_why]
-# The reason for removing a file was left out, or has several lines.
+# The reason for removing a file was left out, or has several lines. Or the one for suspending somebody was left out.
 en = "Say why, on one line."
 ko = "사유를 한 줄로 입력하세요."
 
@@ -4062,6 +4067,15 @@ ko = "문제점"
 # Under what_is_wrong, if there is no problem.
 en = "Nothing that asks for anything."
 ko = "조치가 필요한 항목이 없습니다."
+
+[database.workspace_does_not_open]
+# A problem: its file is damaged or gone. What to do follows, as put_its_file_back.
+en = "The workspace {workspace} does not open."
+ko = "{workspace} 워크스페이스가 열리지 않습니다."
+
+[database.put_its_file_back]
+en = "Nobody can use it, and the others go on. With feedme stopped, put its file back from a backup."
+ko = "이 워크스페이스는 아무도 사용할 수 없으며, 다른 워크스페이스는 계속 작동합니다. feedme를 중지한 상태에서 백업에서 파일을 복원하세요."
 
 [database.disk_will_be_full]
 # A problem. What to know follows, as disk_at_this_pace.

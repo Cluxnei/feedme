@@ -2961,9 +2961,14 @@ en = "That is not your password. Nothing was changed."
 zh-Hant = "密碼錯誤。沒有做任何變更。"
 
 [admin.end_has_to_day_to]
-# The date typed was in the past, or came with a ban.
+# A date was typed with a ban.
 en = "The end has to be a day to come, and a ban has none: leave it empty."
 zh-Hant = "結束日期必須是未來的日期；封鎖沒有結束日期，請留空。"
+
+[admin.end_is_past]
+# The date typed for the end of a suspension was in the past.
+en = "The end has to be a day to come. Leave it empty for no end."
+zh-Hant = "結束日期必須是未來的日期。如不設結束日期，請留空。"
 
 [admin.write_reason_and_note_on]
 en = "Write the reason and the note on one line each, of up to {reason_max}\u00a0characters."
@@ -3468,7 +3473,7 @@ en = "Find"
 zh-Hant = "尋找"
 
 [admin.say_why]
-# The reason for removing a file was left out, or has several lines.
+# The reason for removing a file was left out, or has several lines. Or the one for suspending somebody was left out.
 en = "Say why, on one line."
 zh-Hant = "請用一行說明原因。"
 
@@ -4062,6 +4067,15 @@ zh-Hant = "目前的問題"
 # Under what_is_wrong, if there is no problem.
 en = "Nothing that asks for anything."
 zh-Hant = "沒有需要處理的事。"
+
+[database.workspace_does_not_open]
+# A problem: its file is damaged or gone. What to do follows, as put_its_file_back.
+en = "The workspace {workspace} does not open."
+zh-Hant = "工作區 {workspace} 無法開啟。"
+
+[database.put_its_file_back]
+en = "Nobody can use it, and the others go on. With feedme stopped, put its file back from a backup."
+zh-Hant = "任何人都無法使用它，其他工作區照常運作。請在停止 feedme 後，從備份放回它的檔案。"
 
 [database.disk_will_be_full]
 # A problem. What to know follows, as disk_at_this_pace.

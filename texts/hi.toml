@@ -2980,9 +2980,14 @@ en = "That is not your password. Nothing was changed."
 hi = "यह आपका पासवर्ड नहीं है। कुछ नहीं बदला गया।"
 
 [admin.end_has_to_day_to]
-# The date typed was in the past, or came with a ban.
+# A date was typed with a ban.
 en = "The end has to be a day to come, and a ban has none: leave it empty."
 hi = "आखिरी तारीख आज के बाद की होनी चाहिए, और बैन की कोई आखिरी तारीख नहीं होती: इसे खाली छोड़ें।"
+
+[admin.end_is_past]
+# The date typed for the end of a suspension was in the past.
+en = "The end has to be a day to come. Leave it empty for no end."
+hi = "आखिरी तारीख आज के बाद की होनी चाहिए। कोई आखिरी तारीख न रखनी हो तो इसे खाली छोड़ें।"
 
 [admin.write_reason_and_note_on]
 en = "Write the reason and the note on one line each, of up to {reason_max}\u00a0characters."
@@ -3489,7 +3494,7 @@ en = "Find"
 hi = "ढूँढें"
 
 [admin.say_why]
-# The reason for removing a file was left out, or has several lines.
+# The reason for removing a file was left out, or has several lines. Or the one for suspending somebody was left out.
 en = "Say why, on one line."
 hi = "एक पंक्ति में कारण लिखें।"
 
@@ -4097,6 +4102,15 @@ hi = "समस्याएँ"
 # Under what_is_wrong, if there is no problem.
 en = "Nothing that asks for anything."
 hi = "ऐसा कुछ नहीं जिस पर कुछ करना पड़े।"
+
+[database.workspace_does_not_open]
+# A problem: its file is damaged or gone. What to do follows, as put_its_file_back.
+en = "The workspace {workspace} does not open."
+hi = "वर्कस्पेस {workspace} नहीं खुल रहा।"
+
+[database.put_its_file_back]
+en = "Nobody can use it, and the others go on. With feedme stopped, put its file back from a backup."
+hi = "इसे कोई इस्तेमाल नहीं कर सकता, और बाकी चलते रहते हैं। feedme बंद करके इसकी फ़ाइल बैकअप से वापस रखें।"
 
 [database.disk_will_be_full]
 # A problem. What to know follows, as disk_at_this_pace.
