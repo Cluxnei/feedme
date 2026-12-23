@@ -439,6 +439,8 @@ fn a_call_of_mcp_that_goes_well_is_not_in_the_log() {
     let w = World::new();
     let token = w.agent("casa", "bot", Role::Member).token;
     let mut server = common::server(&w.dir.path().join("test.db"), "127.0.0.1:0")
+        // A slow disk has the server warn of its own rounds, which is not what this is about.
+        .env("FEEDME_SLOW_QUERY_MS", "0")
         .spawn()
         .unwrap();
     let mut lines = BufReader::new(server.stdout.take().unwrap()).lines();
