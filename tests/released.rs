@@ -18,7 +18,7 @@ use common::{PASSWORD, config, text};
 use feedme::service::board::comments;
 use feedme::service::usage::Limits;
 use feedme::service::{Actor, Role, agents, auth, members, tokens, users, workspaces};
-use feedme::{App, Config, Language, http};
+use feedme::{App, Config, Error, Language, http};
 use flate2::read::GzDecoder;
 use rusqlite::Connection;
 use rusqlite::types::Value as Cell;
@@ -294,12 +294,19 @@ impl Comparison {
                 if field == "next_cursor"
                     || self.replay
                         && (matches!(field, "secret" | "prefix") && was.starts_with("fdm_")
+                            || field == "code" && was.starts_with("fdc_")
+                            || field == "reference"
                             || is_id(was) && is_id(is)) =>
             {
                 self.learned.insert(was.clone(), is.clone());
             }
             (Value::String(was), Value::String(is))
                 if self.replay && is_time(was) && is_time(is) => {}
+            // Asking is a sign of life: it moves on.
+            (Value::String(was), Value::String(is))
+                if matches!(field, "last_seen_at" | "last_used_at")
+                    && is_time(was)
+                    && is_time(is) => {}
             // An excerpt to read, from wherever the words are found.
             (Value::String(_), Value::String(_)) if field == "snippet" => {}
             // Of an event.
@@ -420,6 +427,15 @@ async fn every_release_s_agents_and_people_find_their_work_after_an_upgrade() {
                 .unwrap_or_else(|e| panic!("{name}: {username} cannot log in: {e:?}"));
         }
         assert!(auth::log_in(&app, "ana", "another password", "test").is_err());
+        // Nobody comes back by an upgrade.
+        for username in release.journal["banned"].as_array().into_iter().flatten() {
+            let username = username.as_str().unwrap();
+            let refused = auth::log_in(&app, username, PASSWORD, "test");
+            assert!(
+                matches!(refused, Err(Error::Suspended(_))),
+                "{name}: {username} is not banned"
+            );
+        }
         let gone = release.journal["tokens"]["antigo"].as_str().unwrap();
         let me = json!({"method": "GET", "path": "/me"});
         assert_eq!(ask(&router, gone, &me).await.0, StatusCode::UNAUTHORIZED);
