@@ -375,7 +375,7 @@ pub fn standing(app: &App, actor: &Actor, slug: &str) -> Result<Standing> {
 
 // ---- Keeping it ----
 
-fn hour_now() -> i64 {
+pub(super) fn hour_now() -> i64 {
     Timestamp::now().0 / 3_600_000
 }
 
@@ -426,9 +426,9 @@ pub fn measure(app: &App) -> Result<()> {
         query_all(
             connection,
             "SELECT w.id FROM workspaces w
-             LEFT JOIN (SELECT workspace_id, max(hour) AS hour FROM usage_storage GROUP BY 1) s
+             LEFT JOIN (SELECT workspace_id, max(hour) AS hour, files FROM usage_storage GROUP BY 1) s
                  ON s.workspace_id = w.id
-             WHERE s.hour IS NULL OR w.id IN
+             WHERE s.hour IS NULL OR s.files IS NULL OR w.id IN
                  (SELECT id FROM usage WHERE kind = 'workspace' AND writes > 0 AND hour >= s.hour)",
             [],
             |row| row.get(0),
@@ -436,7 +436,7 @@ pub fn measure(app: &App) -> Result<()> {
     })?;
     let mut sizes = Vec::new();
     for id in changed {
-        let bytes: i64 = app.read(|connection| {
+        let (texts, files): (i64, i64) = app.read(|connection| {
             Ok(connection.query_row(
                 "SELECT
                    (SELECT coalesce(sum(octet_length(title) + octet_length(description)), 0)
@@ -445,23 +445,23 @@ pub fn measure(app: &App) -> Result<()> {
                     JOIN cards c ON c.id = m.card_id WHERE c.workspace_id = ?1)
                  + (SELECT coalesce(sum(octet_length(v.title) + octet_length(v.body)), 0)
                     FROM page_versions v JOIN pages p ON p.id = v.page_id
-                    WHERE p.workspace_id = ?1)
-                 + (SELECT coalesce(sum(size), 0) FROM attachments WHERE workspace_id = ?1)",
+                    WHERE p.workspace_id = ?1),
+                   (SELECT coalesce(sum(size), 0) FROM attachments WHERE workspace_id = ?1)",
                 [&id],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )?)
         })?;
-        sizes.push((id, bytes));
+        sizes.push((id, texts + files, files));
     }
     if sizes.is_empty() {
         return Ok(());
     }
     app.write(|tx| {
-        for (id, bytes) in &sizes {
+        for (id, bytes, files) in &sizes {
             tx.execute(
-                "INSERT INTO usage_storage (workspace_id, hour, bytes) VALUES (?1, ?2, ?3)
-                 ON CONFLICT DO UPDATE SET bytes = excluded.bytes",
-                (id, hour, bytes),
+                "INSERT INTO usage_storage (workspace_id, hour, bytes, files) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT DO UPDATE SET bytes = excluded.bytes, files = excluded.files",
+                (id, hour, bytes, files),
             )?;
         }
         // The newest one stays, however old: it is the size now.

@@ -4,6 +4,7 @@ use clap::Subcommand;
 
 use crate::page::PageRequest;
 use crate::service::audit::{self, Entry, Via};
+use crate::service::overview;
 use crate::service::reports::{self, Summary};
 use crate::service::suspensions::{self, Kind, NewSuspension, Suspension};
 use crate::service::usage::{self, Flag, Window};
@@ -81,6 +82,26 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Print how agents use the instance: what needs attention, tools and commands, clients, and work
+    ///
+    /// Counts only, never what was asked for or written, and for this instance's admins alone: feedme
+    /// sends nothing of it to anybody. `serve --overview false` counts nothing.
+    Overview {
+        /// How long, up to now, compared with as long before: `1d` to `200d`, or `4w`
+        #[arg(long, default_value = "7d", value_parser = days)]
+        since: i64,
+        /// As JSON, for a script
+        #[arg(long)]
+        json: bool,
+        /// The room of a workspace for files, as `serve` has it, to say which are nearly full
+        #[arg(
+            long,
+            env = "FEEDME_MAX_FILES_TOTAL_MB",
+            value_name = "MB",
+            default_value_t = 1024
+        )]
+        max_files_total_mb: u64,
+    },
     /// List what people and agents reported and waits, the oldest first
     Reports {
         /// Those dealt with instead, the newest first
@@ -115,6 +136,18 @@ pub enum Command {
         #[arg(long)]
         cursor: Option<String>,
     },
+}
+
+fn days(text: &str) -> std::result::Result<i64, String> {
+    let wrong = || "give days or weeks, as 7d or 4w".to_owned();
+    let unit = text.chars().last().ok_or_else(wrong)?;
+    let times = match unit {
+        'd' => 1,
+        'w' => 7,
+        _ => return Err(wrong()),
+    };
+    let number: i64 = text[..text.len() - 1].parse().map_err(|_| wrong())?;
+    number.checked_mul(times).ok_or_else(wrong)
 }
 
 pub fn run(app: &App, command: Command) -> Result<()> {
@@ -216,6 +249,22 @@ pub fn run(app: &App, command: Command) -> Result<()> {
                         format!(": {}", unusual.join(", "))
                     },
                 );
+            }
+            Ok(())
+        }
+        Command::Overview {
+            since,
+            json,
+            max_files_total_mb,
+        } => {
+            let room = max_files_total_mb.saturating_mul(1024 * 1024);
+            let report = overview::report(app, &Actor::System, since, room)?;
+            if json {
+                let report =
+                    serde_json::to_string_pretty(&report).map_err(crate::Error::internal)?;
+                println!("{report}");
+            } else {
+                print!("{}", super::overview::text(&report));
             }
             Ok(())
         }

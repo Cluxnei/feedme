@@ -23,5 +23,5 @@ pub mod ui;
 pub mod web;
 
 pub use app::{App, Config};
-pub use error::{Error, Result};
+pub use error::{Error, Reason, Result};
 pub use language::Language;

@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode, header};
 use common::{PASSWORD, World, text};
+use feedme::operation::{Operation, Surface};
 use feedme::service::attachments::{self, Owner, Upload};
 use feedme::service::audit::Via;
 use feedme::service::board::boards;
@@ -328,6 +329,13 @@ fn may_be_shared(text: &str) -> bool {
         "rui",
         "feedme",
         "Design system",
+        // Of what is counted: the surfaces, and a client with its version.
+        "MCP",
+        "CLI",
+        "API",
+        "internal",
+        "feedme-cli 0.1.0",
+        "0.1.0",
         // On the tiles of files.
         "TXT",
         // What is known of a reported one.
@@ -359,6 +367,22 @@ fn may_be_shared(text: &str) -> bool {
         .trim_end()
         .parse::<u32>()
         .is_ok();
+    // Of what is counted: how long it took, and the names of tools and commands.
+    let under = text
+        .strip_prefix("&lt; ")
+        .and_then(|text| text.split_once(' '));
+    let under = under.is_some_and(|(_, unit)| ["ms", "s", "min", "h"].contains(&unit));
+    let operation = || {
+        let all = [Surface::Mcp, Surface::Cli]
+            .into_iter()
+            .flat_map(Operation::all);
+        let is = |name: &str| {
+            name.split_inclusive(['_', ':', '/'])
+                .any(|part| part == text)
+        };
+        all.map(|operation| operation.name)
+            .any(|name| name == text || is(name))
+    };
     // Of a suspension.
     let reference = text.len() == 12 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
     // Of a file that was reported.
@@ -366,7 +390,8 @@ fn may_be_shared(text: &str) -> bool {
     let known = || text.split(" › ").all(|part| SHARED.contains(&part));
     // The start of a token, by which to recognise it.
     let prefix = text.starts_with("fdm_");
-    text.contains("zz") || prefix || short || duration || reference || hash || known()
+    let counted = || under || operation();
+    text.contains("zz") || prefix || short || duration || reference || hash || known() || counted()
 }
 
 /// A workspace with something for every part of every page to say.
@@ -588,6 +613,8 @@ fn furnish(w: &World) -> Vec<String> {
         "",
         "/log",
         "/log?limit=2",
+        "/overview",
+        "/overview?days=90",
         "/usage",
         "/usage?window=week",
         "/usage?window=hour&kind=address",
@@ -614,8 +641,37 @@ fn furnish(w: &World) -> Vec<String> {
         .unwrap();
     w.raw()
         .execute_batch(
-            "INSERT INTO usage_storage SELECT id, 1, 0 FROM workspaces;
-             INSERT INTO usage_storage SELECT id, unixepoch() / 3600, 99999999 FROM workspaces;",
+            "INSERT INTO usage_storage (workspace_id, hour, bytes) SELECT id, 1, 0 FROM workspaces;
+             INSERT INTO usage_storage (workspace_id, hour, bytes) SELECT id, unixepoch() / 3600, 99999999 FROM workspaces;",
+        )
+        .unwrap();
+    // Whatever can need attention, and a row of each kind.
+    w.raw()
+        .execute_batch(
+            "UPDATE usage_storage SET files = 900 * 1024 * 1024;
+             INSERT INTO usage SELECT unixepoch() / 3600, 'workspace', id, 9, 9, 0, 99 FROM workspaces
+                 WHERE true ON CONFLICT DO UPDATE SET limited = 99;
+             INSERT INTO overview_calls
+                 SELECT unixepoch() / 3600, 'mcp', o.value, c.value, '1.0', 'refused', 'zz', 40, 4000, 100
+                 FROM json_each('[\"zz-1\",\"zz-2\",\"zz-3\",\"zz-4\",\"zz-5\",\"zz-6\",\"zz-7\"]') o,
+                      json_each('[\"\",\"other\",\"zz\"]') c;
+             INSERT INTO overview_calls VALUES
+                 (unixepoch() / 3600, 'cli', 'zz', 'feedme-cli', '0.1.0', 'failed', 'internal', 40, 0, 0);
+             INSERT INTO overview_calls
+                 SELECT unixepoch() / 3600, 'api', 'zz-' || value, '', '', 'done', '', 9, 0, 0
+                 FROM json_each('[1,2,3,4,5,6]');
+             INSERT INTO overview_times VALUES
+                 (unixepoch() / 3600, 'cli', 'zz', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9);
+             INSERT INTO overview_agent_refusals
+                 SELECT unixepoch() / 3600, id, workspace_id, 'mcp', 'zz-1', 'zz', 40 FROM agents;
+             INSERT INTO overview_agent_clients
+                 SELECT id, 'cli', 'feedme-cli', '0.1.0', workspace_id, 1, unixepoch() / 3600 FROM agents;
+             INSERT INTO overview_work SELECT workspaces.id, unixepoch() / 86400, w.value, 3 FROM workspaces,
+                 json_each('[\"created\",\"completed\",\"took_longer\"]') w WHERE slug = 'zz';
+             INSERT INTO overview_work SELECT workspaces.id, unixepoch() / 86400, w.value, 3 FROM workspaces,
+                 json_each('[\"claimed\",\"took_under_1440\"]') w WHERE slug = 'loja';
+             INSERT INTO overview_work SELECT workspaces.id, unixepoch() / 86400, w.value, 3 FROM workspaces,
+                 json_each('[\"claimed\",\"took_under_4320\"]') w WHERE slug = 'casa';",
         )
         .unwrap();
     // Pages with nothing to show, and those outside a workspace.
@@ -778,7 +834,6 @@ async fn design_shows_either_language() {
         "feedme serve",
         "infra",
         "line",
-        "login",
         "muted",
         "server.log",
         "surface",

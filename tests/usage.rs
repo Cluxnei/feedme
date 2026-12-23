@@ -301,7 +301,9 @@ fn what_is_out_of_the_ordinary_is_first() {
         .unwrap();
     add("workspace", &casa, 0, 10, 1);
     for (ago, bytes) in [(48, 1_000_000), (1, 60_000_000)] {
-        let sql = format!("INSERT INTO usage_storage SELECT ?1, {hour} - ?2, ?3");
+        let sql = format!(
+            "INSERT INTO usage_storage (workspace_id, hour, bytes) SELECT ?1, {hour} - ?2, ?3"
+        );
         w.raw().execute(&sql, (&casa, ago, bytes)).unwrap();
     }
     let rows = usage::report(&w.app, &w.root, Window::Day, None).unwrap();

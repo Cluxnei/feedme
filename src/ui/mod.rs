@@ -18,6 +18,7 @@ pub mod layout;
 pub mod live;
 pub mod login;
 pub mod markdown;
+pub mod overview;
 pub mod search;
 pub mod shell;
 pub mod suspension;
@@ -63,6 +64,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         login::samples(lang),
         suspension::samples(lang),
         usage::samples(lang),
+        overview::samples(lang),
     ]
     .into_iter()
     .flatten()

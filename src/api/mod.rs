@@ -18,6 +18,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::http::client_address;
+use crate::service::overview::{Asker, Found};
 use crate::service::{Actor, auth, auth::Credential};
 use crate::{App, Error};
 
@@ -82,6 +83,7 @@ impl IntoResponse for ApiError {
             _ => None,
         };
         let mut response = error_response(status, error.code(), &error.to_string(), detail);
+        response.extensions_mut().insert(error.reason());
         let headers = response.headers_mut();
         match error {
             Error::Unauthenticated | Error::NoToken | Error::TokenRefused => {
@@ -99,6 +101,8 @@ impl IntoResponse for ApiError {
 /// Who is calling, from `Authorization: Bearer <token>`.
 pub struct Caller {
     pub actor: Actor,
+    /// None for a person's token, if there ever is one.
+    pub asker: Option<Asker>,
     pub credential: Credential,
 }
 
@@ -117,7 +121,7 @@ impl FromRequestParts<App> for Caller {
             .filter(|token| !token.is_empty())
             .ok_or_else(|| auth::refuse_without_credential(app, &client))?;
         let credential = Credential::Token(token);
-        let actor = {
+        let admitted = {
             let credential = credential.clone();
             app.call(move |app| auth::admit(app, &credential, &client))
                 .await
@@ -126,7 +130,22 @@ impl FromRequestParts<App> for Caller {
                     other => other,
                 })?
         };
-        Ok(Self { actor, credential })
+        let actor = admitted.actor;
+        let asker = actor
+            .id()
+            .zip(admitted.workspace_id)
+            .map(|(agent, workspace)| Asker {
+                agent: agent.into(),
+                workspace: workspace.into(),
+            });
+        if let (Some(asker), Some(found)) = (&asker, parts.extensions.get::<Found>()) {
+            found.set(asker.clone());
+        }
+        Ok(Self {
+            actor,
+            asker,
+            credential,
+        })
     }
 }
 

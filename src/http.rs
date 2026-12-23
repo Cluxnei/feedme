@@ -5,7 +5,7 @@ mod unread;
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::extract::{ConnectInfo, Request, State};
@@ -19,8 +19,10 @@ use tokio::sync::broadcast::error::RecvError;
 use tower_http::trace::TraceLayer;
 use tracing::Span;
 
+use crate::operation::{AGAIN_HEADER, Operation, Surface};
+use crate::service::overview::{Call, Client, Found, Outcome};
 use crate::service::{auth, auth::Credential, events, workspaces};
-use crate::{App, Error, Result, api, mcp, operation, web};
+use crate::{App, Error, Reason, Result, api, mcp, operation, web};
 
 pub fn router(app: App) -> Router {
     Router::new()
@@ -33,10 +35,56 @@ pub fn router(app: App) -> Router {
             security_headers,
         ))
         .layer(middleware::from_fn(operation::name_request))
+        .layer(middleware::from_fn_with_state(app.clone(), count))
         .layer(TraceLayer::new_for_http().make_span_with(span))
         // Around everything that can refuse a request.
         .layer(middleware::map_request(unread::drain_unread))
         .with_state(app)
+}
+
+/// Counts what programs ask for, once it was answered (`service::overview`): the command that it is part of, or
+/// the route. `mcp` counts its tools, whose answers say more than a status.
+async fn count(State(app): State<App>, mut request: Request, next: Next) -> Response {
+    let agent = request.headers().get(header::USER_AGENT);
+    let agent = agent.and_then(|agent| agent.to_str().ok());
+    let client = agent.and_then(Client::command_line);
+    let again = request.headers().contains_key(AGAIN_HEADER);
+    let found = Found::default();
+    request.extensions_mut().insert(found.clone());
+    let begun = Instant::now();
+    let response = next.run(request).await;
+    let took = begun.elapsed();
+
+    let Some(operation) = response.extensions().get::<Operation>().copied() else {
+        return response;
+    };
+    let counted = match operation.surface {
+        Surface::Cli => true,
+        Surface::Api => {
+            !operation.name.ends_with(" /healthz") && !operation.name.ends_with(" /mcp")
+        }
+        Surface::Mcp | Surface::Web | Surface::Job => false,
+    };
+    // What the framework refuses by itself says no reason.
+    let unnamed = Reason {
+        code: "bad_request",
+        about: "",
+    };
+    let reason = response.extensions().get::<Reason>().copied();
+    let outcome = Outcome::by_status(response.status().as_u16(), reason.unwrap_or(unnamed));
+    // A command counts once, however many requests it takes, and again if a later one goes wrong.
+    let more = again && operation.surface == Surface::Cli && outcome == Outcome::Done;
+    if counted && !more {
+        app.counting().call(Call {
+            operation,
+            asker: found.get(),
+            client: client.as_ref(),
+            outcome,
+            took,
+            bytes: 0,
+        });
+    }
+    response
 }
 
 /// What the log of a request starts with, when it is on. An upload address is as good as a token, so only

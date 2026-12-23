@@ -38,7 +38,8 @@ page. Cursors are opaque.
 
 **`Feedme-Command`** is a header that feedme's own command line sends: the name of the command that asks, as
 `card show`, and nothing that was given to it. It only tells whoever runs the instance what a request was for, and
-changes no answer. A name that is no command of feedme's is ignored.
+changes no answer. A name that is no command of feedme's is ignored. `Feedme-Command-Again` beside it says that an earlier
+request of the same run was counted already ([what is counted](operations.md#how-the-instance-is-used)).
 
 **Times** are RFC 3339 in UTC. **Ids** are UUIDs, except events', which are increasing integers.
 **Roles** are `viewer` (reads), `member` (also changes content) and `admin` (also manages members,
