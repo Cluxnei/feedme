@@ -4,6 +4,7 @@
 
 mod common;
 
+use std::collections::BTreeSet;
 use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::{Duration, Instant};
@@ -14,8 +15,9 @@ use common::World;
 use feedme::Language;
 use feedme::service::Role;
 use feedme::service::attachments::Upload;
+use feedme::service::board::mentions;
 use feedme::service::wiki::text;
-use feedme::ui::markdown::{FileLink, PageLink, markdown_of_workspace};
+use feedme::ui::markdown::{CitedCard, FileLink, PageLink, markdown_of_workspace};
 use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
 use serde_json::{Value, json};
 
@@ -49,6 +51,9 @@ fn rounds(usual: usize) -> usize {
 }
 
 const MARKDOWN: &[&str] = &[
+    "CAS-4",
+    " CAS-5 ",
+    "-6",
     "\n\n# Title\n\n",
     "\n\n## Part\n",
     "\n\n### Part\n",
@@ -236,6 +241,14 @@ fn render(source: &str) -> String {
             title: "<b>\"A page\"</b>".into(),
         })
     };
+    // There is one for every key.
+    let card = |key: &str| {
+        Some(CitedCard {
+            href: format!("/w/casa/cards/{key}"),
+            label: format!("{key} \"><script> onclick=x"),
+            done: true,
+        })
+    };
     let file = |id: &str| {
         (id == "known").then(|| FileLink {
             href: "/w/casa/files/known".into(),
@@ -244,7 +257,15 @@ fn render(source: &str) -> String {
             image: Some((1, 1)),
         })
     };
-    markdown_of_workspace(Language::English, source, page, "/w/casa/files/", file).into_string()
+    markdown_of_workspace(
+        Language::English,
+        source,
+        page,
+        card,
+        "/w/casa/files/",
+        file,
+    )
+    .into_string()
 }
 
 #[test]
@@ -262,16 +283,27 @@ fn no_markdown_becomes_markup_that_does_something() {
         assert!(unsafe_html(bad).is_some(), "{bad}");
     }
     let mut random = Random(0x5eed);
-    let mut links = 0;
+    let (mut links, mut cards) = (0, 0);
     for _ in 0..rounds(4000) {
         let source = random.text(MARKDOWN, 40);
         let html = render(&source);
         if let Some(why) = unsafe_html(&html) {
             panic!("{why}\n\nfrom {source:?}\n\nin {html}");
         }
+        // What the page links is what the database keeps.
+        let linked: BTreeSet<&str> = html
+            .split("href=\"/w/casa/cards/")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .collect();
+        let kept = mentions::cited(&source);
+        let kept: BTreeSet<&str> = kept.iter().map(String::as_str).collect();
+        assert_eq!(linked, kept, "{source:?}\n\nin {html}");
+        cards += kept.len();
         links += html.matches("<a ").count() + html.matches("<img ").count();
     }
     assert!(links > 500, "the pieces make no links any more: {links}");
+    assert!(cards > 500, "nor mention cards: {cards}");
 }
 
 #[test]
@@ -589,4 +621,46 @@ async fn a_search_takes_whatever_is_typed_and_finds_the_words_in_it() {
             "{q:?} finds nothing"
         );
     }
+}
+
+/// The output of a command, colours and all, is what agents and people paste most.
+#[tokio::test]
+async fn a_terminal_s_output_is_kept_without_its_codes_everywhere() {
+    const PASTED: &str = "\u{1b}[1;31merror\u{1b}[0m: \u{1b}]8;;https://a.example\u{7}see\u{1b}]8;;\u{7}\r\nrow\u{8}";
+    let w = World::new();
+    let agent = w.agent("casa", "codex", Role::Member).token;
+    let send = async |method: &str, path: &str, body: Value| {
+        let path = format!("/workspaces/casa{path}");
+        w.api(&agent, method, &path, Some(body)).await
+    };
+    let (status, card) = send(
+        "POST",
+        "/cards",
+        json!({"title": "It fails", "description": PASTED}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{card}");
+    assert_eq!(card["description"], "error: see\r\nrow");
+    let comments = format!("/cards/{}/comments", card["key"].as_str().unwrap());
+    let (_, comment) = send("POST", &comments, json!({ "body": PASTED })).await;
+    assert_eq!(comment["body"], "error: see\r\nrow");
+    // What is left of nothing but codes is nothing.
+    let (status, _) = send("POST", &comments, json!({"body": "\u{1b}[0m\u{7}"})).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let (_, page) = send("POST", "/pages", json!({"title": "Runs", "body": PASTED})).await;
+    let path = format!("/pages/{}", page["slug"].as_str().unwrap());
+    // Words copied from the terminal, too, are found in what was kept.
+    let replace = json!({"old": "\u{1b}[1merror\u{1b}[0m", "new": "\u{1b}[32mok\u{1b}[0m"});
+    let (status, changed) = send(
+        "PATCH",
+        &path,
+        json!({"base_version": 1, "replace": replace}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    let (_, page) = w
+        .api(&agent, "GET", &format!("/workspaces/casa{path}"), None)
+        .await;
+    assert_eq!(page["body"], "ok: see\nrow");
 }

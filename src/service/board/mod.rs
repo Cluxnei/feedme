@@ -15,6 +15,8 @@ pub mod boards;
 pub mod cards;
 pub mod claims;
 pub mod comments;
+mod defaults;
+pub mod mentions;
 pub mod pages;
 
 use rusqlite::OptionalExtension;

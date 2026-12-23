@@ -5,6 +5,7 @@
 
 mod activity;
 mod admin;
+mod admin_overview;
 mod agents;
 mod assets;
 mod board;

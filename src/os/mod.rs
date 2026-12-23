@@ -13,3 +13,8 @@ pub use unix::*;
 mod windows;
 #[cfg(windows)]
 pub use windows::*;
+
+/// A connection to a program on this machine or another, once it is open.
+pub trait Connection: std::io::Read + std::io::Write + Send {}
+
+impl<T: std::io::Read + std::io::Write + Send> Connection for T {}

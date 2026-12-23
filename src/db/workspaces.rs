@@ -11,6 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use rusqlite::{Connection, ErrorCode, OpenFlags, Transaction};
 
+use super::watch::Watches;
 use super::{Db, Inside, Tuning, WORKSPACE, WriteTx, configure, create, lock, sync};
 use crate::{Error, Result, os};
 
@@ -63,6 +64,8 @@ pub struct Workspaces {
     broken: Mutex<HashMap<String, (Instant, String)>>,
     /// How many changes this process made to each: see `stamp`.
     commits: Mutex<HashMap<String, u64>>,
+    /// None: nothing is counted.
+    watches: Option<Arc<Watches>>,
 }
 
 struct Slot {
@@ -111,7 +114,14 @@ impl Workspaces {
             freed: Condvar::new(),
             broken: Mutex::default(),
             commits: Mutex::default(),
+            watches: None,
         }
+    }
+
+    /// Counts what is done with each file in `watches`, under its own name.
+    pub fn watched(mut self, watches: Arc<Watches>) -> Self {
+        self.watches = Some(watches);
+        self
     }
 
     pub fn path(&self, id: &str) -> PathBuf {
@@ -261,7 +271,9 @@ impl Workspaces {
         let undo = self.undo.join("workspaces").join(format!("{id}.db"));
         WORKSPACE.apply(&mut connection, Some(&undo))?;
         check_owner(&connection, id)?;
-        Ok(Db::new(&path, TUNING))
+        let watch = self.watches.as_ref();
+        let watch = watch.and_then(|watches| watches.file(&format!("workspaces/{id}.db")));
+        Ok(Db::new(&path, TUNING).watched(watch))
     }
 
     /// Makes the file of a new workspace whole before it gets its name. Nothing, if it is there already.

@@ -12,7 +12,8 @@ use tokio::time::Instant;
 
 use crate::app::{UPLOADS_KB, UPLOADS_KB_EACH};
 use crate::service::Actor;
-use crate::service::attachments::{self, Attachment, Owner, Upload};
+use crate::service::attachments::rules::offered_name;
+use crate::service::attachments::{self, Attachment, Owner};
 use crate::{App, Error, Result};
 
 /// A sender that is silent for this long has gone, and must not keep its place.
@@ -111,7 +112,7 @@ pub async fn receive(
         bytes.extend_from_slice(&piece);
     }
     app.call(move |app| {
-        let upload = Upload::new(&name, bytes)?;
+        let upload = attachments::receive(app, &actor, &ws, &name, bytes)?;
         attachments::attach(app, &actor, &ws, &owner, &upload)
     })
     .await
@@ -225,7 +226,7 @@ pub async fn serve(
     let head = method == Method::HEAD;
     let found = {
         let (actor, ws, id) = (actor.clone(), ws.clone(), id.clone());
-        app.call(move |app| attachments::get(app, &actor, &ws, &id))
+        app.call(move |app| attachments::readable(app, &actor, &ws, &id))
             .await?
     };
     let etag = format!("\"{}\"", found.sha256);
@@ -241,7 +242,7 @@ pub async fn serve(
     }
     headers.insert(
         header::CONTENT_DISPOSITION,
-        disposition(how, &found.file.name),
+        disposition(how, &offered_name(&found.file.name)),
     );
     let size = found.file.size as u64;
     let (status, first, last) = match range(request, &etag, size) {

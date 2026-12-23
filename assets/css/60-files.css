@@ -3,6 +3,9 @@
 .files a { display: block; border-radius: var(--radius); color: inherit; text-decoration: none; }
 .files a:hover .file-name { text-decoration: underline; }
 .files li > .muted { display: block; margin-top: 3px; }
+.files .tag { display: inline-block; max-width: 100%; margin-top: 3px; white-space: normal; color: var(--text); }
+.marks { display: grid; gap: 8px; margin: 12px 0; }
+.download { margin: 14px 0; }
 .files li:target .file-tile { border-color: var(--text); }
 .file-tile { display: grid; place-items: center; height: 84px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--muted); font: 600 12px var(--mono); }
 .files a:hover .file-tile { border-color: var(--edge); }

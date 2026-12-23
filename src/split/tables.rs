@@ -52,6 +52,19 @@ pub const MOVED: &[Moved] = &[
     moved("usage", To::Platform),
     moved("usage_storage", To::Platform),
     moved("reports", To::Platform),
+    moved("usage_days", To::Platform),
+    moved("database_status", To::Platform),
+    moved("database_sizes", To::Platform),
+    moved("overview_calls", To::Platform),
+    moved("overview_times", To::Platform),
+    moved("overview_agent_refusals", To::Platform),
+    moved("overview_agent_clients", To::Platform),
+    moved("overview_agent_steps", To::Platform),
+    moved("overview_work", To::Platform),
+    moved("overview_days", To::Platform),
+    moved("overview_read", To::Platform),
+    moved("file_refusals", To::Platform),
+    moved("infected_files", To::Platform),
     moved("events", To::Events),
     moved("search_entries", To::Workspace(OWN)),
     moved("board_settings", To::Workspace(OWN)),
@@ -61,6 +74,8 @@ pub const MOVED: &[Moved] = &[
     moved("card_dependencies", To::Workspace(OF_A_CARD)),
     moved("card_claims", To::Workspace(OF_A_CARD)),
     moved("card_comments", To::Workspace(OF_A_CARD)),
+    moved("card_mentions", To::Workspace(OWN)),
+    moved("card_mentions_pending", To::Workspace(OWN)),
     moved("pages", To::Workspace(OWN)),
     moved("page_names", To::Workspace(OWN)),
     moved("page_versions", To::Workspace(OF_A_PAGE)),
@@ -87,7 +102,7 @@ pub fn columns(connection: &Connection) -> Result<Columns> {
         connection,
         "SELECT m.name, c.name FROM main.sqlite_master m, pragma_table_info(m.name, 'main') c
          WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
-           AND m.name <> 'search_fts' AND m.name NOT LIKE 'search\\_fts\\_%' ESCAPE '\\'
+           AND m.name NOT LIKE 'search\\_fts%' ESCAPE '\\' AND m.name NOT LIKE 'search\\_words%' ESCAPE '\\'
          ORDER BY m.name, c.cid",
         [],
         |row| Ok((row.get(0)?, row.get(1)?)),
@@ -166,6 +181,21 @@ pub fn check_known(old: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Takes away all triggers, and returns what makes them again: rows that move had their effects already.
+pub fn take_triggers(connection: &Connection, keep: &[&str]) -> Result<Vec<String>> {
+    let sql = "SELECT name, sql FROM main.sqlite_master WHERE type = 'trigger' ORDER BY name";
+    let all: Vec<(String, String)> =
+        query_all(connection, sql, [], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let mut taken = Vec::new();
+    for (name, sql) in all {
+        if !keep.contains(&name.as_str()) {
+            connection.execute_batch(&format!("DROP TRIGGER main.{name}"))?;
+            taken.push(sql);
+        }
+    }
+    Ok(taken)
+}
+
 /// The columns of a table of 1.x as they are called in a workspace's file.
 pub fn in_workspace(columns: &[String]) -> Vec<&str> {
     let renamed = columns.iter().map(|column| match column.as_str() {
@@ -224,8 +254,14 @@ pub type Tallies = BTreeMap<&'static str, Tally>;
 
 /// The columns that are compared. Without the ids that going back numbers again, when `numbered` is false.
 fn compared(table: &str, columns: &[String], numbered: bool) -> Vec<String> {
-    let anew = !numbered && matches!(table, "events" | "search_entries");
-    let kept = columns.iter().filter(|column| !(anew && *column == "id"));
+    let anew = match table {
+        _ if numbered => "",
+        "events" | "search_entries" => "id",
+        // The id of an event. `undo` compares what comes after it.
+        "overview_read" => "event_id",
+        _ => "",
+    };
+    let kept = columns.iter().filter(|column| *column != anew);
     kept.cloned().collect()
 }
 
@@ -306,8 +342,18 @@ pub fn check_same(old: &Tallies, new: &Tallies) -> Result<()> {
     Ok(())
 }
 
-/// What SQLite itself can say of a file.
-pub fn check_sound(connection: &Connection, name: &str, searched: bool) -> Result<()> {
+/// The search index that a file has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Index {
+    None,
+    /// `search_fts`, of 1.x.
+    Texts,
+    /// `search_words`.
+    Words,
+}
+
+/// What SQLite itself can say of a file, and whether all that can be searched is in its index.
+pub fn check_sound(connection: &Connection, name: &str, index: Index) -> Result<()> {
     let wrong = |what: String| Error::internal(anyhow::anyhow!("{name}: {what}"));
     let problems: Vec<String> = query_all(connection, "PRAGMA integrity_check(5)", [], |row| {
         row.get(0)
@@ -326,14 +372,29 @@ pub fn check_sound(connection: &Connection, name: &str, searched: bool) -> Resul
             orphans.len()
         )));
     }
-    if searched {
+    let check = |sql: &str| {
+        let checked = connection.execute(sql, []);
+        checked.map_err(|error| wrong(format!("the search index: {error}")))
+    };
+    match index {
+        Index::None => {}
         // Compares the index with the texts it is of.
-        connection
-            .execute(
-                "INSERT INTO search_fts (search_fts, rank) VALUES ('integrity-check', 1)",
+        Index::Texts => {
+            check("INSERT INTO search_fts (search_fts, rank) VALUES ('integrity-check', 1)")?;
+        }
+        Index::Words => {
+            check("INSERT INTO search_words (search_words) VALUES ('integrity-check')")?;
+            // It has no texts to compare: there has to be one row in it for each.
+            let apart: i64 = connection.query_row(
+                "SELECT (SELECT count(*) FROM search_entries WHERE id NOT IN (SELECT id FROM search_words_docsize))
+                      + (SELECT count(*) FROM search_words_docsize WHERE id NOT IN (SELECT id FROM search_entries))",
                 [],
-            )
-            .map_err(|error| wrong(format!("the search index: {error}")))?;
+                |row| row.get(0),
+            )?;
+            if apart > 0 {
+                return Err(wrong(format!("the search index is wrong about {apart} entries")));
+            }
+        }
     }
     Ok(())
 }

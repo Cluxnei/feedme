@@ -182,12 +182,12 @@ pub fn private_directory(path: &Path) -> Result<()> {
     }
 }
 
-/// The bytes that this user can still write to the volume of a directory.
+/// The bytes that can still be written to the disk that this is on.
 pub fn free_space(path: &Path) -> Result<u64> {
+    let name = wide(path.as_os_str())?;
     let mut free = 0u64;
-    let path = wide(path.as_os_str())?;
-    // SAFETY: the path ends in a NUL, and `free` is where the number goes.
-    check(unsafe { GetDiskFreeSpaceExW(path.as_ptr(), &mut free, null_mut(), null_mut()) })?;
+    // SAFETY: the path ends in a NUL, and what it is written to outlives the call. The rest is not asked for.
+    check(unsafe { GetDiskFreeSpaceExW(name.as_ptr(), &mut free, null_mut(), null_mut()) })?;
     Ok(free)
 }
 
@@ -481,6 +481,14 @@ pub fn exit_code(status: ExitStatus) -> u8 {
         Some(STATUS_CONTROL_C_EXIT) => Stop::Interrupt.exit_code(),
         code => code.and_then(|code| code.try_into().ok()).unwrap_or(255),
     }
+}
+
+/// Programs here listen on an address and a port instead.
+pub fn connect_to_socket(_path: &Path, _silence: Duration) -> Result<Box<dyn super::Connection>> {
+    Err(Error::new(
+        ErrorKind::Unsupported,
+        "there are no such sockets on Windows: use HOST:PORT",
+    ))
 }
 
 #[cfg(test)]

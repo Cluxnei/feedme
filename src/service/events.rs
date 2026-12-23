@@ -150,6 +150,8 @@ fn narrowed(filter: &Filter, after: bool) -> String {
         (filter.actor.is_some(), " AND e.actor_id = ?3"),
         (filter.subject_type.is_some(), " AND e.subject_type = ?4"),
         (filter.subject_id.is_some(), " AND e.subject_id = ?5"),
+        // Told in the history of the card that is cited. Here, the text that cites it is told already.
+        (filter.subject_id.is_none(), " AND e.verb <> 'mentioned'"),
     ];
     let asked: String = conditions
         .into_iter()
@@ -183,6 +185,93 @@ pub fn list(
         )?;
         Ok(Page::build(rows, page, |event| event.id))
     })
+}
+
+/// How far apart files may be attached and still be one line.
+const APART: i64 = 60 * 60 * 1000;
+/// The most events that one page of `list_joined` goes through.
+const JOINED_MOST: i64 = 2000;
+/// How many names of files a line keeps.
+const JOINED_NAMES: usize = 3;
+
+/// `list` for who reads it as a feed: the files that someone attached one after the other to the same thing
+/// are one event, however many. Its `payload` has `count` and the first `files` by name instead of `file`; its
+/// time is the last one's, and its id the first one's, which stays the same while more arrive.
+pub fn list_joined(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    filter: &Filter,
+    page: &PageRequest,
+) -> Result<Page<Event>> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        let after = page.after::<i64>()?;
+        let mut statement = connection.prepare_cached(&narrowed(filter, after.is_some()))?;
+        let mut rows = statement.query((
+            &access.workspace.id,
+            after,
+            &filter.actor,
+            &filter.subject_type,
+            &filter.subject_id,
+            JOINED_MOST + 1,
+        ))?;
+        let (mut items, mut read, mut more) = (Vec::<Event>::new(), 0, false);
+        // When the oldest file of the last line was attached.
+        let mut before = Timestamp(0);
+        while let Some(row) = rows.next()? {
+            let event = from_row(row)?;
+            read += 1;
+            let at = event.created_at;
+            let joins = items
+                .last()
+                .is_some_and(|last| follows(last, &event) && before.0 - at.0 <= APART);
+            if read > JOINED_MOST || (!joins && items.len() == page.limit()) {
+                more = true;
+                break;
+            }
+            before = at;
+            match items.last_mut().filter(|_| joins) {
+                Some(last) => join(last, event),
+                None => items.push(event),
+            }
+        }
+        let next_cursor = items
+            .last()
+            .filter(|_| more)
+            .map(|last| crate::page::cursor(&last.id));
+        Ok(Page { items, next_cursor })
+    })
+}
+
+/// Whether both tell of a file attached by the same one to the same thing.
+fn follows(last: &Event, event: &Event) -> bool {
+    last.verb == "file_attached"
+        && event.verb == last.verb
+        && event.subject.id == last.subject.id
+        && event.subject.kind == last.subject.kind
+        && event.actor.id == last.actor.id
+        && event.actor.kind == last.actor.kind
+}
+
+fn join(last: &mut Event, event: Event) {
+    last.id = event.id;
+    let Value::Object(payload) = &mut last.payload else {
+        return;
+    };
+    let file = &event.payload["file"];
+    if let Some(first) = payload.remove("file") {
+        payload.remove("attachment_id");
+        payload.insert("files".into(), Value::Array(vec![first]));
+        payload.insert("count".into(), 1.into());
+    }
+    let count = payload["count"].as_u64().unwrap_or(1) + 1;
+    payload.insert("count".into(), count.into());
+    if let Some(Value::Array(files)) = payload.get_mut("files")
+        && files.len() < JOINED_NAMES
+    {
+        files.push(file.clone());
+    }
 }
 
 /// Who a listing by `actor` is about. None for an id that says nothing in this workspace: neither its

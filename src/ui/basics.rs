@@ -4,6 +4,7 @@ use maud::{Html, html};
 
 use super::Sample;
 use crate::Language;
+use crate::texts::say;
 use crate::time::Timestamp;
 
 pub fn tag(label: &str) -> Html {
@@ -21,10 +22,10 @@ pub enum Status {
 /// The state is in the words and in the dot's shape, not only in its colour.
 pub fn status(lang: Language, status: Status) -> Html {
     let (class, label) = match status {
-        Status::Open => ("open", lang.pick("open", "aberto")),
-        Status::Working => ("working", lang.pick("in progress", "em andamento")),
-        Status::Blocked => ("blocked", lang.pick("blocked", "bloqueado")),
-        Status::Done => ("done", lang.pick("done", "concluído")),
+        Status::Open => ("open", say!(lang, common::status_open)),
+        Status::Working => ("working", say!(lang, common::status_in_progress)),
+        Status::Blocked => ("blocked", say!(lang, common::status_blocked)),
+        Status::Done => ("done", say!(lang, common::status_done)),
     };
     html! { span class={ "status " (class) } { (label) } }
 }
@@ -43,7 +44,7 @@ pub fn card_link(lang: Language, card: &CardLink) -> Html {
         li.row {
             (status(lang, if card.done { Status::Done } else { Status::Open }))
             a href=(card.href) { (card.key) " " (card.title) }
-            @if card.archived { (tag(lang.pick("archived", "arquivado"))) }
+            @if card.archived { (tag(say!(lang, common::card_archived))) }
         }
     }
 }
@@ -52,7 +53,7 @@ pub fn page_link(lang: Language, title: &str, href: &str, archived: bool) -> Htm
     html! {
         li.row {
             a href=(href) { (title) }
-            @if archived { (tag(lang.pick("archived", "arquivada"))) }
+            @if archived { (tag(say!(lang, common::page_archived))) }
         }
     }
 }
@@ -68,34 +69,49 @@ pub fn relative_time(lang: Language, at: Timestamp) -> Html {
 /// When an agent last said that it is still working. The words are read out, or are on hover.
 pub fn sign_of_life(lang: Language, at: Timestamp) -> Html {
     let words = ago(lang, Timestamp::now().0 - at.0).unwrap_or_else(|| at.date(lang));
-    let label = lang.pick("Last sign of life", "Último sinal de vida");
+    let label = say!(lang, common::last_sign_of_life);
     html! {
         span.unseen { (label) " " }
         time datetime=(at.rfc3339()) title={ (label) ": " (at.absolute(lang)) } { (words) }
     }
 }
 
-/// How long ago, in words: under a minute, then in minutes, hours and days, with the number for
-/// `{}`. The only copy: `layout::document` hands it to assets/live.js.
-pub(super) fn ago_words(lang: Language) -> [&'static str; 4] {
-    lang.pick(
-        ["now", "{} min ago", "{} h ago", "{} d ago"],
-        ["agora", "há {} min", "há {} h", "há {} d"],
-    )
-}
-
-/// None past a week: a date says more by then. assets/live.js counts the same way.
+/// None past a week: a date says more by then. assets/live.js counts the same way, with `ago_words`.
 fn ago(lang: Language, milliseconds: i64) -> Option<String> {
     let minutes = milliseconds / 60_000;
-    let [now, some_minutes, hours, days] = ago_words(lang);
-    let (words, number) = match minutes {
-        ..1 => (now, 0),
-        1..60 => (some_minutes, minutes),
-        60..1440 => (hours, minutes / 60),
-        1440..10_080 => (days, minutes / 1440),
+    Some(match minutes {
+        ..1 => say!(lang, common::now).into(),
+        1..60 => say!(lang, common::minutes_ago, count = minutes),
+        60..1440 => say!(lang, common::hours_ago, count = minutes / 60),
+        1440..10_080 => say!(lang, common::days_ago, count = minutes / 1440),
         _ => return None,
-    };
-    Some(words.replace("{}", &number.to_string()))
+    })
+}
+
+/// All that assets/live.js needs to say the same: `now`, then for each number up to 59 the digit of its plural, then
+/// the forms of minutes, of hours and of days.
+pub(super) fn ago_words(lang: Language) -> String {
+    use crate::texts::common::{days_ago, hours_ago, minutes_ago};
+    let (which, minutes) = minutes_ago.forms(lang);
+    let mut words = vec![say!(lang, common::now).to_owned()];
+    words.push((0..60).map(|number| which(number).to_string()).collect());
+    for forms in [minutes, hours_ago.forms(lang).1, days_ago.forms(lang).1] {
+        words.extend(forms.iter().map(|&form| form.to_owned()));
+    }
+    words.join("|")
+}
+
+/// `one, two and three`.
+pub fn listed(lang: Language, items: &[String]) -> String {
+    let mut list = items.first().cloned().unwrap_or_default();
+    for (at, item) in items.iter().enumerate().skip(1) {
+        list = if at + 1 == items.len() {
+            say!(lang, common::list_last, list = list, item = item)
+        } else {
+            say!(lang, common::list_next, list = list, item = item)
+        };
+    }
+    list
 }
 
 pub fn empty_state(title: &str, text: Html) -> Html {
@@ -111,11 +127,11 @@ pub fn samples(lang: Language) -> Vec<Sample> {
     let ago = |minutes: i64| relative_time(lang, Timestamp::now().plus_seconds(-60 * minutes));
     vec![
         (
-            lang.pick("Tag", "Etiqueta"),
+            say!(lang, design::tag),
             html! { div.row { (tag("api")) (tag("infra")) (tag("bug")) } },
         ),
         (
-            lang.pick("Status", "Estado"),
+            say!(lang, design::status),
             html! {
                 div.row {
                     (status(lang, Status::Open)) (status(lang, Status::Working))
@@ -124,41 +140,38 @@ pub fn samples(lang: Language) -> Vec<Sample> {
             },
         ),
         (
-            lang.pick("Linked cards and pages", "Cards e páginas ligados"),
+            say!(lang, design::linked_cards_and_pages),
             html! {
                 ul.links {
                     (card_link(lang, &CardLink {
                         key: "FM-3",
-                        title: lang.pick("Export a wiki page as markdown", "Exportar uma página da wiki em markdown"),
+                        title: say!(lang, design::export_wiki_page_as_markdown),
                         href: "#",
                         done: false,
                         archived: false,
                     }))
                     (card_link(lang, &CardLink {
                         key: "FM-4",
-                        title: lang.pick("Database schema and migrations", "Esquema do banco e migrações"),
+                        title: say!(lang, design::database_schema_and_migrations),
                         href: "#",
                         done: true,
                         archived: true,
                     }))
-                    (page_link(lang, lang.pick("Load report", "Relatório de carga"), "#", false))
-                    (page_link(lang, lang.pick("Old plan", "Plano antigo"), "#", true))
+                    (page_link(lang, say!(lang, design::load_report), "#", false))
+                    (page_link(lang, say!(lang, design::old_plan), "#", true))
                 }
             },
         ),
         (
-            lang.pick("Relative time", "Tempo relativo"),
+            say!(lang, design::relative_time),
             html! { div.row { (ago(0)) (ago(5)) (ago(130)) (ago(4000)) (ago(60_000)) } },
         ),
         (
-            lang.pick("Empty state", "Estado vazio"),
+            say!(lang, design::empty_state),
             empty_state(
-                lang.pick("Nothing here yet", "Nada por aqui ainda"),
+                say!(lang, design::nothing_here_yet),
                 html! {
-                    (lang.pick(
-                        "What agents create appears here, without reloading the page.",
-                        "O que os agentes criarem aparece aqui, sem recarregar a página.",
-                    ))
+                    (say!(lang, design::what_agents_create_appears_here))
                 },
             ),
         ),
@@ -176,9 +189,9 @@ mod tests {
         for (minutes, english, portuguese) in [
             (-3, "now", "agora"),
             (0, "now", "agora"),
-            (59, "59 min ago", "há 59 min"),
-            (60, "1 h ago", "há 1 h"),
-            (1440, "1 d ago", "há 1 d"),
+            (59, "59\u{a0}min ago", "há 59\u{a0}min"),
+            (60, "1\u{a0}h ago", "há 1\u{a0}h"),
+            (1440, "1\u{a0}d ago", "há 1\u{a0}d"),
         ] {
             assert_eq!(ago(English, minutes * MINUTE).unwrap(), english);
             assert_eq!(ago(Portuguese, minutes * MINUTE).unwrap(), portuguese);

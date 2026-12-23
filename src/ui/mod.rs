@@ -2,7 +2,7 @@
 //!
 //! Each component lives in its own file with its samples, which `/design` shows; its styles are
 //! in the stylesheet of the same name under assets/css, or in components.css when small. One that
-//! says anything takes the reader's language first, and words it with `Language::pick`.
+//! says anything takes the reader's language first, and words it with `say!`.
 
 pub mod activity;
 pub mod avatar;
@@ -11,6 +11,7 @@ pub mod board;
 pub mod brand;
 pub mod comment;
 pub mod connect;
+pub mod database;
 pub mod diff;
 pub mod files;
 pub mod form;
@@ -18,6 +19,7 @@ pub mod layout;
 pub mod live;
 pub mod login;
 pub mod markdown;
+pub mod overview;
 pub mod search;
 pub mod shell;
 pub mod suspension;
@@ -27,7 +29,8 @@ pub mod wiki;
 
 pub use avatar::{Author, Who, avatar};
 pub use basics::{
-    CardLink, Status, card_link, empty_state, page_link, relative_time, sign_of_life, status, tag,
+    CardLink, Status, card_link, empty_state, listed, page_link, relative_time, sign_of_life,
+    status, tag,
 };
 pub use live::live_region;
 pub use markdown::markdown;
@@ -36,8 +39,8 @@ use maud::Html;
 
 use crate::Language;
 
-/// The product's name, wherever people see it. The only place to change it.
-pub const PRODUCT: &str = "feedme";
+/// The product's name, wherever people see it. build/texts.rs has it, for the texts to say it too.
+pub use crate::texts::PRODUCT;
 
 /// One entry of /design: a title and the component with sample data.
 pub type Sample = (&'static str, Html);
@@ -63,6 +66,8 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         login::samples(lang),
         suspension::samples(lang),
         usage::samples(lang),
+        overview::samples(lang),
+        database::samples(lang),
     ]
     .into_iter()
     .flatten()

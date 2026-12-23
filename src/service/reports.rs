@@ -92,6 +92,8 @@ pub struct Report {
     pub body: String,
     /// What a file was, in place of a body.
     pub file: Option<FileFacts>,
+    /// Of what was reported, which may be gone.
+    pub subject_id: String,
 }
 
 /// All that a report has of a file besides its name. Its bytes are never copied, and nothing here leads
@@ -254,7 +256,7 @@ fn copy(connection: &Connection, access: &Access, what: What, id: Option<&str>) 
 }
 
 /// How /admin and the audit log call a person or an agent.
-fn name_of(connection: &Connection, kind: &str, id: &str) -> Result<Option<String>> {
+pub(super) fn name_of(connection: &Connection, kind: &str, id: &str) -> Result<Option<String>> {
     let sql = match kind {
         "user" => "SELECT username FROM users WHERE id = ?1",
         "agent" => {
@@ -363,7 +365,7 @@ fn find(connection: &Connection, id: &str) -> Result<(Report, Subject)> {
     connection
         .query_row(
             &format!(
-                "SELECT {COLUMNS}, title, body, workspace_id FROM reports
+                "SELECT {COLUMNS}, title, body, workspace_id, subject_id FROM reports
                  WHERE id = ?1 OR (length(?1) = 12 AND id LIKE '%-' || ?1)"
             ),
             [id],
@@ -379,6 +381,7 @@ fn find(connection: &Connection, id: &str) -> Result<(Report, Subject)> {
                     title: row.get(13)?,
                     body: row.get(14)?,
                     file: None,
+                    subject_id: row.get(16)?,
                 };
                 if report.summary.what == What::File.as_str() {
                     report.file = serde_json::from_str(&std::mem::take(&mut report.body)).ok();

@@ -132,6 +132,8 @@ fn means(name: &str) -> Option<Means> {
             Is(&["agent"])
         }
         // What was just dealt with.
+        "copies" | "removed" => Text("9"),
+        "missing" => Text("true"),
         "GET /admin/reports.done" => Is(&["report"]),
         "GET /admin/reports/{id}.id" | "POST /admin/reports/{id}.id" => Is(&["report"]),
 
@@ -164,8 +166,9 @@ fn means(name: &str) -> Option<Means> {
         "update_card.version" => Number("1", Some("version")),
         "PATCH /api/v1/workspaces/{ws}/cards/{card}.version" => Number("1", Some("version")),
         "card edit.base_version" => Number("1", Some("version")),
-        "last-event-id" | "since" => Number("1", Some("event")),
+        "last-event-id" | "since" | "oldest" => Number("1", Some("event")),
         "limit" => Number("100", None),
+        "days" => Number("7", None),
         "comments" => Number("10", None),
         "position" | "offset" => Number("0", None),
         "lease_seconds" | "lease" | "renew_every" => Number("600", None),

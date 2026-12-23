@@ -1,20 +1,23 @@
 //! Cards: finding, creating and changing them, and what blocks what.
 
+use std::collections::HashMap;
+
 use rusqlite::{Connection, OptionalExtension, Row, ToSql, named_params};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::boards::{self, Board, Column};
 use super::claims::{self, Claim};
+use super::mentions::{self, Source, Where};
 use super::{Kind, Person, Place, Priority, Siblings, change};
 use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
 use crate::service::attachments::{self, FileRef};
 use crate::service::events::{EventActor, NewEvent};
-use crate::service::search::{Entry, to_fts};
+use crate::service::search::{Entry, MATCHING, Query};
 use crate::service::wiki::PageRef;
-use crate::service::{check_labels, check_text, directory, new_id, query_all};
+use crate::service::{check_labels, check_text, clean_text, directory, new_id, query_all};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 
@@ -49,7 +52,7 @@ pub struct Card {
     pub ready: bool,
     pub blocked_by: Vec<Link>,
     pub blocks: Vec<Link>,
-    /// The pages linked to it; see `pages`. Not those that its texts mention.
+    /// The pages linked to it; see `pages`. Not those that its texts link to, nor those that mention it.
     pub pages: Vec<PageRef>,
     /// In the order they were attached.
     pub attachments: Vec<FileRef>,
@@ -176,6 +179,13 @@ const FROM: &str = "
     FROM cards c
     JOIN board_columns col ON col.id = c.column_id
     JOIN boards bo ON bo.id = col.board_id
+    LEFT JOIN card_claims cl ON cl.card_id = c.id";
+
+/// The same in this order, which SQLite then keeps to: the cards of `:in_column`, by its indexes.
+const FROM_COLUMN: &str = "
+    FROM board_columns col
+    CROSS JOIN boards bo ON bo.id = col.board_id
+    CROSS JOIN cards c ON c.column_id = col.id
     LEFT JOIN card_claims cl ON cl.card_id = c.id";
 
 fn select() -> String {
@@ -373,85 +383,166 @@ pub fn list(
                 return Err(Error::NotFound("column"));
             }
         }
-        // An empty FTS query is an error to SQLite, and here it finds nothing.
-        let words = filter.q.as_deref().map(|q| to_fts(q).unwrap_or("\"\"".into()));
-        let (after_board, after_column, after_card) =
-            match page.after::<(i64, i64, i64)>()? {
-                Some((board, column, card)) => (Some(board), Some(column), Some(card)),
-                None => (None, None, None),
-            };
         let now = Timestamp::now();
-        // The positions, which the cursor needs, come after the card's own columns.
-        let sql = format!(
-            "SELECT card.*, col.position AS column_position, bo.position AS board_position
-             FROM ({}
-                   WHERE c.project_id = :workspace
-                     AND (c.archived_at IS NOT NULL) = :archived
-                     AND iif(:board IS NULL, bo.archived_at IS NULL OR col.id = :column,
-                             bo.id = :board)
-                     AND (:column IS NULL OR col.id = :column OR col.name = :column)
-                     AND (:kind IS NULL OR col.kind = :kind)
-                     AND (:assignee IS NULL OR c.assignee_id = :assignee)
-                     AND (:label IS NULL OR EXISTS
-                          (SELECT 1 FROM json_each(c.labels) WHERE value = :label))
-                     AND (:ready IS NULL OR {READY} = :ready)
-                     AND (:claimed IS NULL
-                          OR (cl.expires_at IS NOT NULL AND cl.expires_at > :now) = :claimed)
-                     AND (:words IS NULL OR c.id IN
-                          (SELECT coalesce(cc.card_id, s.subject_id) FROM search_fts
-                           JOIN search_entries s ON s.id = search_fts.rowid
-                           LEFT JOIN card_comments cc
-                             ON s.kind = 'comment' AND cc.id = s.subject_id
-                           WHERE search_fts MATCH :words AND s.project_id = :workspace
-                             AND s.kind IN ('card', 'comment')))
-                     AND (:after_board IS NULL OR (bo.position, col.position, c.position)
-                          > (:after_board, :after_column, :after_card))
-                   ORDER BY bo.position, col.position, c.position LIMIT :limit) card
-             JOIN board_columns col ON col.id = card.column_id
-             JOIN boards bo ON bo.id = card.board_id
-             ORDER BY bo.position, col.position, card.position",
-            select()
-        );
-        let rows = query_all(
-            connection,
-            &sql,
-            named_params! {
-                ":workspace": access.project_id(),
-                ":archived": filter.archived,
-                ":board": board,
-                ":column": filter.column,
-                ":kind": filter.kind,
-                ":assignee": assignee,
-                ":label": filter.label.as_deref().map(fold_label),
-                ":ready": filter.ready,
-                ":claimed": filter.claimed,
-                ":words": words,
-                ":now": now,
-                ":after_board": after_board,
-                ":after_column": after_column,
-                ":after_card": after_card,
-                ":limit": page.fetch(),
-            },
-            |row| {
-                let key: (i64, i64) = (row.get("board_position")?, row.get("column_position")?);
-                Ok((key, from_row(row, now)?))
-            },
-        )?;
-        let page = Page::build(rows, page, |((board, column), card)| {
-            (*board, *column, card.position)
-        });
+        let after: Option<(i64, i64, i64)> = page.after()?;
+        let (after_board, after_column, after_card) = after
+            .map_or((None, None, None), |(board, column, card)| {
+                (Some(board), Some(column), Some(card))
+            });
+        // An empty FTS query is an error to SQLite, and here it finds nothing.
+        let words = match filter.q.as_deref().map(Query::new) {
+            None => None,
+            Some(None) => Some("\"\"".into()),
+            Some(Some(query)) => Some(query.words),
+        };
+        let label = filter.label.as_deref().map(fold_label);
+        let find = |from: From, in_column: Option<&str>, limit: i64| {
+            query_all(
+                connection,
+                &finding(from, filter.archived),
+                named_params! {
+                    ":workspace": access.project_id(),
+                    ":board": board,
+                    ":column": filter.column,
+                    ":in_column": in_column,
+                    ":kind": filter.kind,
+                    ":assignee": assignee,
+                    ":label": label,
+                    ":ready": filter.ready,
+                    ":claimed": filter.claimed,
+                    ":words": words,
+                    ":now": now,
+                    ":after_board": after_board,
+                    ":after_column": after_column,
+                    ":after_card": after_card,
+                    ":limit": limit,
+                },
+                |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?, row.get(3)?))),
+            )
+        };
+        // First which cards, then all there is to say of those that are shown.
+        let mut found: Vec<(String, (i64, i64, i64))> = Vec::new();
+        if words.is_some() {
+            found = find(From::Words, None, page.fetch())?;
+        } else if filter.claimed == Some(true) {
+            found = find(From::Claims, None, page.fetch())?;
+        } else {
+            // One column after the other, up to the last card of the page and no further.
+            let columns: Vec<String> = query_all(
+                connection,
+                "SELECT col.id FROM boards bo JOIN board_columns col ON col.board_id = bo.id
+                 WHERE bo.project_id = ?1 AND (?2 IS NULL OR (bo.position, col.position) >= (?2, ?3))
+                 ORDER BY bo.position, col.position, col.id",
+                (access.project_id(), after_board, after_column),
+                |row| row.get(0),
+            )?;
+            for column in columns {
+                let room = page.fetch() - found.len() as i64;
+                if room == 0 {
+                    break;
+                }
+                found.extend(find(From::Column, Some(&column), room)?);
+            }
+        }
+        let found = Page::build(found, page, |(_, place)| *place);
+        let ids = found.items.iter().map(|(id, _)| id.as_str());
         Ok(Page {
-            items: page.items.into_iter().map(|(_, card)| card).collect(),
-            next_cursor: page.next_cursor,
+            items: load(connection, &ids.collect::<Vec<_>>())?,
+            next_cursor: found.next_cursor,
         })
     })
+}
+
+/// The cards with these ids, in their order.
+fn load(connection: &Connection, ids: &[&str]) -> Result<Vec<Card>> {
+    let now = Timestamp::now();
+    let sql = format!(
+        "{} WHERE c.id IN (SELECT value FROM json_each(?1))",
+        select()
+    );
+    let cards = query_all(connection, &sql, [json!(ids).to_string()], |row| {
+        from_row(row, now)
+    })?;
+    let cards = cards.into_iter().map(|card| (card.id.clone(), card));
+    let mut cards: HashMap<String, Card> = cards.collect();
+    Ok(ids.iter().filter_map(|id| cards.remove(*id)).collect())
+}
+
+const HELD: &str = "SELECT c.id FROM card_claims cl
+     CROSS JOIN cards c ON c.id = cl.card_id
+     JOIN board_columns col ON col.id = c.column_id JOIN boards bo ON bo.id = col.board_id
+     WHERE cl.expiry_logged = 0 AND cl.expires_at > ?1 AND cl.agent_id = ?2 AND c.project_id = ?3
+     ORDER BY bo.position, col.position, c.position";
+
+/// The cards that the caller has claimed and still holds.
+pub fn held(app: &App, actor: &Actor, slug: &str) -> Result<Vec<Card>> {
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        let of = (Timestamp::now(), actor.id(), access.project_id());
+        let ids: Vec<String> = query_all(connection, HELD, of, |row| row.get(0))?;
+        load(
+            connection,
+            &ids.iter().map(String::as_str).collect::<Vec<_>>(),
+        )
+    })
+}
+
+/// Where a listing starts from: what it reads the fewest cards by.
+#[derive(Clone, Copy)]
+enum From {
+    /// The cards of `:in_column`, as they are ordered.
+    Column,
+    /// What matches `:words`.
+    Words,
+    /// What agents hold now.
+    Claims,
+}
+
+/// Finds the cards of a listing: their ids, and their places for the cursor.
+fn finding(from: From, archived: bool) -> String {
+    let words = format!(
+        "c.id IN (SELECT coalesce(cc.card_id, s.subject_id) FROM ({MATCHING}) m
+              CROSS JOIN search_entries s ON s.id = m.id
+              LEFT JOIN card_comments cc ON s.kind = 'comment' AND cc.id = s.subject_id
+              WHERE s.project_id = :workspace
+                AND s.kind IN ('card', 'comment'))"
+    );
+    let (tables, start) = match from {
+        From::Column => (FROM_COLUMN, "col.id = :in_column"),
+        From::Words => (FROM, words.as_str()),
+        // An active claim has no expiry to be logged, which is what the index has.
+        From::Claims => (
+            FROM,
+            "c.id IN (SELECT card_id FROM card_claims
+                      WHERE expiry_logged = 0 AND expires_at > :now)",
+        ),
+    };
+    // The unary + keeps SQLite from going through the workspace's cards instead. The last line is for all three
+    // to take the same parameters.
+    let archived = if archived { "IS NOT NULL" } else { "IS NULL" };
+    format!(
+        "SELECT c.id, bo.position, col.position, c.position {tables}
+         WHERE {start} AND +c.project_id = :workspace AND +c.archived_at {archived}
+           AND iif(:board IS NULL, bo.archived_at IS NULL OR col.id = :column, bo.id = :board)
+           AND (:column IS NULL OR col.id = :column OR col.name = :column)
+           AND (:kind IS NULL OR col.kind = :kind)
+           AND (:assignee IS NULL OR c.assignee_id = :assignee)
+           AND (:label IS NULL OR EXISTS (SELECT 1 FROM json_each(c.labels) WHERE value = :label))
+           AND (:ready IS NOT 1 OR col.kind <> 'done')
+           AND (:ready IS NULL OR {READY} = :ready)
+           AND (:claimed IS NULL
+                OR (cl.expires_at IS NOT NULL AND cl.expires_at > :now) = :claimed)
+           AND (:after_board IS NULL OR (bo.position, col.position, c.position)
+                > (:after_board, :after_column, :after_card))
+           AND :in_column IS :in_column AND :words IS :words
+         ORDER BY bo.position, col.position, c.position LIMIT :limit"
+    )
 }
 
 /// Which cards `:agent` can be handed: ready, not claimed, and not assigned to somebody else who is
 /// still around, whose ids are the JSON array `:around` (`directory::around`).
 fn available() -> String {
     format!(
-        "c.project_id = :workspace AND {READY}
+        "bo.project_id = :workspace AND c.archived_at IS NULL AND {READY}
            AND (cl.expires_at IS NULL OR cl.expires_at <= :now)
            AND (c.assignee_id IS NULL OR c.assignee_id = :agent
                 OR c.assignee_id NOT IN (SELECT value FROM json_each(:around)))"
@@ -462,7 +553,7 @@ fn available() -> String {
 pub fn count_available(app: &App, actor: &Actor, slug: &str) -> Result<i64> {
     app.read(actor, slug, Role::Viewer, |connection, access| {
         Ok(connection.query_row(
-            &format!("SELECT count(*) {FROM} WHERE {}", available()),
+            &count_of_available(),
             named_params! {
                 ":workspace": access.project_id(),
                 ":now": Timestamp::now(),
@@ -472,6 +563,18 @@ pub fn count_available(app: &App, actor: &Actor, slug: &str) -> Result<i64> {
             |row| row.get(0),
         )?)
     })
+}
+
+/// Column by column, as SQLite does not by itself, to leave out all the cards that are done at once.
+fn count_of_available() -> String {
+    format!(
+        "SELECT count(*) FROM boards bo
+         CROSS JOIN board_columns col ON col.board_id = bo.id
+         CROSS JOIN cards c ON c.column_id = col.id
+         LEFT JOIN card_claims cl ON cl.card_id = c.id
+         WHERE {}",
+        available()
+    )
 }
 
 /// The id of the card that `claims::claim` hands out. By priority; then work that was started
@@ -484,29 +587,50 @@ pub(super) fn next_ready(
     board: Option<&str>,
     label: Option<&str>,
 ) -> Result<Option<String>> {
-    let sql = format!(
-        "SELECT c.id {FROM}
-         WHERE {}
-           AND (:board IS NULL OR bo.id = :board)
+    // The only writer waits for this, so each column is only asked for its best one.
+    let columns: Vec<String> = query_all(
+        connection,
+        "SELECT col.id FROM boards bo JOIN board_columns col ON col.board_id = bo.id
+         WHERE bo.project_id = ?1 AND (?2 IS NULL OR bo.id = ?2)
+           AND bo.archived_at IS NULL AND col.kind <> 'done'
+         ORDER BY col.kind = 'doing' DESC, bo.position, col.position",
+        (access.project_id(), board),
+        |row| row.get(0),
+    )?;
+    let sql = best_of_column();
+    let (now, label) = (Timestamp::now(), label.map(fold_label));
+    let around = directory::around(app, access)?;
+    let mut best: Option<(i64, String)> = None;
+    for column in columns {
+        let found = connection
+            .prepare_cached(&sql)?
+            .query_row(
+                named_params! {
+                    ":workspace": access.project_id(),
+                    ":now": now,
+                    ":around": around,
+                    ":in_column": column,
+                    ":label": label,
+                    ":agent": agent_id,
+                    ":above": best.as_ref().map_or(-1, |(priority, _)| *priority),
+                },
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        // Only one of a higher priority goes before that of a column that comes first.
+        best = found.or(best);
+    }
+    Ok(best.map(|(_, id)| id))
+}
+
+fn best_of_column() -> String {
+    format!(
+        "SELECT c.priority, c.id {FROM_COLUMN}
+         WHERE col.id = :in_column AND c.priority > :above AND {}
            AND (:label IS NULL OR EXISTS (SELECT 1 FROM json_each(c.labels) WHERE value = :label))
-         ORDER BY c.priority DESC, col.kind = 'doing' DESC, bo.position, col.position, c.position
-         LIMIT 1",
+         ORDER BY c.priority DESC, c.position LIMIT 1",
         available()
-    );
-    Ok(connection
-        .query_row(
-            &sql,
-            named_params! {
-                ":workspace": access.project_id(),
-                ":now": Timestamp::now(),
-                ":around": directory::around(app, access)?,
-                ":board": board,
-                ":label": label.map(fold_label),
-                ":agent": agent_id,
-            },
-            |row| row.get(0),
-        )
-        .optional()?)
+    )
 }
 
 /// Whom a card is given to, who may never have done anything here.
@@ -520,10 +644,10 @@ fn fold_label(label: &str) -> String {
     label.trim().to_lowercase()
 }
 
-/// A markdown text: at most `max` characters, and no control characters but tabs and line breaks.
+/// A markdown text as it is kept, of at most `max` characters.
 pub(super) fn check_markdown(field: &'static str, value: String, max: usize) -> Result<String> {
-    let bad = |c: char| c.is_control() && !matches!(c, '\n' | '\r' | '\t');
-    if value.chars().count() > max || value.chars().any(bad) {
+    let value = clean_text(&value);
+    if value.chars().count() > max {
         let message = format!("must be text of at most {max} characters");
         return Err(Error::invalid(field, message));
     }
@@ -647,8 +771,18 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewCard) -> Result<Card
             "board": card.board.name, "column": card.column.name, "blocked_by": blocked_by,
         });
         card.record(tx, access, "created", more)?;
+        mentions::write(tx, access, &source(&card), "", &card.description)?;
         Ok(card)
     })
+}
+
+/// A card's description, as what may cite others.
+fn source(card: &Card) -> Source<'_> {
+    Source {
+        kind: "description",
+        id: &card.id,
+        place: Where::Card(card),
+    }
 }
 
 /// Whether one more card can wait for this one.
@@ -824,6 +958,10 @@ pub fn update(app: &App, actor: &Actor, slug: &str, card: &str, patch: CardPatch
                 )?;
             }
             next.record(tx, access, "updated", json!({ "changes": changes }))?;
+            if next.description != card.description {
+                let (before, after) = (&card.description, &next.description);
+                mentions::write(tx, access, &source(&next), before, after)?;
+            }
         }
         if let Some(archived) = archived {
             if archived {
@@ -913,6 +1051,20 @@ pub(super) fn move_to(
         _ => Place::Bottom,
     });
     let position = room_in(tx, access, &column.id, &place, None)?;
+    tx.execute(
+        "UPDATE cards SET column_id = ?1, position = ?2 WHERE id = ?3",
+        (&column.id, position, &card.id),
+    )?;
+    Ok(())
+}
+
+/// Puts the card in a column where it was once, without recording it: before the one that is there now.
+pub(super) fn put_at(tx: &WriteTx, card: &Card, column: &Column, position: i64) -> Result<()> {
+    tx.execute(
+        "UPDATE cards SET position = position + 1 WHERE column_id = ?1 AND position >= ?2
+             AND EXISTS (SELECT 1 FROM cards WHERE column_id = ?1 AND position = ?2)",
+        (&column.id, position),
+    )?;
     tx.execute(
         "UPDATE cards SET column_id = ?1, position = ?2 WHERE id = ?3",
         (&column.id, position, &card.id),
@@ -1039,4 +1191,59 @@ pub fn overview(
         let cards = cards.collect::<Result<_>>()?;
         Ok((board, cards))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::service::plan_of;
+
+    #[test]
+    fn a_listing_reads_a_column_in_its_order_and_stops() {
+        for archived in [false, true] {
+            let plan = plan_of(&finding(From::Column, archived));
+            assert!(
+                plan.contains("c USING INDEX cards_by_column (column_id=?)"),
+                "{plan}"
+            );
+            assert!(!plan.contains("ORDER BY"), "{plan}");
+        }
+    }
+
+    #[test]
+    fn a_listing_of_words_or_claims_starts_from_them() {
+        let words = plan_of(&finding(From::Words, false));
+        let (index, entry) = (
+            words.find("SCAN search_words"),
+            words.find("SEARCH s USING INTEGER PRIMARY KEY"),
+        );
+        assert!(index.is_some() && index < entry, "{words}");
+        let held = plan_of(HELD);
+        let claims = plan_of(&finding(From::Claims, false));
+        assert!(
+            claims.contains("INDEX card_claims_to_expire (expires_at>?)"),
+            "{claims}"
+        );
+        for plan in [words, claims, held] {
+            assert!(
+                plan.contains("SEARCH c USING INDEX sqlite_autoindex_cards_1 (id=?)"),
+                "{plan}"
+            );
+        }
+    }
+
+    #[test]
+    fn what_can_be_claimed_is_found_by_column() {
+        let best = plan_of(&best_of_column());
+        assert!(
+            best.contains("cards_by_archiving (column_id=? AND archived_at=? AND priority>?)"),
+            "{best}"
+        );
+        assert!(!best.contains("ORDER BY"), "{best}");
+        let count = plan_of(&count_of_available());
+        assert!(
+            count.contains("cards_by_archiving (column_id=? AND archived_at=?)"),
+            "{count}"
+        );
+    }
 }

@@ -18,8 +18,9 @@ CREATE TABLE workspaces (
     id         TEXT PRIMARY KEY,
     slug       TEXT NOT NULL UNIQUE,
     name       TEXT NOT NULL,
-    -- Of what its boards start with. It is data: the web UI speaks each reader's own.
-    language   TEXT NOT NULL CHECK (language IN ('en', 'pt-BR')),
+    -- Of what its boards start with. It is data: the web UI speaks each reader's own. Which ones there are is for the
+    -- code to say.
+    language   TEXT NOT NULL,
     -- `creating` until its file is there: nobody sees it before.
     state      TEXT NOT NULL CHECK (state IN ('creating', 'active')),
     created_at INTEGER NOT NULL
@@ -188,11 +189,52 @@ CREATE TABLE usage (
 -- Addresses are forgotten before the rest, by the one writer, every minute.
 CREATE INDEX usage_addresses ON usage (hour) WHERE kind = 'address';
 
--- The bytes of a workspace's cards, comments and pages, with every version, at the hours it had changed.
+-- What `usage` has, added up by day (UTC, whole days since 1970), to say what is usual without reading a month of hours.
+-- Kept by the triggers, so that it is what `usage` adds up to, whoever changes that.
+CREATE TABLE usage_days (
+    kind     TEXT NOT NULL,
+    id       TEXT NOT NULL,
+    day      INTEGER NOT NULL,
+    requests INTEGER NOT NULL,
+    writes   INTEGER NOT NULL,
+    -- The first hour that is counted in it.
+    first    INTEGER NOT NULL,
+    -- The last hour with changes, if there was one.
+    written  INTEGER,
+    -- How many hours are: with the last one, the day goes.
+    hours    INTEGER NOT NULL,
+    PRIMARY KEY (kind, id, day)
+) STRICT, WITHOUT ROWID;
+
+CREATE TRIGGER usage_insert AFTER INSERT ON usage BEGIN
+    INSERT INTO usage_days (kind, id, day, requests, writes, first, written, hours)
+    VALUES (new.kind, new.id, new.hour / 24, new.requests, new.writes, new.hour, iif(new.writes > 0, new.hour, NULL), 1)
+    ON CONFLICT DO UPDATE SET requests = requests + excluded.requests, writes = writes + excluded.writes,
+                              first = min(first, excluded.first),
+                              written = max(coalesce(written, excluded.written), coalesce(excluded.written, written)),
+                              hours = hours + 1;
+END;
+CREATE TRIGGER usage_update AFTER UPDATE OF requests, writes ON usage BEGIN
+    UPDATE usage_days SET requests = requests + new.requests - old.requests, writes = writes + new.writes - old.writes,
+                          written = iif(new.writes > old.writes, max(coalesce(written, 0), new.hour), written)
+    WHERE kind = new.kind AND id = new.id AND day = new.hour / 24;
+END;
+-- The oldest hours go first. Those between the one that goes and the next one that counts are quiet ones.
+CREATE TRIGGER usage_delete AFTER DELETE ON usage BEGIN
+    UPDATE usage_days SET requests = requests - old.requests, writes = writes - old.writes,
+                          first = max(first, old.hour + 1), hours = hours - 1
+    WHERE kind = old.kind AND id = old.id AND day = old.hour / 24;
+    DELETE FROM usage_days
+    WHERE kind = old.kind AND id = old.id AND day = old.hour / 24 AND hours = 0;
+END;
+
+-- The bytes of a workspace's cards, comments, pages, with every version, and files, at the hours it had changed.
 CREATE TABLE usage_storage (
     workspace_id TEXT NOT NULL,
     hour         INTEGER NOT NULL,
     bytes        INTEGER NOT NULL,
+    -- The files' part of `bytes`. NULL where it was not measured apart yet.
+    files        INTEGER,
     PRIMARY KEY (workspace_id, hour)
 ) STRICT, WITHOUT ROWID;
 
@@ -230,3 +272,156 @@ CREATE TABLE settings (
     name  TEXT PRIMARY KEY,
     value TEXT NOT NULL CHECK (json_valid(value))
 ) STRICT, WITHOUT ROWID;
+
+-- What the server says of its databases to `feedme admin database`, which is another process, and how they
+-- grew, to tell when the disk will be full. Counts, sizes and the statements of our own code; nothing that people
+-- wrote. Both belong to the instance and refer to nothing.
+
+-- One row, written over every minute. The counts in it are those since the server started.
+CREATE TABLE database_status (
+    id     INTEGER PRIMARY KEY CHECK (id = 1),
+    report TEXT NOT NULL CHECK (json_valid(report))
+) STRICT;
+
+CREATE TABLE database_sizes (
+    -- `platform`, or a workspace's id. `database` is what 1.x had.
+    file  TEXT NOT NULL,
+    -- Whole days since 1970, in UTC.
+    day   INTEGER NOT NULL,
+    bytes INTEGER NOT NULL,
+    PRIMARY KEY (file, day)
+) STRICT, WITHOUT ROWID;
+
+-- How agents use the instance, for its admins: counts and nothing else (service/overview/). Never what was asked for
+-- or written, nor an address. All of it belongs to the instance and not to a workspace, so ids are plain ones, with no
+-- foreign key. `overview::forget` deletes what has the id of a workspace or of an agent.
+
+-- Calls by operation: a tool, a command, or a route of the API.
+CREATE TABLE overview_calls (
+    -- Whole hours since 1970. After a while the first one of a day has the whole day.
+    hour      INTEGER NOT NULL,
+    surface   TEXT NOT NULL CHECK (surface IN ('mcp', 'cli', 'api')),
+    operation TEXT NOT NULL,
+    -- As the client names itself, cleaned and cut. Empty if it does not, 'other' past the bounds.
+    client    TEXT NOT NULL,
+    version   TEXT NOT NULL,
+    outcome   TEXT NOT NULL CHECK (outcome IN ('done', 'refused', 'failed')),
+    -- Why it was not done, in words of feedme's own source: `not_found:card`.
+    reason    TEXT NOT NULL,
+    calls     INTEGER NOT NULL,
+    -- Of the answers, in all and of the largest. Only of MCP: the agent pays for those.
+    bytes     INTEGER NOT NULL,
+    largest   INTEGER NOT NULL,
+    PRIMARY KEY (hour, surface, operation, client, version, outcome, reason)
+) STRICT, WITHOUT ROWID;
+
+-- How many calls took how long, in milliseconds: each less than its column says and not less than the one before.
+CREATE TABLE overview_times (
+    hour       INTEGER NOT NULL,
+    surface    TEXT NOT NULL,
+    operation  TEXT NOT NULL,
+    under_1    INTEGER NOT NULL,
+    under_2    INTEGER NOT NULL,
+    under_5    INTEGER NOT NULL,
+    under_10   INTEGER NOT NULL,
+    under_20   INTEGER NOT NULL,
+    under_50   INTEGER NOT NULL,
+    under_100  INTEGER NOT NULL,
+    under_200  INTEGER NOT NULL,
+    under_500  INTEGER NOT NULL,
+    under_1000 INTEGER NOT NULL,
+    under_2000 INTEGER NOT NULL,
+    under_5000 INTEGER NOT NULL,
+    longer     INTEGER NOT NULL,
+    PRIMARY KEY (hour, surface, operation)
+) STRICT, WITHOUT ROWID;
+
+-- What each agent was refused, to find who is in trouble. What it did well is only in `usage`.
+CREATE TABLE overview_agent_refusals (
+    hour         INTEGER NOT NULL,
+    agent_id     TEXT NOT NULL,
+    workspace_id TEXT NOT NULL,
+    surface      TEXT NOT NULL,
+    operation    TEXT NOT NULL,
+    reason       TEXT NOT NULL,
+    calls        INTEGER NOT NULL,
+    PRIMARY KEY (hour, agent_id, surface, operation, reason)
+) STRICT, WITHOUT ROWID;
+
+-- The clients of each agent. MCP is stateless, so this is also what says who calls after `initialize`.
+CREATE TABLE overview_agent_clients (
+    agent_id     TEXT NOT NULL,
+    surface      TEXT NOT NULL,
+    client       TEXT NOT NULL,
+    version      TEXT NOT NULL,
+    workspace_id TEXT NOT NULL,
+    first_hour   INTEGER NOT NULL,
+    last_hour    INTEGER NOT NULL,
+    PRIMARY KEY (agent_id, surface, client, version)
+) STRICT, WITHOUT ROWID;
+
+-- How far each new agent got: the hour of each step, NULL before it.
+CREATE TABLE overview_agent_steps (
+    agent_id     TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    created      INTEGER NOT NULL,
+    connected    INTEGER,
+    claimed      INTEGER,
+    completed    INTEGER
+) STRICT, WITHOUT ROWID;
+
+-- What happened to the cards of a workspace on a day, and to how many. Never who did it.
+CREATE TABLE overview_work (
+    workspace_id TEXT NOT NULL,
+    -- Whole days since 1970, UTC.
+    day          INTEGER NOT NULL,
+    -- 'created', 'claimed', 'completed', 'expired', or how long one took from its claim: 'took_under_15' (minutes).
+    what         TEXT NOT NULL,
+    cards        INTEGER NOT NULL,
+    PRIMARY KEY (workspace_id, day, what)
+) STRICT, WITHOUT ROWID;
+
+-- Numbers of the whole instance, one for each day: who was active, new agents and how far they got, bytes.
+CREATE TABLE overview_days (
+    day   INTEGER NOT NULL,
+    name  TEXT NOT NULL,
+    value INTEGER NOT NULL,
+    PRIMARY KEY (day, name)
+) STRICT, WITHOUT ROWID;
+
+-- The last event of each workspace that is in the counts of work and steps: an id of its own file.
+CREATE TABLE overview_read (
+    workspace_id TEXT PRIMARY KEY,
+    event_id     INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+-- Files that were refused, for the instance's admins. Of the instance and not of a workspace: plain ids.
+
+-- How many and why, and nothing about what they were.
+CREATE TABLE file_refusals (
+    -- Whole days since 1970.
+    day    INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    count  INTEGER NOT NULL,
+    PRIMARY KEY (day, reason)
+) STRICT, WITHOUT ROWID;
+
+-- What the antivirus found, and who attached it: an account that sends malware is likely not its owner's any more.
+-- Never the file's name, nor its bytes.
+CREATE TABLE infected_files (
+    id             TEXT PRIMARY KEY,
+    workspace_id   TEXT NOT NULL,
+    workspace_slug TEXT NOT NULL,
+    -- Of the file, if it was attached already when it was found.
+    attachment_id  TEXT,
+    author_kind    TEXT NOT NULL CHECK (author_kind IN ('user', 'agent')),
+    author_id      TEXT NOT NULL,
+    -- A username, or `workspace/agent`.
+    author_name    TEXT NOT NULL,
+    type           TEXT NOT NULL,
+    size           INTEGER NOT NULL,
+    sha256         TEXT NOT NULL,
+    -- What the antivirus calls it.
+    signature      TEXT NOT NULL,
+    created_at     INTEGER NOT NULL
+) STRICT;

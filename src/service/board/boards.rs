@@ -7,7 +7,7 @@ use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Kind, Place, Siblings, change_as};
+use super::{Kind, defaults, Place, Siblings, change_as};
 use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
@@ -50,6 +50,21 @@ pub enum Refusal {
     CardsClaimed(Vec<String>),
     #[error("the board is archived")]
     BoardArchived,
+}
+
+impl Refusal {
+    /// For `Error::reason`: which one it is, without what it says of the board.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::BoardNameTaken => "board_name_taken",
+            Self::ColumnNameTaken => "column_name_taken",
+            Self::ColumnHasCards { .. } => "column_has_cards",
+            Self::LastOfKind(_) => "last_column_of_kind",
+            Self::OnlyBoard => "only_board",
+            Self::CardsClaimed(_) => "cards_claimed",
+            Self::BoardArchived => "board_archived",
+        }
+    }
 }
 
 /// Whether the actor of `access` may change boards and columns.
@@ -255,13 +270,7 @@ pub fn create(app: &App, actor: &Actor, slug: &str, name: &str) -> Result<Board>
 }
 
 fn add_columns(tx: &Connection, board: &str, language: Language, now: Timestamp) -> Result<()> {
-    let columns: Vec<(i64, String, Kind)> = query_all(
-        tx,
-        "SELECT position, name, kind FROM default_columns WHERE language = ?1",
-        [language],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-    )?;
-    for (position, name, kind) in columns {
+    for (position, (name, kind)) in (1i64..).zip(defaults::columns(language)) {
         tx.execute(
             "INSERT INTO board_columns (id, board_id, name, kind, position, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -280,8 +289,8 @@ pub(in crate::service) fn begin(tx: &Connection, workspace: &Workspace) -> Resul
     let id = new_id();
     tx.execute(
         "INSERT INTO boards (id, project_id, name, position, created_at)
-         VALUES (?1, ?2, 'Board', 1, ?3)",
-        (&id, &workspace.id, workspace.created_at),
+         VALUES (?1, ?2, ?3, 1, ?4)",
+        (&id, &workspace.id, defaults::board(workspace.language), workspace.created_at),
     )?;
     add_columns(tx, &id, workspace.language, workspace.created_at)
 }

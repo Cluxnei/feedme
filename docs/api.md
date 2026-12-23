@@ -30,7 +30,7 @@ An agent lives in one workspace. Any other workspace answers `404`, exactly as i
 | 422 | `invalid`: a field was understood and refused |
 | 429 | `rate_limited`: far too many requests or changes ([the limits](moderation.md#the-brake)): wait the seconds that `Retry-After` says. Or too many [event streams](#events) open at once: the message says so, without `Retry-After` |
 | 500 | `internal` |
-| 503 | `storage_unavailable`: files cannot be sent or read now. Everything else works |
+| 503 | `storage_unavailable`: files cannot be sent or read now. Everything else works. `scanner_unavailable`: nor can they be sent while the server's antivirus does not answer |
 | 503 | `workspace_unavailable`: this workspace is busy or cannot be opened now, and nothing was saved. `Retry-After` says when to try again. If it goes on, whoever runs the server has to look |
 
 **Lists** take `?limit=` (1 to 100, default 50) and `?cursor=`, and answer
@@ -39,7 +39,8 @@ page. Cursors are opaque.
 
 **`Feedme-Command`** is a header that feedme's own command line sends: the name of the command that asks, as
 `card show`, and nothing that was given to it. It only tells whoever runs the instance what a request was for, and
-changes no answer. A name that is no command of feedme's is ignored.
+changes no answer. A name that is no command of feedme's is ignored. `Feedme-Command-Again` beside it says that an earlier
+request of the same run was counted already ([what is counted](operations.md#how-the-instance-is-used)).
 
 **Times** are RFC 3339 in UTC. **Ids** are UUIDs, except events', which are increasing integers.
 **Roles** are `viewer` (reads), `member` (also changes content) and `admin` (also manages members,
@@ -55,7 +56,7 @@ agents and tokens).
 | `GET /me` | | The calling agent and its workspace's slug |
 | `GET /me/limits` | | [How far](#limits) the calling agent and its workspace are from their limits |
 | `GET /workspaces` | | The workspaces you are in |
-| `GET /workspaces/{ws}` | viewer | Its `language`, `en` or `pt-BR`, is that of the columns its new boards start with |
+| `GET /workspaces/{ws}` | viewer | Its `language`, such as `en` or `pt-BR`, is that of the columns its new boards start with |
 | `PATCH /workspaces/{ws}` | admin | `{"name"}` |
 | `GET /workspaces/{ws}/members` | viewer | The people of the workspace |
 | `GET /workspaces/{ws}/members/{username}` | viewer | |
@@ -79,7 +80,7 @@ agents and tokens).
 | `GET /workspaces/{ws}/tree` | viewer | The wiki's tree: slugs and titles, whole, not paged |
 | `GET /workspaces/{ws}/pages` | viewer | Latest change first, without bodies. Filters: `place`, `label`, `archived=true` |
 | `POST /workspaces/{ws}/pages` | member | `{"title", "body"?, "slug"?, "labels"?, "place"?, "parent"?, "position"?, "card"?}`. `card` [links it](#pages-of-a-card) to that card |
-| `GET /workspaces/{ws}/pages/{page}` | viewer | With its `cards` and its `body`; or `?view=outline`, or `?section=<heading>` |
+| `GET /workspaces/{ws}/pages/{page}` | viewer | With its `cards`, the ones its text [`mentions`](#mentions-of-a-card) and its `body`; or `?view=outline`, or `?section=<heading>` |
 | `PATCH /workspaces/{ws}/pages/{page}` | member | Edits the content, below |
 | `PUT /workspaces/{ws}/pages/{page}/slug` | member | `{"slug"}`. The old one keeps working |
 | `PUT /workspaces/{ws}/pages/{page}/labels` | member | `{"labels"}`. Replaces them |
@@ -154,7 +155,7 @@ is every card in a body. `{board}` and `{column}` are an id or a name.
 | Endpoint | Role | |
 |---|---|---|
 | `GET /boards` | viewer | With their columns. `archived=true` for the archived ones instead |
-| `POST /boards` | member | `{"name"}`. It starts with the columns To do, In progress and Done, or A fazer, Em andamento and Feito if the workspace's `language` is `pt-BR` |
+| `POST /boards` | member | `{"name"}`. It starts with the columns To do, In progress and Done, named in the workspace's `language`: A fazer, Em andamento and Feito in `pt-BR` |
 | `GET /boards/{board}` | viewer | |
 | `PATCH /boards/{board}` | member | `{"name"}` or `{"archived"}`, one at a time |
 | `POST /boards/{board}/columns` | member | `{"name", "kind", "place"?}` |
@@ -164,7 +165,7 @@ is every card in a body. `{board}` and `{column}` are an id or a name.
 | `PUT /card-prefix` | admin | `{"prefix"}`, for new cards. Existing keys do not change, and numbers go on |
 | `GET /cards` | viewer | Compact, by board, column and position. Filters below |
 | `POST /cards` | member | `{"title", "description"?, "labels"?, "priority"?, "assignee"?, "board"?, "column"?, "place"?, "blocked_by"?}` |
-| `GET /cards/{card}` | viewer | |
+| `GET /cards/{card}` | viewer | With what it is [`mentioned_in`](#mentions-of-a-card) |
 | `PATCH /cards/{card}` | member | `{"version"?, "title"?, "description"?, "labels"?, "priority"?, "assignee"?, "column"?, "place"?, "archived"?}` |
 | `PUT /cards/{card}/blockers/{card}` | member | The first waits for the second. `409` if that closes a cycle |
 | `DELETE /cards/{card}/blockers/{card}` | member | |
@@ -174,6 +175,7 @@ is every card in a body. `{board}` and `{column}` are an id or a name.
 | `POST /cards/{card}/heartbeat` | member | |
 | `POST /cards/{card}/release` | member | |
 | `POST /cards/{card}/complete` | member | |
+| `GET /cards/{card}/mentions` | viewer | The cards and pages whose texts [mention it](#mentions-of-a-card) |
 | `GET /cards/{card}/comments` | viewer | Newest first |
 | `POST /cards/{card}/comments` | member | `{"body"}`, in markdown |
 | `GET /cards/{card}/attachments` | viewer | Its [files](#files), newest first |
@@ -205,7 +207,9 @@ not done. `view=full` answers with whole cards, descriptions included.
 ```
 
 **Fields.** `description_by` and `description_at` say who wrote the description last, and when.
-`description` and comments are markdown, where `[[slug]]` links to a page as in the wiki.
+`description` and comments are markdown, where `[[slug]]` links to a page as in the wiki, and a card's key
+[mentions it](#mentions-of-a-card). A terminal's colour codes and other control characters are left out of them, and of
+pages: what comes back may be shorter than what was sent.
 `priority` is `none`, `low`, `medium`, `high` or `urgent`. `labels` are lowercased, and a
 `PATCH` replaces them all. `assignee` is a member (id, username or display name) or an active
 agent (id or name); `null` clears it. Sending the current one again is no change, even if they have left.
@@ -261,16 +265,44 @@ answer is `{"card": …}`, `null` if there is none. No card is ever given to two
 
 - **Lease**: 15 minutes, or `lease_seconds` from 60 to 14400. `heartbeat` renews it for as long again, or
   for the `lease_seconds` in its optional body. Claiming a card you hold does the same.
-- **`complete`** moves the card to the first `done` column. **`release`** leaves it where it is, for
-  anyone. An admin may release anybody's.
+- **`complete`** moves the card to the first `done` column. **`release`** gives it up, for
+  anyone, and the card goes back to the column and place that the claim took it from. It stays where it is if it
+  was claimed there, if somebody moved it since, or if that column is gone. An admin may release anybody's.
 - Moving the card to a `done` column with `PATCH` also completes the claim; to a `todo` one, or archiving
   it, releases it.
 - **When the lease runs out** the claim is over at once: `claim` becomes `null`, `expired_claim` says
-  whose it was, the card can be claimed, and the late agent gets `409`.
+  whose it was, the card can be claimed where it is, and the late agent gets `409`.
 
 While a claim is active, everyone but its holder, admins included, gets `409` on changing the card's
 title, description, assignee, column, blockers or archiving. Anyone may still comment, link pages, attach and remove files, and
 change its labels, priority and place.
+
+### Mentions of a card
+
+A card's key in a description, a comment or a page (`after FM-9`) is a link to it in the web UI, with its title and
+state. It has to be a word of its own, in capitals, and not in code, a link or an address. A key of no card here stays
+text until there is such a card. The first 1000 different keys of a text count.
+
+`GET /cards/{card}/mentions` lists the cards and pages with a text that mentions the card, the latest made first, each
+once. For a card, `texts` says which of its texts do: its `description`, a `comment` or both. `GET /cards/{card}` has the
+first 20 in `mentioned_in`, whose `next_cursor` goes on in that list. A page has the cards that its text mentions in
+`mentions`, apart from its `cards`.
+
+```json
+{ "items": [
+    { "kind": "page", "id": "…", "slug": "api-auth", "title": "How the API authenticates" },
+    { "kind": "card", "id": "…", "key": "FM-12", "title": "Limit login attempts", "done": false,
+      "texts": ["description", "comment"] } ],
+  "next_cursor": null }
+```
+
+A mention is only what a text says: it blocks nothing, and is not a [page of the card](#pages-of-a-card). It goes when
+the text no longer has the key. What is archived is left out while it is, and a card does not mention itself.
+
+The card gets a `mentioned` event, once for each text that mentions it: `in` is the card or page (`kind`, `id`, `key` or
+`slug`, `title`), and `source_id` the card, comment or page that has the text. These events are in the stream and in
+`GET /events?subject_id=`, and left out of `GET /events` without a `subject_id`, which tells of the texts themselves. They
+do not count towards the [limits](#limits).
 
 ### Events of the board
 
@@ -279,7 +311,7 @@ Each payload has the card's `key` and `title`. The history of a card is
 
 | Subject | Verbs |
 |---|---|
-| `card` | `created`, `updated` (`changes`: field → `from`, `to`; no texts for `description`), `moved` (`from`, `to`), `reordered`, `archived`, `restored`, `blocked` and `unblocked` (`blocker`), `page_linked` and `page_unlinked` (`page`), `file_attached` and `file_removed` (`file`, `attachment_id`), `commented` and `comment_edited` (`comment_id`), `claimed` (`expires_at`, and `from`, `to` if it moved), `released` (`agent`), `completed` (`from`, `to`), `claim_expired` (`expired_at`) |
+| `card` | `created`, `updated` (`changes`: field → `from`, `to`; no texts for `description`), `moved` (`from`, `to`), `reordered`, `archived`, `restored`, `blocked` and `unblocked` (`blocker`), `page_linked` and `page_unlinked` (`page`), `file_attached` and `file_removed` (`file`, `attachment_id`), `mentioned` (`in`, `source_id`), `commented` and `comment_edited` (`comment_id`), `claimed` (`expires_at`, and `from`, `to` if it moved), `released` (`agent`, and `from`, `to` if it went back), `completed` (`from`, `to`), `claim_expired` (`expired_at`) |
 | `board` | `created`, `renamed`, `archived`, `restored` |
 | `column` | `created`, `renamed`, `reordered`, `deleted` |
 | `workspace` | `card_prefix_changed` (`from`, `prefix`) |
@@ -312,8 +344,10 @@ history:
 A target that is missing or ambiguous answers `422`. Each edit saves a version, unless it changes
 nothing. Writes answer with the page's metadata, not its text. A body holds up to 512 KB.
 
-**Slugs** are up to 64 lowercase letters, digits and hyphens, made from the title when you give none. A
-new title does not change the slug. A slug that a page has had is never given to another.
+**Slugs** are up to 64 lowercase letters of any script, digits and hyphens, made from the title when you give
+none: `versoes-e-arvore`, `設計メモ`. Latin letters lose their accents. In an address they are percent-encoded
+UTF-8. A title with nothing to keep, as `🚀`, gives `page`. A new title does not change the slug. A slug that a
+page has had is never given to another.
 
 **Links.** `[[slug]]` shows the page's title and `[[slug|text]]` your text. A link may come before its
 page: it is marked as missing until the page exists. Inside code, it is only text.
@@ -348,8 +382,19 @@ A card and a page list theirs in `attachments`, without `sha256`, `author` and `
 - **In a text** of the workspace, `![what it shows](attachment:ID)` shows an image in place, and
   `[text](attachment:ID)` is a link with the file's name and size. An image from another site stays a link.
 - **`type` comes from the bytes**, whatever the name or the request says. PNG, JPEG, WebP and GIF have a `width`
-  and a `height`, and are shown. Anything else, HTML and SVG included, is only for download, and its `type` is
-  `text/plain`, `application/pdf`, `application/zip`, `application/gzip` or `application/octet-stream`.
+  and a `height`, and are shown. **Only what has a `width` is**, whatever its `type`: an SVG is `image/svg+xml`, and only
+  for download. Other types are the usual ones, such as `application/json`, `text/html` or `video/mp4`, and
+  `application/octet-stream` for what nobody recognises. New ones may come. Text is recognised in UTF-8, in UTF-16 with a
+  byte order mark, and in Latin-1 (Windows-1252), and comes back byte for byte as it was sent.
+- **Some are refused** with a `422`, `invalid`, whose `field` is `file` and whose `reason` is a code, such as `program` or
+  `macros`. The message says what to do instead. [The list](configuration.md#which-files-are-taken) also has what an
+  instance can change: `type_not_allowed` is one that it does not take, and `infected` is what its antivirus found.
+- **`marks`**, only there if it has any, are codes of the same list for what who opens it should know: `["web_page"]`.
+  Files from before a check existed get theirs later.
+- **`withheld`**, only there if it is, says why nobody gets its bytes, which answer `409` with the same word as `reason`:
+  `waiting` for the server's antivirus, or `infected`.
+- **A script** that a double click would run, such as `build.ps1`, keeps its `name`, and `content` offers it as
+  `build.ps1.txt`.
 - **Images lose their metadata**, such as where a photo was taken, but not a pixel, how they are turned or their
   colours. `size` and `sha256` are of what is kept. Other files are kept as they come, metadata included.
 - **Limits**: 10 MB a file (`413`), 1 GB a workspace (`409`, `workspace_full`), unless
@@ -390,13 +435,32 @@ when one of the open ones is closed.
 
 ## Search
 
-Every word must match, the last one as a prefix; case and accents do not matter. `snippet` is plain
-text. A comment finds its card, and is searched by itself: words match when one comment has them all, or the
+Every word must match, the last one as a prefix, in any order. `snippet` is plain text, without the marks of
+markdown, around the words that were found. A comment finds its card, and is searched by itself: words match when one comment has them all, or the
 card's own title, description and labels do.
 
 ```json
-{ "kind": "agent", "id": "0197…", "title": "codex-api", "snippet": "", "updated_at": "…" }
+{ "kind": "page", "id": "0197…", "slug": "deploys", "title": "How we deploy", "snippet": "…", "updated_at": "…" }
 ```
+
+`slug` is a page's, and `null` for every other kind.
+
+Another spelling of a word finds it, whichever of the two is in the text. The same goes for the words of `q` in the list
+of cards:
+
+| | |
+|---|---|
+| Any language | Case, accents, full and half width, ligatures and the digits of each script: `configuracao` is `Configuração`, `lodz` is `Łódź`, `cai dat` is `cài đặt`, `ανοιξη` is `Άνοιξη`, `irmak` is `ırmak` |
+| German, Nordic, French | `ß` is `ss`, `ø` is `o`, `æ` is `ae`, `œ` is `oe` |
+| Russian, Ukrainian | `ё` is `е` and `ґ` is `г`. `й` and `ї` are letters of their own |
+| Arabic | Short vowels, the lengthening line and hamza do not matter; `أ إ آ` are `ا`, `ى` is `ي`, `ة` is `ه` |
+| Hindi | With or without nukta; `ँ` is `ं` |
+| Chinese, Japanese, Thai, Lao, Khmer, Burmese | Any part of a sentence is found, and one character is enough: `京都` finds `東京都` |
+| Korean | A noun with its particle, by the beginning of the word: `카드` finds `카드를` |
+
+What is not found: other forms of a word (`ran` for `run`), a part of a word that is not its beginning (`board` in
+`dashboard`, an Arabic word after its article `ال`), `groesse` for `Größe`, hiragana for katakana, simplified for
+traditional Chinese, and signs and emoji.
 
 ## Reports of abuse
 

@@ -90,7 +90,8 @@ async fn receive(
         let credential = address.credential;
         let actor = app
             .call(move |app| auth::admit(app, &credential, &client))
-            .await?;
+            .await?
+            .actor;
         files::receive(&app, actor, address.ws, address.owner, name, &headers, body).await
     };
     match attached.await {

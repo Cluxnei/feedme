@@ -6,6 +6,7 @@ use serde::Deserialize;
 use super::{Cx, WebResult, board, wiki};
 use crate::page::PageRequest;
 use crate::service::search::{self, Hit};
+use crate::texts::{say, say_html};
 use crate::ui::empty_state;
 use crate::ui::search::{search_form, search_result};
 use crate::ui::shell::{Nav, page_header};
@@ -32,33 +33,27 @@ async fn show(
         .call(move |app| search::search(app, &actor, &slug, &query, None, &page))
         .await?;
     let lang = cx.lang;
-    let title = lang.pick("Search", "Buscar");
+    let title = say!(lang, search::search);
     let content = html! {
         (page_header(lang, title, false))
         (search_form(lang, &cx.path("search"), &q))
         @if q.trim().is_empty() {
             (empty_state(
-                lang.pick("What are you looking for?", "O que você procura?"),
+                say!(lang, search::what_you_looking_for),
                 html! {
-                    (lang.pick(
-                        "Search covers everything in this workspace.",
-                        "A busca cobre tudo neste workspace.",
-                    ))
+                    (say!(lang, search::search_covers_everything_in_this))
                 },
             ))
         } @else if found.items.is_empty() {
             (empty_state(
-                lang.pick("Nothing found", "Nada encontrado"),
-                lang.pick(
-                    html! { "Nothing has all the words of “" (q) "”. Try fewer words, or just the start of one." },
-                    html! { "Nada tem todas as palavras de “" (q) "”. Tente menos palavras, ou só o começo de uma." },
-                ),
+                say!(lang, search::nothing_found),
+                say_html!(lang, search::nothing_has_all_words, q = q),
             ))
         } @else {
             ol.results { @for hit in &found.items { (result(lang, cx.slug(), hit)) } }
             @if let Some(cursor) = &found.next_cursor {
                 @let query = serde_urlencoded::to_string([("q", &q), ("cursor", cursor)]);
-                p { a href={ (cx.path("search")) "?" (query.unwrap_or_default()) } { (lang.pick("More results", "Mais resultados")) } }
+                p { a href={ (cx.path("search")) "?" (query.unwrap_or_default()) } { (say!(lang, search::more_results)) } }
             }
         }
     };
@@ -71,15 +66,15 @@ fn result(lang: Language, ws: &str, hit: &Hit) -> Html {
         .or_else(|| wiki::link(lang, ws, &hit.kind, &hit.id))
         .unwrap_or_else(|| match hit.kind.as_str() {
             "attachment" => (
-                lang.pick("file", "arquivo"),
+                say!(lang, search::found_file),
                 format!("/w/{ws}/files/{}/place", hit.id),
             ),
             "agent" => (
-                lang.pick("agent", "agente"),
+                say!(lang, search::found_agent),
                 format!("/w/{ws}/activity?actor={}", hit.id),
             ),
             _ => (
-                lang.pick("item", "item"),
+                say!(lang, search::found_item),
                 format!("/w/{ws}/activity?subject_id={}", hit.id),
             ),
         });

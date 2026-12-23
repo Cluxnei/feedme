@@ -10,9 +10,8 @@
 use std::collections::HashMap;
 
 use rusqlite::Connection;
-use sha2::{Digest, Sha256};
 
-use super::{key, store_error, thumbnail_key};
+use super::{checking, content, key, kinds, store_error, thumbnail_key};
 use crate::db::WriteTx;
 use crate::service::query_all;
 use crate::service::upkeep::{self, What};
@@ -29,7 +28,17 @@ const SETTLED: i64 = 24 * HOUR;
 
 /// Has the bytes under this id deleted when it is time, unless they are attached by then.
 pub(super) fn queue(tx: &WriteTx, app: &App, workspace: &str, id: &str, size: i64) -> Result<()> {
-    let wait = i64::from(app.config().keep_removed_days) * 24 * HOUR;
+    queue_for(tx, app.config().keep_removed_days, workspace, id, size)
+}
+
+pub(super) fn queue_for(
+    tx: &WriteTx,
+    keep_days: u32,
+    workspace: &str,
+    id: &str,
+    size: i64,
+) -> Result<()> {
+    let wait = i64::from(keep_days) * 24 * HOUR;
     tx.execute(
         "INSERT OR IGNORE INTO unattached_files (id, project_id, size, delete_after)
          VALUES (?1, ?2, ?3, ?4)",
@@ -61,6 +70,18 @@ pub(super) fn end(tx: &WriteTx, id: &str) -> Result<()> {
     Err(Error::Conflict(
         "the upload took too long: send the file again".into(),
     ))
+}
+
+/// The opposite of `end`, for an upload that will not be attached: its bytes, or what arrived of them, are due now.
+pub(super) fn give_up(app: &App, workspace: &str, id: &str) {
+    let marked = app.upkeep_write(workspace, |tx| {
+        let sql = "UPDATE unattached_files SET uploading = NULL, delete_after = ?2 WHERE id = ?1";
+        tx.execute(sql, (id, Timestamp::now()))?;
+        Ok(())
+    });
+    if let Err(error) = marked {
+        tracing::warn!("a file that was not attached stays for now: {error}");
+    }
 }
 
 /// Deletes the bytes whose time has come, or of every removed file if `now`. Never of an upload under way. One that the
@@ -212,7 +233,8 @@ pub struct Copied {
 }
 
 /// Copies every file that the workspaces know from one store to another, removed ones that are still
-/// kept included, and reads each back to check it. What is there already is checked and not copied
+/// kept included, and reads each back to check it. One that was attached before there were checks is looked
+/// at on the way, and marked: it is read anyway. What is there already is checked and not copied
 /// again, so it can be stopped and run again, and run once more after feedme is stopped, for what
 /// came meanwhile. Deletes nothing.
 pub fn copy(
@@ -241,9 +263,10 @@ fn copy_of(
         let files = app.upkeep_read(workspace, |connection| {
             query_all(
                 connection,
-                "SELECT id, sha256, thumbnail IS NOT NULL FROM attachments WHERE id > ?1
+                "SELECT id, sha256, thumbnail IS NOT NULL, name, type, width IS NOT NULL, checked
+                 FROM attachments WHERE id > ?1
                  UNION ALL
-                 SELECT id, NULL, 1 FROM unattached_files WHERE id > ?1
+                 SELECT id, NULL, 1, '', '', 0, 0 FROM unattached_files WHERE id > ?1
                  ORDER BY id LIMIT 100",
                 [&last],
                 |row| {
@@ -251,6 +274,12 @@ fn copy_of(
                         row.get::<_, String>(0)?,
                         row.get::<_, Option<String>>(1)?,
                         row.get::<_, bool>(2)?,
+                        (
+                            row.get::<_, String>(3)?,
+                            row.get::<_, String>(4)?,
+                            row.get::<_, bool>(5)?,
+                            row.get::<_, i64>(6)?,
+                        ),
                     ))
                 },
             )
@@ -258,8 +287,15 @@ fn copy_of(
         if files.is_empty() {
             return Ok(());
         }
-        for (id, sha256, small) in files {
+        for (id, sha256, small, (name, kind, shown, checked)) in files {
             let removed = sha256.is_none();
+            if !removed
+                && checked < kinds::VERSION
+                && let Ok(bytes) = from.get(&key(workspace, &id), None)
+            {
+                let examined = checking::look_again(&name, &kind, shown, &bytes);
+                checking::keep(app, workspace, &id, &examined)?;
+            }
             let mut keys = vec![(key(workspace, &id), sha256)];
             keys.extend(small.then(|| (thumbnail_key(workspace, &id), None)));
             for (key, sha256) in keys {
@@ -279,9 +315,7 @@ fn copy_of(
 }
 
 fn is_whole(bytes: &[u8], sha256: &str) -> bool {
-    let hash = Sha256::digest(bytes);
-    let hash: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
-    hash == sha256
+    content::hash(bytes) == sha256
 }
 
 /// Whether it had to be copied. `Missing` is also for one that is not what it was.

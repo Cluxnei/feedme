@@ -2,6 +2,7 @@ use maud::{Html, html};
 
 use super::Sample;
 use crate::Language;
+use crate::texts::say;
 
 pub struct Node<'a> {
     pub id: &'a str,
@@ -13,7 +14,7 @@ pub struct Node<'a> {
 
 /// The wiki's tree of pages. Branches fold, and start open.
 pub fn tree(lang: Language, nodes: &[Node]) -> Html {
-    html! { nav.tree aria-label=(lang.pick("Pages", "Páginas")) { (branch(nodes)) } }
+    html! { nav.tree aria-label=(say!(lang, wiki::pages)) { (branch(nodes)) } }
 }
 
 fn branch(nodes: &[Node]) -> Html {
@@ -23,7 +24,7 @@ fn branch(nodes: &[Node]) -> Html {
                 @let link = html! {
                     a href=(node.href) aria-current=[node.current.then_some("page")] { (node.title) }
                 };
-                li {
+                li id={ "node-" (node.id) } {
                     @if node.children.is_empty() {
                         (link)
                     } @else {
@@ -49,18 +50,15 @@ pub fn samples(lang: Language) -> Vec<Sample> {
     let nodes = [
         Node {
             children: vec![
-                leaf("a1", lang.pick("Authentication", "Autenticação"), true),
+                leaf("a1", say!(lang, design::authentication), true),
                 Node {
-                    children: vec![leaf("a2a", lang.pick("Reconnection", "Reconexão"), false)],
-                    ..leaf("a2", lang.pick("Live events", "Eventos ao vivo"), false)
+                    children: vec![leaf("a2a", say!(lang, design::reconnection), false)],
+                    ..leaf("a2", say!(lang, design::live_events), false)
                 },
             ],
-            ..leaf("a", lang.pick("Architecture", "Arquitetura"), false)
+            ..leaf("a", say!(lang, design::architecture), false)
         },
-        leaf("b", lang.pick("Decisions", "Decisões"), false),
+        leaf("b", say!(lang, design::decisions), false),
     ];
-    vec![(
-        lang.pick("Tree of the wiki", "Árvore da wiki"),
-        tree(lang, &nodes),
-    )]
+    vec![(say!(lang, design::tree_wiki), tree(lang, &nodes))]
 }

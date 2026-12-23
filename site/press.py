@@ -13,14 +13,16 @@
 """Makes the pictures that site/build.py does not make itself, into site/press/ and site/posters/.
 
     uv run site/press.py logos                               # PNGs of assets/brand's SVGs
-    cargo build && uv run site/press.py screenshots          # of the story that capture.py plays
-    uv run site/press.py posters <folder with the videos>    # light ones, for the pages
+    uv run site/press.py screenshots [path/to/feedme]        # of the story that capture.py plays; or target/debug/feedme
+    uv run site/press.py posters <folder with the videos>    # light ones, for the pages, and the videos' versions
 
 The videos' folder is what scripts/video/record.py leaves in target/video. They are not in git: README.md.
 """
 
+import hashlib
 import importlib.util
 import json
+import os
 import re
 import sys
 import tempfile
@@ -61,7 +63,7 @@ def logos():
 def shoot(lang):
     from playwright.sync_api import sync_playwright  # noqa: PLC0415
 
-    sys.argv[1:] = []  # capture.py reads the binary's path there.
+    sys.argv[1:] = sys.argv[2:]  # capture.py reads the binary's path there.
     sys.path.insert(0, str(HERE))
     import capture  # noqa: PLC0415
 
@@ -94,14 +96,16 @@ def shoot(lang):
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as driver:
         capture.OUT = Path(tmp) / "captured"
         chromium = driver.chromium.launch(
-            executable_path="/usr/bin/chromium", args=["--no-sandbox", "--disable-gpu"], timeout=90_000
-        )
+            executable_path="/usr/bin/chromium", args=["--no-sandbox", "--disable-gpu"], timeout=90_000,
+            env=os.environ | capture.demo_language.browser_env(capture.STORIES[lang]["language"]),
+        )  # fmt: skip
         Shots(lang, Path(tmp)).play(chromium)
 
 
 def screenshots():
-    with ProcessPoolExecutor() as pool:
-        list(pool.map(shoot, ("en", "pt-br")))
+    # Each in a process of its own, for Playwright and for `sys.argv`; one at a time, for the memory.
+    with ProcessPoolExecutor(max_workers=1, max_tasks_per_child=1) as pool:
+        list(pool.map(shoot, ("en", "pt-br", "es")))
 
 
 def posters():
@@ -115,6 +119,41 @@ def posters():
         path = HERE / f"posters/{source.stem.removesuffix('-poster')}.webp"
         image.resize((width, width * image.height // image.width), Image.LANCZOS).save(path, quality=60, method=6)
         report(path)
+    versions(Path(sys.argv[2]))
+
+
+def versions(folder):
+    """Writes in VIDEOS of build.py which files these are: the end of their addresses on the site."""
+    build = HERE / "build.py"
+    text = build.read_text()
+    old = []
+
+    def written(video, code):
+        name = f"feedme-{video}-{code[1]}.mp4"
+        file = folder / name
+        if not file.is_file():
+            print(f"{name} is not in {folder}: its version stays {code[3]}")
+            return code[0]
+        new = hashlib.sha256(file.read_bytes()).hexdigest()[:8]
+        if new != code[3]:
+            old.append(f"{name}: {code[3]} is now {new}")
+        return code[0].replace(code[2] + code[3], code[2] + new)
+
+    start = text.index("\nVIDEOS = {\n")
+    end = text.index("\n}\n", start)
+    films, found = [], set()
+    for film in re.split(r'(?m)^(?=    "[\w-]+": \{$)', text[start:end]):
+        if video := re.match(r'    "([\w-]+)"', film):
+            language = r'(?m)^        "([\w-]+)": \{\n(?:            .*\n)*?(            "version": ")([^"]*)'
+            found |= {f"feedme-{video[1]}-{code[1]}" for code in re.finditer(language, film)}
+            film = re.sub(language, lambda code, video=video[1]: written(video, code), film)
+        films.append(film)
+    build.write_text(text[:start] + "".join(films) + text[end:])
+    print("\n".join(old and [*old, "written in VIDEOS of build.py"]) or "VIDEOS of build.py has these versions already")
+    # Told last, and with an error: a video that VIDEOS does not know would be on no page.
+    lost = {path.stem for path in folder.glob("feedme-*.mp4") if not path.stem.startswith("feedme-readme")} - found
+    if lost:
+        sys.exit(f'no "version" in VIDEOS of build.py for {", ".join(sorted(lost))}')
 
 
 if __name__ == "__main__":

@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 
 use crate::db::{Home, PLATFORM, WORKSPACE, copy, sync};
 use crate::service::query_all;
-use crate::split::tables::{check_known, check_sound};
+use crate::split::tables::{Index, check_known, check_sound};
 use crate::split::{hold, is_database, size_of};
 use crate::time::Timestamp;
 use crate::{App, Error, Result, os};
@@ -63,7 +63,7 @@ pub fn make(app: &App, to: &Path) -> Result<Manifest> {
     os::private_directory(&target.workspaces()).map_err(Error::internal)?;
     app.platform_read(|db| copy(db, &target.platform()))?;
     let platform = open(&target.platform())?;
-    check_sound(&platform, "the copy of platform.db", false)?;
+    check_sound(&platform, "the copy of platform.db", Index::None)?;
     // What the copy lists, not what there is by now.
     let ids: Vec<String> = query_all(
         &platform,
@@ -80,7 +80,7 @@ pub fn make(app: &App, to: &Path) -> Result<Manifest> {
         let path = to.join(&name);
         let copied = app
             .upkeep_read(&id, |db| copy(db, &path))
-            .and_then(|()| check_sound(&open(&path)?, "the copy", false))
+            .and_then(|()| check_sound(&open(&path)?, "the copy", Index::None))
             .and_then(|()| described(to, &name));
         match copied {
             Ok(copied) => files.push(copied),
@@ -144,7 +144,7 @@ fn restore_in_steps(
         }
         let first = open(from)?;
         check_known(&first)?;
-        check_sound(&first, "the backup", false)?;
+        check_sound(&first, "the backup", Index::None)?;
         Vec::new()
     };
     let needed = size_of(from);

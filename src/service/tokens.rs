@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use serde::Serialize;
 use serde_json::json;
 
-use super::access::{Access, Actor, Role};
+use super::access::{Access, Actor, Named, Role};
 use super::agents::Agent;
 use super::events::NewEvent;
 use super::{agents, auth, check_text, new_id, query_all};
@@ -76,7 +76,7 @@ pub fn replace(
         let access = Access::require(tx, actor, slug, Role::Admin)?;
         let agent = agents::find_active(tx, &access, agent)?;
         let old = find(tx, &agent, token_id)?;
-        end(tx, &access, &agent, &old)?;
+        end(tx, &access, &agent, &old, Ended::Revoked)?;
         insert(tx, &access, &agent, &old.label)
     })
 }
@@ -208,12 +208,29 @@ pub fn revoke(app: &App, actor: &Actor, slug: &str, agent: &str, token_id: &str)
         let access = Access::require(tx, actor, slug, Role::Admin)?;
         let agent = agents::find(tx, &access, agent)?;
         let token = find(tx, &agent, token_id)?;
-        end(tx, &access, &agent, &token)
+        end(tx, &access, &agent, &token, Ended::Revoked)
     })
 }
 
+/// What ended a token.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Ended {
+    /// Somebody, who meant it.
+    Revoked,
+    /// Another way to connect the agent, made in place of this one, which nothing had used.
+    ByNew,
+    /// The agent, by connecting with the code that was shown beside it, before anything used it.
+    ByCode,
+}
+
 /// `revoke`, for who has checked that the actor is an admin.
-pub(super) fn end(tx: &PlatformTx, access: &Access, agent: &Agent, token: &Token) -> Result<()> {
+pub(super) fn end(
+    tx: &PlatformTx,
+    access: &Access,
+    agent: &Agent,
+    token: &Token,
+    ended: Ended,
+) -> Result<()> {
     if token.revoked_at.is_some() {
         return Ok(());
     }
@@ -223,16 +240,37 @@ pub(super) fn end(tx: &PlatformTx, access: &Access, agent: &Agent, token: &Token
     )?;
     // Whoever takes an agent's access back means what was about to become access, too.
     tx.execute("DELETE FROM agent_codes WHERE agent_id = ?1", [&agent.id])?;
-    tx.record(
-        access,
-        NewEvent {
-            verb: "revoked",
-            subject_type: "token",
-            subject_id: &token.id,
-            payload: json!({
-                "agent_id": agent.id, "agent": agent.name, "label": token.label,
-            }),
-        },
-    );
+    let mut payload = json!({
+        "agent_id": agent.id, "agent": agent.name, "label": token.label,
+    });
+    // Events from before 1.2.0 never have it.
+    match ended {
+        Ended::Revoked => {}
+        Ended::ByNew => payload["ended_by"] = "new".into(),
+        Ended::ByCode => payload["ended_by"] = "code".into(),
+    }
+    let event = NewEvent {
+        verb: "revoked",
+        subject_type: "token",
+        subject_id: &token.id,
+        payload,
+    };
+    if ended == Ended::ByCode {
+        // Whoever gave the code out did nothing now.
+        let by_agent = Access {
+            actor: Actor::agent(&agent.id),
+            workspace: access.workspace.clone(),
+            role: access.role,
+            who: Named {
+                kind: "agent".into(),
+                id: Some(agent.id.clone()),
+                name: agent.name.clone(),
+                username: None,
+            },
+        };
+        tx.tell(&by_agent, event);
+    } else {
+        tx.record(access, event);
+    }
     Ok(())
 }

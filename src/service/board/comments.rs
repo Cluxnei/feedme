@@ -8,6 +8,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::cards::Card;
+use super::mentions::{self, Source, Where};
 use super::{Person, cards, change};
 use crate::db::WriteTx;
 use crate::page::{self, Page, PageRequest};
@@ -63,10 +64,11 @@ fn find(connection: &Connection, card_id: &str, id: &str) -> Result<Comment> {
 }
 
 fn check_body(body: String) -> Result<String> {
+    let body = cards::check_markdown("body", body, BODY_MAX)?;
     if body.trim().is_empty() {
         return Err(Error::invalid("body", "must not be empty"));
     }
-    cards::check_markdown("body", body, BODY_MAX)
+    Ok(body)
 }
 
 /// Puts the comment in the search index, where it finds its card. By itself, so that a comment costs the
@@ -79,6 +81,14 @@ fn index(tx: &WriteTx, access: &Access, id: &str, body: &str) -> Result<()> {
         body,
     };
     tx.index(access, entry)
+}
+
+fn source<'a>(card: &'a Card, id: &'a str) -> Source<'a> {
+    Source {
+        kind: "comment",
+        id,
+        place: Where::Card(card),
+    }
 }
 
 /// A name as the text of a link, where markdown would see marks in it.
@@ -222,18 +232,34 @@ fn opening(body: &str) -> String {
 }
 
 pub fn create(app: &App, actor: &Actor, slug: &str, card: &str, body: String) -> Result<Comment> {
-    create_with_images(app, actor, slug, card, body, &[])
+    write(app, actor, slug, card, body, &[], None)
 }
 
-/// A comment and the images it shows, which are attached to the card and come after its text: all of
-/// it or nothing.
-pub fn create_with_images(
+/// In milliseconds. Whoever clicks twice does it at once; whoever says the same again, later, means it.
+const SENT_AGAIN: i64 = 10_000;
+
+/// A comment as a form sends it, and the images it shows, which are attached to the card and come after its
+/// text: all of it or nothing. A form can be sent twice, by a double click: then this is the comment that is there.
+pub fn create_from_form(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    card: &str,
+    body: String,
+    images: &[Upload],
+) -> Result<Comment> {
+    write(app, actor, slug, card, body, images, Some(SENT_AGAIN))
+}
+
+/// `again` is for how long the same comment is the one that is there, not another.
+fn write(
     app: &App,
     actor: &Actor,
     slug: &str,
     card: &str,
     mut body: String,
     images: &[Upload],
+    again: Option<i64>,
 ) -> Result<Comment> {
     let mut stored = Vec::new();
     if !images.is_empty() {
@@ -241,6 +267,8 @@ pub fn create_with_images(
         attachments::check(app, actor, slug, &Owner::Card(card.to_owned()), 0)?;
     }
     for image in images {
+        // A program is told to be one, and counted, whatever it was called.
+        attachments::check_kind(app, image)?;
         if image.image.is_none() {
             let message = "a comment takes PNG, JPEG, WebP and GIF images";
             return Err(Error::invalid("images", message));
@@ -250,9 +278,7 @@ pub fn create_with_images(
         match attachments::store(app, actor, slug, image) {
             Ok(image) => stored.push(image),
             Err(error) => {
-                for file in &stored {
-                    attachments::discard(app, file);
-                }
+                attachments::take_back(app, stored.iter());
                 return Err(error);
             }
         }
@@ -271,14 +297,30 @@ pub fn create_with_images(
             body += &format!("{break_}![{}]({SCHEME}{id})", text_of_link(&name));
         }
         let body = check_body(body)?;
+        let now = Timestamp::now();
+        if let Some(again) = again {
+            // The same images are the files that the card has already, so the texts are the same, too.
+            let there: Option<String> = tx
+                .query_row(
+                    "SELECT id FROM card_comments WHERE card_id = ?1 AND author_kind = ?2 AND author_id = ?3
+                         AND body = ?4 AND edited_at IS NULL AND created_at > ?5",
+                    (&card.id, actor.kind(), author, &body, now.0 - again),
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if let Some(id) = there {
+                return find(tx, &card.id, &id);
+            }
+        }
         let id = new_id();
         tx.execute(
             "INSERT INTO card_comments (id, card_id, author_kind, author_id, body, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            (&id, &card.id, actor.kind(), author, &body, Timestamp::now()),
+            (&id, &card.id, actor.kind(), author, &body, now),
         )?;
         index(tx, access, &id, &body)?;
         card.record(tx, access, "commented", json!({ "comment_id": id }))?;
+        mentions::write(tx, access, &source(&card, &id), "", &body)?;
         find(tx, &card.id, &id)
     });
     attachments::settle(app, &stored, &result, |_, id| {
@@ -341,6 +383,8 @@ pub fn edit(
             "comment_edited",
             json!({ "comment_id": comment.id }),
         )?;
+        let source = source(&card, &comment.id);
+        mentions::write(tx, access, &source, &comment.body, &body)?;
         find(tx, &card.id, &comment.id)
     })
 }

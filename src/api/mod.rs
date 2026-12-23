@@ -18,6 +18,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::http::client_address;
+use crate::service::overview::{Asker, Found};
 use crate::service::{Actor, auth, auth::Credential};
 use crate::{App, Error};
 
@@ -59,10 +60,10 @@ fn error_response(
     status: StatusCode,
     code: &str,
     message: &str,
-    detail: Option<(&str, Value)>,
+    details: impl IntoIterator<Item = (&'static str, Value)>,
 ) -> Response {
     let mut error = json!({ "code": code, "message": message });
-    if let Some((name, value)) = detail {
+    for (name, value) in details {
         error[name] = value;
     }
     (status, Json(json!({ "error": error }))).into_response()
@@ -77,11 +78,22 @@ impl IntoResponse for ApiError {
         let status = StatusCode::from_u16(error.status()).expect("a valid status");
         let detail = match &error {
             Error::Invalid { field, .. } => Some(("field", json!(field))),
+            Error::File(_) => Some(("field", json!("file"))),
             Error::Stale { current, .. } => Some(("current_version", json!(current))),
             Error::Suspended(notice) => Some(("suspension", json!(notice))),
             _ => None,
         };
-        let mut response = error_response(status, error.code(), &error.to_string(), detail);
+        // Why, where a program may want to do something about it.
+        let reason = match &error {
+            Error::File(refusal) => Some(refusal.code()),
+            Error::Withheld(why) => Some(why.as_str()),
+            _ => None,
+        };
+        let details = detail
+            .into_iter()
+            .chain(reason.map(|reason| ("reason", json!(reason))));
+        let mut response = error_response(status, error.code(), &error.to_string(), details);
+        response.extensions_mut().insert(error.reason());
         let headers = response.headers_mut();
         if matches!(
             error,
@@ -99,6 +111,8 @@ impl IntoResponse for ApiError {
 /// Who is calling, from `Authorization: Bearer <token>`.
 pub struct Caller {
     pub actor: Actor,
+    /// None for a person's token, if there ever is one.
+    pub asker: Option<Asker>,
     pub credential: Credential,
 }
 
@@ -117,7 +131,7 @@ impl FromRequestParts<App> for Caller {
             .filter(|token| !token.is_empty())
             .ok_or_else(|| auth::refuse_without_credential(app, &client))?;
         let credential = Credential::Token(token);
-        let actor = {
+        let admitted = {
             let credential = credential.clone();
             app.call(move |app| auth::admit(app, &credential, &client))
                 .await
@@ -126,7 +140,22 @@ impl FromRequestParts<App> for Caller {
                     other => other,
                 })?
         };
-        Ok(Self { actor, credential })
+        let actor = admitted.actor;
+        let asker = actor
+            .id()
+            .zip(admitted.workspace_id)
+            .map(|(agent, workspace)| Asker {
+                agent: agent.into(),
+                workspace: workspace.into(),
+            });
+        if let (Some(asker), Some(found)) = (&asker, parts.extensions.get::<Found>()) {
+            found.set(asker.clone());
+        }
+        Ok(Self {
+            actor,
+            asker,
+            credential,
+        })
     }
 }
 

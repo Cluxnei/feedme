@@ -5,9 +5,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 use rusqlite::Connection;
 use tokio::sync::{Semaphore, broadcast, watch};
 
+use crate::db::watch::{Settings, Watches};
 use crate::db::workspaces::{self, Stamp, Workspaces};
 use crate::db::{Db, Decided, Home, PlatformTx, WriteTx};
 use crate::mcp::upload::Addresses;
+use crate::service::attachments::Policy;
+use crate::service::attachments::scanner::{Scanner, ScannerConfig};
+use crate::service::database;
+use crate::service::overview::Counting;
 use crate::service::tasks::{self, Released};
 use crate::service::throttle::Throttle;
 use crate::service::upkeep::Upkeep;
@@ -43,6 +48,14 @@ pub struct Config {
     /// Where who is suspended can appeal: an email address, a link, or a few words.
     pub contact: Option<String>,
     pub limits: Limits,
+    /// Whether what the database does is counted, and what the log is told of.
+    pub watch: Settings,
+    /// Which files are taken.
+    pub files: Policy,
+    /// The antivirus that sees every file first, if there is one.
+    pub scanner: Option<ScannerConfig>,
+    /// Count how agents use the instance, for its admins (`service::overview`). It stays in the database.
+    pub overview: bool,
 }
 
 impl Config {
@@ -60,6 +73,10 @@ impl Config {
             max_files_total: 1024 * 1024 * 1024,
             contact: None,
             limits: Limits::default(),
+            watch: Settings::default(),
+            files: Policy::default(),
+            scanner: None,
+            overview: true,
         }
     }
 }
@@ -93,6 +110,9 @@ struct Inner {
     upload_shares: Mutex<HashMap<String, Arc<Semaphore>>>,
     upload_addresses: Addresses,
     usage: Usage,
+    watches: Arc<Watches>,
+    scanner: Option<Scanner>,
+    counting: Counting,
     /// Of the tokens that a person asks for, by their id.
     token_throttle: Throttle,
     /// Of the one-time codes that an address tries.
@@ -106,17 +126,22 @@ impl App {
     /// nothing. The workspaces' files are opened, and brought to this version, when they are needed.
     pub fn open(config: Config) -> Result<Self> {
         let home = Home::new(&config.database);
+        let watches = Arc::new(Watches::new(config.watch));
         let platform = home.alone(|| {
             split::convert_if_needed(&home)?;
             home.open_platform()
         })?;
         Ok(Self(Arc::new(Inner {
             store: config.storage.open().map_err(Error::internal)?,
-            workspaces: Workspaces::new(home.workspaces(), home.undo(), config.workspaces),
-            platform,
+            workspaces: Workspaces::new(home.workspaces(), home.undo(), config.workspaces)
+                .watched(watches.clone()),
+            platform: platform.watched(watches.file(database::FILE)),
+            watches,
             home,
             upkeep: Upkeep::default(),
             usage: Usage::new(config.limits),
+            scanner: config.scanner.clone().map(Scanner::new),
+            counting: Counting::new(config.overview),
             config,
             changes: Mutex::default(),
             shutdown: watch::Sender::new(false),
@@ -216,6 +241,11 @@ impl App {
             .platform
             .read(f)
             .map_err(|error| self.say_whom_to_ask(error))
+    }
+
+    /// See `Db::log_waiting`. Of the platform's file.
+    pub(crate) fn log_waiting(&self) -> Option<u64> {
+        self.0.platform.log_waiting()
     }
 
     /// Runs `f` in one write transaction of the platform. What it decided holds when this returns, and the
@@ -383,8 +413,21 @@ impl App {
         &self.0.upload_addresses
     }
 
+    /// What is counted of the database. See `service::database`.
+    pub(crate) fn watches(&self) -> &Watches {
+        &self.0.watches
+    }
+
     pub(crate) fn usage(&self) -> &Usage {
         &self.0.usage
+    }
+
+    pub fn scanner(&self) -> Option<&Scanner> {
+        self.0.scanner.as_ref()
+    }
+
+    pub(crate) fn counting(&self) -> &Counting {
+        &self.0.counting
     }
 
     pub(crate) fn login_throttle(&self) -> &Throttle {

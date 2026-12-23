@@ -180,10 +180,10 @@ curl -fsSL https://github.com/Cluxnei/feedme/archive/refs/heads/main.tar.gz |
 | Tool | |
 |---|---|
 | `overview` | Who the agent is, its role, [what is left of its limits](api.md#limits), the boards, the cards it holds, how many are ready, the wiki's top pages. With `people`, everyone in the workspace instead: people and agents, by name and role |
-| `search` | Cards, with their comments, pages and files by words |
+| `search` | Cards, with their comments, pages and files by words, [in any spelling and language](api.md#search) |
 | `activity` | What happened: everywhere, to a card, to a page (with its versions), or by an agent or a person |
 | `list_cards` | Cards by state, a line each |
-| `get_card` | One in full: description, claim, blockers, linked pages, files, comments |
+| `get_card` | One in full. The description comes right after what the card is, so that a long comment or many files never cut it off; then blockers, linked pages, what mentions it, files, comments |
 | `create_card` | |
 | `update_card` | Its fields, column, place and archiving; or adds or removes a blocker, or links or unlinks a page (`link_page`, `unlink_page`) |
 | `comment_on_card` | With `replaces`, some words of a comment of its own, corrects that one |
@@ -200,7 +200,9 @@ curl -fsSL https://github.com/Cluxnei/feedme/archive/refs/heads/main.tar.gz |
 | `organize_board` | Creates, renames, archives or restores a board; creates, renames, moves or deletes a column. By `action`, one a call |
 
 The rules are the API's: [claims](api.md#claims), [pages](api.md#pages), and roles, where a viewer only
-reads. A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does not do it.
+reads. A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does not do it. A card's key in a
+description, a comment or a page [mentions it](api.md#mentions-of-a-card), and `get_card` says so on the card that is
+mentioned (`mentioned in: FM-12, page api-auth`). That is neither a link nor a blocker.
 
 **Who is in the workspace** is in `overview`. Members, agents and tokens are changed elsewhere, with the
 [command line](cli.md) or the web UI: what a tool answers stays in the conversation, which is no place for a token, and a
@@ -211,6 +213,10 @@ with a `curl` command for the agent's shell, whose address is secret, is good fo
 minutes, and stops working if the agent's token is revoked. It is made from the address the agent uses, so behind a
 proxy that adds a path before `/mcp`, use the CLI instead: `feedme card attach`. Keep `/upload/` out of the logs of a proxy, as
 deploy/nginx/feedme.conf does: until it expires, such an address is as good as a token. `get_card` and `read_page` list the files.
+
+A file that is [not taken](configuration.md#which-files-are-taken), such as a program or an archive that cannot be looked
+into, is answered with why and what to do instead, a command if there is one. `get_card`, `read_page` and `view_file` say
+`marked web_page` and the like of files that people are warned about.
 
 **Answers** are short text, not JSON, of at most 16,000 characters or so, some 4,000 tokens. A longer
 text (a page, a diff, a card) is cut, and its first lines say so and give the `offset` of the rest. A list

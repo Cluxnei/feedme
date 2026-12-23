@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 
 use common::{World, databases, serve_file};
 use feedme::service::Role;
+use feedme::service::board::mentions;
+use feedme::service::search;
 use feedme::{App, Config};
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
@@ -179,7 +181,7 @@ fn assert_whole(folder: &Path, saved: &[Saved]) {
         // The first is the platform, which has nothing to search.
         if n > 0 {
             db.execute(
-                "INSERT INTO search_fts (search_fts, rank) VALUES ('integrity-check', 1)",
+                "INSERT INTO search_words (search_words, rank) VALUES ('integrity-check', 1)",
                 [],
             )
             .unwrap();
@@ -379,10 +381,11 @@ fn kill_an_upgrade_of(release: &Path) {
                 let all = statement.query_map([], |row| row.get(0)).unwrap();
                 all.map(Result::unwrap).collect()
             };
-            // What the server counts of its own use depends on how long it ran.
+            // What the server counts of its own use, and says of its database, depends on how long it ran.
             let tables = list(
                 "SELECT name FROM sqlite_master
-                 WHERE type = 'table' AND name NOT LIKE 'usage%' AND name NOT LIKE 'sqlite_%'",
+                 WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'usage%'
+                   AND name NOT LIKE 'overview_%' AND name NOT LIKE 'database_%'",
             );
             let rows = |table: String| {
                 let rows = count(&db, &format!("SELECT count(*) FROM {table}"));
@@ -405,12 +408,31 @@ fn kill_an_upgrade_of(release: &Path) {
         folder
     };
 
+    // The migrations, and then what a server goes on with while it listens, which it may be killed in too.
+    let finish = |file: &Path| {
+        let app = App::open(Config::new(file)).unwrap();
+        mentions::catch_up(&app).unwrap();
+        search::catch_up(&app).unwrap();
+    };
+
     let whole = place("whole");
     let start = Instant::now();
     let (server, _) = serve(&whole.join("feedme.db"));
     let time = start.elapsed();
     drop(server);
+    finish(&whole.join("feedme.db"));
     let expected = contents(&whole);
+    // Each workspace's file has its own.
+    let rows_of = |table: &str| -> Vec<&String> {
+        let table = format!(" {table}: ");
+        let lines = expected.iter().filter(|line| line.contains(&table));
+        lines.collect()
+    };
+    let empty = |lines: &[&String]| lines.iter().all(|line| line.ends_with(" 0 rows"));
+    let mentions_pending = rows_of("card_mentions_pending");
+    assert!(!mentions_pending.is_empty() && empty(&mentions_pending));
+    // PORT: 2.x has no `search_pending`, since the conversion indexes every text itself. None may be left if it does.
+    assert!(empty(&rows_of("search_pending")));
 
     // At a different moment of the start each time, from before the first migration to after the last.
     const MOMENTS: u32 = 12;
@@ -425,7 +447,7 @@ fn kill_an_upgrade_of(release: &Path) {
             // It listens only once every migration is done.
             drop(serve(&file));
         }
-        drop(App::open(Config::new(&file)).unwrap());
+        finish(&file);
         assert_eq!(
             contents(&folder),
             expected,

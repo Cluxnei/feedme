@@ -21,12 +21,15 @@ from multiprocessing import get_context
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
+
 OUT = ROOT / "site/captured/guides"
 FEEDME = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "target/debug/feedme").resolve()
 
 STORIES = {
     "en": {
         "port": 3211,
+        "language": "en",
         "workspace": "home",
         "cards": ["Add password reset", "Limit login attempts", "Export pages as Markdown"],
         "schema": "Add the invoices table",
@@ -58,6 +61,7 @@ STORIES = {
     },
     "pt-br": {
         "port": 3212,
+        "language": "pt-BR",
         "workspace": "casa",
         "cards": ["Criar a redefinição de senha", "Limitar tentativas de login", "Exportar páginas em Markdown"],
         "schema": "Criar a tabela de faturas",
@@ -86,6 +90,38 @@ STORIES = {
         "review": "Revisar: limitar tentativas de login",
         "review_goal": "Rode os testes, compare o diff com o card e comente o que estiver errado.",
         "built": "Na branch login-limit. A contagem é por endereço, não por conta.",
+    },
+    "es": {
+        "port": 3213,
+        "language": "es",
+        "workspace": "casa",
+        "cards": ["Agregar el cambio de contraseña", "Limitar los intentos de inicio de sesión", "Exportar páginas en Markdown"],
+        "schema": "Agregar la tabla de facturas",
+        "endpoint": "Listar facturas en la API",
+        "retitle": "Agregar facturas y recibos",
+        "tests": "Corregir la prueba de subida que falla a veces",
+        "page": "Deploy",
+        "slug": "deploy",
+        "body": "## Pasos\n\nSube un tag. La CI construye la imagen.\n\n## Volver atrás\n\nInicia el tag anterior.\n",
+        "section": "Volver atrás",
+        "new": "Restaura la copia de seguridad y después inicia el tag anterior.",
+        "stale": "Inicia el tag anterior. Tarda cerca de un minuto.",
+        "why": "Las migraciones solo van hacia adelante",
+        "old_words": "Sube un tag.",
+        "new_words": "Haz el merge y sube un tag.",
+        "note": "Último deploy: 14 segundos fuera de servicio.",
+        "commit": "Agregar las pruebas de facturas",
+        "export": "Exportar facturas en CSV",
+        "left": "Encabezado listo, en export.py en la rama invoices. Falta: una línea por factura. "
+        "Las canceladas quedan fuera: contabilidad las cuenta dos veces. Ninguna prueba lo cubre.",
+        "fact": "La base de datos de staging se reinicia cada noche.",
+        "word": "staging",
+        "login": "Limitar los intentos de inicio de sesión",
+        "goal": "Terminada cuando el sexto intento en un minuto reciba un 429, con una prueba.\n"
+        "No tocar: el cambio de contraseña.\nPregunta en un comentario antes de agregar una dependencia.",
+        "review": "Revisar: limitar los intentos de inicio de sesión",
+        "review_goal": "Ejecuta las pruebas, compara el diff con la tarjeta y comenta lo que esté mal.",
+        "built": "En la rama login-limit. Se cuenta por dirección, no por cuenta.",
     },
 }
 
@@ -173,7 +209,7 @@ class Story:
 
     def play(self):
         t = self.text
-        self.bash(None, f"feedme admin init --username ana --workspace {t['workspace']}", "only for this capture\n")
+        self.bash(None, f"feedme admin init --username ana --workspace {t['workspace']} --language {t['language']}", "only for this capture\n")
         for agent in ["codex-api", "claude-web", "gemini-docs"] + [f"agent-{n}" for n in range(1, 9)]:
             made = self.quiet(None, f"feedme admin create-agent --workspace {t['workspace']} --name {agent} --as ana")
             self.tokens[agent] = re.search(r"fdm_\S+", made)[0]

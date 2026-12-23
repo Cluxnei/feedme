@@ -1,6 +1,9 @@
 //! Embeds the migrations and `assets/` in the binary, so that adding a migration or a
 //! stylesheet is adding a file: no list to edit, nothing for parallel branches to conflict on.
 
+#[path = "build/texts.rs"]
+mod texts;
+
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::{env, fs};
@@ -47,6 +50,8 @@ fn main() {
     (&css, &js, &favicon).hash(&mut hasher);
     println!("cargo:rustc-env=ASSET_VERSION={:016x}", hasher.finish());
     fs::write(out.join("app.css"), css).unwrap();
+
+    fs::write(out.join("texts.rs"), texts::generate()).unwrap();
 
     // The symbol goes inline in the pages, to take their colours: only its outlines are needed.
     let symbol = fs::read_to_string("assets/brand/symbol-light.svg").unwrap();

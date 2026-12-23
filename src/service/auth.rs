@@ -54,8 +54,15 @@ pub fn authenticate(app: &App, credential: &Credential) -> Result<Actor> {
 /// `authenticate` for a new request, which is counted, and refused if whoever sends it sends far too
 /// many (`usage`). `client` is the address it came from: only a credential that is not accepted counts
 /// against it.
-pub fn admit(app: &App, credential: &Credential, client: &str) -> Result<Actor> {
-    admit_from(app, credential, client, None)
+pub fn admit(app: &App, credential: &Credential, client: &str) -> Result<Admitted> {
+    admit_as(app, credential, client, None)
+}
+
+/// Who a request is of.
+pub struct Admitted {
+    pub actor: Actor,
+    /// An agent's.
+    pub workspace_id: Option<String>,
 }
 
 /// `admit` from a browser with a `device` (`LoggedIn`). One that somebody logged in with before is counted
@@ -66,12 +73,24 @@ pub fn admit_from(
     client: &str,
     device: Option<&str>,
 ) -> Result<Actor> {
+    admit_as(app, credential, client, device).map(|admitted| admitted.actor)
+}
+
+fn admit_as(
+    app: &App,
+    credential: &Credential,
+    client: &str,
+    device: Option<&str>,
+) -> Result<Admitted> {
     match identify(app, credential) {
         Ok(identified) => {
             app.usage()
                 .request(&identified.actor, identified.workspace_id.as_deref())?;
             keep_use(app, &identified);
-            Ok(identified.actor)
+            Ok(Admitted {
+                actor: identified.actor,
+                workspace_id: identified.workspace_id,
+            })
         }
         Err(error @ (Error::Unauthenticated | Error::Suspended(_))) => {
             if let Err(held_up) = app.usage().refused(client)

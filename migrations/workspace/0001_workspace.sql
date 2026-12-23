@@ -49,13 +49,16 @@ CREATE INDEX events_by_project ON events (project_id, id);
 -- A subject by its id alone, which is all that whoever asks for its history gives. Ids are unique across types.
 CREATE INDEX events_by_subject ON events (project_id, subject_id, id);
 CREATE INDEX events_by_actor ON events (project_id, actor_id, id);
+-- A text tells of each card that it cites only once, even if it stops citing it and does so again.
+CREATE INDEX events_of_mentions ON events (project_id, subject_id, json_extract(payload, '$.source_id'))
+WHERE verb = 'mentioned';
 
 CREATE TRIGGER events_no_update BEFORE UPDATE ON events
 BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
 CREATE TRIGGER events_no_delete BEFORE DELETE ON events
 BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
 
--- The search index. Modules write entries through service::search; triggers keep FTS in step.
+-- What can be searched: modules write entries through service::search, with their words.
 CREATE TABLE search_entries (
     id         INTEGER PRIMARY KEY,
     project_id TEXT NOT NULL,
@@ -67,20 +70,19 @@ CREATE TABLE search_entries (
     UNIQUE (project_id, kind, subject_id)
 ) STRICT;
 
-CREATE VIRTUAL TABLE search_fts USING fts5 (
+-- The words of each entry as service::search folds them, so that other spellings of a word find it, and a word
+-- inside a sentence in Chinese or Japanese. It has no texts of its own, and no tokenizer of ours: any SQLite from 3.43
+-- can check and copy the file. `ascii` splits at the spaces that service::search writes, and leaves everything else
+-- alone.
+CREATE VIRTUAL TABLE search_words USING fts5 (
     title, body,
-    content = 'search_entries', content_rowid = 'id',
-    tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3'
+    -- What a text says without showing it: where its links lead.
+    unseen,
+    content = '', contentless_delete = 1,
+    tokenize = 'ascii', prefix = '2 3'
 );
-CREATE TRIGGER search_entries_insert AFTER INSERT ON search_entries BEGIN
-    INSERT INTO search_fts (rowid, title, body) VALUES (new.id, new.title, new.body);
-END;
 CREATE TRIGGER search_entries_delete AFTER DELETE ON search_entries BEGIN
-    INSERT INTO search_fts (search_fts, rowid, title, body) VALUES ('delete', old.id, old.title, old.body);
-END;
-CREATE TRIGGER search_entries_update AFTER UPDATE ON search_entries BEGIN
-    INSERT INTO search_fts (search_fts, rowid, title, body) VALUES ('delete', old.id, old.title, old.body);
-    INSERT INTO search_fts (rowid, title, body) VALUES (new.id, new.title, new.body);
+    DELETE FROM search_words WHERE rowid = old.id;
 END;
 
 -- ---- The board ----
@@ -116,15 +118,6 @@ CREATE TABLE board_columns (
     UNIQUE (board_id, name)
 ) STRICT;
 
--- The columns of a new board, in the language of the workspace.
-CREATE VIEW default_columns (language, position, name, kind) AS
-VALUES ('en', 1, 'To do', 'todo'),
-       ('en', 2, 'In progress', 'doing'),
-       ('en', 3, 'Done', 'done'),
-       ('pt-BR', 1, 'A fazer', 'todo'),
-       ('pt-BR', 2, 'Em andamento', 'doing'),
-       ('pt-BR', 3, 'Feito', 'done');
-
 CREATE TABLE cards (
     id                  TEXT PRIMARY KEY,
     project_id          TEXT NOT NULL,
@@ -152,7 +145,7 @@ CREATE TABLE cards (
 ) STRICT;
 CREATE INDEX cards_by_column ON cards (column_id, position);
 -- To count the cards of a column, as every page of the board and every change to it does, without reading them.
-CREATE INDEX cards_by_archiving ON cards (column_id, archived_at);
+CREATE INDEX cards_by_archiving ON cards (column_id, archived_at, priority DESC, position);
 
 CREATE TABLE card_dependencies (
     card_id    TEXT NOT NULL REFERENCES cards (id),
@@ -263,6 +256,27 @@ CREATE TABLE card_pages (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX card_pages_by_page ON card_pages (page_id);
 
+-- Which cards are cited, by their keys, in the text of what: a card's description, a comment, or the current
+-- version of a page. Not a link that somebody chose (card_pages), nor a blocker (card_dependencies).
+CREATE TABLE card_mentions (
+    project_id  TEXT NOT NULL,
+    -- As the text says it, whether there is such a card or not yet: `page_links` does the same.
+    card_key    TEXT NOT NULL,
+    -- The card or page where the text is read. For a comment, its card.
+    place_id    TEXT NOT NULL,
+    source_kind TEXT NOT NULL CHECK (source_kind IN ('description', 'comment', 'page')),
+    -- The card, the comment or the page that has the text.
+    source_id   TEXT NOT NULL,
+    PRIMARY KEY (project_id, card_key, place_id, source_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX card_mentions_by_source ON card_mentions (source_id);
+
+-- Has a row while there are texts older than that table, from 1.1 or before. SQL does not read markdown:
+-- `mentions::catch_up` does, once the server is running.
+CREATE TABLE card_mentions_pending (
+    project_id TEXT PRIMARY KEY
+) STRICT, WITHOUT ROWID;
+
 -- ---- Files ----
 
 -- Files attached to cards and pages: what is known about them. Their bytes are in the store (src/store),
@@ -286,6 +300,13 @@ CREATE TABLE attachments (
     author_kind TEXT NOT NULL CHECK (author_kind IN ('user', 'agent')),
     author_id   TEXT NOT NULL REFERENCES actors (id),
     created_at  INTEGER NOT NULL,
+    -- What is known to say against it (service/attachments/rules.rs), a list of codes: `["macros","embedded"]`.
+    marks       TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(marks)),
+    -- The version of the checks that said so. 0 is from before there were any: those are looked at little by little.
+    checked     INTEGER NOT NULL DEFAULT 0,
+    -- What the antivirus said. Null if it was never asked. Until it says of one that waits that it is clean, and always
+    -- of one that is infected, nobody gets its bytes.
+    scan        TEXT CHECK (scan IN ('waiting', 'clean', 'infected')),
     CHECK ((card_id IS NULL) <> (page_id IS NULL)),
     CHECK ((width IS NULL) = (height IS NULL))
 ) STRICT;
@@ -293,6 +314,10 @@ CREATE TABLE attachments (
 CREATE INDEX attachments_by_project ON attachments (project_id, id, size);
 CREATE INDEX attachments_by_card ON attachments (card_id, id) WHERE card_id IS NOT NULL;
 CREATE INDEX attachments_by_page ON attachments (page_id, id) WHERE page_id IS NOT NULL;
+CREATE INDEX attachments_to_check ON attachments (checked, id);
+CREATE INDEX attachments_to_scan ON attachments (id) WHERE scan IS NULL OR scan = 'waiting';
+-- To find every copy of a file that an instance's admin removes.
+CREATE INDEX attachments_by_content ON attachments (sha256);
 
 -- What may be in the store without being attached, by the attachment's id, and when to delete it: an upload,
 -- from before its bytes are sent until its row is written, and a removed file. Both wait for some weeks, so that a

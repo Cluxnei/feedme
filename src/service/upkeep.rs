@@ -8,6 +8,7 @@ use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use super::attachments::kinds::VERSION as CHECKS;
 use super::{query_all, tasks, workspaces};
 use crate::db::workspaces::Stamp;
 use crate::time::Timestamp;
@@ -23,10 +24,21 @@ pub(crate) struct Upkeep {
 struct Seen {
     /// None: it may have been written to while it was looked at.
     stamp: Option<Stamp>,
+    waits: Waits,
+}
+
+/// What there is to do in a workspace.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Waits {
     /// When the first claim runs out that the log does not tell of.
     claim: Option<Timestamp>,
     /// When the first removed file may be deleted.
     file: Option<Timestamp>,
+    /// Whether an attached file was looked at by older checks than there are, and whether one was never seen by an
+    /// antivirus.
+    pub to_check: bool,
+    pub to_scan: bool,
+    pub last_event: i64,
 }
 
 /// Whether this version can go on.
@@ -99,30 +111,40 @@ fn open_all(app: &App) -> Result<()> {
     Ok(())
 }
 
-/// The claim and the file whose time comes first, from memory if nobody wrote to the file since.
-fn look(app: &App, id: &str) -> Result<(Option<Timestamp>, Option<Timestamp>)> {
+/// From memory if nobody wrote to the file since.
+pub(super) fn look(app: &App, id: &str) -> Result<Waits> {
     // Before reading: what comes in between shows the next time.
     let stamp = app.stamp(id);
     if let Some(seen) = lock(&app.upkeep().seen).get(id)
         && seen.stamp.as_ref() == Some(&stamp)
     {
-        return Ok((seen.claim, seen.file));
+        return Ok(seen.waits);
     }
-    let (claim, file) = app.upkeep_read(id, |db| {
+    let waits = app.upkeep_read(id, |db| {
         Ok(db.query_row(
             "SELECT (SELECT min(expires_at) FROM card_claims WHERE expiry_logged = 0),
-                    (SELECT min(delete_after) FROM unattached_files)",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+                    (SELECT min(delete_after) FROM unattached_files),
+                    EXISTS (SELECT 1 FROM attachments WHERE checked < ?1),
+                    EXISTS (SELECT 1 FROM attachments WHERE scan IS NULL OR scan = 'waiting'),
+                    (SELECT coalesce(max(id), 0) FROM events)",
+            [CHECKS],
+            |row| {
+                Ok(Waits {
+                    claim: row.get(0)?,
+                    file: row.get(1)?,
+                    to_check: row.get(2)?,
+                    to_scan: row.get(3)?,
+                    last_event: row.get(4)?,
+                })
+            },
         )?)
     })?;
     let seen = Seen {
         stamp: stamp.is_settled().then_some(stamp),
-        claim,
-        file,
+        waits,
     };
     lock(&app.upkeep().seen).insert(id.to_owned(), seen);
-    Ok((claim, file))
+    Ok(waits)
 }
 
 pub(super) enum What {
@@ -132,19 +154,26 @@ pub(super) enum What {
 
 /// The workspaces where the time of something has come. One that does not open is not among them.
 pub(super) fn due(app: &App, what: What) -> Result<Vec<String>> {
-    let ids = active(app)?;
     let now = Timestamp::now();
-    let is_due = |id: &String| match look(app, id) {
-        Ok((claim, file)) => match what {
-            What::Claims => claim.is_some_and(|at| at <= now),
-            What::Files => file.is_some_and(|at| at <= now),
-        },
+    those(app, |waits| {
+        let at = match what {
+            What::Claims => waits.claim,
+            What::Files => waits.file,
+        };
+        at.is_some_and(|at| at <= now)
+    })
+}
+
+/// The workspaces, in order of id, of which this holds. One that does not open is not among them.
+pub(super) fn those(app: &App, holds: impl Fn(&Waits) -> bool) -> Result<Vec<String>> {
+    let wanted = |id: &String| match look(app, id) {
+        Ok(waits) => holds(&waits),
         Err(error) => {
             tracing::debug!("workspace {id} is left out: {error}");
             false
         }
     };
-    Ok(ids.into_iter().filter(is_due).collect())
+    Ok(active(app)?.into_iter().filter(wanted).collect())
 }
 
 /// The ids of all workspaces.

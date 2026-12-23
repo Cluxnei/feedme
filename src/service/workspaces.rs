@@ -75,6 +75,13 @@ pub fn create(
     let (workspace, decided) = app.decide(|tx| {
         require_instance_admin(tx, actor)?;
         check_handle("slug", slug)?;
+        // It would have a board with no columns.
+        if language.is_made_up() {
+            return Err(Error::invalid(
+                "language",
+                "this language is only for tests",
+            ));
+        }
         let workspace = Workspace {
             id: new_id(),
             slug: slug.to_owned(),

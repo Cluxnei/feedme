@@ -2,6 +2,7 @@ use std::fs::{DirBuilder, File, OpenOptions};
 use std::future::poll_fn;
 use std::io::{IsTerminal, Result};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::net::UnixStream;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus};
@@ -24,15 +25,15 @@ pub fn private_directory(path: &Path) -> Result<()> {
     DirBuilder::new().recursive(true).mode(0o700).create(path)
 }
 
+/// The bytes that can still be written to the disk that this is on.
+pub fn free_space(path: &Path) -> Result<u64> {
+    let disk = rustix::fs::statvfs(path)?;
+    Ok(disk.f_bavail.saturating_mul(disk.f_frsize))
+}
+
 /// Puts on the disk what was created or renamed in a directory, so that it outlasts a power cut.
 pub fn sync_directory(path: &Path) -> Result<()> {
     File::open(path)?.sync_all()
-}
-
-/// The bytes that this user can still write to the volume of a directory.
-pub fn free_space(path: &Path) -> Result<u64> {
-    let volume = rustix::fs::statvfs(path)?;
-    Ok(volume.f_bavail.saturating_mul(volume.f_frsize))
 }
 
 /// Whether a name from elsewhere means a file of that name here. It may not have a separator of paths.
@@ -194,4 +195,13 @@ pub fn exit_code(status: ExitStatus) -> u8 {
         (Some(code), _) => code as u8,
         (None, signal) => 128 + signal.unwrap_or(0) as u8,
     }
+}
+
+/// Connects to a program that listens on a socket in the file system. It waits no longer than `silence` for
+/// anything after that.
+pub fn connect_to_socket(path: &Path, silence: Duration) -> Result<Box<dyn super::Connection>> {
+    let stream = UnixStream::connect(path)?;
+    stream.set_read_timeout(Some(silence))?;
+    stream.set_write_timeout(Some(silence))?;
+    Ok(Box::new(stream))
 }

@@ -1,10 +1,12 @@
 use maud::{Html, html};
-use pulldown_cmark::{CowStr, Event, LinkType, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CowStr, Event, LinkType, Options, Parser, Tag, TagEnd, TextMergeStream};
 
 use super::Sample;
 use crate::Language;
 use crate::service::attachments::SCHEME;
+use crate::service::board::mentions::keys_in;
 use crate::service::wiki::text::OPTIONS;
+use crate::texts::say;
 
 /// Renders markdown written by anyone, agents included, as safe HTML.
 ///
@@ -17,6 +19,7 @@ pub fn markdown(source: &str) -> Html {
         OPTIONS - Options::ENABLE_WIKILINKS,
         "",
         |_| None,
+        |_| None,
         None,
     )
 }
@@ -27,6 +30,12 @@ pub struct PageLink {
     pub title: String,
 }
 
+/// The start of a link to a page that is not there.
+fn missing_link(lang: Language) -> String {
+    let link = html! { span.missing title=(say!(lang, wiki::no_such_page)) {} }.into_string();
+    link.trim_end_matches("</span>").to_owned()
+}
+
 /// `markdown` with `[[name]]` and `[[name|text]]` as links to the pages that `page` finds. Without
 /// a text, a link says the page's title. One to a page that does not exist is marked.
 pub fn markdown_with_pages(
@@ -34,11 +43,8 @@ pub fn markdown_with_pages(
     source: &str,
     page: impl Fn(&str) -> Option<PageLink>,
 ) -> Html {
-    let missing = lang.pick(
-        r#"<span class="missing" title="This page does not exist">"#,
-        r#"<span class="missing" title="Esta página não existe">"#,
-    );
-    render(source, OPTIONS, missing, page, None)
+    let missing = &missing_link(lang);
+    render(source, OPTIONS, missing, page, |_| None, None)
 }
 
 /// Where an `attachment:ID` leads.
@@ -50,27 +56,33 @@ pub struct FileLink {
     pub image: Option<(u32, u32)>,
 }
 
-/// `markdown_with_pages`, with the attached files that `file` finds by id. `![text](attachment:ID)`
+/// Where a card's key leads.
+pub struct CitedCard {
+    pub href: String,
+    /// The key, the title and the state, on hover and for screen readers.
+    pub label: String,
+    pub done: bool,
+}
+
+/// `markdown_with_pages`, with the keys of the cards that `card` finds as links to them, and the attached files that `file` finds by id. `![text](attachment:ID)`
 /// shows an image, which opens larger; any other link to a file says its name and size. All of them
 /// are under `base`, and an image from anywhere else is never shown.
 pub fn markdown_of_workspace(
     lang: Language,
     source: &str,
     page: impl Fn(&str) -> Option<PageLink>,
+    card: impl Fn(&str) -> Option<CitedCard>,
     base: &str,
     file: impl Fn(&str) -> Option<FileLink>,
 ) -> Html {
-    let missing_page = lang.pick(
-        r#"<span class="missing" title="This page does not exist">"#,
-        r#"<span class="missing" title="Esta página não existe">"#,
-    );
-    let missing = lang.pick("This file does not exist", "Este arquivo não existe");
+    let missing_page = &missing_link(lang);
+    let missing = say!(lang, common::this_file_does_not_exist);
     let files = Files {
         base,
         missing,
         find: &file,
     };
-    render(source, OPTIONS, missing_page, page, Some(files))
+    render(source, OPTIONS, missing_page, page, card, Some(files))
 }
 
 struct Files<'a> {
@@ -112,12 +124,15 @@ fn render(
     options: Options,
     missing: &str,
     page: impl Fn(&str) -> Option<PageLink>,
+    card: impl Fn(&str) -> Option<CitedCard>,
     files: Option<Files>,
 ) -> Html {
     let mut events = Vec::new();
-    // What closes each open link. A `[[name]]` may close as something else.
-    let mut open = Vec::new();
-    let mut parser = Parser::new_ext(source, options);
+    // The open links and images.
+    let mut open: Vec<Open> = Vec::new();
+    let mut in_code = false;
+    // Whole pieces of text, or a key could be in two.
+    let mut parser = TextMergeStream::new(Parser::new_ext(source, options));
     while let Some(event) = parser.next() {
         if let Some(files) = &files
             && let Event::Start(tag @ (Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. })) =
@@ -161,7 +176,11 @@ fn render(
                     while !matches!(parser.next(), None | Some(Event::End(_))) {}
                     events.extend([Event::Text(title), end]);
                 } else {
-                    open.push(end);
+                    open.push(Open {
+                        end: Some(end),
+                        content: events.len(),
+                        address: "".into(),
+                    });
                 }
             }
             Event::Start(
@@ -172,15 +191,54 @@ fn render(
                     dest_url, title, ..
                 },
             ) => {
-                events.push(Event::Start(link(dest_url, title)));
-                open.push(Event::End(TagEnd::Link));
+                // An image in a link is its description, and leads where the link does.
+                let end = open.is_empty().then_some(Event::End(TagEnd::Link));
+                if end.is_some() {
+                    events.push(Event::Start(link(dest_url.clone(), title)));
+                }
+                open.push(Open {
+                    end,
+                    content: events.len(),
+                    address: dest_url,
+                });
             }
-            Event::End(TagEnd::Link | TagEnd::Image) => events.extend(open.pop()),
+            Event::End(TagEnd::Link | TagEnd::Image) => {
+                let Some(Open {
+                    end: Some(end),
+                    content,
+                    address,
+                }) = open.pop()
+                else {
+                    continue;
+                };
+                // One that says nothing could not be seen.
+                if !events[content..].iter().any(shows) {
+                    events.push(Event::Text(address));
+                }
+                events.push(end);
+            }
+            // The same texts as in `mentions::cited`.
+            Event::Text(text) if open.is_empty() && !in_code => cite(text, &card, &mut events),
+            Event::Start(Tag::CodeBlock(_)) | Event::End(TagEnd::CodeBlock) => {
+                in_code = !in_code;
+                events.push(event);
+            }
             other => events.push(other),
         }
     }
     let mut html = String::new();
-    pulldown_cmark::html::push_html(&mut html, events.into_iter());
+    pulldown_cmark::html::push_html(&mut html, with_addresses(events).into_iter());
+    // The policy forbids `style`. What people wrote is escaped, so these are the writer's own.
+    for side in ["left", "center", "right"] {
+        html = html.replace(
+            &format!(r#" style="text-align: {side}">"#),
+            &format!(r#" align="{side}">"#),
+        );
+    }
+    // The marks of a list, the line of a quote and the order of columns are on the side of their language.
+    for tag in ["ul", "ol", "blockquote", "table"] {
+        html = html.replace(&format!("<{tag}"), &format!(r#"<{tag} dir="auto""#));
+    }
     let base = files.map(|files| files.base.to_owned());
     let clean = ammonia::Builder::default()
         .add_tags(["input"])
@@ -188,7 +246,12 @@ fn render(
         .add_tag_attribute_values("input", "type", ["checkbox"])
         .add_allowed_classes("span", ["missing"])
         .add_tag_attributes("img", ["loading"])
-        .add_tag_attributes("a", ["data-image"])
+        .add_tag_attributes("a", ["data-image", "aria-label"])
+        .add_allowed_classes("a", ["cited", "done"])
+        .add_tag_attributes("ul", ["dir"])
+        .add_tag_attributes("ol", ["dir"])
+        .add_tag_attributes("blockquote", ["dir"])
+        .add_tag_attributes("table", ["dir"])
         .attribute_filter(move |tag, name, value| {
             // Whatever got here in whatever way, an image only comes from the workspace's own files.
             let ours = || base.as_ref().is_some_and(|base| value.starts_with(base));
@@ -197,11 +260,124 @@ fn render(
         .link_rel(Some("noopener noreferrer nofollow"))
         .clean(&html)
         .to_string();
-    html! { div.markdown { (Html::from_already_escaped(clean)) } }
+    html! { div.markdown dir="auto" { (Html::from_already_escaped(clean)) } }
+}
+
+/// A piece of text with the keys that `card` finds as links.
+fn cite<'a>(
+    text: CowStr<'a>,
+    card: &impl Fn(&str) -> Option<CitedCard>,
+    events: &mut Vec<Event<'a>>,
+) {
+    let mut told = 0;
+    for at in keys_in(&text) {
+        let key = &text[at.clone()];
+        if let Some(CitedCard { href, label, done }) = card(key) {
+            let link = html! {
+                a class={ "cited" @if done { " done" } } href=(href) title=(label) aria-label=(label) { (key) }
+            };
+            events.push(Event::Text(text[told..at.start].to_owned().into()));
+            events.push(Event::InlineHtml(link.into_string().into()));
+            told = at.end;
+        }
+    }
+    events.push(match told {
+        0 => Event::Text(text),
+        told => Event::Text(text[told..].to_owned().into()),
+    });
+}
+
+/// A link or an image that was opened.
+struct Open<'a> {
+    /// What closes it: a `[[name]]` may close as something else, and an image in a link has nothing.
+    end: Option<Event<'a>>,
+    /// Where its content starts among the events.
+    content: usize,
+    address: CowStr<'a>,
+}
+
+/// Whether there is something to see of it.
+fn shows(event: &Event) -> bool {
+    match event {
+        Event::Text(text) | Event::Code(text) | Event::InlineHtml(text) => !text.trim().is_empty(),
+        _ => false,
+    }
+}
+
+/// Makes links of the addresses that people paste as they are, outside of links and code.
+fn with_addresses(events: Vec<Event>) -> Vec<Event> {
+    let mut out = Vec::with_capacity(events.len());
+    let mut inside = 0;
+    let mut events = events.into_iter().peekable();
+    while let Some(event) = events.next() {
+        match &event {
+            Event::Start(Tag::Link { .. } | Tag::CodeBlock(_)) => inside += 1,
+            Event::End(TagEnd::Link | TagEnd::CodeBlock) => inside -= 1,
+            Event::Text(first) if inside == 0 => {
+                // The parser cuts a text wherever a mark could have been, as at each `_`.
+                let mut text = first.to_string();
+                while let Some(Event::Text(more)) = events.next_if(|e| matches!(e, Event::Text(_)))
+                {
+                    text += &more;
+                }
+                let mut rest = text.as_str();
+                while let Some((at, address)) = first_address(rest) {
+                    out.push(Event::Text(rest[..at].to_owned().into()));
+                    let to: CowStr = address.to_owned().into();
+                    out.push(Event::Start(link(to.clone(), "".into())));
+                    out.extend([Event::Text(to), Event::End(TagEnd::Link)]);
+                    rest = &rest[at + address.len()..];
+                }
+                out.push(Event::Text(rest.to_owned().into()));
+                continue;
+            }
+            _ => {}
+        }
+        out.push(event);
+    }
+    out
+}
+
+/// The first `https://…` or `http://…`, and where it is. What ends a sentence is not part of it, nor is a
+/// parenthesis that it did not open.
+fn first_address(text: &str) -> Option<(usize, &str)> {
+    let ends = |c: char| {
+        c.is_whitespace()
+            || c.is_control()
+            || matches!(c, '<' | '>' | '"' | '`' | '|' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+                         | '\u{2060}'..='\u{206f}' | '\u{feff}'
+                         // Chinese and Japanese punctuation, which has no space before it.
+                         | '\u{3000}'..='\u{303f}' | '\u{ff01}'..='\u{ff0f}' | '\u{ff1a}'..='\u{ff20}')
+    };
+    text.match_indices("http").find_map(|(at, _)| {
+        let rest = &text[at..];
+        let scheme = ["https://", "http://"]
+            .into_iter()
+            .find(|scheme| rest.starts_with(scheme))?;
+        // Before looking for its end, or a text of nothing but beginnings would be read once for each.
+        if text[..at].ends_with(|c: char| c.is_ascii_alphanumeric())
+            || !rest[scheme.len()..].starts_with(char::is_alphanumeric)
+        {
+            return None;
+        }
+        let mut address = &rest[..rest.find(ends).unwrap_or(rest.len())];
+        let (mut opened, mut closed) = (address.matches('(').count(), address.matches(')').count());
+        while let Some(last) = address.chars().next_back() {
+            match last {
+                ')' if closed > opened => closed -= 1,
+                '(' => opened -= 1,
+                '.' | ',' | ':' | ';' | '!' | '?' | '\'' | '*' | '_' | '~' | '[' | ']' | '{'
+                | '}' => {}
+                _ => break,
+            }
+            address = &address[..address.len() - last.len_utf8()];
+        }
+        Some((at, address))
+    })
 }
 
 /// The plain text of a link or an image that was just opened, up to its end.
-fn text_until_closed(parser: &mut Parser) -> String {
+fn text_until_closed<'a>(parser: &mut impl Iterator<Item = Event<'a>>) -> String {
     let (mut text, mut depth) = (String::new(), 1);
     for event in parser {
         match event {
@@ -271,26 +447,50 @@ pub fn samples(lang: Language) -> Vec<Sample> {
     let page = |name: &str| {
         (name == "auth").then(|| PageLink {
             href: "#".into(),
-            title: lang.pick("Authentication", "Autenticação").into(),
+            title: say!(lang, design::authentication).into(),
         })
     };
-    let links = lang.pick(
-        "See [[auth]], [[auth|how to log in]] and [[limits]].",
-        "Veja [[auth]], [[auth|como entrar]] e [[limites]].",
-    );
+    let links = say!(lang, design::see_auth_auth_how_to);
+    let card = |key: &str| {
+        let (done, state) = match key {
+            "FM-12" => (false, say!(lang, design::in_progress)),
+            "FM-9" => (true, say!(lang, design::done)),
+            _ => return None,
+        };
+        let title = say!(lang, design::limit_login);
+        Some(CitedCard {
+            href: "#".into(),
+            label: format!("{key} {title} — {state}"),
+            done,
+        })
+    };
+    let cards = say!(lang, design::goes_on_from_waits_for);
     vec![
-        ("Markdown", markdown(lang.pick(SAMPLE, SAMPLE_PORTUGUESE))),
         (
-            lang.pick("Links between pages", "Links entre páginas"),
+            "Markdown",
+            markdown(match lang {
+                Language::Portuguese => SAMPLE_PORTUGUESE,
+                _ => SAMPLE,
+            }),
+        ),
+        (
+            say!(lang, design::links_between_pages),
             markdown_with_pages(lang, links, page),
+        ),
+        (
+            say!(lang, design::cards_in_a_text),
+            markdown_of_workspace(lang, cards, page, card, "", |_| None),
         ),
     ]
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{FileLink, PageLink, markdown, markdown_of_workspace, markdown_with_pages};
+    use super::{
+        CitedCard, FileLink, PageLink, markdown, markdown_of_workspace, markdown_with_pages,
+    };
     use crate::Language::English;
+    use crate::service::board::mentions::cited;
 
     #[test]
     fn is_sanitized() {
@@ -305,6 +505,106 @@ mod tests {
         assert!(html.contains("&lt;script&gt;"));
         assert!(html.contains("checkbox"));
         assert!(html.contains("href=\"https://evil.example/x.png\""));
+    }
+
+    #[test]
+    fn an_address_is_a_link_without_marks() {
+        for (source, address, after) in [
+            (
+                "https://a.example/x?q=1#y",
+                "https://a.example/x?q=1#y",
+                "</p>",
+            ),
+            ("See https://a.example/x.", "https://a.example/x", ".</p>"),
+            ("(http://a.example/x), b", "http://a.example/x", "), b</p>"),
+            (
+                "https://a.example/Rust_(it)!",
+                "https://a.example/Rust_(it)",
+                "!</p>",
+            ),
+            (
+                "https://a.example/a_b_c?!",
+                "https://a.example/a_b_c",
+                "?!</p>",
+            ),
+            (
+                "**https://a.example**",
+                "https://a.example",
+                "</strong></p>",
+            ),
+            (
+                "见https://a.example/x。然后",
+                "https://a.example/x",
+                "。然后</p>",
+            ),
+        ] {
+            let html = markdown(source).into_string();
+            let link = format!(
+                r#"<a href="{address}" rel="noopener noreferrer nofollow">{address}</a>{after}"#
+            );
+            assert!(html.contains(&link), "{source}: {html}");
+        }
+        for source in [
+            "`https://a.example`",
+            "```\nhttps://a.example\n```",
+            "xhttps://a.example",
+            "https://",
+            "https://.",
+            "http and https",
+        ] {
+            let html = markdown(source).into_string();
+            assert!(!html.contains("<a"), "{source}: {html}");
+        }
+        // Not twice.
+        let html = markdown("[https://a.example](https://b.example)").into_string();
+        assert_eq!(html.matches("<a").count(), 1, "{html}");
+    }
+
+    #[test]
+    fn a_link_can_be_seen_and_leads_where_it_says() {
+        for (source, address, text) in [
+            (
+                "![](https://a.example/x.png)",
+                "https://a.example/x.png",
+                "https://a.example/x.png",
+            ),
+            (
+                "[ ](https://a.example)",
+                "https://a.example",
+                " https://a.example",
+            ),
+            (
+                "[![badge](https://a.example/x.svg)](https://b.example)",
+                "https://b.example",
+                "badge",
+            ),
+            (
+                "[![](https://a.example/x.svg)](https://b.example)",
+                "https://b.example",
+                "https://b.example",
+            ),
+        ] {
+            let html = markdown(source).into_string();
+            let link = format!(
+                r#"<p><a href="{address}" rel="noopener noreferrer nofollow">{text}</a></p>"#
+            );
+            assert!(html.contains(&link), "{source}: {html}");
+        }
+    }
+
+    #[test]
+    fn a_table_keeps_its_alignment() {
+        let html = markdown("| a | b | c |\n|:--|:-:|--:|\n| 1 | 2 | 3 |").into_string();
+        for cell in [
+            r#"<th align="center">b"#,
+            r#"<td align="left">1"#,
+            r#"<td align="right">3"#,
+        ] {
+            assert!(html.contains(cell), "{cell} in {html}");
+        }
+        assert!(!html.contains("style"), "{html}");
+        let html = markdown("` style=\"text-align: left\">`").into_string();
+        assert!(html.contains("text-align"), "{html}");
     }
 
     fn with_pages(source: &str) -> String {
@@ -348,7 +648,42 @@ mod tests {
                 image,
             })
         };
-        markdown_of_workspace(English, source, |_| None, "/w/casa/files/", file).into_string()
+        let card = |key: &str| {
+            ["CAS-4", "CAS-5"].contains(&key).then(|| CitedCard {
+                href: format!("/w/casa/cards/{key}"),
+                label: format!("{key} \"<b>x"),
+                done: key == "CAS-5",
+            })
+        };
+        markdown_of_workspace(English, source, |_| None, card, "/w/casa/files/", file).into_string()
+    }
+
+    #[test]
+    fn links_the_keys_of_cards() {
+        let html = with_files("**CAS-4**, CAS-5 and CAS-6: CAS\\-4");
+        let link = |class, key| {
+            format!(
+                r#"<a class="{class}" href="/w/casa/cards/{key}" title="{key} &quot;&lt;b&gt;x" aria-label="{key} &quot;&lt;b&gt;x" rel="noopener noreferrer nofollow">{key}</a>"#
+            )
+        };
+        let (open, done) = (link("cited", "CAS-4"), link("cited done", "CAS-5"));
+        let expected = format!("<p><strong>{open}</strong>, {done} and CAS-6: {open}</p>");
+        assert!(html.contains(&expected), "{html}");
+        // What `mentions::cited` does not find is no link either.
+        for source in [
+            "`CAS-4` xCAS-4 https://x.y/CAS-4",
+            "```\nCAS-4\n```\n\n    CAS-4",
+            "[CAS-4](https://x.y) [**CAS-4**][a] ![CAS-4](https://x.y)\n\n[a]: https://x.y",
+            "[[b|CAS-4]] [CAS-4](attachment:log) ![CAS-4](attachment:shot)",
+            "<i title=\"CAS-4\">\n\n<div>\nCAS-4\n</div>",
+        ] {
+            assert_eq!(cited(source), [""; 0], "{source}");
+            let html = with_files(source);
+            assert!(!html.contains("/cards/"), "{html}");
+        }
+        assert!(!markdown("CAS-4").into_string().contains("<a"));
+        // Nobody else gives a link its look.
+        assert!(!with_files("<a class=\"cited\" href=\"/x\">x</a>").contains("<a"));
     }
 
     #[test]

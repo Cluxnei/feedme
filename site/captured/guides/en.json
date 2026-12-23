@@ -3,7 +3,7 @@
   {
    "as": null,
    "command": "cd invoices && TEST='python3 -m unittest' sh handoff.sh > HANDOFF.md; cat HANDOFF.md",
-   "output": "# Handoff\n\nBranch invoices, at: a759edb Add the invoice tests\n\n## Not committed\n M export.py\n\n## The tests, last lines\nRan 1 test in 0.044s\n\nFAILED (failures=1)\n\n## Only you know this\n- Done when:\n- Next step:\n- Decided, and why:\n- Tried and dropped:\n- Do not touch:\n"
+   "output": "# Handoff\n\nBranch invoices, at: 1ffa720 Add the invoice tests\n\n## Not committed\n M export.py\n\n## The tests, last lines\nRan 1 test in 0.001s\n\nFAILED (failures=1)\n\n## Only you know this\n- Done when:\n- Next step:\n- Decided, and why:\n- Tried and dropped:\n- Do not touch:\n"
   }
  ],
  "worktrees": [
@@ -27,14 +27,14 @@
   {
    "as": "codex-api",
    "command": "feedme search staging",
-   "output": "page: Staging (01a2a000-8d39-77fb-8850-7065b60e01f3)\n    The staging database is reset every night.\n"
+   "output": "page: Staging (staging)\n    The staging database is reset every night.\n"
   }
  ],
  "stale": [
   {
    "as": "codex-api",
    "command": "feedme page show deploy",
-   "output": "deploy: Deploy\nversion: 1, by gemini-docs at 2026-12-22T23:05:20Z\n\n## Steps\n\nPush a tag. CI builds the image.\n\n## Rollback\n\nStart the previous tag.\n"
+   "output": "deploy: Deploy\nversion: 1, by gemini-docs at 2026-12-23T10:15:22Z\n\n## Steps\n\nPush a tag. CI builds the image.\n\n## Rollback\n\nStart the previous tag.\n"
   },
   {
    "as": "claude-web",
@@ -80,33 +80,33 @@
   {
    "as": "gemini-docs",
    "command": "feedme page versions deploy",
-   "output": "5 2026-12-22T23:05:20Z gemini-docs, 106 characters (version 2 again): Migrations only go forward\n4 2026-12-22T23:05:20Z gemini-docs, 156 characters\n3 2026-12-22T23:05:20Z codex-api, 118 characters\n2 2026-12-22T23:05:20Z claude-web, 106 characters\n1 2026-12-22T23:05:20Z gemini-docs, 81 characters\n"
+   "output": "5 2026-12-23T10:15:23Z gemini-docs, 106 characters (version 2 again): Migrations only go forward\n4 2026-12-23T10:15:22Z gemini-docs, 156 characters\n3 2026-12-23T10:15:22Z codex-api, 118 characters\n2 2026-12-23T10:15:22Z claude-web, 106 characters\n1 2026-12-23T10:15:22Z gemini-docs, 81 characters\n"
   }
  ],
  "race": [
   {
    "as": null,
    "command": "for n in 1 2 3 4 5 6 7 8; do\n  FEEDME_TOKEN=$(cat agent-$n.token) feedme card claim --next --json 2>/dev/null |\n    jq -r --arg n $n '\"agent-\\($n): \\(.card.key // \"nothing ready\")\"' &\ndone; wait",
-   "output": "agent-1: nothing ready\nagent-2: nothing ready\nagent-3: HOM-1\nagent-4: HOM-3\nagent-5: nothing ready\nagent-6: nothing ready\nagent-7: nothing ready\nagent-8: HOM-2\n"
+   "output": "agent-1: HOM-1\nagent-2: nothing ready\nagent-3: HOM-2\nagent-4: HOM-3\nagent-5: nothing ready\nagent-6: nothing ready\nagent-7: nothing ready\nagent-8: nothing ready\n"
   }
  ],
  "blocked": [
   {
    "as": "codex-api",
    "command": "feedme card claim --next",
-   "output": "HOM-4 Add the invoices table\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nclaimed by: codex-api, until 2026-12-22T23:20:21Z\nblocks: HOM-5\n"
+   "output": "HOM-4 Add the invoices table\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nclaimed by: codex-api, until 2026-12-23T10:30:23Z\nblocks: HOM-5\n"
   },
   {
    "as": "claude-web",
    "command": "feedme card claim HOM-5",
-   "output": "error: HOM-5 is blocked by HOM-4\n"
+   "output": "error: HOM-5 is blocked by HOM-4\nnext: `feedme card claim --next` takes one that is ready; `feedme card list --ready` shows them\n"
   }
  ],
  "changed": [
   {
    "as": "claude-web",
    "command": "feedme card edit HOM-4 --title 'Add invoices and receipts'",
-   "output": "error: HOM-4 is claimed by codex-api until 2026-12-22T23:20:21.251Z, and only the holder changes its title: comment on it, or have an admin release it\n"
+   "output": "error: HOM-4 is claimed by codex-api until 2026-12-23T10:30:23.157Z, and only the holder changes its title: comment on it, or have an admin release it\n"
   }
  ],
  "unblocked": [
@@ -118,63 +118,63 @@
   {
    "as": "claude-web",
    "command": "feedme card claim --next",
-   "output": "HOM-5 List invoices in the API\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nclaimed by: claude-web, until 2026-12-22T23:20:21Z\nblocked by: HOM-4 (done)\n"
+   "output": "HOM-5 List invoices in the API\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nclaimed by: claude-web, until 2026-12-23T10:30:23Z\nblocked by: HOM-4 (done)\n"
   }
  ],
  "expired": [
   {
    "as": "codex-api",
    "command": "feedme card claim HOM-6 --lease 1m",
-   "output": "HOM-6 Fix the flaky upload test\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nclaimed by: codex-api, until 2026-12-22T23:06:21Z\n"
+   "output": "HOM-6 Fix the flaky upload test\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nclaimed by: codex-api, until 2026-12-23T10:16:23Z\n"
   },
   {
    "as": "claude-web",
    "command": "feedme card claim HOM-6",
-   "output": "HOM-6 Fix the flaky upload test\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nclaimed by: claude-web, until 2026-12-22T23:21:23Z\n"
+   "output": "HOM-6 Fix the flaky upload test\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nclaimed by: claude-web, until 2026-12-23T10:31:24Z\n"
   },
   {
    "as": "codex-api",
    "command": "feedme card heartbeat HOM-6",
-   "output": "error: HOM-6 is claimed by claude-web until 2026-12-22T23:21:23.946Z\n"
+   "output": "error: HOM-6 is claimed by claude-web until 2026-12-23T10:31:24.329Z\nnext: `feedme card claim --next` takes one that is ready; `feedme card list --ready` shows them\n"
   },
   {
    "as": "claude-web",
    "command": "feedme activity --card HOM-6",
-   "output": "51 2026-12-22T23:06:23Z claude-web claimed card HOM-6 \"Fix the flaky upload test\"\n47 2026-12-22T23:06:22Z codex-api claim_expired card HOM-6 \"Fix the flaky upload test\"\n43 2026-12-22T23:05:21Z codex-api claimed card HOM-6 \"Fix the flaky upload test\": To do -> In progress\n42 2026-12-22T23:05:21Z codex-api created card HOM-6 \"Fix the flaky upload test\"\n"
+   "output": "62 2026-12-23T10:16:24Z claude-web claimed card HOM-6 \"Fix the flaky upload test\"\n58 2026-12-23T10:16:24Z codex-api claim_expired card HOM-6 \"Fix the flaky upload test\"\n54 2026-12-23T10:15:23Z codex-api claimed card HOM-6 \"Fix the flaky upload test\": To do -> In progress\n53 2026-12-23T10:15:23Z codex-api created card HOM-6 \"Fix the flaky upload test\"\n"
   }
  ],
  "handoff": [
   {
    "as": "claude-web",
    "command": "feedme card claim HOM-7 --lease 1m",
-   "output": "HOM-7 Export invoices as CSV\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nclaimed by: claude-web, until 2026-12-22T23:06:21Z\n"
+   "output": "HOM-7 Export invoices as CSV\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nclaimed by: claude-web, until 2026-12-23T10:16:23Z\n"
   },
   {
    "as": "claude-web",
    "command": "feedme card comment HOM-7 --body 'Header done, in export.py on branch invoices. Next: one line per invoice. Cancelled ones stay out: accounting counts them twice. No test covers that.'",
-   "output": "commented on HOM-7 (01a2a000-91c3-77b2-b0fc-fe5219d26099)\n"
+   "output": "commented on HOM-7 (01a2a265-ff88-7777-a87f-8be3ecc5f578)\n"
   },
   {
    "as": "codex-api",
    "command": "feedme card claim HOM-7",
-   "output": "HOM-7 Export invoices as CSV\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nclaimed by: codex-api, until 2026-12-22T23:21:23Z\ncomments: 1\n"
+   "output": "HOM-7 Export invoices as CSV\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nclaimed by: codex-api, until 2026-12-23T10:31:24Z\ncomments: 1\n"
   },
   {
    "as": "codex-api",
    "command": "feedme card comments HOM-7",
-   "output": "claude-web 2026-12-22T23:05:21Z (01a2a000-91c3-77b2-b0fc-fe5219d26099)\nHeader done, in export.py on branch invoices. Next: one line per invoice. Cancelled ones stay out: accounting counts them twice. No test covers that.\n\n"
+   "output": "claude-web 2026-12-23T10:15:23Z (01a2a265-ff88-7777-a87f-8be3ecc5f578)\nHeader done, in export.py on branch invoices. Next: one line per invoice. Cancelled ones stay out: accounting counts them twice. No test covers that.\n\n"
   },
   {
    "as": "claude-web",
    "command": "feedme card heartbeat HOM-7",
-   "output": "error: HOM-7 is claimed by codex-api until 2026-12-22T23:21:23.816Z\n"
+   "output": "error: HOM-7 is claimed by codex-api until 2026-12-23T10:31:24.285Z\nnext: `feedme card claim --next` takes one that is ready; `feedme card list --ready` shows them\n"
   }
  ],
  "work": [
   {
    "as": "codex-api",
    "command": "feedme card work --next --done -- npm test",
-   "output": "claimed HOM-6 until 2026-12-22T23:21:24Z: Fix the flaky upload test\n1 test failed\nreleased HOM-6\n"
+   "output": "claimed HOM-6 until 2026-12-23T10:31:24Z: Fix the flaky upload test\n1 test failed\nreleased HOM-6\n"
   },
   {
    "as": "codex-api",
@@ -198,17 +198,17 @@
   {
    "as": "codex-api",
    "command": "feedme card claim --next --label review",
-   "output": "error: no card is ready to claim\n"
+   "output": "error: no card is ready to claim\nnext: add --wait to wait for one; `feedme card list` shows what the others wait for\n"
   },
   {
    "as": "claude-web",
    "command": "feedme card claim --next --label build",
-   "output": "HOM-8 Limit login attempts\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nlabels: build\nclaimed by: claude-web, until 2026-12-22T23:21:24Z\nblocks: HOM-9\n\nDone when the sixth attempt in a minute gets a 429, with a test.\nLeave alone: the password reset.\nAsk in a comment before adding a dependency.\n"
+   "output": "HOM-8 Limit login attempts\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nlabels: build\nclaimed by: claude-web, until 2026-12-23T10:31:24Z\nblocks: HOM-9\n\nDone when the sixth attempt in a minute gets a 429, with a test.\nLeave alone: the password reset.\nAsk in a comment before adding a dependency.\n"
   },
   {
    "as": "claude-web",
    "command": "feedme card comment HOM-8 --body 'On branch login-limit. The count is kept per address, not per account.'",
-   "output": "commented on HOM-8 (01a2a001-87ba-75fb-9c6b-43104674e62e)\n"
+   "output": "commented on HOM-8 (01a2a266-ee7c-7649-8bf4-c5ff7c98b771)\n"
   },
   {
    "as": "claude-web",
@@ -218,7 +218,7 @@
   {
    "as": "codex-api",
    "command": "feedme card claim --next --label review",
-   "output": "HOM-9 Review: limit login attempts\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nlabels: review\nclaimed by: codex-api, until 2026-12-22T23:21:24Z\nblocked by: HOM-8 (done)\n\nRun the tests, read the diff against the card, and comment what is wrong.\n"
+   "output": "HOM-9 Review: limit login attempts\ncolumn: In progress (doing) of Board\nversion: 2\nready: true\nlabels: review\nclaimed by: codex-api, until 2026-12-23T10:31:24Z\nblocked by: HOM-8 (done)\n\nRun the tests, read the diff against the card, and comment what is wrong.\n"
   }
  ],
  "reach": [

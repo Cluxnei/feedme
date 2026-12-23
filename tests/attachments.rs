@@ -2,10 +2,12 @@
 
 mod common;
 
-use std::io::Cursor;
+use std::io::{BufRead, BufReader, Cursor, Read, Write};
+use std::net::{TcpListener, TcpStream};
 #[cfg(unix)]
 use std::process::Command;
-use std::time::{Duration, SystemTime};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode, header};
@@ -328,6 +330,15 @@ fn what_nothing_refers_to_is_deleted_only_after_as_long() {
     assert_eq!(w.count("SELECT count(*) FROM unattached_files"), 0);
 }
 
+/// What was stored and then refused is deleted soon, with no cleaning, and by nobody who waits for an answer.
+fn taken_back(w: &World) {
+    let until = Instant::now() + Duration::from_secs(10);
+    while w.count("SELECT count(*) FROM unattached_files") > 0 {
+        assert!(Instant::now() < until, "it is still there");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 #[test]
 fn what_is_refused_leaves_nothing_in_the_store() {
     let w = World::new();
@@ -339,7 +350,7 @@ fn what_is_refused_leaves_nothing_in_the_store() {
     let upload = |bytes: &[u8]| Upload::new("a.png", bytes.to_vec()).unwrap();
     let (good, bad) = (upload(&png()), upload(b"text"));
     let comment = |body: &str, images: &[Upload]| {
-        code(comments::create_with_images(
+        code(comments::create_from_form(
             app,
             &w.ana,
             "casa",
@@ -357,10 +368,12 @@ fn what_is_refused_leaves_nothing_in_the_store() {
         code(attach(app, &w.rui, &owner, "a.png", &png())),
         "forbidden"
     );
+    taken_back(&w);
     assert!(objects(app, "casa").is_empty());
     assert_eq!(w.count("SELECT count(*) FROM unattached_files"), 0);
     // The same image twice in a comment is one file.
     assert_eq!(comment("a", &[upload(&png()), upload(&png())]), "ok");
+    taken_back(&w);
     assert_eq!(objects(app, "casa").len(), 1);
     assert_eq!(w.count("SELECT count(*) FROM unattached_files"), 0);
 }
@@ -395,15 +408,150 @@ fn an_upload_is_known_before_its_bytes_are_stored() {
 
 /// A service that nobody listens at.
 fn down() -> StorageConfig {
+    service("http://127.0.0.1:9".into(), S3::SILENCE)
+}
+
+fn service(endpoint: String, silence: Duration) -> StorageConfig {
     StorageConfig::S3(S3 {
-        endpoint: "http://127.0.0.1:9".into(),
+        endpoint,
         region: "auto".into(),
         bucket: "files".into(),
         prefix: String::new(),
         path_style: true,
         access_key: "id".into(),
         secret_key: "secret".into(),
+        silence,
     })
+}
+
+/// A service that takes every connection, and leaves it to `answer` with the request's head already read. Its address.
+fn listening(answer: impl Fn(&str, &mut BufReader<TcpStream>) + Clone + Send + 'static) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let answer = answer.clone();
+            std::thread::spawn(move || {
+                let mut stream = BufReader::new(stream.unwrap());
+                let mut head = String::new();
+                while !head.ends_with("\r\n\r\n") {
+                    if stream.read_line(&mut head).unwrap_or(0) == 0 {
+                        return;
+                    }
+                }
+                answer(&head, &mut stream);
+            });
+        }
+    });
+    format!("http://{address}")
+}
+
+/// As a service whose container is paused does: it is there, and never says a word.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_store_that_hangs_fails_once_and_soon() {
+    const SILENCE: Duration = Duration::from_secs(2);
+    let w = World::new();
+    let owner = card(&w, "casa");
+    let photo = picture(900, 600, ImageFormat::Png);
+    let file = attach(&w.app, &w.ana, &owner, "a.png", &photo)
+        .unwrap()
+        .file;
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let seen = asked.clone();
+    let endpoint = listening(move |head, _| {
+        let (method, _) = head.split_once(' ').unwrap();
+        seen.lock()
+            .unwrap()
+            .push((method.to_owned(), Instant::now()));
+        std::thread::sleep(Duration::from_secs(60));
+    });
+    let app = App::open(Config {
+        storage: service(endpoint, SILENCE),
+        ..common::config(&w.dir)
+    })
+    .unwrap();
+    let http = Http::new(&w, &app);
+    let ana = session(&w, "ana");
+    let start = Instant::now();
+    let get = async |path: String| {
+        let status = http.send("GET", &path, &[], Body::empty()).await.status();
+        (status, start.elapsed())
+    };
+    let photo = picture(900, 601, ImageFormat::Png);
+    let answers = tokio::join!(
+        async { (http.attach("b.png", &photo).await.0, start.elapsed()) },
+        get(format!("/attachments/{}/content", file.id)),
+        async {
+            let thumbnail = format!("/w/casa/files/{}/thumbnail", file.id);
+            let request = Request::get(thumbnail).header("cookie", &ana);
+            let request = request.body(Body::empty()).unwrap();
+            let answer = tower::ServiceExt::oneshot(http.router.clone(), request)
+                .await
+                .unwrap();
+            (answer.status(), start.elapsed())
+        },
+        async {
+            tokio::time::sleep(SILENCE / 4).await;
+            get("/cards/CAS-1".into()).await
+        },
+    );
+    let mut asked = asked.lock().unwrap().clone();
+    asked.sort();
+    let methods: Vec<&str> = asked.iter().map(|(method, _)| method.as_str()).collect();
+    assert_eq!(methods, ["GET", "GET", "PUT"]);
+    // One silence, and not another one to take back what was never stored. It counts from when the store was asked: what
+    // the server does before that, such as reading a picture, takes seconds on a slow machine.
+    let (get, put) = (asked[0].1, asked[2].1);
+    for ((status, after), asked) in [(answers.0, put), (answers.1, get), (answers.2, get)] {
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert!(after >= SILENCE, "{after:?}");
+        let waited = (start + after).duration_since(asked);
+        assert!(waited < SILENCE * 2, "{waited:?}");
+        // Everything else answers meanwhile.
+        assert!(answers.3.1 < after, "{:?}, {after:?}", answers.3.1);
+    }
+    assert_eq!(answers.3.0, StatusCode::OK);
+    // It goes with the next cleaning, once the store is back.
+    assert_eq!(w.count("SELECT count(*) FROM unattached_files"), 1);
+    assert_eq!(cleaning::delete_due(&w.app, false).unwrap(), 1);
+}
+
+#[test]
+fn a_large_file_on_a_slow_line_is_given_its_time() {
+    const SILENCE: Duration = Duration::from_secs(1);
+    const MB: usize = 1024 * 1024;
+    // More than the system keeps on its way: the rest can only leave as it is read.
+    const SIZE: usize = 32 * MB;
+    let pause = || std::thread::sleep(Duration::from_millis(60));
+    let endpoint = listening(move |head, stream| {
+        if head.starts_with("PUT") {
+            let mut piece = vec![0; MB];
+            for _ in 0..SIZE / MB {
+                stream.read_exact(&mut piece).unwrap();
+                pause();
+            }
+            let answer = b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n";
+            return stream.get_mut().write_all(answer).unwrap();
+        }
+        let answer = "HTTP/1.1 200 OK\r\ncontent-length: 30\r\n\r\n";
+        stream.get_mut().write_all(answer.as_bytes()).unwrap();
+        for _ in 0..30 {
+            stream.get_mut().write_all(b"x").unwrap();
+            pause();
+        }
+    });
+    let w = World::new();
+    let app = App::open(Config {
+        storage: service(endpoint, SILENCE),
+        ..common::config(&w.dir)
+    })
+    .unwrap();
+    let start = Instant::now();
+    app.store().put("a/b", &vec![7; SIZE]).unwrap();
+    assert!(start.elapsed() > SILENCE, "it was not slow");
+    let start = Instant::now();
+    assert_eq!(app.store().get("a/b", None).unwrap(), [b'x'; 30]);
+    assert!(start.elapsed() > SILENCE, "it was not slow");
 }
 
 #[tokio::test]
@@ -436,7 +584,7 @@ async fn without_the_store_only_the_files_stop() {
     };
     comments::create(&app, &w.ana, "casa", key, "oi".into()).unwrap();
     let images = [Upload::new("c.png", png()).unwrap()];
-    let refused = comments::create_with_images(&app, &w.ana, "casa", key, "oi".into(), &images);
+    let refused = comments::create_from_form(&app, &w.ana, "casa", key, "oi".into(), &images);
     assert_eq!(code(refused), "storage_unavailable");
     assert_eq!(w.count("SELECT count(*) FROM card_comments"), 1);
 
@@ -556,7 +704,7 @@ fn a_comment_with_images_is_found_as_its_card() {
     comments::create(&w.app, &w.ana, "casa", &key, "an ibis".into()).unwrap();
     let images = [Upload::new("heron.png", png()).unwrap()];
     let made =
-        comments::create_with_images(&w.app, &w.ana, "casa", &key, "look".into(), &images).unwrap();
+        comments::create_from_form(&w.app, &w.ana, "casa", &key, "look".into(), &images).unwrap();
     let find = |words: &str| {
         let kind = Some("card");
         let found = search::search(&w.app, &w.rui, "casa", words, kind, &PageRequest::default());
@@ -646,6 +794,7 @@ fn uploads_at_once_never_pass_the_limit_of_the_workspace() {
         (5, 7),
         "{results:?}"
     );
+    taken_back(&w); // Those that were stored before the room was found taken.
     let error = attach(&app, &w.ana, &owners[0], "x", &vec![9; 700 * 1024])
         .err()
         .unwrap();
@@ -753,15 +902,15 @@ async fn hostile_files_come_back_harmless() {
     let mut polyglot = png();
     polyglot.extend(page);
     for (name, sent, kind, shown) in [
-        ("a.png", &page[..], "text/plain", false),
+        ("a.html", &page[..], "text/html", false),
         (
             "a.svg",
             b"<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'/>",
-            "text/plain",
+            "image/svg+xml",
             false,
         ),
-        ("a.html", b"%PDF-1.7 <script>", "application/pdf", false),
-        ("a.html", &polyglot, "image/png", true),
+        ("a.pdf", b"%PDF-1.7 <script>", "application/pdf", false),
+        ("a.png", &polyglot, "image/png", true),
     ] {
         let (status, file) = http.attach(name, sent).await;
         assert_eq!(status, StatusCode::CREATED);
@@ -1238,6 +1387,137 @@ async fn people_comment_with_images() {
     assert_eq!(w.count("SELECT count(*) FROM card_comments"), 2);
 }
 
+/// Two clicks on a slow network, or a form that is sent again without a script to stop it.
+#[tokio::test]
+async fn a_comment_sent_twice_is_posted_once() {
+    let w = World::new();
+    card(&w, "casa");
+    let commented = || w.count("SELECT count(*) FROM events WHERE verb = 'commented'");
+    let ana = session(&w, "ana");
+    let (token, author) = comment_fields(&w, &ana).await;
+    let sent = written(&token, &author, "Olha");
+    let to = async |parts: &[Vec<u8>]| {
+        let posted = comment(&w, &ana, parts).await;
+        assert_eq!(posted.status(), StatusCode::SEE_OTHER);
+        posted.headers()["location"].to_str().unwrap().to_owned()
+    };
+    let first = to(&sent).await;
+    assert_eq!(to(&sent).await, first);
+    assert_eq!(commented(), 1);
+    assert_eq!(w.count("SELECT count(*) FROM attachments"), 1);
+    // The second one's goes with the next cleaning.
+    taken_back(&w);
+    assert_eq!(objects(&w.app, "casa").len(), 1);
+
+    // Another text, or another image, is another comment.
+    assert_ne!(to(&sent[..3]).await, first);
+    let image = part("images", Some("b.png"), &picture(9, 9, ImageFormat::Png));
+    assert_ne!(to(&[&sent[..3], &[image]].concat()).await, first);
+    assert_eq!(commented(), 3);
+    // So is the same one from somebody else, on another card, or later.
+    members::set(&w.app, &w.root, "casa", "rui", Role::Member).unwrap();
+    let rui = session(&w, "rui");
+    let (theirs, them) = comment_fields(&w, &rui).await;
+    comment(&w, &rui, &written(&theirs, &them, "Olha")).await;
+    assert_eq!(commented(), 4);
+    let new = cards::NewCard {
+        title: "Another".into(),
+        ..Default::default()
+    };
+    cards::create(&w.app, &w.ana, "casa", new).unwrap();
+    let form = [("csrf", &*token), ("author", &author), ("body", "Olha")];
+    urlencoded(&w, "/w/casa/cards/CAS-2", &ana, &form).await;
+    assert_eq!(commented(), 5);
+    w.raw()
+        .execute(
+            "UPDATE card_comments SET created_at = created_at - 60000",
+            [],
+        )
+        .unwrap();
+    assert_ne!(to(&sent).await, first);
+    assert_eq!(commented(), 6);
+
+    // One that was corrected meanwhile is not what was sent.
+    let was = to(&[&sent[..2], &[part("body", None, b"Before")]].concat()).await;
+    let id = was.split_once("#comment-").unwrap().1;
+    comments::edit(&w.app, &w.ana, "casa", "CAS-1", id, "After".into()).unwrap();
+    comments::edit(&w.app, &w.ana, "casa", "CAS-1", id, "Before".into()).unwrap();
+    assert_ne!(
+        to(&[&sent[..2], &[part("body", None, b"Before")]].concat()).await,
+        was
+    );
+    assert_eq!(commented(), 8);
+
+    // An agent that says the same twice means it.
+    let bot = w.agent("casa", "bot", Role::Member);
+    for _ in 0..2 {
+        let body = json!({ "body": "Still going" });
+        let path = "/workspaces/casa/cards/CAS-1/comments";
+        let (status, _) = w.api(&bot.token, "POST", path, Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+    assert_eq!(commented(), 10);
+}
+
+#[tokio::test]
+async fn an_image_that_a_comment_cannot_have_says_why() {
+    let w = World::new();
+    card(&w, "casa");
+    let ana = session(&w, "ana");
+    let (token, author) = comment_fields(&w, &ana).await;
+    let start = &written(&token, &author, "Keep this")[..3];
+    let mut huge = png();
+    huge[16..24].copy_from_slice(&[0, 1, 0, 0, 0, 1, 0, 0]);
+    let image = part("images", Some("a.png"), &png());
+    let large = vec![1; 10 * MB as usize + 1];
+    for (images, status, reason) in [
+        (
+            vec![part("images", Some("a.png"), &huge)],
+            422,
+            "50\u{a0}megapixels",
+        ),
+        (vec![part("images", Some("a.png"), b"")], 422, "is empty"),
+        // Whatever comes with it.
+        (
+            vec![image.clone(), part("images", Some("b.png"), b"")],
+            422,
+            "is empty",
+        ),
+        (vec![image; 11], 422, "up to 10 images"),
+        (
+            vec![part("images", Some("a.png"), &large)],
+            413,
+            "can have up to 10\u{a0}MB",
+        ),
+        (
+            vec![part("images", Some("a.txt"), b"text")],
+            422,
+            "Only PNG, JPEG, WebP and GIF",
+        ),
+    ] {
+        let refused = comment(&w, &ana, &[start, &images].concat()).await;
+        assert_eq!(refused.status(), status, "{reason}");
+        let page = text(refused).await;
+        let (_, form) = page.split_once("class=\"comment-form\"").expect(reason);
+        assert!(form.contains(">\nKeep this</textarea>"), "{form}");
+        let (_, alert) = form.split_once("role=\"alert\"").expect(reason);
+        let (alert, _) = alert.split_once("</form>").unwrap();
+        assert!(alert.contains(reason), "{reason}: {alert}");
+        assert!(
+            form.contains("hoose the images again") || form.contains(LOST),
+            "{form}"
+        );
+    }
+    assert_eq!(w.count("SELECT count(*) FROM card_comments"), 0);
+    nothing_was_kept(&w);
+    // None chosen is no image.
+    let none = [start, &[part("images", Some(""), b"")]].concat();
+    assert_eq!(
+        comment(&w, &ana, &none).await.status(),
+        StatusCode::SEE_OTHER
+    );
+}
+
 #[tokio::test]
 async fn a_file_is_only_for_who_is_in_the_workspace() {
     let w = World::new();
@@ -1559,4 +1839,63 @@ async fn correcting_a_comment_keeps_its_images() {
     assert!(comment.contains("After") && comment.contains("<img src=\"/w/casa/files/"));
     assert_eq!(w.count("SELECT count(*) FROM attachments"), 1);
     assert_eq!(objects(&w.app, "casa").len(), 1);
+}
+
+#[test]
+fn files_attached_in_a_row_are_one_line_of_the_activity() {
+    let w = World::new();
+    let app = &w.app;
+    let (card, page) = (card(&w, "casa"), page(&w, "casa"));
+    let give = |actor: &Actor, owner: &Owner, n: usize| {
+        attach(
+            app,
+            actor,
+            owner,
+            &format!("{n}.txt"),
+            format!("{n}").as_bytes(),
+        )
+        .unwrap();
+    };
+    let lines = |limit: usize, cursor: Option<String>| {
+        let request = PageRequest {
+            limit: Some(limit),
+            cursor,
+        };
+        events::list_joined(app, &w.rui, "casa", &Filter::default(), &request).unwrap()
+    };
+    let counts = |page: &feedme::page::Page<events::Event>| {
+        let count = |event: &events::Event| event.payload["count"].as_u64();
+        page.items.iter().map(count).collect::<Vec<_>>()
+    };
+    let before = lines(100, None).items.len();
+    (0..98).for_each(|n| give(&w.ana, &card, n));
+    let oldest = lines(1, None).items[0].id;
+    give(&w.ana, &card, 98);
+    // One line however many, more than a page of events has by default. It is the same one as it grows.
+    let first = lines(1, None);
+    assert_eq!(
+        (counts(&first), first.items[0].id),
+        (vec![Some(99)], oldest)
+    );
+    assert_eq!(
+        first.items[0].payload["files"],
+        json!(["98.txt", "97.txt", "96.txt"])
+    );
+    assert!(first.items[0].payload["file"].is_null());
+    // The next page begins after all of them.
+    let rest = lines(100, first.next_cursor);
+    assert_eq!((rest.items.len(), rest.next_cursor), (before, None));
+
+    // Someone else's, those of another thing and those of another time are lines of their own.
+    give(&w.root, &card, 200);
+    give(&w.root, &page, 201);
+    give(&w.root, &page, 202);
+    assert_eq!(counts(&lines(3, None)), [Some(2), None, Some(99)]);
+    let raw = w.raw();
+    raw.execute_batch(
+        "DROP TRIGGER events_no_update;
+         UPDATE events SET created_at = created_at - 7200000 WHERE id < (SELECT max(id) FROM events)",
+    )
+    .unwrap();
+    assert_eq!(counts(&lines(4, None)), [None, None, None, Some(99)]);
 }

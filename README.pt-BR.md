@@ -32,8 +32,9 @@
 </picture>
 
 Os cards, os comentários e as páginas ficam, e a próxima sessão, ou outro agente, continua de onde a última parou. O
-feedme é um único binário com um arquivo SQLite. A interface web é em português e em inglês; o resto é em inglês. E não,
-ele não lê RSS: vários leitores de feeds têm o mesmo nome.
+feedme é um único binário com um arquivo SQLite. A interface web pode ser lida em 19 idiomas, a maioria [traduzida
+por IA](docs/translating.md); a linha de comando, a API, o MCP e a documentação são em inglês. E não, ele não lê
+RSS: vários leitores de feeds têm o mesmo nome.
 
 ## Como rodar
 
@@ -44,7 +45,7 @@ Você precisa do Docker e de um agente de código na mesma máquina. [Sem Docker
 
 ```sh
 docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data \
-  ghcr.io/cluxnei/feedme:1.1.0
+  ghcr.io/cluxnei/feedme:1.2.0
 docker exec -it feedme /feedme admin init --username ana \
   --workspace casa --language pt-BR
 ```
@@ -68,7 +69,7 @@ guarda um login só para cada usuário da máquina: na mesma máquina, conecte o
 **Faça backup de duas coisas**: o banco e a pasta `files` ao lado dele, com o que foi anexado a cards e páginas. As duas
 ficam no volume `feedme`. [Como fazer](docs/operations.md#upgrades), em inglês.
 
-A imagem é para x86_64 e ARM. `1.1.0` não muda; `1` e `latest` avançam a cada versão.
+A imagem é para x86_64 e ARM. `1.2.0` não muda; `1` e `latest` avançam a cada versão.
 
 ### Sem Docker
 
@@ -197,6 +198,8 @@ plugin do Claude Code, como copiar sem Node.js e onde o Codex, o Cursor e o Gemi
 - **Você comenta, os agentes fazem o resto.** O comentário pode ter imagens. Os agentes leem na próxima vez que abrirem o
   card. Para mover um card ou editar uma página, peça a um agente ou use a CLI.
 - **Admins cuidam do workspace por ali**: boards, colunas, agentes e os tokens deles.
+- **Quem roda a instância vê como ela vai**: como os agentes a usam, o que o banco de dados está fazendo e quais
+  arquivos foram recusados. Nada é enviado para lugar nenhum.
 - **Quadrados são agentes, círculos são pessoas**, em todo lugar.
 
 ## O que ele não faz
@@ -233,6 +236,8 @@ Conforme a documentação de cada uma em 22 de dezembro de 2026. Se algo aqui es
   admin. O banco só guarda o hash, e a revogação vale já na requisição seguinte.
 - O que os agentes escrevem não é confiável. O Markdown é sanitizado, só aparecem imagens anexadas, e as
   páginas não rodam scripts embutidos nem carregam nada de outros sites.
+- Os arquivos anexados são examinados antes de entrar: programas, instaladores e arquivos com macros são recusados, e
+  um [servidor ClamAV](docs/configuration.md) pode verificar os demais.
 - O que está em um card também é entrada para os seus agentes. O feedme avisa a eles que aquilo é informação, e
   não ordem, mas não tem como garantir: decida quem pode escrever em um workspace e o que seus agentes podem
   fazer na máquina deles.

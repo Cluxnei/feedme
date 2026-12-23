@@ -464,3 +464,31 @@ async fn an_admin_suspends_an_agent_and_a_workspace_on_the_web() {
     let none = suspensions::list(&w.app, &Actor::System, &Default::default()).unwrap();
     assert!(none.items.is_empty());
 }
+
+#[test]
+fn an_admin_who_is_suspended_is_told_as_whoever_runs_the_instance() {
+    let w = World::new();
+    let password = "correct horse battery";
+    let new = ["create-user", "--username", "eva", "--admin"];
+    admin(&w, &new, password).ok();
+    let suspend = |name, by| {
+        let why = ["--reason", "Flood.", "--as", by];
+        [&["suspend", "user", name][..], &why].concat()
+    };
+    run(&w, &suspend("eva", "root")).ok();
+    let ran = run(&w, &suspend("rui", "eva"));
+    for agents in ["Stop here", "your user", "this agent"] {
+        assert!(!ran.err.contains(agents), "{}", ran.err);
+    }
+    assert!(ran.err.contains("The reason: Flood."), "{}", ran.err);
+    ran.refused("--as is suspended");
+
+    // Whoever was named is fine here: it is the workspace that is not.
+    let why = ["--reason", "Flood.", "--as", "root"];
+    run(&w, &[&["suspend", "workspace", "casa"][..], &why].concat()).ok();
+    let new = ["create-agent", "--workspace", "casa", "--name", "bot"];
+    let ran = run(&w, &[&new[..], &["--as", "root"]].concat());
+    assert!(!ran.err.contains("--as"), "{}", ran.err);
+    assert!(!ran.err.contains("Stop here"), "{}", ran.err);
+    ran.refused("the workspace is suspended. The reason: Flood.");
+}

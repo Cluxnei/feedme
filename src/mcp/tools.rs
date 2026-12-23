@@ -17,13 +17,14 @@ use serde_json::Value;
 use super::upload::{self, Address};
 use super::{schema, text};
 use crate::page::{Page, PageRequest};
-use crate::service::attachments::{self, Owner, content};
+use crate::service::attachments::{self, Owner, Withheld, content, kinds};
 use crate::service::auth::Credential;
 use crate::service::board::boards::{ColumnPatch, NewColumn, Refusal};
 use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
 use crate::service::board::claims::{self, ClaimRequest};
-use crate::service::board::{Kind, Place, Priority, boards, comments, pages};
+use crate::service::board::{Kind, Place, Priority, boards, comments, mentions, pages};
 use crate::service::reports::{self, NewReport, What};
+use crate::service::wiki::text::slugify;
 use crate::service::wiki::{
     self, Content, Edit, Move, NewPage, NewSection, Replace, Restore, View,
 };
@@ -241,6 +242,11 @@ pub fn advise(tool: &str, error: &Error) -> String {
             );
         }
         Error::NotFound("attachment") => "get_card and read_page list the files with their ids",
+        // Each says by itself what to do.
+        Error::File(_) => return error.to_string(),
+        Error::Withheld(Withheld::Waiting) => "try again in a few minutes",
+        Error::Withheld(Withheld::Infected) => "attach_file with `remove` takes it away",
+        Error::ScannerDown(_) => "go on without the file, and tell your user",
         Error::NotFound("comment") if tool == "comment_on_card" => {
             "copy words from one of your own, from get_card: nobody else's can be replaced"
         }
@@ -274,10 +280,46 @@ pub fn advise(tool: &str, error: &Error) -> String {
         Error::NotFound("blocker") => "get_card lists the blockers it has",
         Error::NotFound("link") => "get_card lists the pages it has",
         Error::Invalid { field: "card", .. } => "search or list_cards finds its key",
-        Error::Conflict(message)
-            if tool == "update_card" && message.starts_with("this page is archived") =>
-        {
+        Error::Invalid {
+            field: "assignee", ..
+        } => "overview people=true lists who is here",
+        Error::Invalid {
+            field: "parent",
+            message,
+        } => match message.as_str() {
+            "no such page" => "search or list_pages finds its slug",
+            "that page is archived" => "organize_page archived=false brings it back",
+            "that page is loose, outside the tree" => {
+                "organize_page loose=false puts it in the tree"
+            }
+            _ => "choose another parent; list_pages shows the tree",
+        },
+        Error::Invalid { field: "place", .. } if tool.ends_with("_card") => {
+            "list_cards with `column` shows the cards there"
+        }
+        Error::BadRequest(message) if message == "invalid cursor" => {
+            "leave `cursor` out to start again"
+        }
+        Error::Conflict(message) if message.starts_with("this page is archived") => {
             "organize_page archived=false brings it back"
+        }
+        Error::Conflict(message) if message.starts_with("this slug is") => {
+            "choose another, or read_page it: that page may be the one you want"
+        }
+        Error::Conflict(message) if message.starts_with("a cycle: ") => {
+            // The blocker is the one that waits.
+            let waits = message["a cycle: ".len()..].split(' ').next();
+            return format!(
+                "{error}. Next: get_card {} lists what it waits for; remove_blocker there first, if \
+                 this is the right order",
+                waits.unwrap_or_default()
+            );
+        }
+        Error::Conflict(message) if tool == "update_claim" && message.ends_with(" is done") => {
+            "nothing, unless there is more to do: update_card with `column` opens it again"
+        }
+        Error::Conflict(message) if tool == "update_claim" && message.ends_with(" is archived") => {
+            "nothing, unless there is more to do: update_card archived=false brings it back"
         }
         Error::Invalid {
             field: "lease_seconds",
@@ -400,41 +442,27 @@ fn overview(call: &Call, args: Overview) -> Result<String> {
     let available = cards::count_available(app, actor, ws)?;
     writeln!(out, "ready to claim: {available}").unwrap();
     out.push_str("you hold:");
-    let (mut held, mut cursor) = (0, None);
-    loop {
-        let filter = CardFilter {
-            claimed: Some(true),
-            ..CardFilter::default()
-        };
-        let claimed = cards::list(app, actor, ws, &filter, &request(None, 100, cursor))?;
-        for card in &claimed.items {
-            if let Some(claim) = card.claim.as_ref().filter(|claim| claim.agent.id == me.id) {
-                held += 1;
-                if held <= 20 {
-                    let (key, left) = (&card.key, text::left(claim));
-                    write!(out, "\n  {key}, {left} — {}", card.title).unwrap();
-                }
-            }
-        }
-        cursor = claimed.next_cursor;
-        if cursor.is_none() {
-            break;
+    let held = cards::held(app, actor, ws)?;
+    for card in held.iter().take(20) {
+        if let Some(claim) = &card.claim {
+            let (key, left) = (&card.key, text::left(claim));
+            let title = text::clip(&card.title, 120);
+            write!(out, "\n  {key}, {left} — {title}").unwrap();
         }
     }
-    match held {
+    match held.len() {
         0 => out.push_str(" no card\n"),
         1..=20 => out.push('\n'),
-        _ => writeln!(out, "\n  and {} more: list_cards claimed=true", held - 20).unwrap(),
+        more => writeln!(out, "\n  and {} more: list_cards claimed=true", more - 20).unwrap(),
     }
 
-    let tree = wiki::tree(app, actor, ws)?;
-    let mut lines = Vec::new();
-    text::tree(&tree, 0, &mut lines);
-    write!(out, "wiki: {} pages", lines.len()).unwrap();
-    for page in tree.iter().take(20) {
-        write!(out, "\n  {} — {}", page.slug, page.title).unwrap();
+    let (pages, top) = wiki::top(app, actor, ws, 21)?;
+    write!(out, "wiki: {pages} pages").unwrap();
+    for page in top.iter().take(20) {
+        let title = text::clip(&page.title, 120);
+        write!(out, "\n  {} — {title}", page.slug).unwrap();
     }
-    if tree.len() > 20 {
+    if top.len() > 20 {
         out.push_str("\n  and more: list_pages");
     }
     Ok(out)
@@ -468,14 +496,6 @@ fn search(call: &Call, args: Search) -> Result<String> {
     let fetch = |limit| {
         let page = request(Some(limit), limit, args.cursor.clone());
         let found = search::search(app, actor, ws, &args.query, kind, &page)?;
-        // A page answers to its id as well as to its slug, in links too, so this looks the slugs up.
-        let links: String = found
-            .items
-            .iter()
-            .filter(|hit| hit.kind == "page")
-            .map(|hit| format!("[[{}]] ", hit.id))
-            .collect();
-        let mut slugs = wiki::linked_pages(app, actor, ws, &links)?;
         let items = found.items.into_iter().map(|hit| {
             let place = match hit.kind.as_str() {
                 "attachment" => {
@@ -483,7 +503,7 @@ fn search(call: &Call, args: Search) -> Result<String> {
                     let on = found.card.or(found.page).unwrap_or_default();
                     Some(format!("{} on {on}", hit.id))
                 }
-                _ => slugs.remove(&hit.id).map(|page| page.slug),
+                _ => hit.slug.clone(),
             };
             Ok((hit, place))
         });
@@ -542,7 +562,7 @@ fn activity(call: &Call, args: Activity) -> Result<String> {
     };
     let fetch = |limit| {
         let page = request(Some(limit), limit, args.cursor.clone());
-        events::list(app, actor, ws, &filter, &page)
+        events::list_joined(app, actor, ws, &filter, &page)
     };
     text::list(limit(args.limit, 20), "nothing yet", fetch, || text::event)
 }
@@ -618,7 +638,9 @@ fn get_card(call: &Call, args: GetCard) -> Result<String> {
     let whole = if only_comments {
         text::comments(&comments)
     } else {
-        text::card(&cards::get(app, actor, ws, &args.card)?, &me.id, &comments)
+        let card = cards::get(app, actor, ws, &args.card)?;
+        let mentions = mentions::of_card(app, actor, ws, &card.id, &request(None, 20, None))?;
+        text::card(&card, &me.id, &comments, &mentions)
     };
     let (notice, part) = text::cut(&whole, args.offset.unwrap_or(0));
     Ok(notice + part)
@@ -872,7 +894,8 @@ fn claim_card(call: &Call, args: ClaimCard) -> Result<String> {
         );
     };
     let comments = comments::list(app, actor, ws, &card.id, &request(None, 5, None))?;
-    let whole = text::card(&card, &me.id, &comments);
+    let mentions = mentions::of_card(app, actor, ws, &card.id, &request(None, 20, None))?;
+    let whole = text::card(&card, &me.id, &comments, &mentions);
     let (notice, part) = text::cut(&whole, 0);
     let notice = notice.replace("for the rest, ", "for the rest, get_card ");
     Ok(notice + part)
@@ -1062,16 +1085,28 @@ fn read_page(call: &Call, args: ReadPage) -> Result<String> {
     };
     let read = wiki::get(app, actor, ws, page, view)?;
     let mut head = renamed + &text::page(&read.info);
-    text::page_cards(&mut head, &read.cards);
-    if !read.attachments.is_empty() {
+    text::page_cards(&mut head, "cards", &read.cards);
+    if !matches!(read.content, Content::Body(_)) {
+        // The whole text says so itself.
+        text::page_cards(&mut head, "mentions", &read.mentions);
+    }
+    if !read.attachments.is_empty() && !outline {
         head.push('\n');
-        text::files(&mut head, &read.attachments);
+        text::first_files(&mut head, &read.attachments);
         head.truncate(head.trim_end().len());
     }
     let body = match read.content {
         Content::Body(body) if body.is_empty() => "empty".into(),
         Content::Body(body) => body,
-        Content::Outline(headings) => text::outline(&headings),
+        Content::Outline(headings) => {
+            let mut all = text::outline(&headings);
+            if !read.attachments.is_empty() {
+                all.truncate(all.trim_end().len());
+                all.push('\n');
+                text::files(&mut all, &read.attachments);
+            }
+            all
+        }
         Content::Section(section) => {
             write!(head, "\nsection: {}", section.heading.heading).unwrap();
             section.body
@@ -1101,6 +1136,8 @@ struct CreatePage {
 }
 
 fn create_page(call: &Call, args: CreatePage) -> Result<String> {
+    // A title of nothing but emoji, say.
+    let nameless = args.slug.is_none() && slugify(&args.title).is_empty();
     let new = NewPage {
         title: args.title,
         body: args.body,
@@ -1112,7 +1149,13 @@ fn create_page(call: &Call, args: CreatePage) -> Result<String> {
         card: args.card,
     };
     let page = wiki::create(call.app, call.actor, call.ws, new)?;
-    Ok(text::page(&page))
+    let mut out = text::page(&page);
+    if nameless {
+        out.push_str(
+            "\nnothing in the title can be in an address: give the page one with organize_page slug",
+        );
+    }
+    Ok(out)
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -1401,9 +1444,10 @@ fn view_file(call: &Call, args: ViewFile) -> Result<Answer> {
             });
         }
         head += "\ntoo large to be shown here";
-    } else if found.file.kind == "text/plain" {
+    } else if kinds::is_text(&found.file.kind) {
         let bytes = attachments::content(app, actor, ws, id, None)?;
-        return Ok(with_text(&head, &String::from_utf8_lossy(&bytes), args.offset).into());
+        let text = kinds::decode(&bytes).unwrap_or_else(|| String::from_utf8_lossy(&bytes));
+        return Ok(with_text(&head, &text, args.offset).into());
     }
     write!(
         head,

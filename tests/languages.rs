@@ -7,7 +7,9 @@ use std::collections::BTreeSet;
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode, header};
 use common::{PASSWORD, World, text};
-use feedme::service::attachments::{self, Owner, Upload};
+use feedme::operation::{Operation, Surface};
+use feedme::service::attachments::rules::Concern;
+use feedme::service::attachments::{self, Owner, Upload, records};
 use feedme::service::audit::Via;
 use feedme::service::board::boards;
 use feedme::service::board::cards::{self, CardPatch, NewCard};
@@ -64,7 +66,8 @@ async fn a_choice_wins_over_the_browser_which_wins_over_english() {
     let w = World::new();
     for (cookie, accepted, expected) in [
         (None, None, "en"),
-        (None, Some("fr"), "en"),
+        (None, Some("xx"), "en"),
+        (None, Some("xx, PT-pt;q=0.2"), "pt-BR"),
         (None, Some("pt-BR,en;q=0.5"), "pt-BR"),
         (Some("en"), Some("pt-BR"), "en"),
         (Some("pt-BR"), Some("en"), "pt-BR"),
@@ -109,7 +112,7 @@ async fn the_switcher_works_before_and_after_login() {
     let page = text(login).await;
     // It leads back to where the login was going.
     assert!(page.contains("name=\"next\" value=\"/login?next=%2Fw%2Fcasa%2Fwiki\""));
-    assert!(page.contains("value=\"pt-BR\" lang=\"pt-BR\">Português</button>"));
+    assert!(page.contains("value=\"pt-BR\" lang=\"pt-BR\" dir=\"ltr\">Português</button>"));
     let before_token = csrf(&page).to_owned();
 
     let after = session(&w, "ana");
@@ -156,6 +159,37 @@ async fn the_switcher_works_before_and_after_login() {
     }
 }
 
+#[tokio::test]
+async fn every_language_offered_is_in_the_chooser_by_its_own_name() {
+    let w = World::new();
+    let (_, page) = get(&w, "/login", &[]).await;
+    let (_, list) = page.split_once("id=\"languages\" popover").unwrap();
+    let mut offered = 0;
+    for language in Language::offered() {
+        let button = format!("value=\"{0}\" lang=\"{0}\"", language.code());
+        let (_, rest) = list.split_once(&button).unwrap();
+        assert!(rest.split_once('>').unwrap().1.starts_with(language.name()));
+        // And it is answered in it, whatever the browser prefers.
+        let cookie = format!("feedme_language={}", language.code());
+        let (_, page) = get(
+            &w,
+            "/login",
+            &[("cookie", &cookie), ("accept-language", "en")],
+        )
+        .await;
+        assert!(in_language(&page, language.code()), "{language:?}");
+        offered += 1;
+    }
+    assert_eq!(list.matches("name=\"language\"").count(), offered);
+    // One without its texts is not there, and choosing it by hand changes nothing.
+    for language in Language::known().filter(|language| !language.is_offered()) {
+        assert!(!page.contains(language.name()), "{language:?}");
+        let cookie = format!("feedme_language={}", language.code());
+        let (_, page) = get(&w, "/login", &[("cookie", &cookie)]).await;
+        assert!(in_language(&page, "en"), "{language:?}");
+    }
+}
+
 fn feedme_token_of(cookie: &str) -> String {
     use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
     use sha2::{Digest, Sha256};
@@ -180,9 +214,29 @@ async fn a_fragment_keeps_the_language_of_its_page() {
     assert!(script.contains("'X-Page-Language': root.lang"));
     assert!(!script.contains("agora") && !script.contains("min ago"));
     for (code, words) in [
-        ("en", "now|{} min ago|{} h ago|{} d ago"),
-        ("pt-BR", "agora|há {} min|há {} h|há {} d"),
+        (
+            "en",
+            [
+                "now",
+                "{count}\u{a0}min ago",
+                "{count}\u{a0}h ago",
+                "{count}\u{a0}d ago",
+            ],
+        ),
+        (
+            "pt-BR",
+            [
+                "agora",
+                "há {count}\u{a0}min",
+                "há {count}\u{a0}h",
+                "há {count}\u{a0}d",
+            ],
+        ),
     ] {
+        // Which plural each number takes, and then the forms of each unit.
+        let [now, minutes, hours, days] = words;
+        let plurals = format!("10{}", "1".repeat(58));
+        let words = [now, &plurals, minutes, minutes, hours, hours, days, days].join("|");
         let headers = [("cookie", session.as_str()), ("accept-language", code)];
         let (_, page) = get(&w, "/w/casa/board", &headers).await;
         assert!(page.contains(&format!("data-ago=\"{words}\"")));
@@ -251,13 +305,13 @@ async fn the_login_says_what_went_wrong_in_the_language() {
             "en",
             "The form expired. Try again.",
             "Wrong username or password.",
-            "Too many attempts. Try again in 15 min.",
+            "Too many attempts. Try again in 15\u{a0}min.",
         ),
         (
             "pt-BR",
             "O formulário expirou. Tente de novo.",
             "Usuário ou senha incorretos.",
-            "Muitas tentativas. Tente de novo em 15 min.",
+            "Muitas tentativas. Tente de novo em 15\u{a0}min.",
         ),
     ] {
         let w = World::new();
@@ -312,6 +366,127 @@ fn texts(html: &str) -> BTreeSet<String> {
     found
 }
 
+/// What a page in `en-XA` says outside of the texts' files, which come between `⟦` and `⟧` there.
+fn outside_the_files(html: &str) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    let mut inside = 0;
+    let mut own_language = false;
+    let mut look = |text: &str, inside: &mut usize| {
+        let mut outside = String::new();
+        for letter in text.chars() {
+            match letter {
+                '⟦' => *inside += 1,
+                '⟧' => *inside -= 1,
+                letter if *inside == 0 => outside.push(letter),
+                _ => {}
+            }
+        }
+        if outside.chars().any(char::is_alphabetic) {
+            found.insert(outside.trim().to_owned());
+        }
+    };
+    for piece in html.split('<').skip(1) {
+        let (tag, text) = piece.split_once('>').unwrap_or((piece, ""));
+        for name in [
+            "title",
+            "aria-label",
+            "placeholder",
+            "data-done",
+            "data-too-large",
+        ] {
+            if let Some((_, rest)) = tag.split_once(&format!(" {name}=\"")) {
+                look(rest.split('"').next().unwrap(), &mut 0);
+            }
+        }
+        if !tag.starts_with('/') {
+            own_language = !tag.starts_with("html") && tag.contains(" lang=\"");
+        }
+        if !own_language {
+            look(text, &mut inside);
+        }
+    }
+    found
+}
+
+/// The names in what is counted at /admin/overview: tools, commands, clients and codes of errors.
+fn is_counted(text: &str) -> bool {
+    let others = ["MCP", "CLI", "API", "internal", "feedme-cli 0.1.0", "0.1.0"];
+    let all = [Surface::Mcp, Surface::Cli]
+        .into_iter()
+        .flat_map(Operation::all);
+    let mut names = all.map(|operation| operation.name);
+    // They can break between their parts.
+    let is = |name: &str| {
+        name.split_inclusive(['_', ':', '/'])
+            .any(|part| part == text)
+    };
+    others.contains(&text) || names.any(|name| name == text || is(name))
+}
+
+/// What is not a text of the UI: data of the test's world, and what is the same in every language.
+fn is_data(text: &str) -> bool {
+    const DATA: &[&str] = &[
+        // Names, slugs and columns of the test's world.
+        "Casa",
+        "casa",
+        "loja",
+        "Loja",
+        "outsider",
+        "ana",
+        "root",
+        "rui",
+        "test",
+        "To do",
+        "In progress",
+        "Done",
+        "Board",
+        "-label",
+        "-missing",
+        "-top",
+        "TXT",
+        "HTML",
+        "SHA-256",
+        "text/plain",
+        "text/html",
+        "image/png",
+        "feedme",
+        "· feedme",
+        "Design system",
+    ];
+    // Why files are refused, as the settings call it, beside the words.
+    if text == "type_not_allowed" || Concern::of_code(text).is_some() {
+        return true;
+    }
+    let text = text.strip_suffix(" · feedme").unwrap_or(text);
+    // A name before what it is, `root (⟦human⟧)`, and a date after its label.
+    let text = text.strip_suffix(" ()").unwrap_or(text);
+    let text = text.strip_prefix(": ").unwrap_or(text);
+    // On an avatar.
+    let initials = text.len() == 2;
+    let reference = text.len() == 12 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
+    let hash = text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
+    // `23 Dec 2026, 14:03 UTC`, as the English writes it.
+    let words: Vec<&str> = text
+        .split([' ', ','])
+        .filter(|word| !word.is_empty())
+        .collect();
+    let date = matches!(words[..], [day, month, year, ..]
+        if day.parse::<u8>().is_ok() && month.len() == 3 && year.parse::<u16>().is_ok());
+    let known = || {
+        text.split([',', '›'])
+            .all(|part| DATA.contains(&part.trim()))
+    };
+    initials
+        || text.contains("zz")
+        || text.contains("ZZ-")
+        || text.starts_with("fdm_")
+        || reference
+        || hash
+        || date
+        || known()
+        || is_counted(text)
+}
+
 /// Texts that are the same in both languages. What people wrote in the test's world has `zz`.
 fn may_be_shared(text: &str) -> bool {
     const SHARED: &[&str] = &[
@@ -330,17 +505,20 @@ fn may_be_shared(text: &str) -> bool {
         "Design system",
         // On the tiles of files.
         "TXT",
+        "HTML",
         // What is known of a reported one.
         "SHA-256",
         "text/plain",
+        "text/html",
+        "image/png",
         // A workspace's columns are its own data.
         "To do",
         "In progress",
         "Done",
         // What follows a `zz` that the search marks.
         "-label",
-        "-missing]]",
-        "-top]]",
+        "-missing",
+        "-top",
         // From World.
         "Casa",
         "casa",
@@ -352,6 +530,14 @@ fn may_be_shared(text: &str) -> bool {
         "system",
         "test",
     ];
+    // Why files are refused, as the settings call it, beside the words.
+    if text == "type_not_allowed" || Concern::of_code(text).is_some() {
+        return true;
+    }
+    // A size in a report, which is the same unless it has a point.
+    if text.ends_with("\u{a0}bytes)") {
+        return true;
+    }
     // The end of a sentence with a version, and the durations.
     let short = text.chars().filter(|c| c.is_alphabetic()).count() <= 2;
     let duration = text
@@ -366,7 +552,14 @@ fn may_be_shared(text: &str) -> bool {
     let known = || text.split(" › ").all(|part| SHARED.contains(&part));
     // The start of a token, by which to recognise it.
     let prefix = text.starts_with("fdm_");
-    text.contains("zz") || prefix || short || duration || reference || hash || known()
+    text.contains("zz")
+        || prefix
+        || short
+        || duration
+        || reference
+        || hash
+        || known()
+        || is_counted(text)
 }
 
 /// A workspace with something for every part of every page to say.
@@ -462,10 +655,19 @@ fn furnish(w: &World) -> Vec<String> {
     let mut png = std::io::Cursor::new(Vec::new());
     photo.write_to(&mut png, image::ImageFormat::Png).unwrap();
     let png = png.into_inner();
+    let attach = |name: &str, bytes: &[u8]| {
+        let upload = Upload::new(name, bytes.to_vec()).unwrap();
+        let owner = Owner::Card(main.clone());
+        attachments::attach(app, root, "zz", &owner, &upload)
+            .unwrap()
+            .file
+            .id
+    };
     for owner in [Owner::Card(base.clone()), Owner::Page(top.clone())] {
         for (name, bytes) in [
             ("zz photo.png", &png[..]),
             ("zz log.txt", &[b'z'; 1_500_000]),
+            ("zz page.html", b"<html>zz"),
         ] {
             let upload = Upload::new(name, bytes.to_vec()).unwrap();
             let file = attachments::attach(app, root, "zz", &owner, &upload)
@@ -570,6 +772,36 @@ fn furnish(w: &World) -> Vec<String> {
             send(root, What::File, Some(&file.id)),
         ]
     };
+    // A file with every mark there is, one of each that is withheld, and what the admins are told of files.
+    let files = attachments::list(app, root, "zz", None, &Default::default())
+        .unwrap()
+        .items;
+    let id = |n: usize| files[n].file.id.clone();
+    let codes: Vec<&str> = Concern::ALL.into_iter().map(Concern::code).collect();
+    let set = |id: &str, column: &str, value: &str| {
+        let sql = format!("UPDATE attachments SET {column} = ?2 WHERE id = ?1");
+        w.raw().execute(&sql, [id, value]).unwrap();
+    };
+    set(&id(0), "marks", &json!(codes).to_string());
+    set(&id(1), "scan", "infected");
+    for code in codes.iter().chain(&["type_not_allowed"]) {
+        let sql = "INSERT INTO file_refusals VALUES (unixepoch() / 86400, ?1, 3)";
+        w.raw().execute(sql, [code]).unwrap();
+    }
+    let gone = attach("zz gone.html", b"<html>");
+    records::remove(app, root, Via::Cli, &gone, "zz gone").unwrap();
+    for file in &files {
+        paths.push(format!("/w/zz/files/{}/about", file.file.id));
+    }
+    for query in [
+        String::new(),
+        "?missing=true".into(),
+        "?removed=1".into(),
+        "?removed=2".into(),
+        format!("/{}", id(0)),
+    ] {
+        paths.push(format!("/admin/files{query}"));
+    }
     for reference in &reported {
         paths.push(format!("/admin/reports/{reference}"));
     }
@@ -587,6 +819,9 @@ fn furnish(w: &World) -> Vec<String> {
         "",
         "/log",
         "/log?limit=2",
+        "/overview",
+        "/overview?days=90",
+        "/database",
         "/usage",
         "/usage?window=week",
         "/usage?window=hour&kind=address",
@@ -612,8 +847,37 @@ fn furnish(w: &World) -> Vec<String> {
     .unwrap();
     w.raw()
         .execute_batch(
-            "INSERT INTO usage_storage SELECT id, 1, 0 FROM workspaces;
-             INSERT INTO usage_storage SELECT id, unixepoch() / 3600, 99999999 FROM workspaces;",
+            "INSERT INTO usage_storage (workspace_id, hour, bytes) SELECT id, 1, 0 FROM workspaces;
+             INSERT INTO usage_storage (workspace_id, hour, bytes) SELECT id, unixepoch() / 3600, 99999999 FROM workspaces;",
+        )
+        .unwrap();
+    // Whatever can need attention, and a row of each kind.
+    w.raw()
+        .execute_batch(
+            "UPDATE usage_storage SET files = 900 * 1024 * 1024;
+             INSERT INTO usage SELECT unixepoch() / 3600, 'workspace', id, 9, 9, 0, 99 FROM workspaces
+                 WHERE true ON CONFLICT DO UPDATE SET limited = 99;
+             INSERT INTO overview_calls
+                 SELECT unixepoch() / 3600, 'mcp', o.value, c.value, '1.0', 'refused', 'zz', 40, 4000, 100
+                 FROM json_each('[\"zz-1\",\"zz-2\",\"zz-3\",\"zz-4\",\"zz-5\",\"zz-6\",\"zz-7\"]') o,
+                      json_each('[\"\",\"other\",\"zz\"]') c;
+             INSERT INTO overview_calls VALUES
+                 (unixepoch() / 3600, 'cli', 'zz', 'feedme-cli', '0.1.0', 'failed', 'internal', 40, 0, 0);
+             INSERT INTO overview_calls
+                 SELECT unixepoch() / 3600, 'api', 'zz-' || value, '', '', 'done', '', 9, 0, 0
+                 FROM json_each('[1,2,3,4,5,6]');
+             INSERT INTO overview_times VALUES
+                 (unixepoch() / 3600, 'cli', 'zz', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9);
+             INSERT INTO overview_agent_refusals
+                 SELECT unixepoch() / 3600, id, workspace_id, 'mcp', 'zz-1', 'zz', 40 FROM agents;
+             INSERT INTO overview_agent_clients
+                 SELECT id, 'cli', 'feedme-cli', '0.1.0', workspace_id, 1, unixepoch() / 3600 FROM agents;
+             INSERT INTO overview_work SELECT workspaces.id, unixepoch() / 86400, w.value, 3 FROM workspaces,
+                 json_each('[\"created\",\"completed\",\"took_longer\"]') w WHERE slug = 'zz';
+             INSERT INTO overview_work SELECT workspaces.id, unixepoch() / 86400, w.value, 3 FROM workspaces,
+                 json_each('[\"claimed\",\"took_under_1440\"]') w WHERE slug = 'loja';
+             INSERT INTO overview_work SELECT workspaces.id, unixepoch() / 86400, w.value, 3 FROM workspaces,
+                 json_each('[\"claimed\",\"took_under_4320\"]') w WHERE slug = 'casa';",
         )
         .unwrap();
     // Pages with nothing to show, and those outside a workspace.
@@ -637,6 +901,32 @@ fn furnish(w: &World) -> Vec<String> {
         paths.push(path.into());
     }
     paths
+}
+
+/// A `{name}` that nothing was put in the place of.
+fn left_over(html: &str) -> Option<String> {
+    // The script fills these in itself.
+    let html = match html.split_once(" data-ago=\"") {
+        Some((before, rest)) => format!("{before}{}", rest.split_once('"').unwrap().1),
+        None => html.to_owned(),
+    };
+    // The names of our own routes have them, in no language.
+    let html: String = html
+        .split("lang=\"zxx\">")
+        .enumerate()
+        .map(|(at, part)| match part.split_once('<') {
+            Some((_, rest)) if at > 0 => rest,
+            _ => part,
+        })
+        .collect();
+    let inside = html
+        .split('{')
+        .skip(1)
+        .filter_map(|rest| Some(rest.split_once('}')?.0));
+    inside
+        .filter(|name| !name.is_empty())
+        .find(|name| name.chars().all(|c| c.is_ascii_lowercase() || c == '_'))
+        .map(str::to_owned)
 }
 
 /// Follows a list to its second page, whose links differ.
@@ -701,6 +991,9 @@ async fn every_page_is_whole_in_both_languages() {
             let headers = [("cookie", cookie), ("accept-language", code)];
             let (status, html) = get(&w, &path, &headers).await;
             assert!(!status.is_server_error(), "{path}");
+            if let Some(name) = left_over(&html) {
+                problems.insert(format!("{path}: {{{name}}} is still there"));
+            }
             assert!(
                 !html.starts_with("<!") || in_language(&html, code),
                 "{path}"
@@ -713,6 +1006,26 @@ async fn every_page_is_whole_in_both_languages() {
                 visits.push((user, next));
             }
             said.push(texts(&html));
+        }
+        // And in the language that is made up of the English, where what no file has stands out.
+        for code in ["en-XA", "ar-XB"] {
+            let headers = [("cookie", cookie), ("accept-language", code)];
+            let (_, html) = get(&w, &path, &headers).await;
+            if let Some(name) = left_over(&html) {
+                problems.insert(format!("{path}: {{{name}}} is still there in {code}"));
+            }
+            let direction = if code == "ar-XB" { "rtl" } else { "ltr" };
+            assert!(
+                !html.starts_with("<!")
+                    || html.contains(&format!("<html lang=\"{code}\" dir=\"{direction}\"")),
+                "{path}"
+            );
+            for text in outside_the_files(&html) {
+                // /design has names and code for samples: `design_shows_either_language` lists them.
+                if path != "/design" && !is_data(&text) {
+                    problems.insert(format!("{path}: {text:?} is in no file of texts"));
+                }
+            }
         }
         seen += 1;
         for shared in said[0].intersection(&said[1]) {
@@ -776,7 +1089,6 @@ async fn design_shows_either_language() {
         "feedme serve",
         "infra",
         "line",
-        "login",
         "muted",
         "server.log",
         "surface",
@@ -893,6 +1205,8 @@ async fn activity_sentences_are_whole_in_each_language() {
         ("agent", "deactivated", json!({"name": "bot"}), "deactivated the agent bot", "desativou o agente bot"),
         ("token", "created", json!({"label": "cli", "agent": "bot"}), "created the token cli for bot", "criou o token cli para bot"),
         ("token", "revoked", json!({"label": "cli", "agent": "bot"}), "revoked the token cli of bot", "revogou o token cli de bot"),
+        ("token", "revoked", json!({"label": "mcp", "agent": "bot", "ended_by": "code"}), "connected with a code, which ended its token mcp, never used", "se conectou com um código, o que encerrou o token mcp, que nunca foi usado"),
+        ("token", "revoked", json!({"label": "mcp", "agent": "bot", "ended_by": "new"}), "made a new way to connect bot, which ended the token mcp, never used", "gerou um novo jeito de conectar bot, o que encerrou o token mcp, que nunca foi usado"),
         ("board", "created", json!({"name": "B"}), "created the board B", "criou o board B"),
         ("board", "renamed", json!({"from": "A", "name": "B"}), "renamed the board from A to B", "renomeou o board de A para B"),
         ("board", "archived", json!({"name": "B"}), "archived the board B", "arquivou o board B"),
@@ -916,16 +1230,21 @@ async fn activity_sentences_are_whole_in_each_language() {
         ("card", "completed", card(moved), "completed X-1 Pix and moved it from A to B", "concluiu X-1 Pix, movido de A para B"),
         ("card", "claim_expired", card(json!({})), "went silent and lost X-1 Pix: the claim expired", "ficou sem sinal e perdeu X-1 Pix: o claim expirou"),
         ("card", "claim_expired", card(json!({"expired_at": "2026-12-01T00:00:00Z"})), "went silent and lost X-1 Pix: the claim expired 1 Dec 2026", "ficou sem sinal e perdeu X-1 Pix: o claim expirou 01/12/2026"),
+        ("card", "released", card(json!({"agent_id": "a", "agent": "bot", "from": "A", "to": "B"})), "released X-1 Pix, which was claimed by bot, and moved it back from A to B", "liberou X-1 Pix, que estava com bot, de volta de A para B"),
         ("card", "file_attached", card(json!({"file": "a.png"})), "attached a.png to X-1 Pix", "anexou a.png a X-1 Pix"),
         ("card", "file_removed", card(json!({"file": "a.png"})), "removed the file a.png from X-1 Pix", "removeu o arquivo a.png de X-1 Pix"),
+        ("card", "file_attached", card(json!({"count": 3})), "attached 3 files to X-1 Pix", "anexou 3 arquivos a X-1 Pix"),
         ("page", "file_attached", json!({"title": "P", "file": "a.png"}), "attached a.png to the page P", "anexou a.png à página P"),
         ("page", "file_removed", json!({"title": "P", "file": "a.png"}), "removed the file a.png from the page P", "removeu o arquivo a.png da página P"),
+        ("page", "file_attached", json!({"title": "P", "count": 3}), "attached 3 files to the page P", "anexou 3 arquivos à página P"),
         ("card", "commented", card(json!({})), "commented on X-1 Pix", "comentou em X-1 Pix"),
         ("card", "comment_edited", card(json!({})), "edited a comment on X-1 Pix", "editou um comentário em X-1 Pix"),
         ("card", "blocked", card(other.clone()), "marked X-1 Pix as blocked by X-2 QR", "marcou X-1 Pix como bloqueado por X-2 QR"),
         ("card", "unblocked", card(other), "marked X-1 Pix as no longer blocked by X-2 QR", "removeu o bloqueio de X-1 Pix por X-2 QR"),
         ("card", "page_linked", card(linked.clone()), "linked the page Guia to X-1 Pix", "vinculou a página Guia a X-1 Pix"),
         ("card", "page_unlinked", card(linked), "unlinked the page Guia from X-1 Pix", "desvinculou a página Guia de X-1 Pix"),
+        ("card", "mentioned", card(json!({"in": {"kind": "card", "key": "X-2", "title": "QR"}})), "mentioned X-1 Pix in X-2 QR", "mencionou X-1 Pix em X-2 QR"),
+        ("card", "mentioned", card(json!({"in": {"kind": "page", "id": "p", "title": "Guia"}})), "mentioned X-1 Pix in Guia", "mencionou X-1 Pix em Guia"),
         ("page", "created", json!({"title": "P"}), "created the page P", "criou a página P"),
         ("page", "created", json!({"title": "P", "place": "loose"}), "created the loose page P", "criou a página P, solta"),
         ("page", "created", json!({"title": "P", "parent": {"title": "Q"}}), "created the page P in Q", "criou a página P em Q"),
@@ -957,7 +1276,12 @@ async fn activity_sentences_are_whole_in_each_language() {
     let session = session(&w, "ana");
     for (n, code) in LANGUAGES.into_iter().enumerate() {
         let headers = [("cookie", session.as_str()), ("accept-language", code)];
-        let (_, feed) = get(&w, "/w/casa/activity?limit=100", &headers).await;
+        let (_, feed) = get(
+            &w,
+            "/w/casa/activity?subject_id=subject&limit=100",
+            &headers,
+        )
+        .await;
         for (id, sentences) in &expected {
             assert_eq!(sentence(&feed, *id), format!("feedme {}", sentences[n]));
         }

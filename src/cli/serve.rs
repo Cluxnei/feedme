@@ -5,12 +5,16 @@ use anyhow::Context;
 use clap::builder::BoolishValueParser;
 use tracing_subscriber::EnvFilter;
 
+use crate::db::watch::Settings;
 use crate::operation::{self, Operation};
 use crate::os::Stops;
+use crate::service::attachments::checking::{self, Checking};
 use crate::service::attachments::cleaning;
-use crate::service::board::claims;
+use crate::service::attachments::rules::{self, Concern, Policy, Refuse};
+use crate::service::attachments::scanner::{Address, ScannerConfig, WhenDown};
+use crate::service::board::{claims, mentions};
 use crate::service::usage::{self, Limits};
-use crate::service::{reports, tasks, upkeep};
+use crate::service::{database, overview, reports, search, tasks, upkeep};
 use crate::{App, Config, http};
 
 #[derive(clap::Args)]
@@ -41,13 +45,80 @@ pub struct Args {
     #[arg(long, env = "FEEDME_KEEP_REMOVED_FILES_DAYS", value_name = "DAYS", default_value_t = 30,
           value_parser = clap::value_parser!(u32).range(0..=3650))]
     keep_removed_files_days: u32,
+    /// Count what the database does, for `/admin/database` and `feedme admin database`
+    #[arg(long, env = "FEEDME_WATCH_DATABASE", value_name = "BOOL", default_value_t = true,
+          action = clap::ArgAction::Set, value_parser = BoolishValueParser::new())]
+    watch_database: bool,
+    /// Log what takes the database this many milliseconds or more. 0 logs nothing
+    #[arg(
+        long,
+        env = "FEEDME_SLOW_QUERY_MS",
+        value_name = "MS",
+        default_value_t = 200
+    )]
+    slow_query_ms: u64,
+    #[command(flatten)]
+    files: FileArgs,
     #[command(flatten)]
     storage: super::storage::Storage,
     /// Where who is suspended can appeal: an email address, a link, or a few words. They are shown it
     #[arg(long, env = "FEEDME_CONTACT")]
     contact: Option<String>,
+    /// Count how agents use this instance, for its admins to see at /admin/overview
+    ///
+    /// Counts only, never what was asked for or written. They stay in this instance's own database: feedme
+    /// sends nothing to its makers or to anybody else
+    #[arg(long, env = "FEEDME_OVERVIEW", value_name = "BOOL", default_value_t = true,
+          action = clap::ArgAction::Set, value_parser = BoolishValueParser::new())]
+    overview: bool,
     #[command(flatten)]
     limits: LimitArgs,
+}
+
+/// Which files are taken. docs/configuration.md has the words, and what this does not protect from.
+#[derive(clap::Args)]
+#[command(next_help_heading = "Kinds of files")]
+struct FileArgs {
+    /// What is refused by default and is to be taken and marked, separated by commas: program, macros, …
+    #[arg(long, env = "FEEDME_FILES_ALLOW", value_name = "KINDS", value_delimiter = ',',
+          value_parser = filled(rules::parse_allow))]
+    files_allow: Vec<Option<Concern>>,
+    /// What is taken by default and is to be refused, separated by commas: archive, pdf_scripts, …
+    #[arg(long, env = "FEEDME_FILES_REFUSE", value_name = "KINDS", value_delimiter = ',',
+          value_parser = filled(str::parse::<Refuse>))]
+    files_refuse: Vec<Option<Refuse>>,
+    /// The antivirus that sees every file before anyone can read it: where a clamd listens, as HOST:PORT or
+    /// the path of its socket
+    #[arg(long, env = "FEEDME_CLAMAV", value_name = "ADDRESS", default_value = "", hide_default_value = true,
+          value_parser = antivirus)]
+    clamav: Antivirus,
+    /// What to do with new files while the antivirus does not answer
+    #[arg(
+        long,
+        env = "FEEDME_CLAMAV_DOWN",
+        value_name = "WHAT",
+        value_enum,
+        default_value = "refuse"
+    )]
+    clamav_down: WhenDown,
+}
+
+/// Not an `Option` by itself, which clap would take for an option that may be left out.
+#[derive(Clone)]
+struct Antivirus(Option<Address>);
+
+fn antivirus(text: &str) -> Result<Antivirus, String> {
+    filled(str::parse)(text).map(Antivirus)
+}
+
+/// None for nothing at all, which is how a compose file leaves a variable out.
+fn filled<T: Clone + Send + Sync + 'static>(
+    parse: fn(&str) -> Result<T, String>,
+) -> impl Fn(&str) -> Result<Option<T>, String> + Clone + Send + Sync + 'static {
+    move |text| match text.trim() {
+        "" => Ok(None),
+        text => parse(text).map(Some),
+    }
 }
 
 /// How many requests and changes a minute are far too many. Twice as many can come at once. 0 is no limit.
@@ -82,7 +153,19 @@ pub fn run(args: Args) -> anyhow::Result<()> {
         keep_removed_days: args.keep_removed_files_days,
         max_file: args.max_file_mb * 1024 * 1024,
         max_files_total: args.max_files_total_mb * 1024 * 1024,
+        watch: Settings {
+            on: args.watch_database,
+            slow: (args.slow_query_ms > 0).then(|| Duration::from_millis(args.slow_query_ms)),
+        },
         contact: args.contact.filter(|contact| !contact.trim().is_empty()),
+        files: Policy::new(
+            args.files.files_allow.into_iter().flatten().collect(),
+            args.files.files_refuse.into_iter().flatten().collect(),
+        ),
+        scanner: args.files.clamav.0.map(|address| ScannerConfig {
+            address,
+            when_down: args.files.clamav_down,
+        }),
         limits: Limits {
             requests: args.limits.limit_requests,
             writes: args.limits.limit_writes,
@@ -90,6 +173,7 @@ pub fn run(args: Args) -> anyhow::Result<()> {
             workspace_writes: args.limits.limit_workspace_writes,
             refused: args.limits.limit_refused,
         },
+        overview: args.overview,
         ..Config::new(database)
     })
     .map_err(super::explain)?;
@@ -104,7 +188,31 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
     tracing::info!("listening on http://{}", listener.local_addr()?);
     tokio::spawn(keep_workspaces(app.clone()));
     tokio::spawn(clean_files(app.clone()));
+    tokio::spawn(check_files(app.clone()));
     tokio::spawn(keep_usage(app.clone()));
+    if app.watches().settings().on {
+        tokio::spawn(watch_database(app.clone()));
+    }
+    tokio::spawn(keep_overview(app.clone()));
+    // Its own thread, which a server that stops does not wait for.
+    let old_texts = app.clone();
+    std::thread::spawn(move || {
+        let read = || mentions::catch_up(&old_texts);
+        if let Err(error) = operation::during(job("mentions in older texts"), read) {
+            tracing::warn!(
+                "cannot find the cards that older texts mention, until the next start: {error}"
+            );
+        }
+    });
+    let old_entries = app.clone();
+    std::thread::spawn(move || {
+        // PORT: `split` indexes every text as it converts (`search::index_all`), and a workspace's file has no
+        // `search_pending`. Is there anything left for this job? `search::catch_up` has to exist, or this goes.
+        let index = || search::catch_up(&old_entries);
+        if let Err(error) = operation::during(job("search index of older texts"), index) {
+            tracing::warn!("cannot index the older texts again, until the next start: {error}");
+        }
+    });
     let counted = app.clone();
     let mut stops = Stops::listen()?;
     let service = http::router(app.clone()).into_make_service_with_connect_info::<SocketAddr>();
@@ -115,42 +223,108 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
             app.shut_down();
         })
         .await?;
+    if counted.watches().settings().on
+        && let Err(error) = operation::scope(STATUS, counted.call(database::keep)).await
+    {
+        tracing::warn!("cannot keep the state of the database: {error}");
+    }
     // What was counted in the last minute.
     if let Err(error) = operation::scope(COUNTS, counted.call(usage::flush)).await {
         tracing::warn!("cannot keep the usage counts: {error}");
     }
+    if let Err(error) = operation::scope(CALLS, counted.call(overview::flush)).await {
+        tracing::warn!("cannot keep the counts of calls: {error}");
+    }
     Ok(())
 }
 
+/// Whether to count and measure in this minute since the start: every ten, and each of the first hour, when
+/// a new instance has everything to show and little to go through.
+fn is_time(minute: u64) -> bool {
+    minute < 60 || minute.is_multiple_of(10)
+}
+
+/// Writes down the calls every minute, and counts what is new in the events when `is_time`.
+async fn keep_overview(app: App) {
+    let mut interval = tokio::time::interval(Duration::from_secs(60));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut turn = 0u64;
+    loop {
+        interval.tick().await;
+        if let Err(error) = operation::scope(CALLS, app.call(overview::flush)).await {
+            tracing::warn!("cannot keep the counts of calls: {error}");
+        }
+        if is_time(turn) {
+            let counted = app.call(|app| {
+                let stop = app.shutdown_signal();
+                overview::tally(app, || {
+                    // The first time there may be years of events: the requests come first.
+                    std::thread::sleep(Duration::from_millis(50));
+                    !*stop.borrow()
+                })?;
+                overview::tidy(app)
+            });
+            if let Err(error) = operation::scope(job("overview"), counted).await {
+                tracing::warn!("cannot count what the agents did: {error}");
+            }
+        }
+        turn += 1;
+    }
+}
+
 const COUNTS: Option<Operation> = job("usage counts");
+const CALLS: Option<Operation> = job("counts of calls");
 
 const fn job(name: &'static str) -> Option<Operation> {
     Some(Operation::job(name))
 }
 
-/// Writes the usage counts down every minute, and measures what grew every hour.
+const STATUS: Option<Operation> = job("state of the database");
+
+/// Keeps what is known of the database for `feedme admin database`, every minute, and sizes its tables
+/// once a day: not at once, when everybody is coming back.
+async fn watch_database(app: App) {
+    let mut interval = tokio::time::interval(Duration::from_secs(60));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut minute = 0u64;
+    loop {
+        interval.tick().await;
+        minute += 1;
+        app.watches().a_minute_later();
+        if let Err(error) = operation::scope(STATUS, app.call(database::keep)).await {
+            tracing::warn!("cannot keep the state of the database: {error}");
+        }
+        if minute % (24 * 60) == 10
+            && let Err(error) = operation::scope(STATUS, app.call(database::size_tables)).await
+        {
+            tracing::warn!("cannot size the tables: {error}");
+        }
+    }
+}
+
+/// Writes the usage counts down every minute, and measures what grew when `is_time`.
 async fn keep_usage(app: App) {
     let mut interval = tokio::time::interval(Duration::from_secs(60));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let mut measured: Option<Instant> = None;
+    let mut minute = 0u64;
     loop {
         interval.tick().await;
         if let Err(error) = operation::scope(COUNTS, app.call(usage::flush)).await {
             tracing::warn!("cannot keep the usage counts: {error}");
         }
-        if measured.is_none_or(|at| at.elapsed() >= Duration::from_secs(60 * 60)) {
-            measured = Some(Instant::now());
-            if let Err(error) =
+        if is_time(minute)
+            && let Err(error) =
                 operation::scope(job("sizes of workspaces"), app.call(usage::measure)).await
-            {
-                tracing::warn!("cannot measure the workspaces: {error}");
-            }
-            if let Err(error) =
-                operation::scope(job("old reports"), app.call(reports::forget)).await
-            {
-                tracing::warn!("cannot drop the copies of old reports: {error}");
-            }
+        {
+            tracing::warn!("cannot measure the workspaces: {error}");
         }
+        if minute.is_multiple_of(60)
+            && let Err(error) =
+                operation::scope(job("old reports"), app.call(reports::forget)).await
+        {
+            tracing::warn!("cannot drop the copies of old reports: {error}");
+        }
+        minute += 1;
     }
 }
 
@@ -178,6 +352,49 @@ async fn keep_workspaces(app: App) {
             Ok(())
         });
         let _ = operation::scope(job("idle files"), closed).await;
+    }
+}
+
+/// Looks at the files that are here already, with checks that are newer than they are and with the antivirus.
+/// A file at a time and a pause after each, so that a small server has time for people. Asks the antivirus
+/// whether it is there, first of all and while it is not.
+async fn check_files(app: App) {
+    const BETWEEN: Duration = Duration::from_millis(500);
+    const NOTHING_LEFT: Duration = Duration::from_secs(60);
+    let mut place = Checking::default();
+    let mut tidied: Option<Instant> = None;
+    loop {
+        let old = tidied.is_none_or(|at| at.elapsed() >= Duration::from_secs(24 * 60 * 60));
+        let mut now = std::mem::take(&mut place);
+        let turn = app.call(move |app| {
+            if old {
+                checking::tidy(app)?;
+            }
+            if let Some(scanner) = app.scanner().filter(|scanner| scanner.is_to_be_asked()) {
+                scanner.check();
+            }
+            let more = checking::check_next(app, &mut now);
+            Ok((now, more))
+        });
+        let more = match operation::scope(job("checks of files"), turn).await {
+            Ok((now, more)) => {
+                place = now;
+                if old {
+                    tidied = Some(Instant::now());
+                }
+                more
+            }
+            Err(error) => Err(error),
+        };
+        let pause = match more {
+            Ok(true) => BETWEEN,
+            Ok(false) => NOTHING_LEFT,
+            Err(error) => {
+                tracing::warn!("cannot look at the files that are here: {error}");
+                NOTHING_LEFT
+            }
+        };
+        tokio::time::sleep(pause).await;
     }
 }
 

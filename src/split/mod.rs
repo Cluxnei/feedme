@@ -28,10 +28,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::db::{Home, PLATFORM, WORKSPACE, copy, create, remove, sync};
-use crate::service::query_all;
+use crate::service::{query_all, search};
 use crate::time::Timestamp;
 use crate::{Error, Result, os};
-use tables::{Columns, MOVED, Moved, Tallies, To, in_workspace};
+use tables::{Columns, Index, MOVED, Moved, Tallies, To, in_workspace};
 pub use undo::undo;
 
 const SCRATCH: &str = "split.tmp";
@@ -298,7 +298,7 @@ fn build(old: &Connection, first: &Path, scratch: &Path, steps: Steps) -> Result
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
     tables::migrate_first(&mut source)?;
-    tables::check_sound(&source, "the old database", true)?;
+    tables::check_sound(&source, "the old database", Index::Texts)?;
     steps("the copy is brought to the last 1.x")?;
 
     let columns = tables::columns_of_first()?;
@@ -331,11 +331,11 @@ fn build(old: &Connection, first: &Path, scratch: &Path, steps: Steps) -> Result
     let before = tables::tally_first(&source, &columns, true)?;
     let mut after = Tallies::new();
     let platform = reopen(&scratch.join("platform.db"))?;
-    tables::check_sound(&platform, "platform.db", false)?;
+    tables::check_sound(&platform, "platform.db", Index::None)?;
     tables::tally_platform(&mut after, &platform, &columns, true)?;
     for id in &ids {
         let file = reopen(&workspaces.join(format!("{id}.db")))?;
-        tables::check_sound(&file, &format!("the workspace {id}"), true)?;
+        tables::check_sound(&file, &format!("the workspace {id}"), Index::Words)?;
         tables::tally_workspace(&mut after, &file, id, &columns, true)?;
     }
     tables::check_same(&before, &after)?;
@@ -390,6 +390,7 @@ fn make_platform(path: &Path, source: &Path, columns: &Columns, origin: &Origin)
     let mut connection = create(path)?;
     PLATFORM.apply(&mut connection, None)?;
     hurry(&connection)?;
+    let triggers = tables::take_triggers(&connection, &[])?;
     attach(&connection, source, "old")?;
     let tx = connection.transaction()?;
     for Moved { table, to } in MOVED {
@@ -413,6 +414,9 @@ fn make_platform(path: &Path, source: &Path, columns: &Columns, origin: &Origin)
         }
     }
     origin.write(&tx)?;
+    for sql in triggers {
+        tx.execute_batch(&sql)?;
+    }
     tx.commit()?;
     connection.execute_batch("DETACH old")?;
     close(connection)
@@ -464,6 +468,8 @@ fn make_workspace(path: &Path, source: &Path, columns: &Columns, id: &str) -> Re
         let into = in_workspace(&columns[*table]);
         tx.execute(&insert(table, &into, table, &from, which), [id])?;
     }
+    // 2.x has one index, of words that SQL does not know how to make. That of 1.x stays behind.
+    search::index_all(&tx)?;
     tx.commit()?;
     connection.execute_batch("DETACH old")?;
     close(connection)

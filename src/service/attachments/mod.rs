@@ -7,10 +7,20 @@
 //!   them, and out of it well after: see `cleaning`. So a row always has its bytes, in a database
 //!   restored from a backup too, and what goes wrong half way leaves an object that nobody sees.
 //! - Every way to the bytes checks the access first, and none is a transaction.
+//! - `store` is the one way in, and decides what is taken: by what `kinds` found, what the instance allows
+//!   (`rules`), and what the antivirus says (`scanner`). Whoever sent it is told why not and what to do.
 
+mod archives;
+pub mod checking;
 pub mod cleaning;
+mod compound;
 pub mod content;
+pub mod kinds;
 mod metadata;
+mod pdf;
+pub mod records;
+pub mod rules;
+pub mod scanner;
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -26,11 +36,15 @@ use super::search::Entry;
 use super::wiki::{self, PageRef};
 use super::{new_id, query_all};
 use crate::db::WriteTx;
+use crate::operation::{self, Operation};
 use crate::page::{Page, PageRequest};
 use crate::store::StoreError;
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 pub use content::Upload;
+use rules::{Concern, Finding};
+pub use rules::{Policy, Refusal};
+use scanner::{Verdict, WhenDown};
 
 /// How a text names a file.
 pub const SCHEME: &str = "attachment:";
@@ -39,24 +53,6 @@ pub const SCHEME: &str = "attachment:";
 const MAX_FILES: i64 = 100;
 
 const MB: u64 = 1024 * 1024;
-
-/// A text whose links to files are only what they say: `![shot](attachment:0197…)` is `![shot]`.
-pub(super) fn without_ids(text: &str) -> String {
-    let mut parts = text.split("](attachment:");
-    let mut out = parts.next().unwrap_or_default().to_owned();
-    for part in parts {
-        out.push(']');
-        match part.split_once(')') {
-            Some((id, rest)) if id.len() <= 36 => out += rest,
-            _ => {
-                out.push('(');
-                out += SCHEME;
-                out += part;
-            }
-        }
-    }
-    out
-}
 
 /// What a file is attached to, by any reference that finds it.
 #[derive(Debug, Clone)]
@@ -97,6 +93,51 @@ pub struct FileRef {
     /// Whether there is a small copy of it.
     #[serde(default, skip_serializing)]
     pub thumbnail: bool,
+    /// What who opens it should know: codes of `rules::Concern`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<String>,
+    /// Why nobody gets its bytes. The surfaces leave out what is null.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<Withheld>,
+}
+
+/// Why the bytes of a file are kept from everyone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Withheld {
+    /// The antivirus is yet to see it.
+    Waiting,
+    /// It found something in it.
+    Infected,
+}
+
+impl Withheld {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Waiting => "waiting",
+            Self::Infected => "infected",
+        }
+    }
+
+    fn of(scan: Option<&str>) -> Option<Self> {
+        match scan {
+            Some("waiting") => Some(Self::Waiting),
+            Some("infected") => Some(Self::Infected),
+            _ => None,
+        }
+    }
+}
+
+impl std::fmt::Display for Withheld {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Waiting => "this file waits for the server's antivirus, and can be read once it was found clean",
+            Self::Infected => {
+                "the server's antivirus found malware in this file, so nobody can read it: remove it, and tell \
+                 who attached it"
+            }
+        })
+    }
 }
 
 impl FileRef {
@@ -110,7 +151,8 @@ pub(super) fn refs(column: &str, owner: &str) -> String {
     format!(
         "(SELECT json_group_array(json_object('id', f.id, 'name', f.name, 'type', f.type,
                      'size', f.size, 'width', f.width, 'height', f.height,
-                     'thumbnail', json(iif(f.thumbnail IS NULL, 'false', 'true')))
+                     'thumbnail', json(iif(f.thumbnail IS NULL, 'false', 'true')),
+                     'marks', json(f.marks), 'withheld', nullif(f.scan, 'clean'))
                  ORDER BY f.id)
           FROM attachments f WHERE f.{column} = {owner})"
     )
@@ -125,7 +167,8 @@ pub(super) fn of_page(connection: &Connection, page_id: &str) -> Result<Vec<File
 
 const SELECT: &str = "
     SELECT f.id, f.name, f.type, f.size, f.width, f.height, f.thumbnail IS NOT NULL, f.sha256,
-           c.key, p.slug, f.author_kind, f.author_id, a.name, f.created_at
+           c.key, p.slug, f.author_kind, f.author_id, a.name, f.created_at,
+           f.marks, f.scan
     FROM attachments f JOIN actors a ON a.id = f.author_id
     LEFT JOIN cards c ON c.id = f.card_id
     LEFT JOIN pages p ON p.id = f.page_id";
@@ -140,6 +183,8 @@ fn from_row(row: &Row) -> rusqlite::Result<Attachment> {
             width: row.get(4)?,
             height: row.get(5)?,
             thumbnail: row.get(6)?,
+            marks: serde_json::from_str(&row.get::<_, String>(14)?).unwrap_or_default(),
+            withheld: Withheld::of(row.get::<_, Option<String>>(15)?.as_deref()),
         },
         sha256: row.get(7)?,
         card: row.get(8)?,
@@ -166,6 +211,23 @@ pub fn get(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<Attachment>
     app.read(actor, slug, Role::Viewer, |connection, access| {
         find(connection, access, id)
     })
+}
+
+/// `get`, for who is about to read it.
+pub fn readable(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<Attachment> {
+    let found = get(app, actor, slug, id)?;
+    check_readable(app, &found.file)?;
+    Ok(found)
+}
+
+/// Refuses the bytes of what the antivirus keeps back. One that waited for it is free if the instance has none
+/// any more.
+fn check_readable(app: &App, file: &FileRef) -> Result<()> {
+    match file.withheld {
+        None => Ok(()),
+        Some(Withheld::Waiting) if app.scanner().is_none() => Ok(()),
+        Some(why) => Err(Error::Withheld(why)),
+    }
 }
 
 /// Newest first: of a card, of a page, or all of the workspace's.
@@ -210,18 +272,20 @@ enum Target {
 
 impl Target {
     fn find(connection: &Connection, access: &Access, owner: &Owner) -> Result<Self> {
-        match owner {
-            Owner::Card(card) => Ok(Self::Card(cards::find(connection, access, card)?.into())),
-            Owner::Page(page) => {
-                let page = wiki::find_ref(connection, access, page)?;
-                if page.archived {
-                    return Err(Error::Conflict(
-                        "this page is archived: unarchive it first".into(),
-                    ));
-                }
-                Ok(Self::Page(page))
-            }
+        match Self::find_any(connection, access, owner)? {
+            Self::Page(page) if page.archived => Err(Error::Conflict(
+                "this page is archived: unarchive it first".into(),
+            )),
+            target => Ok(target),
         }
+    }
+
+    /// Archived or not.
+    fn find_any(connection: &Connection, access: &Access, owner: &Owner) -> Result<Self> {
+        Ok(match owner {
+            Owner::Card(card) => Self::Card(cards::find(connection, access, card)?.into()),
+            Owner::Page(page) => Self::Page(wiki::find_ref(connection, access, page)?),
+        })
     }
 
     /// The ids for the two columns.
@@ -260,6 +324,15 @@ fn change<T>(
     match owner {
         Owner::Card(_) => board::change(app, actor, slug, change),
         Owner::Page(_) => app.write(actor, slug, Role::Member, change),
+    }
+}
+
+/// In MB, as text for agents: to the tenth above, so that little is not nothing and half is not all.
+pub fn megabytes(bytes: u64) -> String {
+    let tenths = (bytes * 10).div_ceil(MB);
+    match tenths % 10 {
+        0 => (tenths / 10).to_string(),
+        tenth => format!("{}.{tenth}", tenths / 10),
     }
 }
 
@@ -352,14 +425,76 @@ fn store_error(error: StoreError) -> Error {
     }
 }
 
+/// Counts a file that is not taken, and says why. Only for who may attach.
+fn refuse(app: &App, refusal: Refusal, find: Option<&records::Find>) -> Error {
+    let counted = app.platform_write(|tx| {
+        records::refused(tx, &refusal)?;
+        find.map_or(Ok(()), |find| records::found(tx, find))
+    });
+    if let Err(error) = counted {
+        tracing::warn!("a refused file was not counted: {error}");
+    }
+    Error::File(refusal)
+}
+
+/// Refuses what this instance does not take, by what is known from its bytes and its name.
+pub(super) fn check_kind(app: &App, upload: &Upload) -> Result<()> {
+    let policy = &app.config().files;
+    let checked = policy.check(upload.kind, &upload.found);
+    checked.map_err(|refusal| refuse(app, refusal, None))
+}
+
+/// Asks the antivirus, if there is one. False if it does not answer and the file is to wait for it.
+fn scan(app: &App, actor: &Actor, slug: &str, kind: &str, bytes: &[u8]) -> Result<bool> {
+    let Some(scanner) = app.scanner() else {
+        return Ok(true);
+    };
+    let signature = match scanner.scan(bytes) {
+        Ok(Verdict::Clean) => return Ok(true),
+        Ok(Verdict::Infected(signature)) => signature,
+        Err(_) if scanner.when_down() == WhenDown::Hold => return Ok(false),
+        Err(error) => return Err(Error::ScannerDown(error.into())),
+    };
+    let access = app.platform_read(|db| Access::require(db, actor, slug, Role::Member))?;
+    let find = records::Find {
+        workspace_id: &access.workspace.id,
+        attachment_id: None,
+        author_kind: actor.kind(),
+        author_id: actor.id().unwrap_or_default(),
+        kind,
+        size: bytes.len() as i64,
+        sha256: &content::hash(bytes),
+        signature: &signature,
+    };
+    let refusal = Refusal::Found(Finding::new(Concern::Infected));
+    Err(refuse(app, refusal, Some(&find)))
+}
+
+/// Makes an upload of what somebody sent, who may attach there. The antivirus sees a photo as it was sent too,
+/// and not only without its metadata.
+pub fn receive(app: &App, actor: &Actor, slug: &str, name: &str, bytes: Vec<u8>) -> Result<Upload> {
+    if content::is_image(&bytes) {
+        scan(app, actor, slug, "image", &bytes)?;
+    }
+    let mut upload = Upload::new(name, bytes)?;
+    upload.unseen = false;
+    Ok(upload)
+}
+
+fn codes(found: &[Finding]) -> Vec<&'static str> {
+    found.iter().map(|finding| finding.concern.code()).collect()
+}
+
 /// A file whose bytes are in the store, for a row that is yet to be written.
 pub(super) struct Stored<'a> {
     pub id: String,
     workspace_id: String,
     upload: &'a Upload,
+    /// What the antivirus said, if there is one.
+    scan: Option<&'static str>,
 }
 
-/// Puts the bytes in the store, under a new id. The caller then writes the row, and calls `settle`.
+/// Checks the file, and puts the bytes in the store, under a new id. The caller then writes the row, and calls `settle`.
 ///
 /// The database knows of the id before the store does: whatever happens next, and whichever backup is
 /// restored, what has no row in the end is deleted when a removed file would be.
@@ -369,6 +504,16 @@ pub(super) fn store<'a>(
     slug: &str,
     upload: &'a Upload,
 ) -> Result<Stored<'a>> {
+    app.platform_read(|db| Access::require(db, actor, slug, Role::Member))?;
+    check_kind(app, upload)?;
+    let clean = scan(app, actor, slug, upload.kind, &upload.bytes)?;
+    let scan = app
+        .scanner()
+        .map(|_| if clean { "clean" } else { "waiting" });
+    if scan.is_some() && upload.unseen {
+        let error = anyhow::anyhow!("a photo that the antivirus did not see as it was sent");
+        return Err(Error::internal(error));
+    }
     let id = new_id();
     let workspace_id = app.write(actor, slug, Role::Member, |tx, access| {
         let size = upload.bytes.len();
@@ -380,6 +525,7 @@ pub(super) fn store<'a>(
         id,
         workspace_id,
         upload,
+        scan,
     };
     let put = || {
         let (workspace, id) = (&stored.workspace_id, &stored.id);
@@ -391,17 +537,11 @@ pub(super) fn store<'a>(
         }
     };
     if let Err(error) = put() {
-        discard(app, &stored);
+        // Not deleted here: somebody waits, and the store is what failed.
+        cleaning::give_up(app, &stored.workspace_id, &stored.id);
         return Err(store_error(error));
     }
     Ok(stored)
-}
-
-/// Takes back what no row was written for, at once, since nothing ever referred to it.
-pub(super) fn discard(app: &App, stored: &Stored) {
-    if let Err(error) = cleaning::delete_now(app, &stored.workspace_id, &stored.id) {
-        tracing::warn!("a file that was not attached stays for now: {error}");
-    }
 }
 
 /// After the transaction that `result` is from: takes back what it did not use.
@@ -411,17 +551,39 @@ pub(super) fn settle<T>(
     result: &Result<T>,
     used: impl Fn(&T, &str) -> bool,
 ) {
-    for file in stored {
-        let unused = match result {
+    take_back(
+        app,
+        stored.iter().filter(|file| match result {
             Ok(value) => !used(value, &file.id),
             // It may have been committed all the same.
             Err(Error::Internal(_)) => false,
             Err(_) => true,
-        };
-        if unused {
-            discard(app, file);
-        }
+        }),
+    );
+}
+
+/// Deletes what is in the store and no row was written for: soon, since it takes room of the workspace, but not while
+/// somebody waits for an answer.
+pub(super) fn take_back<'a>(app: &App, files: impl Iterator<Item = &'a Stored<'a>>) {
+    let mut unused = Vec::new();
+    for file in files {
+        cleaning::give_up(app, &file.workspace_id, &file.id);
+        unused.push((file.workspace_id.clone(), file.id.clone()));
     }
+    if unused.is_empty() {
+        return;
+    }
+    let app = app.clone();
+    let delete = move || {
+        for (workspace, id) in unused {
+            if let Err(error) = cleaning::delete_now(&app, &workspace, &id) {
+                tracing::warn!("a file that was not attached stays for now: {error}");
+            }
+        }
+    };
+    let job = Some(Operation::job("removed files"));
+    // Without a thread for it, the next cleaning does it.
+    let _ = std::thread::Builder::new().spawn(move || operation::during(job, delete));
 }
 
 /// The file with these bytes and this name that is on the card or page already.
@@ -514,9 +676,10 @@ fn attach_in(
     let thumbnail = image.and_then(|image| image.thumbnail.as_ref());
     tx.execute(
         "INSERT INTO attachments (id, project_id, card_id, page_id, name, type, size, sha256, width,
-                                  height, thumbnail, author_kind, author_id, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
-        (
+                                  height, thumbnail, author_kind, author_id, created_at,
+                                  marks, checked, scan)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+        rusqlite::params![
             &stored.id,
             access.project_id(),
             card,
@@ -531,7 +694,10 @@ fn attach_in(
             access.actor.kind(),
             author,
             Timestamp::now(),
-        ),
+            json!(codes(&upload.found)).to_string(),
+            kinds::VERSION,
+            stored.scan,
+        ],
     )?;
     let attachment = find(tx, access, &stored.id)?;
     index(tx, access, &stored.id, &upload.name)?;
@@ -589,7 +755,7 @@ pub fn content(
     range: Option<(u64, u64)>,
 ) -> Result<Vec<u8>> {
     let key = app.read(actor, slug, Role::Viewer, |connection, access| {
-        find(connection, access, id)?;
+        check_readable(app, &find(connection, access, id)?.file)?;
         Ok(key(access.project_id(), id))
     })?;
     app.store().get(&key, range).map_err(store_error)
@@ -598,7 +764,7 @@ pub fn content(
 /// The type of the small copy of an image, and where it is.
 fn find_thumbnail(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<(String, String)> {
     app.read(actor, slug, Role::Viewer, |connection, access| {
-        find(connection, access, id)?;
+        check_readable(app, &find(connection, access, id)?.file)?;
         let sql = "SELECT thumbnail FROM attachments WHERE id = ?1";
         let kind: Option<String> = connection.query_row(sql, [id], |row| row.get(0))?;
         let kind = kind.ok_or(Error::NotFound("thumbnail"))?;
@@ -705,19 +871,5 @@ mod tests {
         assert_eq!(cleaning::delete_due(&app, false).unwrap(), 1);
         assert_eq!(attach(&stored).unwrap_err().code(), "conflict");
         assert_eq!(app.store().list(&stored.workspace_id).unwrap().len(), 1);
-    }
-
-    #[test]
-    fn the_search_does_not_see_ids() {
-        for (text, seen) in [
-            (
-                "a ![b](attachment:0197) c [d](attachment:1)",
-                "a ![b] c [d]",
-            ),
-            ("[a](attachment:", "[a](attachment:"),
-            ("[a](https://b.example)", "[a](https://b.example)"),
-        ] {
-            assert_eq!(without_ids(text), seen);
-        }
     }
 }

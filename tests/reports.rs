@@ -423,13 +423,15 @@ async fn a_person_reports_on_the_web_and_an_admin_deals_with_it() {
     for part in [
         "bad &lt;i&gt;.txt",
         "text/plain",
-        "8 bytes",
+        "8\u{a0}bytes",
         &on_card.sha256,
     ] {
         assert!(page.contains(part), "{part} in {page}");
     }
+    // To remove it, and no way to open it.
+    assert!(page.contains(&format!("\"/admin/files/{}\"", on_card.file.id)));
     assert!(
-        !page.contains(&on_card.file.id) && !page.contains("zz bytes"),
+        !page.contains("/w/") && !page.contains("zz bytes"),
         "{page}"
     );
 }

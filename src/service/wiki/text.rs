@@ -1,10 +1,12 @@
 //! What the wiki reads in a page's markdown, and the partial edits. Pure functions on text.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
 use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
 use serde::Serialize;
+use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
 
 use crate::{Error, Result};
 
@@ -16,9 +18,62 @@ pub const OPTIONS: Options = Options::ENABLE_TABLES
 
 const MAX_SLUG: usize = 64;
 
-/// A slug for any text: `Versões e árvore` is `versoes-e-arvore`. Empty if nothing in it can be
-/// kept. A slug is its own slug, which is how one is recognised.
+/// A slug for any text: `Versões e árvore` is `versoes-e-arvore`, and `設計 メモ` is `設計-メモ`. Letters with
+/// accents lose them; those of other scripts stay as they are, composed (NFC) and in lowercase. Empty if
+/// nothing in it can be kept. A slug is its own slug, which is how one is recognised.
 pub fn slugify(text: &str) -> String {
+    let lower: String = text.nfkc().flat_map(char::to_lowercase).collect();
+    let mut slug = String::new();
+    for c in lower.nfkc() {
+        let base = c.nfd().next().filter(char::is_ascii_alphanumeric);
+        match c {
+            'a'..='z' | '0'..='9' => slug.push(c),
+            // An accent that has no letter of its own to be part of.
+            '\u{300}'..='\u{36f}' => {}
+            _ if let Some(known) = without_accent(c) => slug.push_str(known),
+            _ if let Some(base) = base => slug.push(base),
+            _ if c.is_alphanumeric() => slug.push(c),
+            // The vowels of Hindi or Thai. After anything else they are part of a sign, as in an emoji.
+            _ if is_combining_mark(c)
+                && !matches!(c, '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}')
+                && slug.ends_with(|c: char| !c.is_ascii()) =>
+            {
+                slug.push(c);
+            }
+            _ if slug.is_empty() || slug.ends_with('-') => {}
+            _ => slug.push('-'),
+        }
+    }
+    if let Some((end, _)) = slug.char_indices().nth(MAX_SLUG) {
+        slug.truncate(end);
+    }
+    slug.truncate(slug.trim_end_matches('-').len());
+    slug
+}
+
+/// The letters of Europe whose accent is not a character of its own, or that become two. The search folds
+/// them too (`service::search`).
+pub(in crate::service) fn without_accent(c: char) -> Option<&'static str> {
+    Some(match c {
+        'æ' => "ae",
+        'đ' | 'ð' => "d",
+        'ı' => "i",
+        'ł' => "l",
+        'ø' => "o",
+        'œ' => "oe",
+        'ß' => "ss",
+        _ => return None,
+    })
+}
+
+/// What `slugify` made of a text up to version 1.1, when it kept only Latin letters, if that was another slug.
+/// It says less than the text does, and may be the slug of a page about something else: a link goes by it only
+/// to a page that had the link's own words for a title (see `wiki::linked_pages`).
+pub fn former_slug(text: &str) -> Option<String> {
+    Some(only_latin(text)).filter(|former| !former.is_empty() && *former != slugify(text))
+}
+
+fn only_latin(text: &str) -> String {
     let mut slug = String::new();
     for c in text.chars().flat_map(char::to_lowercase) {
         let kept = match c {
@@ -58,6 +113,11 @@ pub fn slugify(text: &str) -> String {
 
 /// The names that `[[name]]` and `[[name|text]]` refer to, outside code.
 pub fn links(body: &str) -> BTreeSet<String> {
+    links_as_written(body).into_keys().collect()
+}
+
+/// `links`, each with its name as it was written: one of them, if several make the same slug.
+pub fn links_as_written(body: &str) -> BTreeMap<String, String> {
     Parser::new_ext(body, OPTIONS)
         .filter_map(|event| match event {
             Event::Start(
@@ -71,10 +131,10 @@ pub fn links(body: &str) -> BTreeSet<String> {
                     dest_url,
                     ..
                 },
-            ) => Some(slugify(&dest_url)),
+            ) => Some((slugify(&dest_url), dest_url.into_string())),
             _ => None,
         })
-        .filter(|name| !name.is_empty())
+        .filter(|(name, _)| !name.is_empty())
         .collect()
 }
 
@@ -282,8 +342,26 @@ mod tests {
         assert_eq!(slugify("Versões e árvore!"), "versoes-e-arvore");
         assert_eq!(slugify("  API / v2 (beta) "), "api-v2-beta");
         assert_eq!(slugify("e\u{301}"), "e");
-        assert_eq!(slugify("日本"), "");
         assert_eq!(slugify("--a__b--"), "a-b");
+        for (title, slug) in [
+            ("設計 メモ（下書き）", "設計-メモ-下書き"),
+            ("Отчёт за 3 КВАРТАЛ", "отчёт-за-3-квартал"),
+            ("تقرير الأداء", "تقرير-الأداء"),
+            ("हिन्दी में", "हिन्दी-में"),
+            ("Tiếng Việt", "tieng-viet"),
+            ("İstanbul Işığı", "istanbul-isigi"),
+            ("ＡＢＣ ｶﾞ", "abc-ガ"),
+            // Decomposed, as macOS has it.
+            (
+                "\u{1112}\u{1161}\u{11ab}\u{1100}\u{1173}\u{11af} か\u{3099}",
+                "한글-が",
+            ),
+            ("❤\u{fe0f} 1\u{fe0f}\u{20e3} 🚀", "1"),
+            ("🚀", ""),
+        ] {
+            assert_eq!(slugify(title), slug, "{title}");
+        }
+        assert_eq!(slugify(&"語".repeat(80)).chars().count(), 64);
         let long = slugify(&"palavra ".repeat(20));
         assert!(long.len() <= MAX_SLUG && !long.ends_with('-'));
         assert_eq!(slugify(&long), long);

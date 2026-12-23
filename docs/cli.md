@@ -53,10 +53,11 @@ feedme agent connect codex-api > instructions.txt    # paste it into that agent'
 feedme agent show codex-api                          # "never connected", and then when it was last seen
 ```
 
-The text says how to install feedme, sign in and take a first card. It has a [one-time code](api.md#one-time-codes) and
-never a token. Run again before the agent has connected, it gives a new code; for one that has, `--again` does. With
-`--json`: `{"agent", "code", "expires_at", "instructions"}`. The very first agent of a server, and its token, come from
-`feedme admin create-agent`, and [mcp.md](mcp.md#set-up) has what each MCP client needs.
+The text says how to install feedme, sign in and propose a first card, to claim only after a yes. It has a [one-time
+code](api.md#one-time-codes) and never a token. Run again before the agent has connected, it gives a new code; for one
+that has, `--again` does. With `--json`: `{"agent", "code", "expires_at", "instructions"}`. The very first agent of a
+server, and its token, come from `feedme admin create-agent`, and [mcp.md](mcp.md#set-up) has what each MCP client
+needs.
 
 ## An agent's loop
 
@@ -179,6 +180,7 @@ The commands and their exit codes are the same. In PowerShell, a variable is set
 | `card create TITLE` | `--body --labels a,b --priority --assignee --board --column --blocked-by`, and a place |
 | `card edit CARD` | `--title --body --labels --add-labels --remove-labels --priority --assignee --unassign --base-version` |
 | `card move CARD [COLUMN]` | A place: `--top`, `--bottom`, `--before CARD` or `--after CARD` |
+| `card mentions CARD` | The cards and pages whose texts [mention it](api.md#mentions-of-a-card); `card show` has the first ones on a line |
 | `card comments CARD`, `card comment CARD` | `--body`; `--edit ID` changes one of yours |
 | `card block CARD --by CARD`, `card unblock …` | |
 | `card link CARD --page PAGE`, `card unlink …` | A page [about the card](api.md#pages-of-a-card), which `card show` and `page show` list |
@@ -201,7 +203,7 @@ The commands and their exit codes are the same. In PowerShell, a variable is set
 | `page restore PAGE VERSION` | `--base-version --summary` |
 | `card attach CARD FILE…`, `page attach PAGE FILE…` | [Files](api.md#files). `-` is stdin, with `--name` |
 | `attachment list` | `--card --page` |
-| `attachment get ID` | Into the current folder, and never over another file. `--output FILE`, or `-` for stdout |
+| `attachment get ID` | Into the current folder, under its own name (a browser gets a script with `.txt` after it), and never over another file. `--output FILE`, or `-` for stdout |
 | `attachment remove ID…` | Gone for everyone at once. [What was in it](api.md#files) is deleted from the server later |
 | `board list`, `show`, `create`, `rename` | `list --archived` |
 | `board archive`, `board unarchive BOARD` | Not while an agent holds one of its cards, nor the only board |

@@ -44,6 +44,12 @@ pub enum Command {
         #[command(flatten)]
         paging: Paging,
     },
+    /// List the cards and pages whose texts mention a card, the latest made first
+    Mentions {
+        card: String,
+        #[command(flatten)]
+        paging: Paging,
+    },
     /// Comment on a card, in markdown
     Comment {
         card: String,
@@ -273,6 +279,13 @@ pub fn run(command: Command, client: Client, output: Output) -> Result<()> {
         Command::Comments { card, paging } => {
             let list = client.list(&["cards", &card, "comments"], &[], &paging)?;
             show_list(output, &list, "no comments", describe_comment);
+            return Ok(());
+        }
+        Command::Mentions { card, paging } => {
+            let list = client.list(&["cards", &card, "mentions"], &[], &paging)?;
+            show_list(output, &list, "not mentioned", |mention| {
+                format!("{}: {}", place_of(mention), text(mention, "/title"))
+            });
             return Ok(());
         }
         Command::Comment { card, body, edit } => {
@@ -742,6 +755,7 @@ pub fn describe(card: &Value) -> String {
         ("blocked by", links("blocked_by")),
         ("blocks", links("blocks")),
         ("pages", pages(card)),
+        ("mentioned in", mentioned_in(card)),
         ("comments", comments),
         ("archived", when(card, "/archived_at")),
     ] {
@@ -749,10 +763,28 @@ pub fn describe(card: &Value) -> String {
             said += &format!("{name}: {value}\n");
         }
     }
-    said += &attachment::lines(card);
+    said += &attachment::lines(card, &format!("--card {}", text(card, "/key")));
     match text(card, "/description") {
         "" => said,
         description => format!("{said}\n{description}"),
+    }
+}
+
+/// A card's key, or a page's slug.
+fn place_of(mention: &Value) -> String {
+    match text(mention, "/key") {
+        "" => format!("page {}", text(mention, "/slug")),
+        key => key.into(),
+    }
+}
+
+fn mentioned_in(card: &Value) -> String {
+    let mentions = &card["mentioned_in"];
+    let places = mentions["items"].as_array().into_iter().flatten();
+    let places = places.map(place_of).collect::<Vec<_>>().join(", ");
+    match mentions["next_cursor"].is_string() {
+        true => format!("{places} and more (card mentions)"),
+        false => places,
     }
 }
 

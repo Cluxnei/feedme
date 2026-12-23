@@ -5,19 +5,20 @@
 //! file counts for itself. So the events that came from 1.x keep their ids, and the ones since are numbered again, in the
 //! order in which they happened, after the highest id of any file. A client that follows a workspace from an id it
 //! saw is then sent the events since the conversion once more, and misses none. The same goes for the numbers
-//! of the search index, which nobody sees.
+//! of the search index, which nobody sees, and what counts the events (`overview_read`) goes on where it was.
 //!
 //! What 2.x has here goes to a folder `undone`, and stays. **The new `feedme.db` in its place is what decides**: cut
 //! short before, nothing changed; after, `undo` goes on from there, and never writes to that database again, since
 //! 1.x may have.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
 use rusqlite::Connection;
 
 use super::tables::{
-    self, Columns, MOVED, Moved, NEW_IN_PLATFORM, NEW_IN_WORKSPACE, Tallies, To, in_workspace,
+    self, Columns, Index, MOVED, Moved, NEW_IN_PLATFORM, NEW_IN_WORKSPACE, Tallies, To, in_workspace,
 };
 use super::{Origin, Report, Steps, attach, close, hold, hurry, is_database, reopen, wrong};
 use crate::db::{FIRST, Home, PLATFORM, WORKSPACE, create, sync};
@@ -154,6 +155,17 @@ fn check_known(connection: &Connection, columns: &Columns, platform: bool) -> Re
     Ok(())
 }
 
+/// The last event of a workspace that `overview` has counted.
+fn read_to(connection: &Connection, workspace: &str) -> Result<i64> {
+    let sql = "SELECT coalesce((SELECT event_id FROM overview_read WHERE workspace_id = ?1), 0)";
+    Ok(connection.query_row(sql, [workspace], |row| row.get(0))?)
+}
+
+fn events_after(connection: &Connection, column: &str, workspace: &str, id: i64) -> Result<i64> {
+    let sql = format!("SELECT count(*) FROM events WHERE {column} = ?1 AND id > ?2");
+    Ok(connection.query_row(&sql, (workspace, id), |row| row.get(0))?)
+}
+
 fn build(
     home: &Home,
     platform: &Connection,
@@ -185,6 +197,8 @@ fn build(
     let mut before = Tallies::new();
     tables::tally_platform(&mut before, platform, &columns, false)?;
     let mut size = super::size_of(&home.platform());
+    // How many events of each are not in the counts of `overview` yet.
+    let mut uncounted = BTreeMap::new();
     for id in &ids {
         let path = file_of(id);
         // Brings the -wal into the file, too.
@@ -195,8 +209,9 @@ fn build(
             )));
         }
         check_known(&file, &columns, false)?;
-        tables::check_sound(&file, &format!("the workspace {id}"), false)?;
+        tables::check_sound(&file, &format!("the workspace {id}"), Index::None)?;
         tables::tally_workspace(&mut before, &file, id, &columns, false)?;
+        uncounted.insert(id.clone(), events_after(&file, "project_id", id, read_to(platform, id)?)?);
         size += super::size_of(&path);
     }
     let free = os::free_space(&home.folder()).map_err(Error::internal)?;
@@ -224,9 +239,16 @@ fn build(
     steps("the database of 1.x is made")?;
 
     let first = reopen(&made)?;
-    tables::check_sound(&first, "the database of 1.x", true)?;
+    tables::check_sound(&first, "the database of 1.x", Index::Texts)?;
     let after = tables::tally_first(&first, &columns, false)?;
     tables::check_same(&before, &after)?;
+    for (id, expected) in &uncounted {
+        if events_after(&first, "workspace_id", id, read_to(&first, id)?)? != *expected {
+            return Err(wrong(format_args!(
+                "the counts of the workspace {id} would go on from another event. Nothing was changed"
+            )));
+        }
+    }
     steps("it is checked")?;
     Ok(Report {
         workspaces: ids.len(),
@@ -237,8 +259,12 @@ fn build(
     })
 }
 
-/// The triggers with which 1.x gives a new workspace its board: these have theirs.
-const TRIGGERS: [&str; 2] = ["workspaces_get_board_settings", "board_settings_get_board"];
+/// The triggers that keep the search index of 1.x, which 2.x has nothing of. The others did their work already.
+const TRIGGERS: [&str; 3] = [
+    "search_entries_insert",
+    "search_entries_update",
+    "search_entries_delete",
+];
 
 fn make_first(
     path: &Path,
@@ -251,12 +277,7 @@ fn make_first(
     let mut first = create(path)?;
     tables::migrate_first(&mut first)?;
     hurry(&first)?;
-    let mut triggers = Vec::new();
-    for name in TRIGGERS {
-        let sql = "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = ?1";
-        triggers.push(first.query_row(sql, [name], |row| row.get::<_, String>(0))?);
-        first.execute_batch(&format!("DROP TRIGGER {name}"))?;
-    }
+    let triggers = tables::take_triggers(&first, &TRIGGERS)?;
     // The events since the conversion wait here until all are there: `workspace_id` is null for those of accounts.
     let events = columns["events"].join(", ");
     first.execute_batch(&format!(
@@ -332,20 +353,28 @@ fn make_first(
         first.execute_batch("DETACH old")?;
     }
 
-    let from = events.replacen(
-        "id",
-        "max(?1, (SELECT coalesce(max(id), 0) FROM main.events))
-             + row_number() OVER (ORDER BY created_at, workspace_id, id)",
-        1,
-    );
+    // In the order in which they happened, and those of one workspace in that of its file, whatever the clock did.
     first.execute(
-        &format!(
-            "INSERT INTO main.events ({events})
-             SELECT {from} FROM temp.later ORDER BY created_at, workspace_id, id"
-        ),
+        "CREATE TEMP TABLE numbered AS
+         SELECT at_row, of_workspace, old_id,
+                max(?1, (SELECT coalesce(max(id), 0) FROM main.events))
+                    + row_number() OVER (ORDER BY at, of_workspace, old_id) AS new_id
+         FROM (SELECT rowid AS at_row, workspace_id AS of_workspace, id AS old_id,
+                      max(created_at) OVER (PARTITION BY workspace_id ORDER BY id) AS at
+               FROM temp.later)",
         [highest],
     )?;
-    first.execute_batch("DROP TABLE temp.later")?;
+    let from = events.replacen("id", "new_id", 1);
+    first.execute_batch(&format!(
+        "INSERT INTO main.events ({events})
+         SELECT {from} FROM temp.later l JOIN temp.numbered n ON n.at_row = l.rowid ORDER BY new_id;
+         CREATE INDEX temp.numbered_of ON numbered (of_workspace, old_id);
+         UPDATE main.overview_read AS r
+         SET event_id = (SELECT max(new_id) FROM temp.numbered WHERE of_workspace = r.workspace_id AND old_id <= r.event_id)
+         WHERE EXISTS (SELECT 1 FROM temp.numbered WHERE of_workspace = r.workspace_id AND old_id <= r.event_id);
+         DROP TABLE temp.numbered;
+         DROP TABLE temp.later;"
+    ))?;
     for sql in triggers {
         first.execute_batch(&sql)?;
     }

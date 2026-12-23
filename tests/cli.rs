@@ -15,7 +15,10 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use common::{World, serve_file};
-use feedme::service::Role;
+use feedme::service::attachments::{self, Owner, Upload};
+use feedme::service::board::{boards, cards};
+use feedme::service::{Actor, Role};
+use feedme::{App, Config};
 use serde_json::{Value, json};
 #[cfg(unix)]
 use unix as os;
@@ -270,7 +273,7 @@ fn login_checks_and_keeps_the_token() {
     };
     let file = os::config_file(&cli.home);
 
-    cli.run(&["whoami"]).exits(2).says("feedme login");
+    cli.run(&["whoami"]).exits(6).says("feedme login");
     cli.pipe(&["login"], &token).exits(2).says("--url");
     cli.pipe(&["login", "--url", &url], "fdm_wrong\n").exits(6);
     assert!(!file.exists(), "a token that does not work is not kept");
@@ -334,6 +337,44 @@ fn the_database_is_its_owners_alone() {
     }
     server.kill().unwrap();
     server.wait().unwrap();
+}
+
+/// The commands that make a workspace take each language of the web UI.
+#[test]
+fn a_workspace_can_be_made_in_any_language() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("feedme.db");
+    let admin = |arguments: &[&str]| {
+        let mut command = Command::new(FEEDME);
+        command.args(["admin", "--db"]).arg(&database);
+        let command = command.args(arguments).stdin(Stdio::piped());
+        let mut child = command.stderr(Stdio::piped()).spawn().unwrap();
+        let _ = child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"a long enough password\n");
+        let output = child.wait_with_output().unwrap();
+        let said = String::from_utf8_lossy(&output.stderr).into_owned();
+        (output.status.success(), said)
+    };
+    let init = ["init", "--username", "ana", "--workspace", "casa"];
+    let (made, said) = admin(&[&init[..], &["--language", "es"]].concat());
+    assert!(made, "{said}");
+    let create = |slug: &str, language: &str| {
+        let words = ["create-workspace", "--slug", slug, "--language", language];
+        admin(&[&words[..], &["--as", "ana"]].concat())
+    };
+    for (slug, language) in [("tokyo", "ja"), ("taipei", "zh-Hant"), ("cairo", "ar")] {
+        let (made, said) = create(slug, language);
+        assert!(made, "{language}: {said}");
+    }
+    assert!(!create("fake", "en-XA").0);
+    let app = App::open(Config::new(database)).unwrap();
+    for (slug, first) in [("casa", "Por hacer"), ("tokyo", "未着手")] {
+        let board = boards::get(&app, &Actor::System, slug, None).unwrap();
+        assert_eq!(board.columns[0].name, first);
+    }
 }
 
 #[test]
@@ -570,6 +611,64 @@ fn cards_from_creation_to_the_archive() {
 }
 
 #[test]
+fn search_shows_what_the_page_commands_take() {
+    let s = Server::new();
+    let cli = s.member();
+    cli.ok(&[
+        "page",
+        "create",
+        "How we deploy",
+        "--slug",
+        "deploys",
+        "--body",
+        "Carefully",
+    ]);
+    cli.card("Carefully");
+    let hits = cli.json(&["search", "carefully"]);
+    let slugs: Vec<_> = hits["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|hit| (hit["kind"].as_str().unwrap(), hit["slug"].clone()))
+        .collect();
+    assert!(
+        slugs.contains(&("page", json!("deploys"))) && slugs.contains(&("card", Value::Null)),
+        "{slugs:?}"
+    );
+    let found = cli.ok(&["search", "carefully", "--kind", "page"]);
+    assert!(
+        found.starts_with("page: How we deploy (deploys)\n"),
+        "{found}"
+    );
+}
+
+#[test]
+fn without_configuration_every_command_says_to_log_in() {
+    let s = Server::new();
+    let nobody = Cli {
+        url: None,
+        token: None,
+        home: s.member().home,
+    };
+    for args in [
+        &["whoami"][..],
+        &["limits"],
+        &["workspace", "show"],
+        &["card", "list"],
+        &["card", "work", "--next", "--", "true"],
+        &["page", "show", "x"],
+        &["search", "x"],
+        &["activity"],
+        &["mcp"],
+    ] {
+        nobody.run(args).exits(6).says("feedme login");
+    }
+    let refused = nobody.run(&["whoami", "--json"]).exits(6);
+    let error: Value = serde_json::from_str(&refused.err).unwrap();
+    assert_eq!(error["error"]["code"], "no_token");
+}
+
+#[test]
 fn a_stale_edit_never_overwrites() {
     let s = Server::new();
     let (cli, other) = (s.member(), s.agent("other", Role::Member));
@@ -742,6 +841,29 @@ fn pages_from_files_and_back() {
     cli.ok(&["page", "archive", "note"]);
     cli.run(&["page", "append", "note", "--body", "x"]).exits(4);
     cli.ok(&["page", "unarchive", "note"]);
+}
+
+#[test]
+fn cards_say_what_mentions_them() {
+    let s = Server::new();
+    let cli = s.agent("bot", Role::Member);
+    cli.ok(&["card", "create", "Load test"]);
+    let shown = cli.ok(&["card", "show", "CAS-1"]);
+    assert!(!shown.contains("mentioned in"), "{shown}");
+    assert_eq!(cli.ok(&["card", "mentions", "CAS-1"]), "not mentioned\n");
+    cli.ok(&["card", "create", "Report it", "--body", "After CAS-1"]);
+    cli.ok(&["page", "create", "Load", "--body", "As CAS-1 asks"]);
+    let shown = cli.ok(&["card", "show", "CAS-1"]);
+    assert!(
+        shown.contains("\nmentioned in: page load, CAS-2\n"),
+        "{shown}"
+    );
+    assert_eq!(
+        cli.ok(&["card", "mentions", "CAS-1"]),
+        "page load: Load\nCAS-2: Report it\n"
+    );
+    let first = cli.json(&["card", "mentions", "CAS-1", "--limit", "1"]);
+    assert_eq!(first["items"][0]["kind"], "page");
 }
 
 #[test]
@@ -1049,6 +1171,10 @@ fn claiming_from_ready_to_done() {
     other.ok(&["card", "release", &low]);
     assert!(cli.ok(&["card", "done", high]).contains("[Feito]"));
     cli.run(&["card", "claim", high]).exits(4).says("is done");
+    for again in ["done", "heartbeat"] {
+        let refused = cli.run(&["card", again, high]).exits(4).says("is done");
+        assert!(!refused.err.contains("card claim"), "{}", refused.err);
+    }
     cli.run(&["card", "claim"]).exits(2);
     cli.run(&["card", "claim", high, "--wait"]).exits(2);
 }
@@ -1370,6 +1496,19 @@ fn the_workspace_its_people_and_the_limits() {
     assert!(matches!(changes, Some(598..=600)), "{limits}");
     assert!(limits.contains("files: 0 of 1024 MB, up to 10 MB each\n"));
     assert!(viewer.json(&["limits"])["files"]["used"] == 0);
+    // Half of one is not all of it.
+    let half = Upload::new("a.txt", vec![b'a'; 512 * 1024]).unwrap();
+    let new = cards::NewCard {
+        title: "With a file".into(),
+        ..Default::default()
+    };
+    let card = Owner::Card(cards::create(&s.w.app, &s.w.ana, "casa", new).unwrap().key);
+    attachments::attach(&s.w.app, &s.w.ana, "casa", &card, &half).unwrap();
+    let limits = viewer.ok(&["limits"]);
+    assert!(
+        limits.contains("files: 0.5 of 1024 MB, up to 10 MB each\n"),
+        "{limits}"
+    );
 }
 
 #[test]

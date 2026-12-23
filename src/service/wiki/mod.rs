@@ -13,26 +13,28 @@ use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, Value
 use rusqlite::{Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use unicode_normalization::UnicodeNormalization;
 
 use super::access::{Access, Actor, Role};
 use super::attachments::{self, FileRef};
 use super::board::cards::Link;
+use super::board::mentions::{self, Source, Where};
 use super::board::pages;
 use super::events::{EventActor, NewEvent};
 use super::search::Entry;
-use super::{check_labels, check_text, new_id, query_all};
+use super::{check_labels, check_text, clean_text, new_id, query_all};
 use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 use text::{Heading, slugify};
-pub use tree::{Move, TreeNode, ancestors, archive, move_to, tree, unarchive};
+pub use tree::{Move, TreeNode, ancestors, archive, move_to, top, tree, unarchive};
 pub use versions::{
     Comparison, Restore, Version, VersionInfo, compare, restore, version, versions,
 };
 
 /// In bytes. Every version keeps the whole body.
-const MAX_BODY: usize = 512 * 1024;
+pub(super) const MAX_BODY: usize = 512 * 1024;
 /// The most pages that one can link to. Each is a row, written while nobody else can write.
 const MAX_LINKS: usize = 1000;
 
@@ -126,6 +128,8 @@ pub struct PageView {
     pub info: PageInfo,
     /// The cards linked to it.
     pub cards: Vec<Link>,
+    /// The cards that its text mentions, by their keys. Whatever `content` has, of all of it.
+    pub mentions: Vec<Link>,
     /// In the order they were attached.
     pub attachments: Vec<FileRef>,
     #[serde(flatten)]
@@ -221,6 +225,34 @@ const INFO: &str = "
     JOIN page_history first ON first.page_id = p.id AND first.number = 1
     LEFT JOIN pages parent ON parent.id = p.parent_id";
 
+/// Which pages a listing shows, before all there is to say of them.
+const LATEST: &str = "
+    SELECT p.id FROM pages p JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
+    WHERE p.project_id = ?1
+      AND (?2 IS NULL OR (v.created_at, p.id) < (?2, ?3))
+      AND (?4 IS NULL OR p.place = ?4)
+      AND (?5 IS NULL OR EXISTS (SELECT 1 FROM page_labels WHERE page_id = p.id AND label = ?5))
+      AND (p.archived_at IS NOT NULL) = ?6
+    ORDER BY v.created_at DESC, p.id DESC LIMIT ?7";
+
+/// Starts from the links, and not from the pages of the workspace.
+const BACKLINKS: &str = "SELECT p.id, p.slug, v.title, p.archived_at IS NOT NULL FROM pages p
+     JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
+     WHERE +p.project_id = ?1 AND p.archived_at IS NULL AND p.id <> ?2
+       AND p.id IN (SELECT l.source_id FROM page_names n JOIN page_links l ON l.target = n.name
+                    WHERE n.page_id = ?2
+                    UNION ALL
+                    SELECT l.source_id FROM json_each(?6) t JOIN page_links l ON l.target = t.value)
+       AND (?3 IS NULL OR (v.title, p.id) > (?3, ?4))
+     ORDER BY v.title, p.id LIMIT ?5";
+
+/// Each name by itself: without the CROSS, SQLite goes through all the names there are for each.
+const LINKED: &str = "SELECT p.id, p.slug, v.title, p.archived_at IS NOT NULL, n.name
+     FROM json_each(?2) wanted
+     CROSS JOIN page_names n ON n.project_id = ?1 AND n.name = wanted.value
+     JOIN pages p ON p.id = n.page_id
+     JOIN page_versions v ON v.page_id = p.id AND v.number = p.version";
+
 fn info_from_row(row: &Row) -> rusqlite::Result<PageInfo> {
     let labels: String = row.get(17)?;
     Ok(PageInfo {
@@ -289,7 +321,7 @@ fn find(connection: &Connection, access: &Access, reference: &str) -> Result<Cur
              JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
              WHERE n.project_id = ?1 AND n.name = ?2",
         )?
-        .query_row((access.project_id(), reference), |row| {
+        .query_row((access.project_id(), reference.nfc().to_string()), |row| {
             Ok(Current {
                 id: row.get(0)?,
                 slug: row.get(1)?,
@@ -363,14 +395,21 @@ fn check_summary(summary: Option<&str>) -> Result<Option<String>> {
         .transpose()
 }
 
-/// Lines end in `\n` in everything that is stored or compared.
+/// Lines end in `\n`, and nothing is left of a terminal's codes, in everything that is stored or compared.
 fn unix_lines(text: &str) -> String {
-    text.replace("\r\n", "\n")
+    clean_text(text).replace("\r\n", "\n")
 }
 
-/// Saves a version, and what follows from a page's text: its links and its search entry. The
-/// page's row must exist, and still say the version before.
-fn save(tx: &WriteTx, access: &Access, id: &str, number: i64, draft: &Draft) -> Result<()> {
+/// Saves a version, and what follows from a page's text: its links, the cards it mentions and its search
+/// entry. The page's row must exist, and still say the version before, whose text is `before`.
+fn save(
+    tx: &WriteTx,
+    access: &Access,
+    (id, slug): (&str, &str),
+    number: i64,
+    before: &str,
+    draft: &Draft,
+) -> Result<()> {
     if draft.body.len() > MAX_BODY {
         let message = format!("a page holds at most {} KB", MAX_BODY / 1024);
         return Err(Error::invalid("body", message));
@@ -403,6 +442,13 @@ fn save(tx: &WriteTx, access: &Access, id: &str, number: i64, draft: &Draft) -> 
         "INSERT INTO page_links (source_id, target) SELECT ?1, value FROM json_each(?2)",
         (id, json!(links).to_string()),
     )?;
+    let title = draft.title.as_str();
+    let source = Source {
+        kind: "page",
+        id,
+        place: Where::Page { id, slug, title },
+    };
+    mentions::write(tx, access, &source, before, &draft.body)?;
     index(tx, access, id, &draft.title, &draft.body)
 }
 
@@ -452,7 +498,8 @@ fn check_slug(slug: &str) -> Result<()> {
     }
     Err(Error::invalid(
         "slug",
-        "use 1 to 64 lowercase letters and digits, with single hyphens between words",
+        "use 1 to 64 lowercase letters of any script, without accents on Latin ones, and digits, with \
+         single hyphens between words",
     ))
 }
 
@@ -486,8 +533,8 @@ fn slug_from(tx: &WriteTx, access: &Access, title: &str) -> Result<String> {
     let mut n = 2;
     while name_owner(tx, access, &slug)?.is_some() {
         let suffix = format!("-{n}");
-        let room = base.len().min(64 - suffix.len());
-        slug = format!("{}{suffix}", base[..room].trim_end_matches('-'));
+        let start: String = base.chars().take(64 - suffix.len()).collect();
+        slug = format!("{}{suffix}", start.trim_end_matches('-'));
         n += 1;
     }
     Ok(slug)
@@ -520,7 +567,7 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewPage) -> Result<Page
         )?;
         add_name(tx, access, &id, &id)?;
         add_name(tx, access, &id, &page_slug)?;
-        save(tx, access, &id, 1, &draft)?;
+        save(tx, access, (&id, &page_slug), 1, "", &draft)?;
         write_labels(tx, &id, &labels)?;
         let to = Move {
             place: new.place,
@@ -556,6 +603,7 @@ pub fn get(app: &App, actor: &Actor, slug: &str, page: &str, view: View) -> Resu
         Ok(PageView {
             info: info(connection, &page.id)?,
             cards: pages::cards_of(connection, &page.id)?,
+            mentions: mentions::by_page(connection, &page.id)?,
             attachments: attachments::of_page(connection, &page.id)?,
             content,
         })
@@ -574,16 +622,7 @@ pub fn list(
         let (after, after_id) = page.after::<(i64, String)>()?.unzip();
         let rows = query_all(
             connection,
-            &format!(
-                "{INFO}
-                 WHERE p.project_id = ?1
-                   AND (?2 IS NULL OR (now.created_at, p.id) < (?2, ?3))
-                   AND (?4 IS NULL OR p.place = ?4)
-                   AND (?5 IS NULL OR EXISTS
-                       (SELECT 1 FROM page_labels WHERE page_id = p.id AND label = ?5))
-                   AND (p.archived_at IS NOT NULL) = ?6
-                 ORDER BY now.created_at DESC, p.id DESC LIMIT ?7"
-            ),
+            &format!("{INFO} WHERE p.id IN ({LATEST}) ORDER BY now.created_at DESC, p.id DESC"),
             (
                 access.project_id(),
                 after,
@@ -634,7 +673,8 @@ pub fn edit(app: &App, actor: &Actor, slug: &str, page: &str, edit: Edit) -> Res
         };
         if (&draft.title, &draft.body) != (&page.title, &page.body) {
             let version = page.version + 1;
-            save(tx, access, &page.id, version, &draft)?;
+            let names = (&*page.id, &*page.slug);
+            save(tx, access, names, version, &page.body, &draft)?;
             let mut payload = json!({
                 "title": draft.title, "slug": page.slug,
                 "version": version, "summary": draft.summary,
@@ -703,21 +743,17 @@ pub fn backlinks(
     app.read(actor, slug, Role::Viewer, |connection, access| {
         let page = find(connection, access, page)?;
         let (after, after_id) = request.after::<(String, String)>()?.unzip();
+        let by_title = json!(names_by_title(connection, access, &page.id)?).to_string();
         let rows = query_all(
             connection,
-            "SELECT p.id, p.slug, v.title, p.archived_at IS NOT NULL FROM pages p
-             JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
-             WHERE p.project_id = ?1 AND p.archived_at IS NULL AND p.id <> ?2
-               AND p.id IN (SELECT l.source_id FROM page_names n JOIN page_links l ON l.target = n.name
-                            WHERE n.page_id = ?2)
-               AND (?3 IS NULL OR (v.title, p.id) > (?3, ?4))
-             ORDER BY v.title, p.id LIMIT ?5",
+            BACKLINKS,
             (
                 access.project_id(),
                 &page.id,
                 after,
                 after_id,
                 request.fetch(),
+                by_title,
             ),
             ref_from_row,
         )?;
@@ -727,25 +763,117 @@ pub fn backlinks(
     })
 }
 
-/// The pages that a text's `[[links]]` open, by the name each link uses (see `text::slugify`).
-/// A name without a page is not there.
+/// Every title that a page has or had.
+fn titles(connection: &Connection, id: &str) -> Result<Vec<String>> {
+    query_all(
+        connection,
+        "SELECT DISTINCT title FROM page_versions WHERE page_id = ?1",
+        [id],
+        |row| row.get(0),
+    )
+}
+
+/// The other half of `linked_pages`: what a link by one of the page's titles is called, where only the slug of
+/// version 1.1 leads here and no page has the whole name.
+fn names_by_title(connection: &Connection, access: &Access, id: &str) -> Result<Vec<String>> {
+    let mut owner = connection
+        .prepare_cached("SELECT page_id FROM page_names WHERE project_id = ?1 AND name = ?2")?;
+    let mut owned_by = |name: &str| -> Result<Option<String>> {
+        Ok(owner
+            .query_row((access.project_id(), name), |row| row.get(0))
+            .optional()?)
+    };
+    let mut names = Vec::new();
+    for title in titles(connection, id)? {
+        let Some(former) = text::former_slug(&title) else {
+            continue;
+        };
+        let name = slugify(&title);
+        if owned_by(&former)?.as_deref() == Some(id) && owned_by(&name)?.is_none() {
+            names.push(name);
+        }
+    }
+    Ok(names)
+}
+
+/// The pages that a text's `[[links]]` open, by the slug of what each says. A name without a page is not there.
+///
+/// Pages from version 1.1 may have a slug with only the Latin letters of their title. A link with that title
+/// still opens them, as long as no page has the whole name.
 pub fn linked_pages(
     app: &App,
     actor: &Actor,
     slug: &str,
     body: &str,
 ) -> Result<HashMap<String, PageRef>> {
-    let names = json!(text::links(body)).to_string();
+    let names = text::links_as_written(body);
+    // Most texts have none, and a page has as many texts as comments.
+    if names.is_empty() {
+        return Ok(HashMap::new());
+    }
     app.read(actor, slug, Role::Viewer, |connection, access| {
-        let rows = query_all(
-            connection,
-            "SELECT p.id, p.slug, v.title, p.archived_at IS NOT NULL, n.name FROM json_each(?2) wanted
-             JOIN page_names n ON n.project_id = ?1 AND n.name = wanted.value
-             JOIN pages p ON p.id = n.page_id
-             JOIN page_versions v ON v.page_id = p.id AND v.number = p.version",
-            (access.project_id(), names),
-            |row| Ok((row.get(4)?, ref_from_row(row)?)),
-        )?;
-        Ok(rows.into_iter().collect())
+        let find = |names: Vec<&str>| -> Result<HashMap<String, PageRef>> {
+            let names = json!(names).to_string();
+            let rows = query_all(connection, LINKED, (access.project_id(), names), |row| {
+                Ok((row.get(4)?, ref_from_row(row)?))
+            })?;
+            Ok(rows.into_iter().collect())
+        };
+        let mut pages = find(names.keys().map(String::as_str).collect())?;
+        let former: Vec<(&String, String)> = names
+            .iter()
+            .filter(|(name, _)| !pages.contains_key(*name))
+            .filter_map(|(name, written)| Some((name, text::former_slug(written)?)))
+            .collect();
+        if former.is_empty() {
+            return Ok(pages);
+        }
+        let found = find(former.iter().map(|(_, former)| former.as_str()).collect())?;
+        for (name, former) in &former {
+            if let Some(page) = found.get(former)
+                && titles(connection, &page.id)?
+                    .iter()
+                    .any(|title| slugify(title) == **name)
+            {
+                pages.insert((*name).clone(), page.clone());
+            }
+        }
+        Ok(pages)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::service::plan_of;
+
+    #[test]
+    fn links_are_followed_from_their_names() {
+        let linked = plan_of(LINKED);
+        assert!(
+            linked.contains("SEARCH n USING PRIMARY KEY (project_id=? AND name=?)"),
+            "{linked}"
+        );
+        let back = plan_of(BACKLINKS);
+        assert!(
+            back.contains("SEARCH p USING INDEX sqlite_autoindex_pages_1 (id=?)"),
+            "{back}"
+        );
+        assert_eq!(
+            back.matches("page_links_by_target (target=?)").count(),
+            2,
+            "{back}"
+        );
+    }
+
+    #[test]
+    fn a_listing_finds_its_pages_before_it_describes_them() {
+        let plan = plan_of(&format!(
+            "{INFO} WHERE p.id IN ({LATEST}) ORDER BY now.created_at DESC, p.id DESC"
+        ));
+        assert!(
+            plan.contains("SEARCH p USING INDEX sqlite_autoindex_pages_1 (id=?)"),
+            "{plan}"
+        );
+    }
 }

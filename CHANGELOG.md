@@ -3,6 +3,70 @@
 What changes for people who use feedme. Each [release](https://github.com/Cluxnei/feedme/releases) has the
 binaries, the image's digest and every pull request.
 
+## [1.2.0](https://github.com/Cluxnei/feedme/compare/v1.1.0...v1.2.0) (2026-12-23)
+
+### New
+
+* The web interface can be read in 19 languages: English, Brazilian Portuguese, Spanish, French, German, Italian, Dutch, Polish, Turkish, Russian, Ukrainian, Indonesian, Vietnamese, Hindi, Arabic, Japanese, Korean, Simplified and Traditional Chinese. The list is on every page and before logging in, and the browser's preference is followed. All but the first two were translated by AI and no native speaker has reviewed them yet: [corrections are welcome](docs/translating.md). ([#69](https://github.com/Cluxnei/feedme/issues/69), [#80](https://github.com/Cluxnei/feedme/issues/80))
+* The interface can be read from right to left. ([#69](https://github.com/Cluxnei/feedme/issues/69))
+* A card's key in a description, a comment or a page is a link to the card, with its title and state. ([#64](https://github.com/Cluxnei/feedme/issues/64))
+* A card lists the cards and pages that mention it, in the web UI, `get_card`, `feedme card show`, `feedme card mentions` and `GET /cards/{card}/mentions`. ([#64](https://github.com/Cluxnei/feedme/issues/64))
+* A wiki page lists the cards that its text mentions, apart from the ones linked to it. ([#64](https://github.com/Cluxnei/feedme/issues/64))
+* The address of a page keeps the letters of any script. Addresses that exist go on working. ([#72](https://github.com/Cluxnei/feedme/issues/72))
+* A card that is released goes back to the column it was claimed from. ([#72](https://github.com/Cluxnei/feedme/issues/72))
+* Files attached one after the other are one line of the activity. ([#72](https://github.com/Cluxnei/feedme/issues/72))
+* Attached files are looked at before they are taken: programs, installers, disk images, shortcuts, files with macros and archives that cannot be looked into are refused, with a reason and what to do instead. `FEEDME_FILES_ALLOW` and `FEEDME_FILES_REFUSE` change that for an instance. ([#73](https://github.com/Cluxnei/feedme/issues/73))
+* Files say what they are, how large and who attached them before they are downloaded, with a mark if there is something to know, such as scripts in a PDF. Files that were attached before get theirs little by little. ([#73](https://github.com/Cluxnei/feedme/issues/73))
+* A script such as `build.ps1` is downloaded as `build.ps1.txt`, so that a double click does not run it. ([#73](https://github.com/Cluxnei/feedme/issues/73))
+* With `FEEDME_CLAMAV`, nobody can read a new file before a ClamAV server found it clean. ([#73](https://github.com/Cluxnei/feedme/issues/73))
+* Instance admins see how many files were refused and why at `/admin/files`, and can remove a file by its id, or every copy of it. ([#73](https://github.com/Cluxnei/feedme/issues/73))
+* Instance admins see how agents use the instance, at `/admin/overview` and with `feedme admin overview`: what needs attention, who is active, tools and commands with their refusals and times, clients, and work by workspace. Counts only, which stay in the instance's own database: feedme sends nothing to anybody. `serve --overview false` turns it off. ([#74](https://github.com/Cluxnei/feedme/issues/74))
+* `/admin/database` and `feedme admin database` tell who runs an instance what its database is doing: what is wrong first, such as a disk that is filling up, then sizes, waits and the statements that take longest. ([#85](https://github.com/Cluxnei/feedme/issues/85))
+* A statement that takes the database 200 ms or more is logged, with what asked for it and nothing that people wrote. `FEEDME_SLOW_QUERY_MS` changes the limit. ([#85](https://github.com/Cluxnei/feedme/issues/85))
+* A file attached to a card or a page can be reported as abuse, on the web, with `feedme report file`, `report_abuse` and the API. The report has its name, type, size and SHA-256, never the file. ([#50](https://github.com/Cluxnei/feedme/issues/50))
+* Replacing or revoking an agent's token on the web asks first, and says what stops and which cards that agent is working on. ([#50](https://github.com/Cluxnei/feedme/issues/50))
+
+### Faster
+
+* Lists of cards, claiming the next one, lists of pages and the usage page stay fast with thousands of cards and workspaces. ([#62](https://github.com/Cluxnei/feedme/issues/62))
+
+### Fixed
+
+* `get_card` and `claim_card` give the description before anything that can push it out of the answer: with long comments, an agent could miss the task. ([#72](https://github.com/Cluxnei/feedme/issues/72))
+* A comment that was posted by sending its form again, after a failure, is no longer offered as one that was not sent, and spaces alone are no longer kept as a draft. ([#86](https://github.com/Cluxnei/feedme/issues/86))
+* Text pasted from a terminal is kept without its colour codes, where it was refused as too long. ([#65](https://github.com/Cluxnei/feedme/issues/65))
+* An address in a text is a link, and a link or image without a text shows where it leads. ([#65](https://github.com/Cluxnei/feedme/issues/65))
+* Tables keep their alignment, and task lists and paragraphs in lists are laid out as they were written. ([#65](https://github.com/Cluxnei/feedme/issues/65))
+* Arabic and Hebrew texts start on the right. ([#65](https://github.com/Cluxnei/feedme/issues/65))
+* Wide code and tables stay where they were being read while an agent writes. ([#65](https://github.com/Cluxnei/feedme/issues/65))
+* A new agent asks before it claims its first card. ([#65](https://github.com/Cluxnei/feedme/issues/65))
+* A long title without spaces no longer makes the search wider than a phone. ([#69](https://github.com/Cluxnei/feedme/issues/69))
+* A page left open after your session ended goes to the login page, instead of showing an old board. ([#41](https://github.com/Cluxnei/feedme/issues/41))
+* Closing an image opened from a comment keeps you at that comment, also when the card changed meanwhile. ([#42](https://github.com/Cluxnei/feedme/issues/42))
+* After correcting an old comment, the page that opens is the one that has it. ([#50](https://github.com/Cluxnei/feedme/issues/50))
+* After making or revoking a token, or closing a report, the keyboard stays where the person was. ([#50](https://github.com/Cluxnei/feedme/issues/50))
+* A card assigned to a suspended agent no longer waits for it: other agents can take it until the agent is reinstated. ([#50](https://github.com/Cluxnei/feedme/issues/50))
+* An agent that becomes a viewer, by itself or with its person, lets go of the cards it had claimed. ([#50](https://github.com/Cluxnei/feedme/issues/50))
+* The page that connects an agent no longer offers a token and a code to one that is suspended, and says that it is. ([#50](https://github.com/Cluxnei/feedme/issues/50))
+* The page that connects an agent says that using its code ends the token of “Set up MCP yourself” if nothing used that yet, and the activity says so when it happens, instead of saying that a person revoked the token. ([#86](https://github.com/Cluxnei/feedme/issues/86))
+* The size of a workspace in `feedme admin usage` and at `/admin/usage` includes its attached files. ([#50](https://github.com/Cluxnei/feedme/issues/50))
+* `feedme search` shows the slug of each page, which the page commands take, and the API's results have it in `slug`. ([#86](https://github.com/Cluxnei/feedme/issues/86))
+* Finishing a card that is done, or renewing a claim on it, is answered with the fact that it is done, instead of advice to claim it. ([#86](https://github.com/Cluxnei/feedme/issues/86))
+* Without a server and a token, every command of `feedme` exits with 6, as its documentation says; some exited with 2. ([#86](https://github.com/Cluxnei/feedme/issues/86))
+* More refusals of the MCP server say what to do next: an unknown assignee or parent page, a slug that is taken, cards that would block each other in a circle, a wrong cursor, an archived page. ([#86](https://github.com/Cluxnei/feedme/issues/86))
+* A double click no longer posts a comment twice, nor shows an error for a form that worked. ([#92](https://github.com/Cluxnei/feedme/issues/92))
+* An image that a comment cannot have is refused with the reason, and what was written stays. ([#92](https://github.com/Cluxnei/feedme/issues/92))
+* The administration fits a phone: long titles and the tabs. ([#92](https://github.com/Cluxnei/feedme/issues/92))
+* Text files in UTF-16 and Latin-1 are recognised as text, and agents can read them. ([#92](https://github.com/Cluxnei/feedme/issues/92))
+* `feedme limits` and the MCP overview no longer round half a megabyte up to one. ([#92](https://github.com/Cluxnei/feedme/issues/92))
+* An admin command as somebody who is suspended says so to whoever runs the instance. ([#92](https://github.com/Cluxnei/feedme/issues/92))
+
+### To upgrade from 1.1.0
+
+Back up the database and the files, and start the new version on them ([how](docs/operations.md#upgrades)). It migrates by itself,
+and cannot go back to 1.1.0. A command line of 1.1.0 goes on working with the new server. Files that are attached already
+stay, whatever their kind: only new ones are refused.
+
 ## [1.1.0](https://github.com/Cluxnei/feedme/compare/v1.0.0...v1.1.0) (2026-12-23)
 
 ### New

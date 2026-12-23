@@ -13,9 +13,10 @@ use axum::extract::{
 };
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode, header};
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::response::{AppendHeaders, IntoResponse, Redirect, Response};
 use axum::{RequestExt, Router, routing::get};
 use axum_extra::extract::CookieJar;
+use axum_extra::extract::cookie::SameSite;
 use futures_util::StreamExt;
 use maud::{Html, html};
 use serde::Deserialize;
@@ -26,12 +27,15 @@ use super::{Cx, Session, WebError, WebResult, login};
 use crate::files::Reading;
 use crate::service::attachments::{self, Upload};
 use crate::service::board::comments;
+use crate::texts::say;
 use crate::ui::comment::{CommentForm, comment_form};
 use crate::ui::shell::{Nav, page_header};
 use crate::{App, Error, Language, files};
 
 /// How many images a comment can bring.
 const MOST: usize = 10;
+
+const MB: u64 = 1024 * 1024;
 
 /// The most that the text fields of a multipart form have together, when its images are not taken.
 const TEXT: u64 = 256 * 1024;
@@ -50,6 +54,21 @@ pub fn router() -> Router<App> {
 
 pub(super) fn edit_path(ws: &str, card: &str, comment: &str) -> String {
     format!("{}/comments/{comment}/edit", card_path(ws, card))
+}
+
+/// Tells `drafts` in assets/live.js that this comment was taken, so that its draft goes: only an answer
+/// says so, whichever page is loaded first after it.
+const POSTED_COOKIE: &str = "feedme_posted";
+
+/// The answer to a comment that was posted from the form with this `action`: on to `to`. The cookie has who
+/// wrote it and where, as the draft's name does, and nothing of the text.
+pub(super) fn posted(app: &App, cx: &Cx, action: &str, to: &str) -> Response {
+    let draft = format!("draft:{}:{action}", cx.session.user.id);
+    let mut cookie = login::cookie(app, POSTED_COOKIE, draft, "/", SameSite::Lax);
+    cookie.set_http_only(false);
+    cookie.set_max_age(time::Duration::minutes(5));
+    let set = AppendHeaders([(header::SET_COOKIE, cookie.to_string())]);
+    (set, Redirect::to(to)).into_response()
 }
 
 /// A comment that could not be taken when it was posted.
@@ -104,25 +123,60 @@ pub(super) fn why_refused(
     body: &str,
     images: bool,
 ) -> Option<&'static str> {
-    let Error::Invalid { field, .. } = error else {
-        return None;
+    let field = match error {
+        Error::Invalid { field, .. } => *field,
+        Error::File(refusal) if refusal.code() == "infected" => {
+            return Some(say!(lang, comment::malware_in_image));
+        }
+        Error::File(_) => "images",
+        Error::ScannerDown(_) => {
+            return Some(say!(lang, comment::antivirus_down));
+        }
+        _ => return None,
     };
-    Some(match *field {
-        "body" if body.trim().is_empty() && images => lang.pick(
-            "Write something, or choose an image.",
-            "Escreva algo ou escolha uma imagem.",
-        ),
-        "body" if body.trim().is_empty() => lang.pick("Write something.", "Escreva algo."),
-        "body" => lang.pick(
-            "The comment is too long: it can have up to 20,000 characters.",
-            "O comentário é longo demais: ele pode ter até 20.000 caracteres.",
-        ),
-        "images" => lang.pick(
-            "Only PNG, JPEG, WebP and GIF images can be added. Choose the images again.",
-            "Só dá para juntar imagens PNG, JPEG, WebP e GIF. Escolha as imagens de novo.",
-        ),
+    Some(match field {
+        "body" if body.trim().is_empty() && images => {
+            say!(lang, comment::write_something_or_choose_image)
+        }
+        "body" if body.trim().is_empty() => say!(lang, comment::write_something),
+        "body" => say!(lang, comment::comment_too_long_can_have),
+        "images" => say!(lang, comment::only_png_jpeg_webp_and),
         _ => return None,
     })
+}
+
+/// Why an image was not taken, for the page that has the text back.
+pub(super) struct NotTaken {
+    pub status: StatusCode,
+    pub why: String,
+    /// Whether the page has to say that the images are to be chosen again: `why` does not.
+    pub lost_images: bool,
+}
+
+impl NotTaken {
+    fn new(status: StatusCode, why: impl Into<String>) -> Self {
+        Self {
+            status,
+            why: why.into(),
+            lost_images: true,
+        }
+    }
+
+    /// None if it is nothing that the person can put right.
+    fn from_error(lang: Language, error: &Error) -> Option<Self> {
+        let status = StatusCode::from_u16(error.status()).ok()?;
+        if let Error::Invalid { field: "file", .. } = error {
+            // The one thing left that `attachments::receive` has against an image: its measures.
+            return Some(Self::new(
+                status,
+                say!(lang, comment::image_too_many_pixels),
+            ));
+        }
+        Some(Self {
+            lost_images: false,
+            ..Self::new(status, why_refused(lang, error, "", true)?)
+        })
+    }
 }
 
 /// Browsers send a form's line breaks as CRLF.
@@ -152,6 +206,7 @@ pub(super) struct Posted {
     pub expired: bool,
     /// Images came with a form that is `expired`, and were not kept.
     pub lost_images: bool,
+    pub refused: Option<NotTaken>,
 }
 
 impl FromRequest<App> for Posted {
@@ -240,6 +295,7 @@ async fn text_alone(
         room: None,
         expired,
         lost_images: false,
+        refused: None,
     })
 }
 
@@ -316,6 +372,7 @@ async fn with_images(
         room: fields.room,
         expired,
         lost_images: fields.lost_images,
+        refused: fields.refused,
     })
 }
 
@@ -374,6 +431,8 @@ struct Fields {
     room: Option<files::Room>,
     /// Images came that were not held.
     lost_images: bool,
+    /// Why one of them was not taken. Those after it were not looked at.
+    refused: Option<NotTaken>,
 }
 
 struct FieldReader {
@@ -413,22 +472,26 @@ impl FieldReader {
                 "author" => fields.author = self.text(&mut field, fields.room.is_some()).await?,
                 "body" => fields.body = Some(self.text(&mut field, fields.room.is_some()).await?),
                 "images" if cx.is_some() && fields.allowed.is_none() => return Err(invalid_token()),
-                "images" if fields.room.is_some() && fields.allowed == Some(true) => {
+                "images"
+                    if fields.room.is_some()
+                        && fields.allowed == Some(true)
+                        && fields.refused.is_none() =>
+                {
                     let file = field.file_name().unwrap_or_default().to_owned();
                     let bytes = self.bytes(&mut field).await?;
                     // What a browser sends when none was chosen.
-                    if bytes.is_empty() {
+                    if bytes.is_empty() && file.is_empty() {
                         continue;
                     }
-                    if bytes.len() as u64 > app.config().max_file {
-                        return Err(attachments::too_large(app));
+                    let cx = cx.ok_or_else(invalid_token)?;
+                    match self
+                        .image(app, cx, file, bytes, fields.images.len())
+                        .await?
+                    {
+                        Ok(image) => fields.images.push(image),
+                        // The text goes back to who wrote it. It may be yet to come.
+                        Err(why) => fields.refused = Some(why),
                     }
-                    if fields.images.len() == MOST {
-                        let message = format!("at most {MOST} in a comment");
-                        return Err(Error::invalid("images", message));
-                    }
-                    let upload = app.call(move |_| Upload::new(&file, bytes));
-                    fields.images.push(upload.await?);
                 }
                 name => {
                     let image = name == "images";
@@ -439,6 +502,41 @@ impl FieldReader {
             }
         }
         Ok(fields)
+    }
+
+    /// An image that was sent after `before` others, or why it is not taken.
+    async fn image(
+        &self,
+        app: &App,
+        cx: &Cx,
+        file: String,
+        bytes: Vec<u8>,
+        before: usize,
+    ) -> Result<Result<Upload, NotTaken>, Error> {
+        let lang = cx.lang;
+        let max = app.config().max_file;
+        let refused = StatusCode::UNPROCESSABLE_ENTITY;
+        if bytes.is_empty() {
+            return Ok(Err(NotTaken::new(
+                refused,
+                say!(lang, comment::image_empty),
+            )));
+        }
+        if bytes.len() as u64 > max {
+            let (mb, all) = (max / MB, form_limit(app) / MB);
+            let why = say!(lang, comment::each_image_can_have_up, mb = mb, all = all);
+            return Ok(Err(NotTaken::new(StatusCode::PAYLOAD_TOO_LARGE, why)));
+        }
+        if before == MOST {
+            let why = say!(lang, comment::up_to_images, most = MOST);
+            return Ok(Err(NotTaken::new(refused, why)));
+        }
+        let (actor, ws) = (cx.session.actor.clone(), cx.slug().to_owned());
+        let received = app.call(move |app| attachments::receive(app, &actor, &ws, &file, bytes));
+        match received.await {
+            Ok(image) => Ok(Ok(image)),
+            Err(error) => NotTaken::from_error(lang, &error).map(Err).ok_or(error),
+        }
     }
 
     /// The next piece of a field, counted.
@@ -522,7 +620,7 @@ async fn edit_page(
     };
     let (card, comment) = found.await?;
     let path = card_path(cx.slug(), &card.key);
-    let title = lang.pick("Edit your comment", "Editar seu comentário");
+    let title = say!(lang, comment::edit_your_comment);
     let action = edit_path(cx.slug(), &card.key, &comment.id);
     let cancel = comment_path(app, cx, &card.key, &comment.id).await?;
     let mut form = CommentForm {
@@ -575,7 +673,8 @@ async fn save(
     };
     let Err(error) = edited.await else {
         let to = comment_path(&app, &cx, &card, &comment).await?;
-        return Ok(Redirect::to(&to).into_response());
+        let action = edit_path(cx.slug(), &card, &comment);
+        return Ok(posted(&app, &cx, &action, &to));
     };
     let Some(why) = why_refused(cx.lang, &error, &body, false) else {
         return Err(error.into());

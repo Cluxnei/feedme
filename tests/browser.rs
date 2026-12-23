@@ -182,9 +182,13 @@ impl Browser {
 
     /// Signed in as ana, in English.
     fn of(site: &Site) -> Self {
+        Self::signed_in(site, "ana")
+    }
+
+    fn signed_in(site: &Site, username: &str) -> Self {
         let browser = Self::new();
         browser.open(&site.url("/healthz"));
-        let session = auth::log_in(&site.w.app, "ana", PASSWORD, "test").unwrap();
+        let session = auth::log_in(&site.w.app, username, PASSWORD, "test").unwrap();
         let cookie =
             json!({"name": "feedme_session", "value": session, "path": "/", "httpOnly": true});
         browser.post("cookie", &json!({ "cookie": cookie }));
@@ -272,6 +276,32 @@ impl Browser {
         self.post(&format!("element/{}/click", self.find(css)), &json!({}));
     }
 
+    /// Twice, 150 ms apart, as people do when nothing seems to happen.
+    fn click_twice(&self, css: &str) {
+        let at = json!({ ELEMENT: self.find(css) });
+        let (down, up) = (
+            json!({"type": "pointerDown", "button": 0}),
+            json!({"type": "pointerUp", "button": 0}),
+        );
+        let clicks = json!([{"type": "pointer", "id": "mouse", "actions": [
+            {"type": "pointerMove", "origin": at, "x": 0, "y": 0, "duration": 0},
+            down, up, {"type": "pause", "duration": 150}, down, up,
+        ]}]);
+        self.post("actions", &json!({ "actions": clicks }));
+    }
+
+    /// How long each answer takes to come, in milliseconds.
+    fn slow(&self, latency: u32) {
+        self.chrome("Network.enable", json!({}));
+        let conditions = json!({"offline": false, "latency": latency, "downloadThroughput": -1, "uploadThroughput": -1});
+        self.chrome("Network.emulateNetworkConditions", conditions);
+    }
+
+    fn width(&self, width: u32) {
+        let phone = json!({"width": width, "height": 800, "deviceScaleFactor": 1, "mobile": false});
+        self.chrome("Emulation.setDeviceMetricsOverride", phone);
+    }
+
     fn type_in(&self, css: &str, text: &str) {
         self.post(
             &format!("element/{}/value", self.find(css)),
@@ -299,6 +329,7 @@ impl Browser {
 
 const TAB: &str = "\u{E004}";
 const ESCAPE: &str = "\u{E00C}";
+const END: &str = "\u{E010}";
 
 // ---- Live updates ----
 
@@ -312,8 +343,7 @@ fn a_board_follows_the_agents_and_stays_where_it_was() {
     let (key, id) = site.card("Move me");
     let browser = Browser::of(&site);
     // A phone, where a column fills the screen: a swap once took people back to the first one.
-    let phone = json!({"width": 390, "height": 800, "deviceScaleFactor": 1, "mobile": false});
-    browser.chrome("Emulation.setDeviceMetricsOverride", phone);
+    browser.width(390);
     browser.follow(&site.url("/w/casa/board"));
     browser.mark();
     browser.run("const b = document.querySelector('#columns'); b.scrollTo({left: b.scrollWidth, behavior: 'instant'})");
@@ -343,6 +373,160 @@ fn a_board_follows_the_agents_and_stays_where_it_was() {
     );
     assert!(!browser.holds(&format!("document.querySelector('#card-{id}.is-new')")));
     assert!(browser.is_marked(), "the page was loaded again");
+}
+
+/// Where the top of an element is on the screen.
+fn top_of(browser: &Browser, css: &str) -> f64 {
+    let top = browser.see(&format!(
+        "document.querySelector('{css}').getBoundingClientRect().top"
+    ));
+    top.as_f64().unwrap()
+}
+
+/// Scrolls until an element is this far from the top of the screen.
+fn scroll_to(browser: &Browser, css: &str, top: u32) {
+    let by = top_of(browser, css) - f64::from(top);
+    browser.run(&format!("scrollBy({{ top: {by}, behavior: 'instant' }})"));
+    assert!((top_of(browser, css) - f64::from(top)).abs() < 2.0, "{css}");
+}
+
+/// Eight cards, each created, claimed and finished. The last one's id.
+fn finish_eight(site: &Site) -> String {
+    let mut last = String::new();
+    for n in 0..8 {
+        let (key, id) = site.card(&format!("Later {n}"));
+        site.agent("POST", "/cards/claim", json!({ "card": key }));
+        site.agent("POST", &format!("/cards/{key}/complete"), json!({}));
+        last = id;
+    }
+    last
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_line_being_read_stays_where_it_is() {
+    let site = Site::new();
+    for n in 0..45 {
+        site.card(&format!("Card {n}"));
+    }
+    let browser = Browser::of(&site);
+    // The last one leaves the first fifty meanwhile.
+    for line in [20, 44] {
+        browser.follow(&site.url("/w/casa/activity"));
+        let id = browser.see(&format!(
+            "document.querySelectorAll('.activity')[{line}].id"
+        ));
+        let read = format!("#{}", id.as_str().unwrap());
+        browser.run(&format!(
+            "document.querySelector('{read}').scrollIntoView({{ block: 'center', behavior: 'instant' }})"
+        ));
+        let top = top_of(&browser, &read);
+        finish_eight(&site);
+        browser.wait(
+            "all that is new",
+            "/completed.*Later 7/.test(document.querySelector('.activity').textContent)",
+        );
+        let now = top_of(&browser, &read);
+        assert!((now - top).abs() < 2.0, "line {line}: from {top} to {now}");
+    }
+    // Who is at the top is there to see what is new.
+    browser.run("scrollTo({ top: 0, behavior: 'instant' })");
+    site.card("At the top");
+    browser.wait(
+        "the new line",
+        "document.querySelector('.activity.is-new')?.textContent.includes('At the top')",
+    );
+    assert_eq!(browser.see("scrollY"), 0);
+    assert!(top_of(&browser, ".activity") > 0.0);
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_card_being_read_stays_where_it_is() {
+    let site = Site::new();
+    let mut done = Vec::new();
+    for n in 0..30 {
+        let (key, id) = site.card(&format!("Card {n}"));
+        site.agent("POST", "/cards/claim", json!({ "card": key }));
+        site.agent("POST", &format!("/cards/{key}/complete"), json!({}));
+        done.push(id);
+    }
+    let read = format!("#card-{}", done[15]);
+    let browser = Browser::of(&site);
+    let there = |id: &str| format!("document.querySelector('.column:last-child #card-{id}')");
+    for width in [1280, 390] {
+        browser.width(width);
+        browser.follow(&site.url("/w/casa/board"));
+        browser.run("const b = document.querySelector('#columns'); b.scrollTo({left: b.scrollWidth, behavior: 'instant'})");
+        scroll_to(&browser, &read, 300);
+        let last = finish_eight(&site);
+        browser.wait("the last card", &there(&last));
+        let now = top_of(&browser, &read);
+        assert!((now - 300.0).abs() < 2.0, "{width} wide: at {now}");
+    }
+
+    // The columns scroll together: of two that change, the one under the pointer is the one being read.
+    let mut waiting = Vec::new();
+    for n in 0..30 {
+        waiting.push(site.card(&format!("Waiting {n}")));
+    }
+    browser.width(1280);
+    browser.follow(&site.url("/w/casa/board"));
+    let waits = format!("#card-{}", waiting[15].1);
+    for (n, read) in [read, waits].iter().enumerate() {
+        scroll_to(&browser, read, 300);
+        let at = json!({ ELEMENT: browser.find(read) });
+        let to = json!([{"type": "pointer", "id": "mouse", "actions": [
+            {"type": "pointerMove", "origin": at, "x": 0, "y": 0, "duration": 0},
+        ]}]);
+        browser.post("actions", &json!({ "actions": to }));
+        let (key, id) = &waiting[n];
+        site.agent("POST", "/cards/claim", json!({ "card": key }));
+        site.agent("POST", &format!("/cards/{key}/complete"), json!({}));
+        browser.wait("the move", &there(id));
+        let now = top_of(&browser, read);
+        assert!((now - 300.0).abs() < 2.0, "{read}: at {now}");
+    }
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_tree_of_pages_stays_where_it_was_scrolled_to() {
+    let site = Site::new();
+    let page = |title: &str| {
+        site.agent(
+            "POST",
+            "/pages",
+            json!({ "title": title, "body": "text\n\n".repeat(80), "position": 0 }),
+        )
+    };
+    for n in 10..70 {
+        page(&format!("Page {n}"));
+    }
+    let browser = Browser::of(&site);
+    browser.follow(&site.url("/w/casa/pages/page-10"));
+    let read = ".wiki-side a[href$=\"/page-50\"]";
+    browser.run(&format!(
+        "document.querySelector('{read}').scrollIntoView({{ block: 'center', behavior: 'instant' }})"
+    ));
+    browser.run("scrollTo({ top: 0, behavior: 'instant' })");
+    let top = top_of(&browser, read);
+    page("A page before them");
+    browser.wait(
+        "the new page",
+        "document.querySelector('.wiki-side a[href$=\"/a-page-before-them\"]')",
+    );
+    let now = top_of(&browser, read);
+    assert!((now - top).abs() < 2.0, "from {top} to {now}");
+
+    // It is beside the text, which does not move when only the tree changes.
+    browser.run("document.querySelector('.wiki-side').scrollTop = 0; scrollTo({ top: 500, behavior: 'instant' })");
+    page("Another before them");
+    browser.wait(
+        "the other page",
+        "document.querySelector('.wiki-side a[href$=\"/another-before-them\"]')",
+    );
+    assert_eq!(browser.see("scrollY"), 500);
 }
 
 #[test]
@@ -530,7 +714,7 @@ fn what_is_being_written_is_never_lost() {
     // Posted: it is a comment, and the box is empty from now on.
     browser.type_in(field, "ht, finished");
     browser.click(".comment-form button.primary");
-    browser.wait("the comment", "location.hash.startsWith('#comment-')");
+    browser.wait("the comment", POSTED);
     browser.wait(
         "the text",
         "document.querySelector(location.hash).innerText.includes('Half a thought, finished')",
@@ -546,6 +730,257 @@ fn what_is_being_written_is_never_lost() {
     browser.run("document.querySelector('form[action=\"/logout\"]').requestSubmit()");
     browser.wait("the login page", "location.pathname === '/login'");
     assert_eq!(browser.see(drafts), 0);
+}
+
+/// The text in the box for a comment, and whether it says that it was not sent.
+#[track_caller]
+fn assert_box(browser: &Browser, text: &str, unsent: bool) {
+    let form = "document.querySelector('.comment-form')";
+    assert_eq!(browser.see(&format!("{form}.elements.body.value")), text);
+    let hidden = browser.see(&format!("{form}.querySelector('.notice').hidden"));
+    assert_eq!(hidden, !unsent, "the notice");
+}
+
+/// The card's page, all of it, after a comment was taken.
+const POSTED: &str = "document.readyState === 'complete' && location.hash.startsWith('#comment-')";
+
+/// Back to a form's answer that never came, and loads it again, which sends the form. Chrome may send it by
+/// itself on the way back, now that the server answers: then the comment is there already.
+fn send_again(browser: &Browser) {
+    browser.run("history.back()");
+    let failed = "location.protocol === 'chrome-error:'";
+    let settled = format!("{failed} || {POSTED}");
+    browser.wait("the failure, or the comment", &settled);
+    if browser.see(failed) == true {
+        browser.post("refresh", &json!({}));
+    }
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_comment_sent_again_is_not_offered_once_more() {
+    let mut site = Site::new();
+    let (key, _) = site.card("Discuss");
+    let (other, _) = site.card("Another");
+    let browser = Browser::of(&site);
+    let url = site.url(&format!("/w/casa/cards/{key}"));
+    let field = ".comment-form textarea";
+    browser.open(&url);
+    browser.type_in(field, "Only once");
+    site.stop();
+    browser.click(".comment-form button.primary");
+    browser.wait("the failure", "!document.querySelector('.comment-form')");
+    site.start();
+
+    // Another page meanwhile, then back, and sent again.
+    browser.open(&site.url(&format!("/w/casa/cards/{other}")));
+    assert_box(&browser, "", false);
+    send_again(&browser);
+    browser.wait("the comment", POSTED);
+    assert_eq!(
+        browser.see("document.querySelectorAll('.comment').length"),
+        1
+    );
+    assert_box(&browser, "", false);
+    browser.open(&url);
+    assert_box(&browser, "", false);
+
+    // So with the correction of one.
+    browser.click(".comment a[href$='/edit']");
+    browser.wait("the form", "location.pathname.endsWith('/edit')");
+    let edit = browser.see("location.href");
+    browser.type_in(field, &format!("{END} more"));
+    site.stop();
+    browser.click(".comment-form button.primary");
+    browser.wait("the failure", "!document.querySelector('.comment-form')");
+    site.start();
+    browser.open(&site.url("/w/casa/board"));
+    send_again(&browser);
+    browser.wait("the comment", POSTED);
+    browser.open(edit.as_str().unwrap());
+    assert_box(&browser, "Only once more", false);
+    assert_eq!(browser.see("document.cookie"), "");
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_comment_that_was_not_posted_is_kept() {
+    let mut site = Site::new();
+    let (key, _) = site.card("Discuss");
+    site.comment(&key, "From before");
+    let browser = Browser::of(&site);
+    let url = site.url(&format!("/w/casa/cards/{key}"));
+    let field = ".comment-form textarea";
+    browser.open(&url);
+    let comment = browser.see("document.querySelector('.comment').id");
+    let comment = format!("{url}#{}", comment.as_str().unwrap());
+    browser.type_in(field, "Not sent");
+    site.stop();
+    browser.click(".comment-form button.primary");
+    browser.wait("the failure", "!document.querySelector('.comment-form')");
+    site.start();
+
+    // A link to a comment is not the answer to having posted one.
+    browser.open(&site.url("/w/casa/board"));
+    browser.open(&comment);
+    assert_box(&browser, "Not sent", true);
+
+    // What is written while another tab posts what was there before stays.
+    browser.run("window.other = open(location.pathname)");
+    let tabs = browser.request(
+        "GET",
+        format!("{}/window/handles", browser.session),
+        &json!({}),
+    );
+    let tab = |n: usize| browser.post("window", &json!({ "handle": tabs[n] }));
+    tab(1);
+    browser.wait(
+        "the form",
+        "document.querySelector('.comment-form textarea')?.value",
+    );
+    browser.type_in(field, ", and more");
+    tab(0);
+    browser.click(".comment-form button.primary");
+    browser.wait(
+        "the comment",
+        "document.querySelectorAll('.comment').length === 2",
+    );
+    tab(1);
+    browser.type_in(field, " of it");
+    browser.open(&site.url("/w/casa/board"));
+    browser.open(&url);
+    assert_box(&browser, "Not sent, and more of it", true);
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_form_on_its_way_is_not_sent_again() {
+    let site = Site::new();
+    let (key, _) = site.card("Discuss");
+    let browser = Browser::signed_in(&site, "root");
+    let boards = || {
+        site.w.count("SELECT count(*) FROM boards b JOIN workspaces w ON w.id = b.workspace_id WHERE slug = 'casa'")
+    };
+    let sql =
+        "SELECT b.id FROM boards b JOIN workspaces w ON w.id = b.workspace_id WHERE slug = 'casa'";
+    let board: String = site.w.raw().query_row(sql, [], |row| row.get(0)).unwrap();
+    let before = boards();
+
+    // What the button says goes along: without it there is nothing to do.
+    let settings = site.url(&format!("/w/casa/boards/{board}"));
+    let (button, name) = (
+        "button[value=create_board]",
+        "form:has(button[value=create_board]) [name=name]",
+    );
+    browser.open(&settings);
+    browser.type_in(name, "Site");
+    browser.slow(500);
+    browser.click_twice(button);
+    browser.wait(
+        "the new board",
+        &format!("!location.pathname.endsWith('{board}')"),
+    );
+    assert!(!browser.holds("document.querySelector('[role=alert]')"));
+    assert_eq!(boards(), before + 1);
+
+    // Back on the page, it can be sent once more.
+    browser.slow(0);
+    browser.run("history.back()");
+    browser.wait(
+        "the form",
+        &format!("location.pathname.endsWith('{board}') && document.readyState === 'complete'"),
+    );
+    browser.type_in(name, " two");
+    browser.click(button);
+    browser.wait(
+        "the other board",
+        &format!("!location.pathname.endsWith('{board}')"),
+    );
+    assert_eq!(boards(), before + 2);
+
+    // A comment, too, and what is written after it was sent stays.
+    browser.open(&site.url(&format!("/w/casa/cards/{key}")));
+    browser.type_in(".comment-form textarea", "Only once");
+    browser.slow(500);
+    browser.click_twice(".comment-form button.primary");
+    browser.wait("the comment", POSTED);
+    let shown = "document.querySelectorAll('.comment').length";
+    assert_eq!(browser.see(shown), 1);
+    assert_box(&browser, "", false);
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_administration_fits_a_phone() {
+    let site = Site::new();
+    let title = format!("Revert {} on main", "9f2c4e7a1b8d3f60".repeat(4));
+    let (key, _) = site.card(&title);
+    let report = json!({ "type": "card", "id": key, "reason": "9f2c4e7a1b8d3f60".repeat(4) });
+    let reference = site.agent("POST", "/reports", report)["reference"].clone();
+    let browser = Browser::signed_in(&site, "root");
+    let fits = "document.documentElement.scrollWidth <= innerWidth";
+    let (report, usage) = (
+        format!("/admin/reports/{}", reference.as_str().unwrap()),
+        "/admin/usage",
+    );
+    browser.width(320);
+    for path in [
+        "/admin",
+        "/admin/reports",
+        &report,
+        "/admin/files",
+        "/admin/overview",
+        usage,
+        "/admin/database",
+        "/admin/log",
+    ] {
+        browser.open(&site.url(path));
+        assert!(browser.holds(fits), "{path} is wider than the screen");
+        if path == report {
+            continue;
+        }
+        // Where the person is shows, without a scroll.
+        let tab = "document.querySelector('nav.tabs [aria-current=page]').getBoundingClientRect()";
+        assert!(
+            browser.holds(&format!("{tab}.left >= 0 && {tab}.right <= innerWidth")),
+            "the tab of {path} is off the screen"
+        );
+    }
+
+    // Japanese and Chinese may break between any two characters: a head of one to a line is not read.
+    browser.chrome("Network.enable", json!({}));
+    for language in ["ja", "zh-Hans", "zh-Hant", "ko"] {
+        let headers = json!({"headers": {"Accept-Language": language}});
+        browser.chrome("Network.setExtraHTTPHeaders", headers);
+        for width in [320, 390] {
+            browser.width(width);
+            browser.open(&site.url(usage));
+            assert_eq!(browser.see("document.documentElement.lang"), language);
+            let tallest = "Math.max(...[...document.querySelectorAll('.usage thead th')].map((head) => head.offsetHeight))";
+            let tallest = browser.see(tallest).as_f64().unwrap();
+            assert!(tallest < 60.0, "{language} at {width}: {tallest}");
+            assert!(browser.holds(fits), "{language} at {width}");
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn spaces_are_no_draft() {
+    let site = Site::new();
+    let (key, _) = site.card("Discuss");
+    let browser = Browser::of(&site);
+    let url = site.url(&format!("/w/casa/cards/{key}"));
+    browser.open(&url);
+    browser.type_in(".comment-form textarea", "  \n ");
+    browser.open(&site.url("/w/casa/board"));
+    browser.open(&url);
+    assert_box(&browser, "", false);
+    // Nor one that was kept by a version from before.
+    browser.run("document.querySelector('.comment-form textarea').value = 'a'; document.querySelector('.comment-form textarea').dispatchEvent(new Event('input'))");
+    browser.run("for (const key of Object.keys(localStorage)) localStorage[key] = '\\n   '");
+    browser.open(&url);
+    assert_box(&browser, "", false);
 }
 
 #[test]
@@ -592,7 +1027,7 @@ fn images_are_pasted_dropped_and_looked_at() {
     assert_eq!(browser.see("field.validationMessage"), "");
 
     browser.click(".comment-form button.primary");
-    browser.wait("the comment", "location.hash.startsWith('#comment-')");
+    browser.wait("the comment", POSTED);
     browser.wait(
         "the stream",
         "document.documentElement.dataset.stream === 'on'",
@@ -617,6 +1052,102 @@ fn images_are_pasted_dropped_and_looked_at() {
     browser.wait(
         "the focus",
         "document.activeElement === document.querySelector('.comment a[data-image]')",
+    );
+}
+
+// ---- What people write ----
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_text_is_laid_out_as_it_was_meant() {
+    let site = Site::new();
+    let text = "\
+- [ ] loose
+
+  its second paragraph
+
+- [x] done
+
+| left | right |
+|---|--:|
+| a | 1 |
+
+#### Four
+
+##### Five
+
+مرحبا بالعالم، مع كلمة English في الوسط.
+
+English with عربي in it.
+
+1. أولاً
+
+   > اقتباس";
+    let card = site.agent(
+        "POST",
+        "/cards",
+        json!({"title": "عنوان", "description": text}),
+    );
+    let browser = Browser::of(&site);
+    let key = card["key"].as_str().unwrap();
+    browser.open(&site.url(&format!("/w/casa/cards/{key}")));
+    browser.run(
+        "window.all = (css) => [...document.querySelectorAll('.markdown ' + css)];
+         window.style = (element) => getComputedStyle(element);
+         // How far the first line of a text is from each side of its block.
+         window.sides = (block) => {
+            const range = document.createRange();
+            range.selectNodeContents(block);
+            const line = range.getBoundingClientRect(), box = block.getBoundingClientRect();
+            return [line.left - box.left, box.right - line.right];
+         };",
+    );
+    // A box, and not a bullet beside it.
+    assert!(browser.holds(
+        "all('ul li').length === 2 && all('ul li').every((li) => style(li).listStyleType === 'none')"
+    ));
+    assert!(browser.holds("parseFloat(style(all('li p')[1]).marginTop) > 0"));
+    assert_eq!(browser.see("style(all('td')[0]).textAlign"), "start");
+    assert_eq!(browser.see("style(all('td')[1]).textAlign"), "right");
+    // The smaller headings are no smaller than the text, and as close to what follows as the others.
+    assert!(browser.holds(
+        "all('h4, h5').every((h) => style(h).fontSize === '13px' && style(h).marginBottom === '0px')"
+    ));
+    // Each paragraph starts on the side of its language.
+    assert!(browser.holds("(([left, right]) => right < 1 && left > 1)(sides(all('> p')[0]))"));
+    assert!(browser.holds("(([left, right]) => left < 1 && right > 1)(sides(all('> p')[1]))"));
+    assert!(browser.holds(
+        "(([left, right]) => right < 1 && left > 1)(sides(document.querySelector('.card-heading')))"
+    ));
+    // So do the number of a list and the line beside a quote.
+    assert_eq!(browser.see("style(all('ul')[0]).direction"), "ltr");
+    assert_eq!(browser.see("style(all('ol')[0]).direction"), "rtl");
+    assert_eq!(
+        browser.see("style(all('blockquote')[0]).borderRightWidth"),
+        "2px"
+    );
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_long_line_stays_where_it_was_read_while_an_agent_comments() {
+    let site = Site::new();
+    let wide = "x".repeat(900);
+    let text = format!("```\nshort\n```\n\n```\n{wide}\n```\n\n| a |\n|---|\n| {wide} |");
+    let card = json!({"title": "A log", "description": text});
+    let card = site.agent("POST", "/cards", card);
+    let key = card["key"].as_str().unwrap();
+    let browser = Browser::of(&site);
+    browser.follow(&site.url(&format!("/w/casa/cards/{key}")));
+    browser.run("document.querySelectorAll('pre')[1].scrollLeft = 300");
+    browser.run("document.querySelector('.markdown table').scrollLeft = 200");
+    site.comment(key, "meanwhile");
+    browser.wait("the comment", "document.querySelector('.comment')");
+    assert_eq!(
+        browser.see(
+            "[...document.querySelectorAll('.markdown :is(pre, table)')].map((e) => e.scrollLeft)"
+        ),
+        json!([0, 300, 200])
     );
 }
 
@@ -682,7 +1213,7 @@ fn times_are_counted_as_the_server_counts_them() {
         "Page.addScriptToEvaluateOnNewDocument",
         json!({ "source": source }),
     );
-    for language in ["en", "pt-BR"] {
+    for language in ["en", "pt-BR", "en-XA"] {
         browser.chrome("Network.enable", json!({}));
         let headers = json!({"headers": {"Accept-Language": language}});
         browser.chrome("Network.setExtraHTTPHeaders", headers);
@@ -691,7 +1222,7 @@ fn times_are_counted_as_the_server_counts_them() {
         let words = "[...document.querySelectorAll('.card time')].map((time) => time.textContent)";
         let server = browser.see(words);
         assert_eq!(server.as_array().unwrap().len(), minutes.len());
-        browser.run("for (const time of document.querySelectorAll('.card time')) if (/\\d+ (min|h|d)|now|agora/.test(time.textContent)) time.textContent = '?'; tick()");
+        browser.run("for (const time of document.querySelectorAll('.card time')) if (/\\d+\\s(min|h|d)|now|agora|⟦/.test(time.textContent)) time.textContent = '?'; tick()");
         assert_eq!(browser.see(words), server, "{language}");
     }
 }

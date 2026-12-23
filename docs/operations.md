@@ -15,9 +15,10 @@ feedme admin remove-member --workspace loja --username rui # stops the agents th
 feedme admin create-agent --workspace casa --name codex-api --as ana   # prints its token, once
 ```
 
-`init` and `create-workspace` take `--language en` or `--language pt-BR`, English by default: the language of the
-columns that the workspace's boards start with. It cannot be changed later, but columns can be renamed. The web
-UI is in the language of whoever reads it, whatever the workspace's.
+`init` and `create-workspace` take `--language`, with any language of the web UI (`--help` lists them), such as `es`
+or `pt-BR`, and English by default: the language of the columns that the workspace's boards start with. It cannot be
+changed later, but columns can be renamed. The web UI is in the language of whoever reads it, whatever the
+workspace's.
 
 In a container, run them with `docker exec -it <container> /feedme admin …` (`-i` alone to pipe a password).
 
@@ -33,6 +34,90 @@ cards. Only people make others admins, and this command line: an agent cannot.
 
 Suspending and banning, for people, agents and workspaces that misuse the instance, are in
 [Stopping abuse](moderation.md).
+
+## What the database is doing
+
+`/admin/database`, for the instance's admins, and `feedme admin database`, for who is at the server, say what is wrong
+first and then the numbers. There is nothing to install. The page reads the server's memory. The command is another
+process: it shows the sizes as they are now, and the counts that the server saves every minute, and says how old
+those are. The page says when its numbers are from too, for when it stays open. `--json` gives a script all of it.
+
+The counts are kept in memory, and begin again when the server starts. Only the last saved report and one size a day are
+in `platform.db`. Statements are shown as the code has them, with `?1` or `:name` where a value goes: what people wrote is
+never in the page, the command, the saved report or the log.
+
+What takes the database 200 ms or more (`FEEDME_SLOW_QUERY_MS`) is a warning in the server's log, with the route, MCP
+tool, command or job that ran it. The same statement is logged at most once a minute, with how many more there were:
+
+```
+WARN slow: SELECT … ms=412 operation="list_cards" file="workspaces/<id>.db" more_since_last_told=3
+```
+
+| It says | It means | What to do |
+|---|---|---|
+| The disk will be full in *n* days | At the pace of the last weeks, 30 days or fewer are left. It takes three days of sizes to tell | Give it more room, or [delete what else is there](#backups-and-restoring), such as old backups. Attached files may be what grows: `feedme admin usage` has the size of each workspace |
+| The disk is almost full | Less than 500 MB is left. With none, nothing can be saved | The same, today |
+| The write-ahead log does not shrink | Changes to a database go to the `-wal` file beside it first, which starts over at about 4 MB, once nobody reads an older state. At 64 MB, something has been reading all along | Look for another program with the file open: a copy being made, a database viewer. If there is none, restart feedme, which empties it |
+| Changes wait for each other | One is written at a time. One waited a second or more in the last minutes | See "Time to write", and which operation had the worst: that is what the others waited for. An import is slow only while it lasts |
+| A statement became slow | In the last 10 to 20 minutes it took five times its average since the server started, and 20 ms or more | If all did, it is the machine: its disk or processor is busy. If one did, [open an issue](https://github.com/Cluxnei/feedme/issues) with the statement, its numbers and how many cards or pages there are |
+| Much of the file is empty | A quarter or more, over 100 MB. It is used again before the file grows | Nothing, unless the disk needs it. With feedme stopped and as much room free as the file has: `sqlite3 <the file> VACUUM`, on `data/platform.db` or the workspace's own |
+
+Of the numbers:
+
+- **Wait to write** is from when a change wants the writer to when it has it. **Time to write** is how long it keeps it.
+- **9 in 10 under** is the limit that nine in ten runs stayed below, out of 0.1, 1, 10 and 100 ms and 1 s. A dash means that
+  more than one in ten took longer than a second.
+- **A statement opened** shows all of it, how many times it took how long, and what the server was doing when it was slowest.
+- **Of it, not in the file yet** is what the write-ahead log has that the next checkpoint copies. The row is missing if
+  something was being written at that moment.
+- **Goes through *n* rows of a table each time** is a statement without an index for what it asks. Harmless on a small table.
+- The tables and indexes are sized ten minutes after the server starts and then once a day, which reads the
+  whole file: not over 2 GB, where
+  `feedme admin database --tables` does it when you choose.
+
+Counting takes about 0.4 µs for each statement: nothing that can be measured in a list of cards, 1% to 2% of a search or
+a change, and 4% of the smallest requests, such as reading one card in 0.4 ms. It takes one or two MB of memory, and no
+more however long the server runs. `FEEDME_WATCH_DATABASE=false` turns it off, and with it the
+daily sizing of the tables, which `feedme admin database --tables` still does.
+
+## How the instance is used
+
+`/admin/overview`, and `feedme admin overview [--since 7d] [--json]`, tell the instance's admins how agents use it: what
+needs attention, first; who is active and how far new agents get; tools and commands, how they end and how long they
+take, with the clients that call them; and how many cards are done in each workspace. Each number has its change
+against the same time before.
+
+**All of it stays in the instance's own `platform.db`. feedme sends nothing about its use to its makers or to anybody
+else**: there is no telemetry and no check for updates. `--overview false` ([configuration](configuration.md)) stops the
+counting. `admin overview` says so too if it has the same `FEEDME_OVERVIEW` as the server, as it does in the container.
+
+| What is counted | Kept |
+|---|---|
+| Calls by hour, of each MCP tool with its action, each command of the command line, and each route of the API: how many, how they ended (done, refused or failed, with the error's code), and by which client | 400 days. After 31, a day has one number instead of one for each hour |
+| How long they took, in 13 steps from under 1 ms to over 5 s | The same |
+| The bytes of MCP's answers, in all and of the largest | The same |
+| What each agent was refused, by hour | 30 days |
+| The clients and versions that each agent uses | 30 days after it last did |
+| When each new agent was created, connected, and first claimed and completed a card | 30 days after it was created; as numbers of the instance, 400 days |
+| Cards created, claimed, completed and expired in each workspace, by day, and how long they took from claim to done. Never by whom | 400 days |
+| How many workspaces, people and agents were active, by day and in 7 days; the bytes of texts and files | 400 days |
+
+- **Never kept**: arguments, texts, titles, words searched for, names of files, addresses. A tool, a command, a route and
+  the reason of a refusal are only ever words out of feedme's own source. The reason has what was missing or wrong
+  (`not_found:card`, `invalid:priority`), not what was sent.
+- **A client's name and version are what it says**, so anybody can send anything there. They are cut to 40 and 20
+  letters, digits, spaces and `._+/-`. An agent can bring 5 new ones a day and the instance 100; the rest are "other".
+  Of programs that call the API, only feedme's command line is named.
+- **A made-up flood cannot fill the disk**: an hour adds at most 1000 rows of calls, one of times for each tool, command
+  and route, and 1000 of refusals, 20 for each agent. What is new past that is not counted.
+- An older command line does not say which command it runs, and counts by route. A command counts once however many
+  requests it takes, and once more if a later one of them is refused.
+- Requests whose token MCP does not accept never get to a tool, and are only in [`usage`](moderation.md#seeing-it).
+- Calls are written down every minute. Cards and new agents are counted out of the activity log every ten, so those of
+  before the first start with this version are there too: a long history is counted in small steps between the requests,
+  and the page says so until it is done. It also says from when each kind of number is.
+- A percentage is only shown against 20 or more, and nothing needs attention below 5 failures, 20 refusals of one
+  kind, or 20 of one agent in one hour.
 
 ## Behind a proxy
 
@@ -70,6 +155,11 @@ below does. Run one server per data directory: throttling and live updates live 
 
 The data is `platform.db` and a file for each workspace in `workspaces/`, in one directory: that of `FEEDME_DB`, `/data` in
 the image ([what is in which](architecture.md#where-the-data-is)).
+
+The first start of 1.3 also indexes all texts again for the search, in the background: seconds for thousands of cards.
+Until it is done, what was written before is found as in 1.2. The database file grows by about a third meanwhile, and
+that room is used again by what is written later. The conversion to 2.0.0 ([below](#from-1x-to-2)) indexes every text
+itself, before the server listens.
 
 ### Backing up by hand
 
@@ -558,13 +648,19 @@ sudo install -d -m 755 -o "$USER" -g "$(id -gn)" /var/www/feedme /var/www/feedme
 
 *Undo*, which deletes the videos and the site: `sudo rm -r /var/www/feedme`, after undoing S5.
 
-**S3. The videos.** From the computer that has them, in their folder. Twelve files, about 17 MB:
+**S3. The videos.** From the computer that has them, in their folder. Eighteen files, about 28 MB:
 
 ```sh
-scp feedme-{main,race,reply}-{en,pt-BR}{.mp4,-poster.png} <user>@<server>:/var/www/feedme/media/
+scp feedme-{main,race,reply}-{en,pt-BR,es}{.mp4,-poster.png} <user>@<server>:/var/www/feedme/media/
 ```
 
 Then on the server, `chmod 644 /var/www/feedme/media/* && ls -l /var/www/feedme/media`.
+
+New videos have the names of the old ones, which browsers and Cloudflare keep for 30 days. So the site asks for each with
+`?v=` and the first 8 characters of its SHA-256, which `uv run site/press.py posters <folder>` writes in `site/build.py`
+([site/README.md](../site/README.md)). Copy the videos **before** S4 installs the site that names them: asked for too
+early, the old file is kept under the new address. `sha256sum` on the server must begin with what `VIDEOS` has.
+
 *Undo:* `rm /var/www/feedme/media/feedme-*`.
 
 **S4. The site.** The digest is in the release's notes, after *Site*.

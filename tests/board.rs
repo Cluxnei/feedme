@@ -268,21 +268,64 @@ fn nothing_of_another_workspace_can_be_referred_to() {
 
 // ---- Boards, columns, keys ----
 
+/// What a language's file has for a text, as a name: with a capital.
+fn name_in_texts(language: Language, key: &str) -> String {
+    let code = language.code();
+    let path = format!("{}/texts/{code}.toml", env!("CARGO_MANIFEST_DIR"));
+    let file = std::fs::read_to_string(path).unwrap();
+    let (_, section) = file.split_once(&format!("\n[{key}]\n")).unwrap();
+    let section = section.split("\n[").next().unwrap();
+    let start = format!("{code} = \"");
+    let mut lines = section.lines();
+    let text = lines.find_map(|line| line.strip_prefix(&start)).unwrap();
+    let mut letters = text.trim_end_matches('"').chars();
+    let first = letters.next().unwrap();
+    first.to_uppercase().chain(letters).collect()
+}
+
 #[test]
 fn new_boards_speak_the_language_of_the_workspace() {
     let w = World::new();
-    workspaces::create(&w.app, &w.root, "home", "Home", Language::English).unwrap();
-    for (slug, expected) in [
-        ("home", ["To do", "In progress", "Done"]),
-        ("casa", ["A fazer", "Em andamento", "Feito"]),
-    ] {
-        boards::create(&w.app, &w.root, slug, "Second").unwrap();
-        for board in ["Board", "Second"] {
-            let board = boards::get(&w.app, &w.root, slug, Some(board)).unwrap();
-            let columns = board.columns.iter().map(|c| (c.name.as_str(), c.kind));
-            let kinds = [Kind::Todo, Kind::Doing, Kind::Done];
-            assert!(columns.eq(expected.into_iter().zip(kinds)), "{slug}");
+    let real = Language::known().filter(|language| !language.is_made_up());
+    let mut seen = 0;
+    for language in real {
+        let slug = language.code().to_lowercase();
+        workspaces::create(&w.app, &w.root, &slug, "Home", language).unwrap();
+        let access = workspaces::get(&w.app, &w.root, &slug).unwrap();
+        assert_eq!(access.workspace.language, language);
+        let mut expected = [
+            "shell.board",
+            "settings.kind_to_do",
+            "settings.kind_in_progress",
+            "settings.kind_done",
+        ]
+        .map(|key| name_in_texts(language, key));
+        if language == Language::Portuguese {
+            expected[3] = "Feito".into(); // As it was before the others.
         }
+        let [first, columns @ ..] = expected;
+        boards::create(&w.app, &w.root, &slug, "Second").unwrap();
+        for board in [None, Some("Second")] {
+            let board = boards::get(&w.app, &w.root, &slug, board).unwrap();
+            let found = board.columns.iter().map(|c| (c.name.as_str(), c.kind));
+            let kinds = [Kind::Todo, Kind::Doing, Kind::Done];
+            assert!(
+                found.eq(columns.iter().map(String::as_str).zip(kinds)),
+                "{slug}: if its texts changed, service/board/defaults.rs does too: {:?}",
+                board.columns
+            );
+        }
+        let boards = boards::list(&w.app, &w.root, &slug, false, &all()).unwrap();
+        assert!(
+            boards.items.iter().any(|board| board.name == first),
+            "{slug}: {first}"
+        );
+        seen += 1;
+    }
+    assert_eq!(seen, 19);
+    for made_up in Language::known().filter(|language| language.is_made_up()) {
+        let refused = workspaces::create(&w.app, &w.root, "fake", "Fake", made_up);
+        assert_eq!(code(refused), "invalid");
     }
 }
 
@@ -470,7 +513,7 @@ fn an_archived_board_keeps_its_cards_out_of_the_way() {
     };
     assert_eq!(keys(&w, on("Outro")), [there.as_str()]);
     let in_column = CardFilter {
-        column: Some(other.columns[1].id.clone()),
+        column: Some(other.columns[0].id.clone()),
         ..CardFilter::default()
     };
     assert_eq!(keys(&w, in_column), [there.as_str()]);
@@ -687,6 +730,128 @@ fn cards_are_ordered_filtered_and_paged() {
         }
     }
     assert_eq!(seen, ["CAS-4", "CAS-1", "CAS-2", "CAS-3"]);
+}
+
+/// A listing is found column by column, or from what is searched or claimed: with any filter, pages that
+/// end anywhere add up to the whole, in the order of the board.
+#[test]
+fn pages_of_any_listing_add_up_to_the_whole() {
+    let w = World::new();
+    boards::create(&w.app, &w.root, "casa", "Second").unwrap();
+    let bot = w.agent("casa", "bot", Role::Member);
+    let mut made = Vec::new();
+    for n in 0..24 {
+        let card = NewCard {
+            board: Some(if n % 3 == 0 { "Second" } else { "Board" }.into()),
+            column: Some(["A fazer", "Em andamento", "Feito"][n % 4 % 3].into()),
+            labels: vec![["even", "odd"][n % 2].into()],
+            description: "um texto com arroz".into(),
+            ..new(&format!("Card {n}"))
+        };
+        made.push(cards::create(&w.app, &w.ana, "casa", card).unwrap());
+    }
+    for card in made.iter().filter(|card| card.ready).take(5) {
+        claim(&w, &bot.actor, this(&card.key)).unwrap();
+    }
+    let archive = CardPatch {
+        archived: Some(true),
+        ..CardPatch::default()
+    };
+    update(&w, &w.ana, &made[9].key, archive).unwrap();
+    let any = CardFilter::default;
+    let filters = [
+        (any(), 23),
+        (
+            CardFilter {
+                archived: true,
+                ..any()
+            },
+            1,
+        ),
+        (
+            CardFilter {
+                board: Some("Second".into()),
+                ..any()
+            },
+            7,
+        ),
+        (
+            CardFilter {
+                label: Some("odd".into()),
+                ..any()
+            },
+            11,
+        ),
+        (
+            CardFilter {
+                claimed: Some(true),
+                ..any()
+            },
+            5,
+        ),
+        (
+            CardFilter {
+                claimed: Some(false),
+                ..any()
+            },
+            18,
+        ),
+        (
+            CardFilter {
+                q: Some("arroz".into()),
+                ..any()
+            },
+            23,
+        ),
+        (
+            CardFilter {
+                q: Some("arroz".into()),
+                claimed: Some(true),
+                ..any()
+            },
+            5,
+        ),
+        (
+            CardFilter {
+                q: Some("feijao".into()),
+                ..any()
+            },
+            0,
+        ),
+    ];
+    let held = cards::held(&w.app, &bot.actor, "casa").unwrap();
+    let claimed = CardFilter {
+        claimed: Some(true),
+        ..any()
+    };
+    let held: Vec<_> = held.into_iter().map(|card| card.key).collect();
+    assert_eq!(held, keys(&w, claimed));
+    let other = w.agent("casa", "other", Role::Member);
+    assert!(
+        cards::held(&w.app, &other.actor, "casa")
+            .unwrap()
+            .is_empty()
+    );
+    for (filter, count) in filters {
+        let whole = keys(&w, filter.clone());
+        assert_eq!(whole.len(), count, "{filter:?}");
+        for limit in [1, 4, 5] {
+            let mut request = PageRequest {
+                limit: Some(limit),
+                cursor: None,
+            };
+            let mut paged = Vec::new();
+            loop {
+                let page = cards::list(&w.app, &w.rui, "casa", &filter, &request).unwrap();
+                paged.extend(page.items.into_iter().map(|card| card.key));
+                request.cursor = page.next_cursor;
+                if request.cursor.is_none() {
+                    break;
+                }
+            }
+            assert_eq!(paged, whole, "{limit} at a time, {filter:?}");
+        }
+    }
 }
 
 #[test]
@@ -1234,6 +1399,77 @@ fn a_claimed_card_is_its_holders_to_change() {
         .into_iter()
         .find(|event| event.verb == "released");
     assert_eq!(released.unwrap().payload["agent"], "holder");
+}
+
+#[test]
+fn a_released_card_goes_back_to_where_the_claim_took_it_from() {
+    let w = World::new();
+    let bot = w.agent("casa", "bot", Role::Member);
+    let (app, bot_id, bot) = (&w.app, bot.id, bot.actor);
+    let release = |by: &Actor| claims::release(app, by, "casa", "CAS-2").unwrap();
+    let column = || get(&w, "CAS-2").column.name;
+    let [_, card, _] = ["um", "dois", "três"].map(|title| add(&w, title));
+    let last = || history(&w, &card).pop().unwrap();
+
+    // To its place, too, and the event says so.
+    claim(&w, &bot, this("CAS-2")).unwrap();
+    assert_eq!(column(), "Em andamento");
+    release(&bot);
+    assert_eq!(keys(&w, CardFilter::default()), ["CAS-1", "CAS-2", "CAS-3"]);
+    let event = last();
+    assert_eq!(event.verb, "released");
+    let payload = &event.payload;
+    assert_eq!(
+        (&payload["from"], &payload["to"]),
+        (&json!("Em andamento"), &json!("A fazer"))
+    );
+
+    // An admin's release and a deactivated agent's do the same. The column may have another name by then.
+    claim(&w, &bot, this("CAS-2")).unwrap();
+    let renamed = ColumnPatch {
+        name: Some("Fila".into()),
+        ..ColumnPatch::default()
+    };
+    boards::update_column(app, &w.root, "casa", "Board", "A fazer", renamed).unwrap();
+    release(&w.root);
+    assert_eq!(column(), "Fila");
+
+    // Moved since, even if back again: it stays where somebody put it.
+    claim(&w, &bot, this("CAS-2")).unwrap();
+    let review = NewColumn {
+        name: "Revisão".into(),
+        kind: Kind::Doing,
+        place: None,
+    };
+    boards::create_column(app, &w.root, "casa", "Board", review).unwrap();
+    for to in ["Revisão", "Em andamento"] {
+        update(&w, &bot, "CAS-2", move_to(to)).unwrap();
+    }
+    release(&bot);
+    assert_eq!(
+        (column(), last().payload["to"].is_null()),
+        ("Em andamento".into(), true)
+    );
+
+    // Claimed where it was: the claim did not move it.
+    claim(&w, &bot, this("CAS-2")).unwrap();
+    release(&bot);
+    assert_eq!(column(), "Em andamento");
+
+    // An expired claim leaves it, and so does the release of the next one.
+    update(&w, &w.ana, "CAS-2", move_to("Fila")).unwrap();
+    claim(&w, &bot, this("CAS-2")).unwrap();
+    run_out(&w);
+    claims::log_expired(app).unwrap();
+    assert_eq!(column(), "Em andamento");
+    claim(&w, &bot, this("CAS-2")).unwrap();
+    release(&bot);
+    assert_eq!(column(), "Em andamento");
+
+    update(&w, &w.ana, "CAS-2", move_to("Fila")).unwrap();
+    claim(&w, &bot, this("CAS-2")).unwrap();
+    agents::deactivate(app, &w.root, "casa", &bot_id).unwrap();
+    assert_eq!((column(), last().verb), ("Fila".into(), "released".into()));
 }
 
 #[test]
@@ -1941,11 +2177,11 @@ async fn the_last_sign_of_life_survives_another_lease() {
     let board = ana.get("/w/casa/board").await;
     let shown = on_the_board(&board, &card);
     assert!(
-        shown.contains("Último sinal de vida") && shown.contains(">há 10 min<"),
+        shown.contains("Último sinal de vida") && shown.contains(">há 10\u{a0}min<"),
         "{shown}"
     );
     let page = ana.get("/w/casa/cards/CAS-1/content").await;
-    assert_eq!(page.matches(">há 10 min<").count(), 2, "{page}");
+    assert_eq!(page.matches(">há 10\u{a0}min<").count(), 2, "{page}");
 
     for lease in [Some(4 * 60 * 60), Some(60), None] {
         w.execute("UPDATE card_claims SET expires_at = expires_at - 1000", [])
@@ -1962,7 +2198,7 @@ async fn the_last_sign_of_life_survives_another_lease() {
         assert!(on_the_board(&board, &card).contains(">agora<"));
         // The claim is still ten minutes old.
         let page = ana.get("/w/casa/cards/CAS-1/content").await;
-        assert_eq!(page.matches(">há 10 min<").count(), 1, "{page}");
+        assert_eq!(page.matches(">há 10\u{a0}min<").count(), 1, "{page}");
     }
 }
 

@@ -20,13 +20,18 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
 - **Usage is counted in memory** (`service/usage.rs`) and written once a minute, so that no request waits for the one
   writer. A request is counted, and held up when there are far too many, in `auth::admit`, which API, MCP and web all
   come in through; a change in `WriteTx::record`, once committed. Numbers only.
+- **What agents do is counted by names of ours** (`service/overview/`): a tool, a command, a route or a reason is a
+  `&'static str`, so no argument can get into the counts. `http::count` counts around the router, and `mcp` counts its
+  tools. Cards and new agents are counted out of the events, a workspace at a time, into tables of the instance.
+  `overview::forget` deletes what has the id of a workspace or an agent. Nothing of it leaves `platform.db`.
+  [operations.md](operations.md#how-the-instance-is-used)
 - **A report of abuse carries a copy** of what it is about (`service/reports.rs`), so that judging it needs no way into
   the workspace: the instance's admins have none. Of a file it has the name, type, size
   and hash, never the bytes. Reading one is a write, since it is recorded.
 - **What the instance's admins do about abuse is not open to agents.** There is no API endpoint and no MCP tool for
   it, and `require_instance_admin` refuses every agent, whoever it answers to and whatever its role: an agent reads
   what others write, and "ban ana" can be in a comment. It is done with `feedme admin` or at `/admin`, by a person,
-  and goes to an append-only log. Its tables (`suspensions`, `audit`, `usage`, `reports`) refer to nothing by foreign key: they are
+  and goes to an append-only log. Its tables (`suspensions`, `audit`, `usage`, `overview_…`, `reports`) refer to nothing by foreign key: they are
   about accounts, in `platform.db`. [moderation.md](moderation.md)
 - **A refusal reaches a client that is still sending.** What a handler leaves of a request's body is read and
   thrown away, up to 1 MB and 5 seconds, by one layer around the router (`src/http/unread.rs`). Closing the
@@ -35,6 +40,15 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
 - **The CLI's agent commands are a client of the API**, not of the service layer: they work from any machine,
   with a token. Only `serve` and `admin` open the databases.
 - **Search is one FTS5 index in each workspace** that modules write to with `tx.index(…)`, in the same transaction too.
+  All of it is in `service/search.rs`. The index (`search_words`) has the words as `fold` writes them, the same for all
+  spellings of a word, and pairs of characters where a script puts no spaces between words; a query is folded the same
+  way. Folding is done before SQLite and not in a tokenizer of ours, so that any SQLite from 3.43 can still check and
+  copy the file. The text itself stays in `search_entries`, and excerpts are made from it for the results that are
+  shown, out of the first places where the words are. The conversion from 1.x indexes every text. A change of how words
+  are folded has to have every workspace's entries indexed again.
+- **What cites a card is kept with the text**, in the same transaction (`service/board/mentions.rs`), by the key as it is
+  written: SQL does not read markdown, and a text may come before the card. Texts from before that table are read once by a
+  thread of `serve`, one workspace at a time, which writes a few at a time so that others can write too.
 - **A token is shown once, a code goes in its place where text stays.** Only hashes of both are stored. The page that
   connects an agent answers the form with the token itself, never a redirect, so it is in no address, and loading the page
   again offers another. What is pasted into an agent has a one-time code, which the command line exchanges.
@@ -49,17 +63,28 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
 - **A comment being written is never lost.** One that is posted after the session ended goes through the login
   page, inside its form, and comes back in its box, with no script needed (`src/web/comments.rs`). Its images do
   not: they are held only with a session and its token, and the box says to choose them again. For what was
-  not posted yet, `live.js` keeps a draft in the browser's `localStorage`, by person and address; posting
-  or cancelling clears it, so does a newer version of the comment it corrects, and logging out clears all of them. Neither is ever in a URL, a cookie or a log. Over plain HTTP
+  not posted yet, `live.js` keeps a draft in the browser's `localStorage`, by person and address. The answer to
+  one that was posted names it in a cookie of a few minutes, and only that clears it, unless more was written
+  since; cancelling does too, so does a newer version of the comment it corrects, and logging out clears all of them. The text of
+  neither is ever in a URL, a cookie or a log. Over plain HTTP
   browsers do not say which site a form is from, so there only the draft brings the text back.
-- **Live updates do not get in the way of who reads or writes.** A region with a selection, a field in use or
-  an open menu waits until that is over, and the box someone writes in keeps its place on the screen.
-- **The UI speaks the reader's language**, English or Brazilian Portuguese: the one they chose, kept in a cookie,
-  else the browser's (`Accept-Language`), else English. A live fragment comes in the language of the page that
-  asks for it. Both wordings are side by side in the code. A workspace has a language too, which only names the
-  columns that its new boards start with.
+- **Live updates do not get in the way of who reads or writes.** A region with a selection, a field in use or an open
+  menu waits until that is over, and what someone reads or writes keeps its place on the screen, in the page and in
+  what scrolls by itself. At the very top, what is new shows.
+- **The UI speaks the reader's language**: the one they chose, kept in a cookie, else the browser's
+  (`Accept-Language`), else English. A live fragment comes in the language of the page that asks for it. The texts
+  are in `texts/`, one file a language, and are part of the binary. English and Portuguese have every one, or
+  nothing builds. Any other language is offered once it has those of `texts/required.txt`, and says in English what
+  it lacks ([Translating](translating.md)). A translation is data: its markup is held to the English, and escaped.
+  A workspace has a language too, any of those, which only names the columns that its new boards start with.
 - **Content is untrusted.** Agents write it, so markdown is sanitized, images from elsewhere become links, and
   the content security policy allows no inline script and no third-party request.
+- **A file has one way in, `attachments::store`, which looks at it first.** `kinds` tells the type and what
+  there is to say against it, with a parser of our own for each container (`archives`, `compound`, `pdf`): they read what
+  an attacker wrote, so each has a limit on files, bytes, memory and depth, refuses what two programs could read in two
+  ways, and is tried with changed files in `tests/file_checks/fuzz.rs`. `rules` has the words and what an instance decides;
+  `scanner` asks an antivirus. A file keeps the version of the checks that saw it (`kinds::VERSION`): one more, and
+  `checking` looks at the old ones again.
 - **Attached files are in a store beside the database** (`src/store`): a directory by default, so that self-hosting
   stays one binary, or a bucket of any service that speaks S3's protocol. The workspace's file has what is known about them,
   and the objects are named by ids alone, `workspace/attachment`, so a workspace's files are one prefix. No call to
@@ -84,7 +109,7 @@ data/undo/<version>/      databases as they were before that version migrated th
 ```
 
 **`platform.db`** has accounts, sessions, workspaces, memberships, agents, their tokens and codes, suspensions, reports, the
-audit log, usage counts and what happened to accounts. It says nothing of what a workspace has in it, except for the copy
+audit log, usage counts, what is counted and saved for `/admin/overview` and `/admin/database`, and what happened to accounts. It says nothing of what a workspace has in it, except for the copy
 that a report takes. **A workspace's file** has its boards, cards, claims, comments, pages, files, event log and
 search index. Everything the platform says about access is asked of it anew: **no workspace's file grants anything**, so
 putting back an old one brings back no member, agent or token.

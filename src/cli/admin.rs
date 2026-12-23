@@ -7,7 +7,9 @@ use clap::Subcommand;
 use super::storage::{Backend, Storage};
 use crate::db::Home;
 use crate::service::attachments::cleaning;
-use crate::service::{Actor, Role, agents, members, tasks, tokens, upkeep, users, workspaces};
+use crate::service::{
+    Actor, Role, agents, database, members, tasks, tokens, upkeep, users, workspaces,
+};
 use crate::{App, Config, Language, backup, split};
 
 #[derive(clap::Args)]
@@ -152,6 +154,17 @@ enum Command {
     /// It happens by itself when feedme 2 first starts on the data of a feedme 1.
     #[command(subcommand)]
     Split(Split),
+    /// What the database is doing: what is wrong first, then sizes, waits and the statements that take longest
+    ///
+    /// The server saves it every minute, with what it counted since it started. The sizes are those of now.
+    Database {
+        /// Size the tables and indexes now, which reads the whole file. The server does it once a day, up to 2 GB
+        #[arg(long)]
+        tables: bool,
+        /// As JSON, for a script
+        #[arg(long)]
+        json: bool,
+    },
     #[command(flatten)]
     Moderation(super::moderation::Command),
 }
@@ -203,6 +216,8 @@ pub fn run(args: Args) -> anyhow::Result<()> {
     if let Command::DeleteRemovedFiles { storage } = &args.command {
         config.storage = storage.config(storage.storage, &database)?;
     }
+    // This process is not the one to be told of.
+    config.watch.on = false;
     let app = App::open(config).map_err(super::explain)?;
     let actor = Actor::System;
     match args.command {
@@ -357,6 +372,10 @@ pub fn run(args: Args) -> anyhow::Result<()> {
                  `undone`",
                 database.display()
             );
+        }
+        Command::Database { tables, json } => {
+            let report = database::kept(&app, &actor, tables).map_err(super::explain)?;
+            super::database::show(&report, json)?;
         }
         Command::Moderation(command) => {
             super::moderation::run(&app, command).map_err(super::explain)?;

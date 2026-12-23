@@ -3,10 +3,11 @@
 //! Writes go through one immediate transaction at a time, in this process and in any other, so what
 //! `claim` reads cannot change before it writes: two agents never get the same card.
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use super::boards::Column;
 use super::cards::{self, Card, Named};
 use super::{Kind, boards, change};
 use crate::db::WriteTx;
@@ -128,6 +129,10 @@ pub fn claim(app: &App, actor: &Actor, slug: &str, request: ClaimRequest) -> Res
             cards::move_to(tx, access, &card, &column, None)?;
             more["from"] = card.column.name.clone().into();
             more["to"] = column.name.into();
+            // For `put_back`.
+            more["from_id"] = card.column.id.clone().into();
+            more["to_id"] = column.id.into();
+            more["from_position"] = card.position.into();
         }
         card.record(tx, access, "claimed", more)?;
         cards::touch(tx, &card.id, moves)?;
@@ -135,14 +140,23 @@ pub fn claim(app: &App, actor: &Actor, slug: &str, request: ClaimRequest) -> Res
     })
 }
 
+/// Why nobody works on this card any more, if so.
+fn over(card: &Card) -> Option<String> {
+    if card.archived_at.is_some() {
+        Some(format!("{} is archived", card.key))
+    } else if card.column.kind == Kind::Done {
+        Some(format!("{} is done", card.key))
+    } else {
+        None
+    }
+}
+
 fn check_claimable(card: &Card) -> Result<()> {
     let key = &card.key;
     let refusal = if let Some(claim) = &card.claim {
         held_by(card, claim)
-    } else if card.archived_at.is_some() {
-        format!("{key} is archived")
-    } else if card.column.kind == Kind::Done {
-        format!("{key} is done")
+    } else if let Some(over) = over(card) {
+        over
     } else if card.board_archived {
         return Err(boards::Refusal::BoardArchived.into());
     } else if !card.ready {
@@ -179,6 +193,8 @@ fn held<'c>(card: &'c Card, agent: &str) -> Result<&'c Claim> {
     let refusal = match (&card.claim, &card.expired_claim) {
         (Some(claim), _) if claim.agent.id == agent => return Ok(claim),
         (Some(claim), _) => held_by(card, claim),
+        // Claiming it again, as the others say to, would be refused with the same words.
+        _ if let Some(over) = over(card) => over,
         (None, Some(claim)) if claim.agent.id == agent => format!(
             "your claim on {} expired at {}: claim it again",
             card.key,
@@ -212,8 +228,8 @@ pub fn heartbeat(
     })
 }
 
-/// Ends a claim and leaves the card where it is, for anyone to take: the caller's own, or, for an
-/// admin, anybody's.
+/// Ends a claim, for anyone to take the card: the caller's own, or, for an admin, anybody's. The card goes
+/// back to where it was claimed from, if the claim is what moved it (see `put_back`).
 pub fn release(app: &App, actor: &Actor, slug: &str, card: &str) -> Result<Card> {
     change(app, actor, slug, |tx, access| {
         let card = cards::find(tx, access, card)?;
@@ -222,10 +238,62 @@ pub fn release(app: &App, actor: &Actor, slug: &str, card: &str) -> Result<Card>
         } else if card.claim.is_none() {
             return Err(Error::Conflict(format!("{} is not claimed", card.key)));
         }
-        end(tx, access, &card, true)?;
-        cards::touch(tx, &card.id, false)?;
+        let_go(tx, access, &card)?;
         cards::find(tx, access, &card.id)
     })
+}
+
+/// Releases the active claim of a card that is found, and puts the card back.
+fn let_go(tx: &WriteTx, access: &Access, card: &Card) -> Result<()> {
+    let Some(claim) = &card.claim else {
+        return Ok(());
+    };
+    let back = put_back(tx, access, card, claim)?;
+    end(tx, access, card, false)?;
+    let mut more = json!({ "agent": claim.agent.name, "agent_id": claim.agent.id });
+    if let Some(column) = &back {
+        more["from"] = card.column.name.clone().into();
+        more["to"] = column.name.clone().into();
+    }
+    card.record(tx, access, "released", more)?;
+    cards::touch(tx, &card.id, back.is_some())
+}
+
+/// The last event of a card that says where it was put.
+const LAST_PLACED: &str = "
+    SELECT actor_id, payload ->> 'from_id', payload ->> 'to_id', payload ->> 'from_position'
+    FROM events
+    WHERE project_id = ?1 AND subject_id = ?2 AND verb IN ('claimed', 'moved', 'completed')
+    ORDER BY id DESC LIMIT 1";
+
+/// Moves a card to the column and the place that its claim took it from, and says which. Not if it was in a
+/// `doing` column already, nor if it was moved since, nor if that column is gone or no longer a `todo` one.
+/// What the claim did is in its event, by id: a column may have another name by now.
+fn put_back(tx: &WriteTx, access: &Access, card: &Card, claim: &Claim) -> Result<Option<Column>> {
+    let last = tx
+        .prepare_cached(LAST_PLACED)?
+        .query_row((access.project_id(), &card.id), |row| {
+            Ok((
+                row.get::<_, Option<String>>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, Option<String>>(2)?,
+                row.get::<_, Option<i64>>(3)?,
+            ))
+        })
+        .optional()?;
+    let Some((Some(by), Some(from), Some(to), Some(position))) = last else {
+        return Ok(None);
+    };
+    if by != claim.agent.id || to != card.column.id {
+        return Ok(None);
+    }
+    let column = match boards::find_column(tx, access, &card.board.id, &from) {
+        Ok(column) if column.id == from && column.kind == Kind::Todo => column,
+        Ok(_) | Err(Error::NotFound(_) | Error::Invalid { .. }) => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    cards::put_at(tx, card, &column, position)?;
+    Ok(Some(column))
 }
 
 /// Ends the caller's claim and moves the card to the board's first `done` column.
@@ -295,8 +363,7 @@ pub(in crate::service) fn release_all(
     let held = keys_held(tx, access, agent_id)?;
     for key in &held {
         let card = cards::find(tx, access, key)?;
-        end(tx, access, &card, true)?;
-        cards::touch(tx, &card.id, false)?;
+        let_go(tx, access, &card)?;
     }
     Ok(held)
 }
@@ -359,4 +426,20 @@ pub fn log_expired(app: &App) -> Result<usize> {
         }
     }
     Ok(logged)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::service::plan;
+
+    #[test]
+    fn where_a_card_was_is_read_from_its_own_events() {
+        let last = plan(LAST_PLACED, ("w", "c"));
+        assert!(
+            last.contains("events_by_subject (project_id=? AND subject_id=?)"),
+            "{last}"
+        );
+        assert!(!last.contains("TEMP B-TREE"), "{last}");
+    }
 }

@@ -4,12 +4,13 @@ use maud::{Html, html};
 
 use super::{Author, Sample, Who, relative_time, tag};
 use crate::Language;
+use crate::texts::say;
 use crate::time::Timestamp;
 
 /// The way to a page, as (title, address), without the page itself.
 pub fn breadcrumb(lang: Language, steps: &[(&str, String)]) -> Html {
     html! {
-        nav.crumbs aria-label=(lang.pick("Path", "Caminho")) {
+        nav.crumbs aria-label=(say!(lang, wiki::path)) {
             ol { @for (title, href) in steps { li { a href=(href) { (title) } } } }
         }
     }
@@ -66,15 +67,15 @@ pub fn version_list(lang: Language, items: &[VersionItem]) -> Html {
             @for item in items {
                 li id={ "version-" (item.number) } {
                     div.row {
-                        a href=(item.href) { (lang.pick("Version ", "Versão ")) (item.number) }
-                        @if item.since.is_none() { (tag(lang.pick("current", "atual"))) }
+                        a href=(item.href) { (say!(lang, wiki::version, number = item.number)) }
+                        @if item.since.is_none() { (tag(say!(lang, wiki::current))) }
                         span.what { (item.what) }
                     }
                     div.row {
                         (byline(lang, &item.by, html! {}, item.at))
                         span.compare {
-                            @if let Some(href) = item.diff { a href=(href) { (lang.pick("What changed", "O que mudou")) } }
-                            @if let Some(href) = item.since { a href=(href) { (lang.pick("Compare with the current one", "Comparar com a atual")) } }
+                            @if let Some(href) = item.diff { a href=(href) { (say!(lang, wiki::what_changed)) } }
+                            @if let Some(href) = item.since { a href=(href) { (say!(lang, wiki::compare_with_current_one)) } }
                         }
                     }
                 }
@@ -85,33 +86,30 @@ pub fn version_list(lang: Language, items: &[VersionItem]) -> Html {
 
 pub fn samples(lang: Language) -> Vec<Sample> {
     let ago = |minutes: i64| Timestamp::now().plus_seconds(-60 * minutes);
-    let labels = [
-        "api".to_owned(),
-        lang.pick("report", "relatório").to_owned(),
-    ];
+    let labels = ["api".to_owned(), say!(lang, design::report).to_owned()];
     let by = |who| Author {
         who,
         href: Some("#".into()),
     };
     vec![
         (
-            lang.pick("Path and authors", "Caminho e autoria"),
+            say!(lang, design::path_and_authors),
             html! {
-                (breadcrumb(lang, &[("Wiki", "#".into()), (lang.pick("Architecture", "Arquitetura"), "#".into())]))
+                (breadcrumb(lang, &[("Wiki", "#".into()), (say!(lang, design::architecture), "#".into())]))
                 div.row {
-                    (byline(lang, &by(Who::Agent("codex-api")), html! { (lang.pick("created", "criou")) }, ago(3000)))
-                    (byline(lang, &by(Who::Human("Ana Lima")), html! { (lang.pick("edited", "mudou")) }, ago(5)))
+                    (byline(lang, &by(Who::Agent("codex-api")), html! { (say!(lang, design::created)) }, ago(3000)))
+                    (byline(lang, &by(Who::Human("Ana Lima")), html! { (say!(lang, design::edited)) }, ago(5)))
                 }
             },
         ),
         (
-            lang.pick("List of pages", "Lista de páginas"),
+            say!(lang, design::list_pages),
             page_list(
                 lang,
                 &[
                     PageItem {
                         id: "a",
-                        title: lang.pick("Load report", "Relatório de carga"),
+                        title: say!(lang, design::load_report),
                         href: "#",
                         labels: &labels,
                         by: by(Who::Agent("codex-api")),
@@ -119,7 +117,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
                     },
                     PageItem {
                         id: "b",
-                        title: lang.pick("Loose ideas", "Ideias soltas"),
+                        title: say!(lang, design::loose_ideas),
                         href: "#",
                         labels: &[],
                         by: by(Who::Human("Ana Lima")),
@@ -129,7 +127,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
             ),
         ),
         (
-            lang.pick("Versions", "Versões"),
+            say!(lang, design::versions),
             version_list(
                 lang,
                 &[
@@ -138,7 +136,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
                         href: "#",
                         diff: Some("#"),
                         since: None,
-                        what: html! { (lang.pick("Explains the reconnection", "Explica a reconexão")) },
+                        what: html! { (say!(lang, design::explains_reconnection)) },
                         by: by(Who::Agent("codex-api")),
                         at: ago(12),
                     },

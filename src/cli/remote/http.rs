@@ -1,12 +1,13 @@
 //! The one HTTP client: a server's JSON API, and its stream of events.
 
 use std::io::{BufRead, BufReader, Read};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use ureq::config::ConfigBuilder;
-use ureq::http::{Method, Request, Response, Uri, header};
+use ureq::http::{HeaderValue, Method, Request, Response, Uri, header};
 use ureq::middleware::MiddlewareNext;
 use ureq::tls::TlsConfig;
 use ureq::typestate::AgentScope;
@@ -14,8 +15,8 @@ use ureq::{Agent, Body, SendBody};
 
 use super::failure::{Failure, OTHER, Result, USAGE};
 use super::output::Output;
-use crate::http::is_loopback;
-use crate::operation::COMMAND_HEADER;
+use crate::http::{is_loopback, segment as encoded};
+use crate::operation::{AGAIN_HEADER, COMMAND_HEADER};
 
 const CONNECT: Duration = Duration::from_secs(10);
 /// For a whole call: nothing the API does takes long.
@@ -123,6 +124,7 @@ impl Server {
 }
 
 static COMMAND: OnceLock<String> = OnceLock::new();
+static ASKED: AtomicBool = AtomicBool::new(false);
 
 /// Says which command the requests of this process are for, by its name alone.
 pub fn asks_for(command: String) {
@@ -134,7 +136,11 @@ fn say_the_command(
     next: MiddlewareNext,
 ) -> std::result::Result<Response<Body>, ureq::Error> {
     if let Some(command) = COMMAND.get().and_then(|name| name.parse().ok()) {
-        request.headers_mut().insert(COMMAND_HEADER, command);
+        let headers = request.headers_mut();
+        headers.insert(COMMAND_HEADER, command);
+        if ASKED.swap(true, Ordering::Relaxed) {
+            headers.insert(AGAIN_HEADER, HeaderValue::from_static("1"));
+        }
     }
     next.handle(request)
 }
@@ -183,13 +189,13 @@ impl Client {
         let mut url = format!("{}/api/v1", self.base);
         for segment in path {
             url.push('/');
-            encode(segment, &mut url);
+            url += &encoded(segment);
         }
         for (index, (name, value)) in query.iter().enumerate() {
             url.push(if index == 0 { '?' } else { '&' });
             url.push_str(name);
             url.push('=');
-            encode(value, &mut url);
+            url += &encoded(value);
         }
         url
     }
@@ -403,17 +409,6 @@ fn read(base: &str, answer: Response<Body>) -> Result<Value> {
     Err(Failure::from_api(status.as_u16(), error))
 }
 
-/// Everything but what RFC 3986 leaves unreserved.
-fn encode(text: &str, into: &mut String) {
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
-            into.push(byte.into());
-        } else {
-            into.push_str(&format!("%{byte:02X}"));
-        }
-    }
-}
-
 #[derive(clap::Args, Default)]
 pub struct Paging {
     /// How many to list at most, up to 100 [default: 50]
@@ -540,7 +535,7 @@ mod tests {
     #[test]
     fn names_are_encoded_as_one_segment() {
         let mut url = String::new();
-        encode("Em andamento/ç?", &mut url);
+        url += &encoded("Em andamento/ç?");
         assert_eq!(url, "Em%20andamento%2F%C3%A7%3F");
     }
 }

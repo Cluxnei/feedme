@@ -22,7 +22,7 @@ addresses, metadata of images). Check a pull request's description before publis
 output pasted from a terminal has paths and names. Never skip it with `--no-verify`. If it finds a real secret, stop and
 say so to whoever you work for, and never in the repository, a commit or a pull request.
 
-UI copy is in English and Brazilian Portuguese, below. Code, comments, API, MCP, CLI and docs are English only.
+UI copy is in English and Brazilian Portuguese, and translated from there, below. Code, comments, API, MCP, CLI and docs are English only.
 
 ## Commands
 
@@ -33,13 +33,16 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings
 cargo test --test service                                 # one of tests/*.rs; --lib for unit tests
 cargo test --test browser -- --ignored                    # assets/live.js in Chrome; needs its ChromeDriver
 scripts/seed-demo.py                                      # a realistic workspace, in either language; see its header
+scripts/seed-hard.py                                      # everything that is hard to show, to look at a change of the UI with
 uv run scripts/video/record.py                            # the demo videos and the README's; see its README.md
+python3 scripts/texts.py                                  # the UI's languages: what is wrong, missing or old
 scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 10 KB, gzipped
 scripts/test-s3.sh                                        # the tests of files again, on a real S3 service
 docker build -t feedme . && scripts/smoke-test-image.sh feedme
 scripts/check-links.py                                    # links in docs and the built site lead somewhere
 scripts/guard.sh staged                                   # what the hooks and the check `leaks` look for; its tests: scripts/test-guard.py
 python3 site/build.py --check                             # the public site, its own rules in site/README.md
+cargo test --test file_checks                             # what is refused and marked; FEEDME_HOSTILE_ROUNDS=1000000 fuzzes for longer
 cargo test --test parity                                  # each API route has a command and a tool, or a reason
 scripts/test-nginx.sh feedme                              # a new first segment of an address goes in deploy/nginx/feedme.conf
 ```
@@ -58,12 +61,15 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 | `src/cli/` | `serve`, `admin` on the databases, and `mcp`, a stdio bridge to a server's `/mcp` |
 | `src/cli/remote/` | The commands for agents, over the API: `http.rs` is the client. Prints the API's JSON as it is |
 | `src/ui/` | Design system: functions from data to markup, no database |
+| `src/service/attachments/` | Files: what they are (`kinds`), what is refused or marked (`rules`), the antivirus, the background checks |
 | `src/store/` | Where the bytes of attached files are: a directory or S3, behind one trait. Only `service/attachments` uses it |
-| `src/language.rs`, `src/web/language.rs` | The two languages; how a request gets one, and the switcher |
+| `texts/`, `build/texts.rs`, `src/texts.rs` | What the web UI says, in each language; the build checks and embeds it, `say!` says it |
+| `src/language.rs`, `src/web/language.rs` | Which language a request gets, and the chooser |
 | `src/http.rs` | Joins the surfaces; the SSE stream both `api` and `web` serve |
 | `src/operation.rs` | The name of what is being done (route, tool, command, job), out of a fixed list, wherever `App::call` goes |
 | `src/os/` | What Unix and Windows do differently, behind the same functions. No `cfg` for a system elsewhere in `src/` |
 | `src/db/`, `src/app.rs` | One SQLite file and its connections, the open files of the workspaces; `App`, which every service function takes |
+| `src/db/watch.rs`, `src/db/trace.rs` | Counts statements, waits and readers of each file, for `service/database.rs` and `/admin/database` |
 | `src/split/`, `src/backup.rs` | From a database of 1.x to `platform.db` and a file per workspace, and back; copies and restores |
 | `migrations/platform/`, `migrations/workspace/`, `assets/css/` | Embedded by `build.rs` in name order: add a file, edit no list. `migrations/*.sql` are of 1.x, for the conversion |
 | `skills/`, `.claude-plugin/` | What people install in their own agents, and the Claude Code plugin made of it. `tests/skills.rs` fails when a tool or command they name is gone. The site shows their text |
@@ -72,24 +78,51 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 
 ## Adding a text
 
-Every text of the UI is written in both languages where it is used, so that one cannot be missing:
+Every text of the UI is in `texts/`, one file a language, and in no other place. Write it in two of them, `en.toml` and
+`pt-BR.toml`, or nothing builds; the other seventeen show the English until their translators get to it, and are not yours
+to edit (docs/translating.md):
 
+```toml
+[board.no_cards]
+note = "In a column. Only if the English alone leaves a doubt: where it shows, what a placeholder is"
+max = "20"
+en = "No cards"
+```
+```toml
+[board.no_cards]
+en = "No cards"
+pt-BR = "Nenhum card"
+```
 ```rust
-p { (lang.pick("No cards", "Nenhum card")) }
+p { (say!(lang, board::no_cards)) }
+title=(say!(lang, board::went_silent, name = agent))              // text: a String
+(say_html!(lang, activity::moved_to, page = link, parent = title)) // Html
+(say_html!(lang, wiki::old_version; current: |text| html! { a href=(url) { (text) } }, …)) // <current>…</current>
 ```
 
 - `lang` is `cx.lang`, or a `Language` argument of a handler that has no `Cx`. A component that says anything
   takes it first. `title`, `aria-label` and `placeholder` are texts too.
-- Write whole sentences, markup and all: `lang.pick(html! { … }, html! { … })`. Order, gender and prepositions
-  differ, so do not join translated pieces. Activity sentences are the model (`describe` in `web/board.rs`).
-- A date is `Timestamp::date(lang)`, a relative time `relative_time(lang, at)`. `live.js` has no words: it gets
-  them from the page.
+- Write whole sentences, with `{names}` and `<tags>` in them. Order, gender, cases and prepositions differ, so never put a
+  sentence together from pieces, nor a number beside a word: a text with `{count}` has `en.one` and `en.other`, and each
+  language its own forms. Activity sentences are the model (`describe` in `web/board.rs`).
+- A key is `section.name`, and never changes. The same English in two places is two texts if it is about two things.
+- `code`, `em` and `strong` are written as they are; any other tag gets its element from the call. A translation is data
+  from contributors: whatever else is in it is escaped, and it cannot change what is in `<code>` or between `` ` ``.
+- A key that does not exist, or other placeholders, does not compile. A text that nothing says is a warning, which fails CI.
+- After changing the English: the Portuguese, then `scripts/texts.py keep pt-BR KEY`. `python3 scripts/texts.py` says what is
+  wrong, and what each language lacks. Do not add to `texts/required.txt`: a language that lacks one is no longer offered.
+- A date is `Timestamp::date(lang)`, a relative time `relative_time(lang, at)`, a number `lang.number(n)`. `live.js` has no
+  words and no rules: it gets them from the page.
+- CSS says `inline-start` and `inline-end`, never `left` and `right` (but a column that its author aligned to the right). What is typed (`code`, `pre`, `.key`) stays left to
+  right, and what people wrote takes the direction it has (`dir="auto"`, `unicode-bidi: plaintext`).
 - English follows docs/brand.md, with these terms: Board, Wiki, Activity, Search, claimed by, To do, In progress,
   Done. "Human", not "user".
-- `tests/languages.rs` renders every page in both languages, and fails on a text that is the same in both. A new
-  page goes in its list, a new event in its table of sentences.
-- Column names are data, in the language of the workspace (`default_columns` in the migrations). The reader's
-  language never changes them.
+- A debug build also has two languages made of the English: `en-XA`, longer and with accents, and `ar-XB`, from right to
+  left. What is not between ⟦ and ⟧ there is in no file. `tests/languages.rs` renders every page in both, and fails on that,
+  and on a text that is the same in English and Portuguese. A new page goes in its list, a new event in its table of sentences.
+- Column names are data, in the language of the workspace (`default_columns` in the migrations): any of the UI's, in the
+  words that its file has for the states. When those change, so does the view, in a new migration (`tests/board.rs`).
+  The reader's language never changes them.
 
 ## Adding a module
 
@@ -150,8 +183,10 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   `app.write` the platform may be read (`service/directory.rs`), and nothing else: not written to, and no other workspace.
 - `app.upkeep_read` and `upkeep_write` open a file for nobody. They are for the server's own rounds, listed in
   `tests/files.rs`, one workspace at a time and never all open.
+- What `service/overview` counts takes no text: an `Operation`, a `Reason` and numbers. A table there with the id of a
+  workspace or an agent goes in `overview::forget`, and a new kind of row gets a bound and a time to be deleted.
 - `Actor::System` is for `cli::admin` and `cli::moderation` only. Never build it from a request. (`suspensions::suspend`
-  releases claims in its name, once it was allowed.)
+  releases claims in its name, once it was allowed, and `attachments::records::remove` a file.)
 - A request with a credential comes in through `auth::admit`, which counts it and may answer 429; `authenticate` is for
   asking again on a connection that is already open.
 - What an instance admin does about abuse (`service/suspensions.rs`, `web/admin.rs`) has no API endpoint or MCP tool,
@@ -167,9 +202,16 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - An API field, status or MCP parameter of the last release stays (`tests/released.rs`). One that has to go is declared
   in `tests/released/breaking.txt`, and the pull request's title has a `!`.
 - Pages linked to cards (`service/board/pages.rs`) are the card's events, never the page's.
+- Whatever writes a text that may cite cards calls `mentions::write` in the same transaction, with the text before and
+  after. `mentions::cited` and `ui::markdown` find the same keys: change both (`tests/hostile.rs` compares them).
+- A mention is neither a link (`card_pages`) nor a blocker, in words and on screen. Its event is left out of
+  `events::list` unless a subject is asked for.
 - A report never has a file's bytes, nor a way to them: name, type, size and hash (`reports::FileFacts`).
 - No call to `app.store()` inside a transaction: it may be a network away. The object goes in before its
   row and out long after it (`attachments::cleaning`); delete one in no other way.
+- A file comes in only through `attachments::store`, made by `attachments::receive`: that is where it is checked, scanned
+  and refused. A new check goes in `kinds`, with `VERSION` one higher, and its words in `rules` and `ui/files.rs`.
+- No sample of a refused file in the repository: tests make them as they run (`tests/file_checks/samples.rs`).
 - A file's bytes leave only through `files::serve`, which has the headers that keep them from running. Its type
   comes from `attachments::content`, never from who sent it.
 - An `<img>` in a text is only ever one of the workspace's own files (`ui::markdown::markdown_of_workspace`).
@@ -183,15 +225,18 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   or on `ui::form::focused_note` in its place. One element a page, and no `#fragment`, which the browser prefers to it.
 - What can cut off an agent at work asks first, on a page of its own (`ask` in `web/agents.rs`): no script needed.
 - A refusal that a person can meet is typed (`boards::Refusal`), so that the web UI and `advise` can each word it.
+- SQL is made of constants alone, and every value is a parameter: its text is shown at `/admin/database` and logged.
+- What must stay fast has a test of its plan (`service::plan_of`). A CROSS JOIN or a unary `+` in SQL is there for one.
 - What is counted or logged by operation takes its name from `operation`, never from the request: that is what a client
   sent. A job of the server's own runs in `operation::scope`.
 - A comment is never lost: a handler that takes one uses `web::comments::Posted`, and its form
   `ui::comment::comment_form`, which carries its author.
 - `.card-title` covers its card. A link or something with a hover text on a card goes above it (`40-board.css`).
 - A heartbeat is no event: `live.js` asks again for the regions with something `.working`.
-- Live updates keep the scroll of an element only if it has an `id`.
+- Live updates keep the scroll of an element only if it has an `id`, and what is being read in its place on the screen only
+  if it, or something around it in the list, has one (`swap` in `live.js`).
 - An accent border means a card is being worked on; do not use it for anything else on a card.
-- `relative_time` counts in `ui/basics.rs` and in `assets/live.js`: change both. The words are only in the first.
+- `relative_time` counts in `ui/basics.rs` and in `assets/live.js`: change both. The words and the plurals are only in the first.
 - A change of `assets/live.js`, or of what it swaps, needs `tests/browser.rs`: what broke once is a scenario there.
 - An error of the web UI gets its page in `pages` (`web/error.rs`), which knows the reader's language.
 - `[[slug]]` links pages only where `ui::markdown::markdown_with_pages` renders the text, with

@@ -9,12 +9,13 @@ use serde_json::Value;
 use crate::Result;
 use crate::page::Page;
 use crate::service::agents::Agent;
-use crate::service::attachments::{FileRef, SCHEME};
+use crate::service::attachments::{self, FileRef, SCHEME};
 use crate::service::board::Priority;
 use crate::service::board::boards::Board;
 use crate::service::board::cards::{Card, Link};
 use crate::service::board::claims::Claim;
 use crate::service::board::comments::Comment;
+use crate::service::board::mentions::Mention;
 use crate::service::events::Event;
 use crate::service::members::Member;
 use crate::service::usage::{Allowance, Standing};
@@ -152,7 +153,7 @@ pub fn standing(standing: &Standing) -> String {
         }
     };
     let (own, all, files) = (&standing.own, &standing.workspace, &standing.files);
-    let mb = |bytes: u64| bytes.div_ceil(1024 * 1024);
+    let mb = attachments::megabytes;
     format!(
         "limits: {}, {} now; files take {} of {} MB, up to {} MB each\n",
         words(own.requests, all.requests, "calls"),
@@ -264,7 +265,18 @@ pub fn file(file: &FileRef) -> String {
         _ => String::new(),
     };
     let kb = (file.size + 1023) / 1024;
-    format!("{} {}{size}, {kb} KB — {}", file.id, file.kind, file.name)
+    // Before the name, which people wrote and which comes last.
+    let mut marks = String::new();
+    if !file.marks.is_empty() {
+        marks = format!(", marked {}", file.marks.join(" "));
+    }
+    if let Some(why) = file.withheld {
+        marks += &format!(", withheld: {}", why.as_str());
+    }
+    format!(
+        "{} {}{size}, {kb} KB{marks} — {}",
+        file.id, file.kind, file.name
+    )
 }
 
 /// The files of a card or a page, if any, each on a line.
@@ -278,6 +290,16 @@ pub fn files(out: &mut String, files: &[FileRef]) {
     }
 }
 
+/// The first files of a page, and how to see the rest: they come before its text, which they must not hide.
+pub fn first_files(out: &mut String, files: &[FileRef]) {
+    const SHOWN: usize = 10;
+    self::files(out, &files[..files.len().min(SHOWN)]);
+    if files.len() > SHOWN {
+        let more = files.len() - SHOWN;
+        writeln!(out, "  and {more} more: outline=true lists them all").unwrap();
+    }
+}
+
 /// A file that was just attached, and how to put it in a text.
 pub fn attached(file: &FileRef) -> String {
     let mark = if file.is_image() { "!" } else { "" };
@@ -288,8 +310,33 @@ pub fn attached(file: &FileRef) -> String {
     )
 }
 
-/// Everything about a card, its description last.
-pub fn card(card: &Card, me: &str, comments: &Page<Comment>) -> String {
+/// What people wrote, its lines indented, so that none of them passes for the frame around it.
+fn quoted(out: &mut String, text: &str) {
+    for line in text.lines() {
+        writeln!(out, "  {line}").unwrap();
+    }
+}
+
+/// One line: `mentioned in: FM-9, page api-auth`. By the names that open them: their titles are a call away.
+fn mentioned_in(out: &mut String, card: &Card, mentions: &Page<Mention>) {
+    if mentions.items.is_empty() {
+        return;
+    }
+    let places = mentions.items.iter().map(|mention| match mention {
+        Mention::Card { card, .. } => card.key.clone(),
+        Mention::Page(page) => format!("page {}", page.slug),
+    });
+    let places = places.collect::<Vec<_>>().join(", ");
+    write!(out, "mentioned in: {places}").unwrap();
+    if mentions.next_cursor.is_some() {
+        write!(out, " and more: search {}", card.key).unwrap();
+    }
+    out.push('\n');
+}
+
+/// Everything about a card: first what it is and its description, then what can be long without anyone
+/// meaning it to. An answer is cut at the end, so nothing of that hides the task.
+pub fn card(card: &Card, me: &str, comments: &Page<Comment>, mentions: &Page<Mention>) -> String {
     let mut out = String::new();
     card_line(card, &mut out);
     writeln!(
@@ -306,6 +353,39 @@ pub fn card(card: &Card, me: &str, comments: &Page<Comment>) -> String {
         let at = time(claim.expires_at);
         writeln!(out, "claim: none, {}'s expired {at}", claim.agent.name).unwrap();
     }
+    let mentioned = mentions.items.len();
+    let below: Vec<String> = [
+        (card.blocked_by.len(), "blocked by"),
+        (card.blocks.len(), "blocks"),
+        (card.pages.len(), "pages"),
+        (mentioned, "mentioned in"),
+        (card.attachments.len(), "files"),
+        (card.comments as usize, "comments"),
+    ]
+    .into_iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, what)| {
+        // Only the first mentions are loaded.
+        let more = what == "mentioned in" && mentions.next_cursor.is_some();
+        format!("{what} {count}{}", if more { "+" } else { "" })
+    })
+    .collect();
+    if !below.is_empty() {
+        writeln!(out, "after the description: {}", below.join(", ")).unwrap();
+    }
+    if card.description.is_empty() {
+        out.push_str("no description\n");
+    } else {
+        out.push_str("description");
+        if let Some(by) = &card.description_by {
+            write!(out, ", by {} ({})", by.name, by.kind).unwrap();
+        }
+        if let Some(at) = card.description_at {
+            write!(out, " {}", time(at)).unwrap();
+        }
+        out.push_str(", each line indented by two spaces here:\n");
+        quoted(&mut out, &card.description);
+    }
     links(&mut out, "blocked by", &card.blocked_by);
     links(&mut out, "blocks", &card.blocks);
     if !card.pages.is_empty() {
@@ -315,23 +395,13 @@ pub fn card(card: &Card, me: &str, comments: &Page<Comment>) -> String {
             writeln!(out, "  {}{archived} — {}", page.slug, page.title).unwrap();
         }
     }
+    mentioned_in(&mut out, card, mentions);
     files(&mut out, &card.attachments);
     if card.comments > 0 {
         writeln!(out, "comments ({}, newest first):", card.comments).unwrap();
         out.push_str(&self::comments(comments));
     }
-    if card.description.is_empty() {
-        out.push_str("no description");
-    } else {
-        out.push_str("description");
-        if let Some(by) = &card.description_by {
-            write!(out, ", by {} ({})", by.name, by.kind).unwrap();
-        }
-        if let Some(at) = card.description_at {
-            write!(out, " {}", time(at)).unwrap();
-        }
-        write!(out, ":\n{}", card.description).unwrap();
-    }
+    out.truncate(out.trim_end().len());
     out
 }
 
@@ -346,9 +416,7 @@ pub fn comments(page: &Page<Comment>) -> String {
         };
         let at = time(comment.created_at);
         writeln!(out, "- {} ({}) {at}{edited}:", author.name, author.kind).unwrap();
-        for line in comment.body.lines() {
-            writeln!(out, "  {line}").unwrap();
-        }
+        quoted(&mut out, &comment.body);
     }
     if let Some(cursor) = &page.next_cursor {
         writeln!(out, "older comments: comments_cursor={cursor}").unwrap();
@@ -385,8 +453,8 @@ pub fn page(page: &PageInfo) -> String {
     out
 }
 
-/// The cards a page is linked to, on a line of its head.
-pub fn page_cards(out: &mut String, cards: &[Link]) {
+/// The cards a page is linked to, or mentions, on a line of its head.
+pub fn page_cards(out: &mut String, title: &str, cards: &[Link]) {
     if cards.is_empty() {
         return;
     }
@@ -398,7 +466,7 @@ pub fn page_cards(out: &mut String, cards: &[Link]) {
             format!("{}{archived}", card.key)
         })
         .collect();
-    write!(out, "\ncards: {}", shown.join(", ")).unwrap();
+    write!(out, "\n{title}: {}", shown.join(", ")).unwrap();
     if shown.len() < cards.len() {
         write!(out, " and {} more", cards.len() - shown.len()).unwrap();
     }
@@ -464,6 +532,7 @@ pub fn event(event: &Event, out: &mut String) {
                 "name",
                 "lease_seconds",
                 "expires_at",
+                "from_position",
             ];
             !told.contains(&key.as_str()) && !key.ends_with("_id") && !is_empty(value)
         })

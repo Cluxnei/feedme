@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::access::{Access, Named};
+use super::attachments::records;
 use super::board::claims;
 use super::events::{NewEvent, append};
 use super::search::Entry;
@@ -58,6 +59,12 @@ enum Step {
     /// Of every card that this agent holds.
     Release {
         agent: String,
+    },
+    /// An attached file, that an instance's admin removes.
+    RemoveFile {
+        id: String,
+        /// How long its bytes stay.
+        keep_days: u32,
     },
 }
 
@@ -141,6 +148,12 @@ impl PlatformTx<'_> {
         self.owe(access, Step::Release { agent });
     }
 
+    /// Has a file removed from its card or page, as the actor of `access`.
+    pub fn remove_file(&self, access: &Access, id: &str, keep_days: u32) {
+        let id = id.into();
+        self.owe(access, Step::RemoveFile { id, keep_days });
+    }
+
     fn owe(&self, access: &Access, step: Step) {
         self.owed.borrow_mut().add(access, step);
     }
@@ -186,6 +199,9 @@ impl Task {
                 Step::Release { agent } => {
                     let keys = claims::release_all(tx, access, &agent)?;
                     released.insert(agent, keys);
+                }
+                Step::RemoveFile { id, keep_days } => {
+                    records::remove_in(tx, access, &id, keep_days)?;
                 }
             }
         }

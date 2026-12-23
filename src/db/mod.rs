@@ -7,12 +7,14 @@
 //! `Inside` checks it in debug builds, which the tests are.
 
 mod migrate;
+mod trace;
+pub mod watch;
 pub mod workspaces;
 
 use std::cell::{Cell, RefCell};
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use rusqlite::limits::Limit;
@@ -22,6 +24,7 @@ use crate::service::Actor;
 use crate::service::tasks::Owed;
 use crate::{Error, Result, os};
 pub use migrate::{Schema, copy, copy_to, remove, sync};
+use watch::Watch;
 
 pub static PLATFORM: Schema = Schema {
     migrations: include!(concat!(env!("OUT_DIR"), "/migrations_platform.rs")),
@@ -145,6 +148,8 @@ pub struct Db {
     tuning: Tuning,
     pool: Mutex<Pool>,
     freed: Condvar,
+    /// None: nothing is counted.
+    watch: Option<Arc<Watch>>,
 }
 
 #[derive(Default)]
@@ -175,7 +180,15 @@ impl Db {
             tuning,
             pool: Mutex::default(),
             freed: Condvar::new(),
+            watch: None,
         }
+    }
+
+    /// Counts in `watch` what is done with the file from now on: set before the first connection is made, so that
+    /// the migrations, which each run once, are not.
+    pub fn watched(mut self, watch: Option<Arc<Watch>>) -> Self {
+        self.watch = watch;
+        self
     }
 
     pub fn path(&self) -> &Path {
@@ -238,6 +251,9 @@ impl Db {
         if writer {
             self.sync_every_commit(&connection, self.tuning.durable)?;
         }
+        if let Some(watch) = &self.watch {
+            watch.attach(&connection)?;
+        }
         Ok(connection)
     }
 
@@ -249,8 +265,16 @@ impl Db {
     /// Runs `f` on a consistent snapshot that cannot be written to.
     pub fn read<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
         let mut lent = self.lend(false, self.tuning.patience)?;
+        let reading = self.watch.as_ref().map(|watch| watch.reads());
         let connection = lent.connection.as_mut().expect("lent with a connection");
-        f(&*connection.transaction()?)
+        let result = connection
+            .transaction()
+            .map_err(Error::from)
+            .and_then(|tx| f(&tx));
+        drop(reading);
+        drop(lent);
+        self.tell();
+        result
     }
 
     /// Runs `f` in the write transaction of this file, committed if it returns Ok. With `durable`, on the disk
@@ -261,6 +285,8 @@ impl Db {
         durable: bool,
         f: impl FnOnce(Transaction) -> Result<T>,
     ) -> Result<T> {
+        let wanted = watch::timer(self.watch.as_ref());
+        let mut had = None;
         let mut lent = self.lend(true, patience)?;
         let connection = lent.connection.as_mut().expect("lent with a connection");
         let more = durable && !self.tuning.durable;
@@ -270,11 +296,38 @@ impl Db {
         let result = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(Error::from)
-            .and_then(f);
+            .and_then(|tx| {
+                had = watch::timer(self.watch.as_ref());
+                f(tx)
+            });
         if more {
             self.sync_every_commit(connection, false)?;
         }
+        drop(lent);
+        // Refused or not, it had the writer until its transaction ended.
+        if let (Some(watch), Some(wanted), Some(had)) = (&self.watch, wanted, had) {
+            watch.wrote(had - wanted, had.elapsed());
+        }
+        self.tell();
         result
+    }
+
+    /// How many pages of the write-ahead log are not in the file yet. Asks, and does nothing about it. SQLite
+    /// answers only outside of transactions and on a connection that can write, which is not waited for: None if
+    /// something is being written.
+    pub fn log_waiting(&self) -> Option<u64> {
+        let lent = self.lend(true, Some(Duration::ZERO)).ok()?;
+        let writer = lent.connection.as_ref().expect("lent with a connection");
+        let counts = |row: &rusqlite::Row| Ok((row.get::<_, i64>(1)?, row.get::<_, i64>(2)?));
+        let found = writer.query_row("PRAGMA wal_checkpoint(NOOP)", [], counts);
+        let (all, done) = found.ok()?;
+        u64::try_from(all - done).ok()
+    }
+
+    fn tell(&self) {
+        if let Some(watch) = &self.watch {
+            watch.tell();
+        }
     }
 
     /// `write`, for the platform's.
