@@ -476,7 +476,7 @@ fn seed(app: &App, side: &mut Side) {
         let new = NewPage {
             title: format!("{capital} {slug} {word}{SECRET}"),
             body: format!(
-                "# Heading\n\nshared {word}{SECRET} [[{word}-page]] [[home]]\n\n## Second\n\nmore {word}{SECRET}\n"
+                "# Heading\n\nshared {word}{SECRET} [[{word}-page]] [[home]] {prefix}-1\n\n## Second\n\nmore {word}{SECRET}\n"
             ),
             slug: Some(format!("{word}-{slug}")),
             labels: vec!["shared".into(), format!("{word}-label")],
@@ -543,7 +543,7 @@ fn seed(app: &App, side: &mut Side) {
     let card = |name: &str, more: NewCard| {
         let new = NewCard {
             title: format!("{capital} {name} {word}{SECRET}"),
-            description: format!("shared {word}{SECRET} [[{word}-page]]"),
+            description: format!("shared {word}{SECRET} [[{word}-page]] {prefix}-1"),
             labels: vec!["shared".into(), format!("{word}-label")],
             ..more
         };
@@ -593,7 +593,7 @@ fn seed(app: &App, side: &mut Side) {
     put("lapsed", &lapsed.key);
     put("lapsed_id", &lapsed.id);
     for (n, actor) in [bot, &person, bot].into_iter().enumerate() {
-        let body = format!("remark {n} shared {word}{SECRET} [[{word}-page]]");
+        let body = format!("remark {n} shared {word}{SECRET} [[{word}-page]] {prefix}-2");
         let comment = comments::create(app, actor, word, &main.id, body).unwrap();
         let key = if n == 1 { "person_comment" } else { "comment" };
         ids.insert(key, comment.id);
@@ -703,12 +703,13 @@ fn more(app: &App, side: &Side) {
     let (admin, ws) = (&side.admin, side.word);
     let (bot, _) = agent(app, side, "busy", Role::Admin);
     let bot = &Actor::agent(bot);
+    let prefix = ws.to_uppercase();
     for n in 0..3 {
         let name = format!("{ws} more {n}");
         boards::create(app, bot, ws, &name).unwrap();
         let card = NewCard {
             title: name.clone(),
-            description: format!("shared amber {ws}{SECRET} [[home]] [[heron-page]]"),
+            description: format!("shared amber {ws}{SECRET} [[home]] [[heron-page]] {prefix}-1"),
             labels: vec!["shared".into()],
             priority: Priority::Urgent,
             ..NewCard::default()

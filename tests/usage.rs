@@ -326,6 +326,54 @@ fn what_is_out_of_the_ordinary_is_first() {
     assert_eq!(people.len(), 3);
 }
 
+/// `usage_days` is `usage` added up by day in UTC, through all that is done to it.
+#[test]
+fn days_are_what_their_hours_add_up_to() {
+    let w = world(Limits::default());
+    let day = w.count("SELECT unixepoch() / 86400") - 3;
+    let add = |hour: i64, requests: i64| {
+        let sql =
+            "INSERT INTO usage VALUES (?1, 'user', 'a', ?2, 1, 0, 0) ON CONFLICT DO UPDATE SET
+                   requests = requests + excluded.requests, writes = writes + excluded.writes";
+        w.raw().execute(sql, (hour, requests)).unwrap();
+    };
+    let days = || {
+        let connection = w.raw();
+        let kept = "SELECT day, requests, writes FROM usage_days WHERE id = 'a' ORDER BY day";
+        let added = "SELECT hour / 24, sum(requests), sum(writes) FROM usage WHERE id = 'a'
+                     GROUP BY 1 ORDER BY 1";
+        let [kept, added] = [kept, added].map(|sql| {
+            let mut statement = connection.prepare(sql).unwrap();
+            let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)));
+            rows.unwrap()
+                .map(Result::unwrap)
+                .collect::<Vec<(i64, i64, i64)>>()
+        });
+        assert_eq!(kept, added);
+        kept
+    };
+    // The last hour of a day, and the first ones of the next.
+    let midnight = (day + 1) * 24;
+    for (hour, requests) in [
+        (midnight - 1, 5),
+        (midnight, 7),
+        (midnight, 1),
+        (midnight + 1, 2),
+    ] {
+        add(hour, requests);
+    }
+    assert_eq!(days(), [(day, 5, 1), (day + 1, 10, 3)]);
+    let forget = |before: i64| {
+        let sql = "DELETE FROM usage WHERE hour < ?1";
+        w.raw().execute(sql, [before]).unwrap();
+        let first = "SELECT coalesce(min(first), 0) FROM usage_days WHERE id = 'a'";
+        (days(), w.count(first))
+    };
+    assert_eq!(forget(midnight), (vec![(day + 1, 10, 3)], midnight));
+    assert_eq!(forget(midnight + 1), (vec![(day + 1, 2, 1)], midnight + 1));
+    assert_eq!(forget(midnight + 2).0, []);
+}
+
 #[test]
 fn old_counts_are_forgotten() {
     let w = world(Limits::default());

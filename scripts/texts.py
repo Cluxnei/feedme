@@ -291,10 +291,11 @@ def check(code, about, english):
                 found = [f"it does not say what it was made from: en = {quoted(now['other'])}"]
             else:
                 found = look(code, plurals, before if is_old else now, said, entry.get("max"))
-            if is_old and shape(before.get("other", "")) != shape(now["other"]):
-                missing.append((key, f"it was made from “{before.get('other', '')}”, and is now “{now['other']}”"))
-            elif is_old:
-                old.append((key, f"“{before['other']}” is now “{now['other']}”"))
+            if is_old:
+                # Where the old one no longer fits the English, that is what shows. It takes no language away.
+                fits = shape(before.get("other", "")) == shape(now["other"])
+                until = "" if fits else ", and shows in English until then"
+                old.append((key, f"“{before.get('other', '')}” is now “{now['other']}”{until}"))
         except Wrong as error:
             found = [f"its English: {error}"]
         wrong += [(key, why) for why in found]
@@ -341,7 +342,7 @@ def report(codes, detailed):
             if name != "wrong":
                 items = items[:few]
             for key, why in items:
-                print(f"  {name}  {key}  {why[:160] if name != 'wrong' else why}".replace("\n", "\\n"))
+                print(f"  {name}  {key}  {why if detailed or name == 'wrong' else why[:160]}".replace("\n", "\\n"))
         for name, items in (("missing", missing), ("old", old)):
             if few and len(items) > few:
                 print(f"  … and {len(items) - few} more {name}: python3 scripts/texts.py check {code}")

@@ -12,6 +12,8 @@ h1 { font-size: 16px; }
 h2 { font-size: 13px; }
 ul, ol { padding: 0; list-style: none; }
 a { color: var(--accent); text-underline-offset: 2px; }
+/* Its address was one that is not opened: `javascript:`. */
+a:not([href]) { color: inherit; }
 a:not(:hover) { text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); }
 em { font-style: normal; font-weight: 600; }
 mark { background: var(--accent-soft); color: inherit; border-radius: 2px; }
@@ -48,8 +50,14 @@ button.quiet:not(:disabled):hover { background: var(--hover); color: var(--text)
 /* What is typed, and keys, read from left to right in every language; names and titles, as whoever wrote them does. */
 code, pre, kbd, .key { direction: ltr; unicode-bidi: isolate; }
 pre { text-align: left; }
-.who, .tag, em, strong { unicode-bidi: isolate; }
-h1, h2, h3, blockquote, .card-title, .quote, .tree a, .crumbs a, .items a { unicode-bidi: plaintext; }
+/* What is copied may be a command or prose, and what was reported is in any language: line by line. */
+.copy pre, .reported { unicode-bidi: plaintext; text-align: start; }
+.who, .tag { unicode-bidi: isolate; }
+h1, h2, h3, blockquote, .card-title, .quote, .tree a, .crumbs a, .items a { unicode-bidi: plaintext; text-align: var(--start); }
+/* The side that lines begin on, for what may be in another direction than the page. In a text it is the text's own. */
+:root { --start: left; }
+:root[dir="rtl"] { --start: right; }
+.markdown { --start: start; }
 
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .row.top { align-items: flex-start; gap: 16px; }

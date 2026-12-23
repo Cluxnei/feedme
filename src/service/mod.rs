@@ -45,15 +45,32 @@ pub fn query_all<T>(
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// How SQLite would run a query, for the tests of what must stay fast in a large workspace.
+/// How SQLite would run a query, for the tests of what must stay fast in a large workspace. What its
+/// parameters are given changes nothing.
 #[cfg(test)]
 fn plan(sql: &str, params: impl Params) -> String {
+    plan_in(sql, |statement| statement.query(params))
+}
+
+/// The same for a query with more parameters than are worth giving.
+#[cfg(test)]
+fn plan_of(sql: &str) -> String {
+    plan_in(sql, |statement| Ok(statement.raw_query()))
+}
+
+#[cfg(test)]
+fn plan_in(
+    sql: &str,
+    ask: impl for<'s> FnOnce(&'s mut rusqlite::Statement<'_>) -> rusqlite::Result<rusqlite::Rows<'s>>,
+) -> String {
     let folder = tempfile::tempdir().unwrap();
     let app = crate::App::open(crate::Config::new(folder.path().join("a.db"))).unwrap();
-    let sql = format!("EXPLAIN QUERY PLAN {sql}");
-    let steps = app.read(|connection| query_all(connection, &sql, params, |row| row.get(3)));
-    let steps: Vec<String> = steps.unwrap();
-    steps.join("\n")
+    let steps = app.read(|connection| {
+        let mut statement = connection.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))?;
+        let steps = ask(&mut statement)?.mapped(|row| row.get(3));
+        Ok(steps.collect::<rusqlite::Result<Vec<String>>>()?)
+    });
+    steps.unwrap().join("\n")
 }
 
 /// A name used in URLs and mentions: lowercase ASCII letters, digits, `-` and `_`. At most 32
@@ -84,6 +101,43 @@ pub fn check_text(field: &'static str, value: &str, max: usize) -> Result<String
     Ok(value.to_owned())
 }
 
+/// A text of several lines as it is kept: without the codes that a terminal's output brings along, which
+/// colour it there and are only noise anywhere else, nor any other control character but tabs and breaks.
+pub fn clean_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text.chars().peekable();
+    while let Some(c) = rest.next() {
+        match c {
+            '\u{1b}' => match rest.peek() {
+                // Colours and moves: up to a letter.
+                Some('[') => {
+                    rest.next();
+                    while rest.next_if(|c| matches!(c, ' '..='?')).is_some() {}
+                    rest.next_if(|c| matches!(c, '@'..='~'));
+                }
+                // Titles and links: up to a bell, or an escape and a backslash. Never past the line, so that
+                // one without an end takes nothing else with it.
+                Some(']') => {
+                    while rest
+                        .next_if(|c| !matches!(c, '\u{7}' | '\u{1b}' | '\n' | '\r'))
+                        .is_some()
+                    {}
+                }
+                Some('(' | ')') => {
+                    rest.next();
+                    rest.next_if(char::is_ascii_alphanumeric);
+                }
+                Some('\\') => _ = rest.next(),
+                _ => {}
+            },
+            '\n' | '\r' | '\t' => out.push(c),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 const MAX_LABELS: usize = 20;
 
 /// Trimmed, lowercase, sorted and without repetition.
@@ -97,4 +151,34 @@ pub fn check_labels(labels: &[String]) -> Result<Vec<String>> {
         return Err(Error::invalid("labels", message));
     }
     Ok(labels.into_iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clean_text;
+
+    #[test]
+    fn what_a_terminal_adds_is_left_out() {
+        for (pasted, kept) in [
+            (
+                "\x1b[1m\x1b[32m✓\x1b[0m ok \x1b[38;2;255;0;0mred\x1b[m",
+                "✓ ok red",
+            ),
+            (
+                "\x1b]8;;https://a.example\x1b\\link\x1b]8;;\x1b\\ on",
+                "link on",
+            ),
+            ("\x1b]0;title\x07$ ls\x1b[K\x1b(B", "$ ls"),
+            ("10%\r20%\n\ta\x07b\x08c\0", "10%\r20%\n\tabc"),
+            // Without an end, nothing after it is lost.
+            ("a\x1b]0;title\nb\x1b[31", "a\nb"),
+            ("a\x1b", "a"),
+            (
+                "[32m is text, and so is 日本 👩‍💻",
+                "[32m is text, and so is 日本 👩‍💻",
+            ),
+        ] {
+            assert_eq!(clean_text(pasted), kept, "{pasted:?}");
+        }
+    }
 }

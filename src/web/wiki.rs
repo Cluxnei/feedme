@@ -14,6 +14,7 @@ use crate::page::{Page, PageRequest};
 use crate::service::Actor;
 use crate::service::attachments;
 use crate::service::board::cards::Link;
+use crate::service::board::mentions;
 use crate::service::events::Event;
 use crate::service::wiki::text::slugify;
 use crate::service::wiki::{
@@ -21,7 +22,7 @@ use crate::service::wiki::{
 };
 use crate::texts::{say, say_html};
 use crate::ui::files::file_size;
-use crate::ui::markdown::{FileLink, PageLink, markdown_of_workspace};
+use crate::ui::markdown::{CitedCard, FileLink, PageLink, markdown_of_workspace};
 use crate::ui::shell::{Nav, page_header};
 use crate::ui::tree::{Node, tree};
 use crate::ui::wiki::{PageItem, VersionItem, breadcrumb, byline, page_list, version_list};
@@ -276,6 +277,9 @@ fn older<T>(lang: Language, base: &str, page: &Page<T>) -> Html {
 
 // ---- A page ----
 
+/// How many of the cards that its text mentions a page shows after it.
+const MENTIONS: usize = 50;
+
 /// Page and what is shown around it.
 struct Loaded {
     page: PageView,
@@ -284,7 +288,7 @@ struct Loaded {
     body: Html,
 }
 
-/// A text of the workspace as HTML, with its links to pages and its images. Cards and comments use it too.
+/// A text of the workspace as HTML, with its links to pages and cards and its images. Cards and comments use it too.
 pub(super) fn render_body(
     lang: Language,
     app: &App,
@@ -300,6 +304,27 @@ pub(super) fn render_body(
             title: page.title.clone(),
         })
     };
+    let cited = mentions::cited_cards(app, actor, ws, body)?;
+    let card = |key: &str| {
+        cited.get(key).map(|card| {
+            let named = format!("{key} {}", card.title);
+            let label = if card.archived {
+                say!(
+                    lang,
+                    common::cited_card_archived,
+                    card = named,
+                    column = card.column
+                )
+            } else {
+                format!("{named} — {}", card.column)
+            };
+            CitedCard {
+                href: board::card_path(ws, key),
+                label,
+                done: card.done,
+            }
+        })
+    };
     let base = files::files_url(ws);
     let file = |id: &str| {
         mentioned.get(id).map(|file| FileLink {
@@ -309,7 +334,7 @@ pub(super) fn render_body(
             image: file.width.zip(file.height),
         })
     };
-    Ok(markdown_of_workspace(lang, body, page, &base, file))
+    Ok(markdown_of_workspace(lang, body, page, card, &base, file))
 }
 
 async fn load(app: &App, cx: &Cx, page: String) -> WebResult<Loaded> {
@@ -381,7 +406,7 @@ fn render_page(cx: &Cx, loaded: &Loaded) -> Html {
         (live_region(
             &format!("{}/cards", page_url(cx.slug(), &info.id)),
             &["card"],
-            render_cards(cx, &loaded.page.cards),
+            render_cards(cx, &loaded.page),
         ))
         @if !backlinks.items.is_empty() {
             section.around {
@@ -397,11 +422,24 @@ fn render_page(cx: &Cx, loaded: &Loaded) -> Html {
     }
 }
 
-fn render_cards(cx: &Cx, cards: &[Link]) -> Html {
-    html! {
-        @if !cards.is_empty() {
-            section.around { h2 { (say!(cx.lang, wiki::cards)) } (board::card_links(cx.lang, cx.slug(), cards)) }
+/// The cards that somebody linked to the page, then those that its text mentions.
+fn render_cards(cx: &Cx, page: &PageView) -> Html {
+    let lang = cx.lang;
+    let mentions = &page.mentions[..page.mentions.len().min(MENTIONS)];
+    let section = |title: &str, cards: &[Link], more: bool| {
+        html! {
+            @if !cards.is_empty() {
+                section.around {
+                    h2 { (title) }
+                    (board::card_links(lang, cx.slug(), cards))
+                    @if more { p.muted { (say!(lang, wiki::and_other_cards)) } }
+                }
+            }
         }
+    };
+    html! {
+        (section(say!(lang, wiki::cards), &page.cards, false))
+        (section(say!(lang, wiki::mentioned_in_the_text), mentions, mentions.len() < page.mentions.len()))
     }
 }
 
@@ -441,7 +479,7 @@ async fn show_cards(
     let page = call(&app, &cx, move |app, actor, ws| {
         wiki::get(app, actor, ws, &page, View::Outline)
     });
-    Ok(render_cards(&cx, &page.await?.cards))
+    Ok(render_cards(&cx, &page.await?))
 }
 
 // ---- Versions ----

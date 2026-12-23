@@ -412,6 +412,7 @@ fn is_data(text: &str) -> bool {
         "To do",
         "In progress",
         "Done",
+        "Board",
         "-label",
         "-missing]]",
         "-top]]",
@@ -441,7 +442,8 @@ fn is_data(text: &str) -> bool {
         text.split([',', '›'])
             .all(|part| DATA.contains(&part.trim()))
     };
-    text.contains("zz")
+    initials
+        || text.contains("zz")
         || text.contains("ZZ-")
         || text.starts_with("fdm_")
         || reference
@@ -779,6 +781,23 @@ fn furnish(w: &World) -> Vec<String> {
     paths
 }
 
+/// A `{name}` that nothing was put in the place of.
+fn left_over(html: &str) -> Option<String> {
+    // The script fills these in itself.
+    let html = match html.split_once(" data-ago=\"") {
+        Some((before, rest)) => format!("{before}{}", rest.split_once('"').unwrap().1),
+        None => html.to_owned(),
+    };
+    let inside = html
+        .split('{')
+        .skip(1)
+        .filter_map(|rest| Some(rest.split_once('}')?.0));
+    inside
+        .filter(|name| !name.is_empty())
+        .find(|name| name.chars().all(|c| c.is_ascii_lowercase() || c == '_'))
+        .map(str::to_owned)
+}
+
 /// Follows a list to its second page, whose links differ.
 fn next_page(html: &str) -> Option<String> {
     let at = html.find("cursor=").or_else(|| html.find("?comments="))?;
@@ -841,6 +860,9 @@ async fn every_page_is_whole_in_both_languages() {
             let headers = [("cookie", cookie), ("accept-language", code)];
             let (status, html) = get(&w, &path, &headers).await;
             assert!(!status.is_server_error(), "{path}");
+            if let Some(name) = left_over(&html) {
+                problems.insert(format!("{path}: {{{name}}} is still there"));
+            }
             assert!(
                 !html.starts_with("<!") || in_language(&html, code),
                 "{path}"
@@ -858,6 +880,9 @@ async fn every_page_is_whole_in_both_languages() {
         for code in ["en-XA", "ar-XB"] {
             let headers = [("cookie", cookie), ("accept-language", code)];
             let (_, html) = get(&w, &path, &headers).await;
+            if let Some(name) = left_over(&html) {
+                problems.insert(format!("{path}: {{{name}}} is still there in {code}"));
+            }
             let direction = if code == "ar-XB" { "rtl" } else { "ltr" };
             assert!(
                 !html.starts_with("<!")
@@ -1083,6 +1108,8 @@ async fn activity_sentences_are_whole_in_each_language() {
         ("card", "unblocked", card(other), "marked X-1 Pix as no longer blocked by X-2 QR", "removeu o bloqueio de X-1 Pix por X-2 QR"),
         ("card", "page_linked", card(linked.clone()), "linked the page Guia to X-1 Pix", "vinculou a página Guia a X-1 Pix"),
         ("card", "page_unlinked", card(linked), "unlinked the page Guia from X-1 Pix", "desvinculou a página Guia de X-1 Pix"),
+        ("card", "mentioned", card(json!({"in": {"kind": "card", "key": "X-2", "title": "QR"}})), "mentioned X-1 Pix in X-2 QR", "mencionou X-1 Pix em X-2 QR"),
+        ("card", "mentioned", card(json!({"in": {"kind": "page", "id": "p", "title": "Guia"}})), "mentioned X-1 Pix in Guia", "mencionou X-1 Pix em Guia"),
         ("page", "created", json!({"title": "P"}), "created the page P", "criou a página P"),
         ("page", "created", json!({"title": "P", "place": "loose"}), "created the loose page P", "criou a página P, solta"),
         ("page", "created", json!({"title": "P", "parent": {"title": "Q"}}), "created the page P in Q", "criou a página P em Q"),
@@ -1114,7 +1141,12 @@ async fn activity_sentences_are_whole_in_each_language() {
     let session = session(&w, "ana");
     for (n, code) in LANGUAGES.into_iter().enumerate() {
         let headers = [("cookie", session.as_str()), ("accept-language", code)];
-        let (_, feed) = get(&w, "/w/casa/activity?limit=100", &headers).await;
+        let (_, feed) = get(
+            &w,
+            "/w/casa/activity?subject_id=subject&limit=100",
+            &headers,
+        )
+        .await;
         for (id, sentences) in &expected {
             assert_eq!(sentence(&feed, *id), format!("feedme {}", sentences[n]));
         }
