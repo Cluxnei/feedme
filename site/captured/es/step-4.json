@@ -1,7 +1,7 @@
 [
  {
   "command": "feedme card comment CAS-4 --body 'Listo: 5 intentos por usuario y dirección, 30 por dirección. Los números están en [[limites-de-inicio-de-sesion]].'",
-  "output": "commented on CAS-4 (01a2a265-f676-723a-9232-4e6265d86d08)\n"
+  "output": "commented on CAS-4 (01a2a291-8ee3-7513-b5a3-96a15ecf2804)\n"
  },
  {
   "command": "feedme card done CAS-4",

@@ -1,6 +1,6 @@
 [
  {
   "command": "feedme card claim --next",
-  "output": "CAS-4 Limitar tentativas de login por endereço\ncolumn: Em andamento (doing) of Board\nversion: 2\nready: true\npriority: high\nlabels: api, segurança\nclaimed by: codex-api, until 2026-12-23T10:30:17Z\nblocks: CAS-5\n\n`POST /login` aceita quantos palpites alguém quiser mandar.\n\n- Responder `429` com `Retry-After` acima do limite\n- Anotar os números em [[limites-de-login]]\n"
+  "output": "CAS-4 Limitar tentativas de login por endereço\ncolumn: Em andamento (doing) of Board\nversion: 2\nready: true\npriority: high\nlabels: api, segurança\nclaimed by: codex-api, until 2026-12-23T11:06:52Z\nblocks: CAS-5\n\n`POST /login` aceita quantos palpites alguém quiser mandar.\n\n- Responder `429` com `Retry-After` acima do limite\n- Anotar os números em [[limites-de-login]]\n"
  }
 ]
