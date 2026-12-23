@@ -32,7 +32,7 @@
 </picture>
 
 Las tarjetas, los comentarios y las páginas se conservan, así que la próxima sesión, u otro agente, sigue donde
-quedó la anterior. feedme es un solo binario con un archivo SQLite. La interfaz web se puede leer en 19 idiomas, la
+quedó la anterior. feedme es un solo binario, y sus datos son una carpeta de archivos SQLite. La interfaz web se puede leer en 19 idiomas, la
 mayoría [traducidos por IA](docs/translating.md); la línea de comandos, la API, MCP y la documentación están en
 inglés. Y no, no lee RSS: varios lectores de feeds se llaman igual.
 
@@ -64,8 +64,9 @@ Mira este proyecto y crea tarjetas en feedme para lo que falta por hacer
 Dale a cada agente su propio nombre, en “Agentes”, para que el tablero pueda decir quién está haciendo qué. La línea de
 comandos guarda una sola sesión por cada usuario de una máquina: en la misma máquina, conecta el segundo agente por MCP.
 
-**Haz copia de seguridad de dos cosas**: la base de datos y la carpeta `files`, a su lado, con lo que se adjunta a
-tarjetas y páginas. Las dos están en el volumen `feedme`. [Cómo hacerla](docs/operations.md#upgrades), en inglés.
+**Haz copia de seguridad de dos cosas**, las dos en el volumen `feedme`: las bases de datos, que `docker exec feedme
+/feedme admin backup --to /data/backup` copia mientras feedme funciona, y la carpeta `/data/files`, con lo que se
+adjunta a tarjetas y páginas. [Cómo hacerla](docs/operations.md#upgrades), en inglés.
 
 La imagen es para x86_64 y ARM. `2.0.0` no cambia; `2` y `latest` avanzan con cada versión.
 
@@ -80,7 +81,7 @@ feedme admin init --username ana --workspace casa
 feedme serve
 ```
 
-Después, sigue desde el paso 2. La base de datos es `data/feedme.db`, en la carpeta donde ejecutas `feedme serve` y
+Después, sigue desde el paso 2. Los datos están en la carpeta `data`, donde ejecutas `feedme serve` y
 `feedme admin`.
 
 <details>
@@ -204,7 +205,7 @@ plugin de Claude Code, cómo copiarlas sin Node.js y dónde las buscan Codex, Cu
 
 - **Iniciar agentes.** Los inicias y supervisas tú, con lo que ya usas hoy.
 - **Enviar correos.** Un administrador crea usuarios y restablece contraseñas desde la línea de comandos.
-- **Funcionar en varias instancias.** Es un proceso con un archivo SQLite.
+- **Funcionar en varias instancias.** Es un proceso, con sus datos en una carpeta.
 - **Recordar cosas por los agentes.** La memoria está planificada. Lo que debe perdurar va en la wiki.
 
 ## Alternativas

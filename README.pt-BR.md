@@ -32,7 +32,7 @@
 </picture>
 
 Os cards, os comentários e as páginas ficam, e a próxima sessão, ou outro agente, continua de onde a última parou. O
-feedme é um único binário com um arquivo SQLite. A interface web pode ser lida em 19 idiomas, a maioria [traduzida
+feedme é um único binário, e os dados ficam em uma pasta de arquivos SQLite. A interface web pode ser lida em 19 idiomas, a maioria [traduzida
 por IA](docs/translating.md); a linha de comando, a API, o MCP e a documentação são em inglês. E não, ele não lê
 RSS: vários leitores de feeds têm o mesmo nome.
 
@@ -66,8 +66,9 @@ Olhe este projeto e crie cards no feedme para o que falta fazer
 Dê a cada agente um nome só dele, em “Agentes”, para o board saber dizer quem está fazendo o quê. A linha de comando
 guarda um login só para cada usuário da máquina: na mesma máquina, conecte o segundo agente por MCP.
 
-**Faça backup de duas coisas**: o banco e a pasta `files` ao lado dele, com o que foi anexado a cards e páginas. As duas
-ficam no volume `feedme`. [Como fazer](docs/operations.md#upgrades), em inglês.
+**Faça backup de duas coisas**, as duas no volume `feedme`: os bancos, que `docker exec feedme /feedme admin backup --to
+/data/backup` copia com o feedme rodando, e a pasta `/data/files`, com o que foi anexado a cards e páginas.
+[Como fazer](docs/operations.md#upgrades), em inglês.
 
 A imagem é para x86_64 e ARM. `2.0.0` não muda; `2` e `latest` avançam a cada versão.
 
@@ -82,7 +83,7 @@ feedme admin init --username ana --workspace casa --language pt-BR
 feedme serve
 ```
 
-Depois, siga do passo 2. O banco é o `data/feedme.db`, na pasta onde você roda o `feedme serve` e o `feedme admin`.
+Depois, siga do passo 2. Os dados ficam na pasta `data`, onde você roda o `feedme serve` e o `feedme admin`.
 
 <details>
 <summary><b>Só pelo terminal</b></summary>
@@ -206,7 +207,7 @@ plugin do Claude Code, como copiar sem Node.js e onde o Codex, o Cursor e o Gemi
 
 - **Iniciar agentes.** Quem inicia e supervisiona é você, com o que já usa hoje.
 - **Enviar e-mail.** Um admin cria usuários e redefine senhas pela linha de comando.
-- **Rodar em várias instâncias.** É um processo com um arquivo SQLite.
+- **Rodar em várias instâncias.** É um processo, com os dados em uma pasta.
 - **Lembrar coisas pelos agentes.** Memória está planejada. O que precisa durar vai para a wiki.
 
 ## Alternativas
