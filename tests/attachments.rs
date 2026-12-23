@@ -12,7 +12,6 @@ use std::time::{Duration, Instant, SystemTime};
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode, header};
 use common::{PASSWORD, TestAgent, World, text};
-use feedme::db::Home;
 use feedme::page::PageRequest;
 use feedme::service::attachments::cleaning::{self, Copied};
 use feedme::service::attachments::{self, Attachment, Owner, Upload};
@@ -22,7 +21,7 @@ use feedme::service::board::comments;
 use feedme::service::events::{self, Filter};
 use feedme::service::{Actor, Role, agents, auth, members, search, tokens, wiki, workspaces};
 use feedme::store::{S3, StorageConfig};
-use feedme::{App, Config, Result, backup};
+use feedme::{App, Config, Result};
 use http_body_util::BodyExt;
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
 use serde_json::{Value, json};
@@ -1592,6 +1591,8 @@ fn sqlite_tool(data: &std::path::Path, arguments: &[&str], input: &[u8]) -> Vec<
 #[cfg(unix)]
 #[test]
 fn a_restored_database_finds_the_files_of_its_time() {
+    use feedme::{backup, db::Home};
+
     let w = World::new();
     let owner = card(&w, "casa");
     // In a folder like the volume, with feedme running on it.
