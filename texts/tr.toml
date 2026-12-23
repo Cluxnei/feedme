@@ -4189,6 +4189,11 @@ tr = "En büyük tablolar ve indeksler"
 en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
 tr = "Sunucu başladıktan on dakika sonra, ardından günde bir ölçülürler; yalnızca 2 GB'a kadar."
 
+[database.tables_never_sized]
+# Counting is off. {command} is a command of the server, that somebody types in a terminal.
+en = "They are not sized while counting is off. {command} sizes them now."
+tr = "Sayım kapalıyken boyutları ölçülmez. {command} şimdi ölçer."
+
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.
 en = "Sized {time}."
