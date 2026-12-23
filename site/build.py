@@ -145,6 +145,25 @@ PAGES = {
             "about": "Nove outras, conferidas na documentação de cada uma, e quando escolher cada uma em vez do feedme.",
         },
     },
+    "skills": {
+        "changed": "2026-12-22",
+        "en": {
+            "path": "skills/",
+            "title": "Skills that teach your agent to use the board",
+            "description": "Four Agent Skills for feedme: connect, plan work as cards, work from a card, and keep the "
+            "wiki true. How to install them in Claude Code, Codex, Cursor and Gemini CLI.",
+            "name": "Skills",
+            "about": "Four skills to install in your own agent, what each one does, and their whole text to read before.",
+        },
+        "pt-br": {
+            "path": "pt-br/skills/",
+            "title": "Skills que ensinam o seu agente a usar o board",
+            "description": "Quatro Agent Skills para o feedme: conectar, planejar em cards, trabalhar a partir de um card "
+            "e manter a wiki em dia. Como instalar no Claude Code, Codex, Cursor e Gemini CLI.",
+            "name": "Skills",
+            "about": "Quatro skills para instalar no seu agente, o que cada uma faz e o texto inteiro para ler antes.",
+        },
+    },
     "press": {
         "changed": "2026-12-22",
         "en": {
@@ -222,6 +241,7 @@ LOGOS = [f"{kind}-{theme}" for kind in ("lockup", "wordmark", "symbol") for them
 
 HERE = Path(__file__).resolve().parent
 BRAND = HERE.parent / "assets/brand"
+SKILLS = HERE.parent / "skills"
 DIST = HERE / "dist"
 STEPS = 4
 FEED_LENGTH = 7
@@ -364,6 +384,13 @@ def transcript(lang, name):
         lines.append(f"<b>{prompt} {escape(ran['command'], quote=False)}</b>")
         lines.append(escape(ran["output"].rstrip(), quote=False) + "\n")
     return "\n".join(lines).rstrip()
+
+
+def skill(lang, name):
+    """The text that people install, from skills/ itself, closed until somebody wants to read it."""
+    words = {"en": "Read all of", "pt-br": "Ler o texto inteiro da"}[lang]
+    text = escape((SKILLS / name / "SKILL.md").read_text().rstrip(), quote=False)
+    return f'<details><summary>{words} <code>{name}</code></summary><pre lang="en">{text}</pre></details>'
 
 
 def guide_list(lang, root, but=None):
@@ -538,6 +565,9 @@ def render(name, lang):
         html = html.replace("{{content}}", (HERE / f"guides/{name}.{lang}.html").read_text())
         parts |= {"css": css("style.css", "guide.css"), "name": escape(page["name"])}
         parts |= {"title": escape(page["title"]), "guides": guide_list(lang, root, but=name)}
+        if name == "skills":
+            shown = re.findall(r"\{\{skill:([\w-]+)\}\}", html)
+            assert sorted(shown) == sorted(path.name for path in SKILLS.iterdir()), f"{name}.{lang} shows {shown}"
         if name == "press":
             parts |= {"css": css("style.css", "guide.css", "press.css"), "logos": logos(lang, root)}
             parts |= {"screenshots": screenshots(lang, root), "videos": videos(lang, root), "swatches": swatches(lang)}
@@ -554,6 +584,8 @@ def render(name, lang):
             return f'<pre class="terminal">{transcript(lang, key)}</pre>'
         if kind == "file":
             return f"<pre>{escape((HERE / key).read_text().rstrip(), quote=False)}</pre>"
+        if kind == "skill":
+            return skill(lang, key)
         # The styles have a {{root}} of their own.
         return parts[kind].replace("{{root}}", root)
 
