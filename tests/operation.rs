@@ -32,12 +32,22 @@ async fn a_middleware_around_the_router_learns_what_was_asked_for() {
     let command = me().header(COMMAND_HEADER, "whoami");
     let asked = named(&w, command.body(Body::empty()).unwrap()).await;
     assert_eq!(asked, Some((Surface::Cli, "whoami")));
-    // Refused before the handler, and still named.
+    // What is no command of ours is never repeated, nor one of the operator's, who asks no server.
+    for command in ["a secret", "admin init"] {
+        let request = me().header(COMMAND_HEADER, command);
+        let asked = named(&w, request.body(Body::empty()).unwrap()).await;
+        assert_eq!(asked, Some((Surface::Api, "GET /api/v1/me")));
+    }
+    // Refused before the handler, and still named. The command line asks for no page.
     let page = Request::builder().uri("/w/casa/board");
+    let page = page.header(COMMAND_HEADER, "whoami");
     let asked = named(&w, page.body(Body::empty()).unwrap()).await;
     assert_eq!(asked, Some((Surface::Web, "GET /w/{ws}/board")));
     let nowhere = request("GET", "/nowhere/secret");
     let asked = named(&w, nowhere.body(Body::empty()).unwrap()).await;
+    assert!(asked.is_none(), "{asked:?}");
+    let method = request("SECRET", "/api/v1/me");
+    let asked = named(&w, method.body(Body::empty()).unwrap()).await;
     assert!(asked.is_none(), "{asked:?}");
 
     let call = |name: &str, arguments| {

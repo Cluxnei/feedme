@@ -194,82 +194,18 @@ pub async fn name_request(mut request: Request, next: Next) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use axum::Router;
-    use axum::body::Body;
-    use axum::http::StatusCode;
-    use axum::routing::any;
     use serde_json::json;
-    use tower::ServiceExt;
 
     use super::*;
 
-    async fn named(method: &str, path: &str, command: Option<&str>) -> String {
-        // As `http::router` is put together. It answers what the work, on its own thread, is called.
-        async fn answer() -> String {
-            let folder = tempfile::tempdir().unwrap();
-            let app = crate::App::open(crate::Config::new(folder.path().join("a.db"))).unwrap();
-            let name = app.call(|_| Ok(current().map(|operation| operation.to_string())));
-            name.await.unwrap().unwrap_or_else(|| "none".into())
-        }
-        let api = Router::new().route("/cards/{card}", any(answer));
-        let router = Router::new()
-            .nest("/api/v1", api)
-            .route("/w/{ws}/board", any(answer))
-            .fallback(answer)
-            .layer(axum::middleware::from_fn(name_request));
-        let mut request = Request::builder().method(method).uri(path);
-        if let Some(command) = command {
-            request = request.header(COMMAND_HEADER, command);
-        }
-        let answer = router.oneshot(request.body(Body::empty()).unwrap());
-        let answer = answer.await.unwrap();
-        assert_eq!(answer.status(), StatusCode::OK);
-        let outside = answer.extensions().get::<Operation>();
-        let outside = outside.map_or("none", |operation| operation.name);
-        let body = axum::body::to_bytes(answer.into_body(), 1024).await;
-        let inside = String::from_utf8(body.unwrap().to_vec()).unwrap();
-        assert_eq!(inside, outside);
-        inside
-    }
-
     #[tokio::test]
-    async fn a_request_is_named_by_us_and_never_by_the_client() {
-        for (method, path, command, name) in [
-            (
-                "GET",
-                "/api/v1/cards/FM-1",
-                None,
-                "GET /api/v1/cards/{card}",
-            ),
-            ("GET", "/api/v1/cards/FM-1", Some("card show"), "card show"),
-            (
-                "GET",
-                "/api/v1/cards/FM-1",
-                Some("a secret"),
-                "GET /api/v1/cards/{card}",
-            ),
-            // Of the operator, who has the file and asks no server.
-            (
-                "GET",
-                "/api/v1/cards/FM-1",
-                Some("admin init"),
-                "GET /api/v1/cards/{card}",
-            ),
-            (
-                "GET",
-                "/w/casa/board",
-                Some("card show"),
-                "GET /w/{ws}/board",
-            ),
-            ("GET", "/a/secret", None, "none"),
-            ("SECRET", "/w/casa/board", None, "none"),
-        ] {
-            assert_eq!(
-                named(method, path, command).await,
-                name,
-                "{method} {path} {command:?}"
-            );
-        }
+    async fn the_name_goes_along_to_the_thread_that_does_the_work() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = crate::App::open(crate::Config::new(folder.path().join("a.db"))).unwrap();
+        let job = Some(Operation::job("a job"));
+        let inside = scope(job, app.call(|_| Ok(current()))).await;
+        assert_eq!(inside.unwrap(), job);
+        assert_eq!(app.call(|_| Ok(current())).await.unwrap(), None);
     }
 
     #[test]
