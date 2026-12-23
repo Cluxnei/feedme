@@ -186,7 +186,8 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - The events table is append-only (triggers enforce it), and streams read it: do not send data through
   the broadcast.
 - The CSP forbids inline scripts and styles, `style=""` included.
-- Markdown goes through `ui::markdown`; nothing else may use `Html::from_already_escaped`.
+- Markdown goes through `ui::markdown`, and what it adds to a text through its sanitizer; nothing else may use
+  `Html::from_already_escaped`. Its styles are in `assets/rich.css`, linked only by a text that needs them.
 - The product's name in the UI is `ui::PRODUCT`; do not write it out.
 - `assets/brand/` and `docs/brand.md` belong to the brand work. The app takes the favicon and the symbol's
   outlines (`ui::brand`) from there at build time.

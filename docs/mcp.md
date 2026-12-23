@@ -200,9 +200,10 @@ curl -fsSL https://github.com/Cluxnei/feedme/archive/refs/heads/main.tar.gz |
 | `organize_board` | Creates, renames, archives or restores a board; creates, renames, moves or deletes a column. By `action`, one a call |
 
 The rules are the API's: [claims](api.md#claims), [pages](api.md#pages), and roles, where a viewer only
-reads. A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does not do it. A card's key in a
-description, a comment or a page [mentions it](api.md#mentions-of-a-card), and `get_card` says so on the card that is
-mentioned (`mentioned in: FM-12, page api-auth`). That is neither a link nor a blocker.
+reads. Texts are GitHub's markdown, and people see them [rendered](api.md#pages): code in colours, formulas (`$…$`),
+alerts (`> [!NOTE]`) and footnotes. A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does
+not do it. A card's key in a description, a comment or a page [mentions it](api.md#mentions-of-a-card), and `get_card`
+says so on the card that is mentioned (`mentioned in: FM-12, page api-auth`). That is neither a link nor a blocker.
 
 **Who is in the workspace** is in `overview`. Members, agents and tokens are changed elsewhere, with the
 [command line](cli.md) or the web UI: what a tool answers stays in the conversation, which is no place for a token, and a

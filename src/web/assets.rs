@@ -6,10 +6,12 @@ use crate::App;
 
 pub fn router() -> Router<App> {
     let css = include_str!(concat!(env!("OUT_DIR"), "/app.css"));
+    let rich = include_str!("../../assets/rich.css");
     let js = include_str!("../../assets/live.js");
     let favicon = include_str!("../../assets/brand/favicon.svg");
     Router::new()
         .route("/assets/app.css", get(async || asset("text/css", css)))
+        .route("/assets/rich.css", get(async || asset("text/css", rich)))
         .route(
             "/assets/live.js",
             get(async || asset("text/javascript", js)),

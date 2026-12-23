@@ -1,0 +1,369 @@
+//! What a text has besides its words: code in colours, formulas, alerts, footnotes, and headings with an
+//! address. Everything here becomes HTML of ours, and whatever HTML the text has of its own becomes text.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::ops::Range;
+
+use maud::{Html, html};
+use pulldown_cmark::{
+    BlockQuoteKind, CodeBlockKind, CowStr, Event, LinkType, Options, Parser, Tag, TagEnd,
+};
+
+use super::{code, math};
+use crate::Language;
+use crate::service::wiki::text::{Anchors, outline, slugify};
+use crate::texts::say;
+
+/// The lines that long code shows until it is opened. The same as in assets/rich.css.
+const FOLDED: usize = 40;
+
+/// Before a piece of HTML that shows as text: no key of a card in it is a link. The parser lets no text begin so.
+pub const WRITTEN: char = '\0';
+
+type Events<'a> = Vec<(Event<'a>, Range<usize>)>;
+
+/// The text's events, ready for `push_html` but for its links. `ids` comes before each address in
+/// the text, for the pages that show more than one text.
+pub fn events<'a>(
+    lang: Language,
+    source: &'a str,
+    options: Options,
+    ids: &'a str,
+) -> std::vec::IntoIter<Event<'a>> {
+    let mut parsed: VecDeque<_> = Parser::new_ext(source, options)
+        .into_offset_iter()
+        .collect();
+    let anchors = anchors(source, &parsed);
+    let mut rich = Rich {
+        lang,
+        source,
+        ids,
+        taken: anchors.values().cloned().collect(),
+        anchors,
+        notes: HashMap::new(),
+        order: Vec::new(),
+        code: code::Budget::new(),
+        blocks: 0,
+        out: Vec::new(),
+    };
+    // Footnotes go last, wherever they were written.
+    let mut text = Events::new();
+    while let Some((event, range)) = parsed.pop_front() {
+        let Event::Start(Tag::FootnoteDefinition(name)) = event else {
+            text.push((event, range));
+            continue;
+        };
+        let mut note = Events::new();
+        while let Some((event, range)) = parsed.pop_front() {
+            if event == Event::End(TagEnd::FootnoteDefinition) {
+                break;
+            }
+            note.push((event, range));
+        }
+        rich.notes.entry(name).or_insert(note);
+    }
+    rich.walk(text);
+    rich.footnotes();
+    rich.out.into_iter()
+}
+
+/// The address of each heading, by where it starts: as the outline gives it to agents, and after
+/// those, the ones that are in a list or a quote, which are not in the outline.
+fn anchors(source: &str, parsed: &VecDeque<(Event, Range<usize>)>) -> HashMap<usize, String> {
+    let mut given = Anchors::default();
+    let mut outline = outline(source).into_iter();
+    let mut found = HashMap::new();
+    let mut nested = Vec::new();
+    let mut depth = 0;
+    let mut text = None;
+    for (event, range) in parsed {
+        match event {
+            Event::Start(tag) => {
+                if matches!(tag, Tag::Heading { .. }) {
+                    if depth > 0 {
+                        text = Some((range.start, String::new()));
+                    } else if let Some(heading) = outline.next() {
+                        given.take(&heading.anchor);
+                        found.insert(range.start, heading.anchor);
+                    }
+                }
+                depth += 1;
+            }
+            Event::End(tag) => {
+                depth -= 1;
+                if matches!(tag, TagEnd::Heading(_)) {
+                    nested.extend(text.take());
+                }
+            }
+            Event::Text(piece) | Event::Code(piece) => {
+                if let Some((_, text)) = &mut text {
+                    text.push_str(piece);
+                }
+            }
+            _ => {}
+        }
+    }
+    found.extend(nested.into_iter().map(|(at, text)| (at, given.next(&text))));
+    found
+}
+
+struct Rich<'a> {
+    lang: Language,
+    source: &'a str,
+    ids: &'a str,
+    anchors: HashMap<usize, String>,
+    taken: HashSet<String>,
+    notes: HashMap<CowStr<'a>, Events<'a>>,
+    /// The footnotes that something refers to, by number.
+    order: Vec<CowStr<'a>>,
+    code: code::Budget,
+    /// How many blocks of code there were.
+    blocks: usize,
+    out: Vec<Event<'a>>,
+}
+
+impl<'a> Rich<'a> {
+    fn html(&mut self, html: Html) {
+        self.out.push(Event::Html(html.into_string().into()));
+    }
+
+    fn open(&mut self, html: Html, tag: &str) {
+        let html = html.into_string();
+        let open = html.strip_suffix(tag).unwrap_or(&html).to_owned();
+        self.out.push(Event::Html(open.into()));
+    }
+
+    fn walk(&mut self, events: Events<'a>) {
+        let mut heading = String::new();
+        let mut events = events.into_iter();
+        while let Some((event, range)) = events.next() {
+            match event {
+                Event::Html(text) | Event::InlineHtml(text) => self.written_html(&text),
+                Event::Start(Tag::CodeBlock(kind)) => {
+                    let mut code = String::new();
+                    for (event, _) in events.by_ref() {
+                        match event {
+                            Event::Text(text) => code.push_str(&text),
+                            _ => break,
+                        }
+                    }
+                    let info = match &kind {
+                        CodeBlockKind::Fenced(info) => info,
+                        CodeBlockKind::Indented => "",
+                    };
+                    self.code(info, &code);
+                }
+                Event::InlineMath(latex) => {
+                    // `$5-$10` and `$HOME/bin:$PATH` are no formulas.
+                    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+                    let (before, after) = (&self.source[..range.start], &self.source[range.end..]);
+                    self.out.push(
+                        if word(before.chars().next_back()) || word(after.chars().next()) {
+                            Event::Text(format!("${latex}$").into())
+                        } else {
+                            Event::InlineMath(latex)
+                        },
+                    );
+                }
+                Event::Start(Tag::BlockQuote(Some(kind))) => {
+                    let (class, title) = alert(self.lang, kind);
+                    self.open(
+                        html! { div.alert.(class) { p.alert-title { (title) } } },
+                        "</div>",
+                    );
+                }
+                Event::End(TagEnd::BlockQuote(Some(_))) => {
+                    self.out.push(Event::Html("</div>\n".into()));
+                }
+                Event::Start(Tag::Heading { level, .. }) => {
+                    heading = format!(
+                        "{}{}",
+                        self.ids,
+                        self.anchors.remove(&range.start).unwrap_or_default()
+                    );
+                    self.out.push(Event::Start(Tag::Heading {
+                        level,
+                        id: Some(heading.clone().into()),
+                        classes: Vec::new(),
+                        attrs: Vec::new(),
+                    }));
+                }
+                Event::End(end @ TagEnd::Heading(_)) => {
+                    let label = say!(self.lang, wiki::link_to_heading);
+                    self.html(html! { a.anchor href={ "#" (heading) } aria-label=(label) { "#" } });
+                    self.out.push(Event::End(end));
+                }
+                Event::Start(Tag::Link {
+                    link_type,
+                    dest_url,
+                    title,
+                    id,
+                }) if dest_url.starts_with('#') => {
+                    let (link_type, dest_url) = match self.within(&dest_url[1..]) {
+                        // `[[#heading]]` names no page.
+                        Some(found) => (LinkType::Inline, found.into()),
+                        None => (link_type, dest_url),
+                    };
+                    self.out.push(Event::Start(Tag::Link {
+                        link_type,
+                        dest_url,
+                        title,
+                        id,
+                    }));
+                }
+                Event::FootnoteReference(name) => self.refer(name),
+                other => self.out.push(other),
+            }
+        }
+    }
+
+    /// A few tags stay, and only bare. All else is text.
+    fn written_html(&mut self, html: &str) {
+        let mut rest = html;
+        let mut text = 0;
+        while let Some(at) = rest[text..].find('<').map(|at| at + text) {
+            let Some(tag) = allowed_tag(&rest[at..]) else {
+                text = at + 1;
+                continue;
+            };
+            let (before, after) = rest.split_at(at);
+            if !before.is_empty() {
+                self.out.push(written(before));
+            }
+            self.out.push(Event::Html(after[..tag].to_owned().into()));
+            rest = &after[tag..];
+            text = 0;
+        }
+        if !rest.is_empty() {
+            self.out.push(written(rest));
+        }
+    }
+
+    fn code(&mut self, info: &str, code: &str) {
+        if info.trim() == "math" {
+            return self.html(html! { p { (math::formula(code, true)) } });
+        }
+        let lang = self.lang;
+        let lines = code.lines().count();
+        let long = lines > FOLDED + 5;
+        self.blocks += 1;
+        let id = format!("{}code:{}", self.ids, self.blocks);
+        let colours = code::highlight(info, code, &self.code);
+        self.html(html! {
+            div.copy.code.long[long] dir="ltr" {
+                pre tabindex="0" { code { (colours) } }
+                button type="button" aria-live="polite" data-done=(say!(lang, connect::copied)) {
+                    (say!(lang, connect::copy))
+                }
+                // The stylesheet shows all of the code while it is open.
+                @if long {
+                    details id=(id) {
+                        summary { (say!(lang, wiki::show_all_lines, count = lines)) }
+                    }
+                }
+            }
+        });
+    }
+
+    /// Where a link to a heading of the same text leads. GitHub's own way to write one works too.
+    fn within(&self, name: &str) -> Option<String> {
+        let name = decoded(name);
+        let slug = slugify(&name);
+        let found = [name, slug]
+            .into_iter()
+            .find(|name| self.taken.contains(name))?;
+        Some(format!("#{}{found}", self.ids))
+    }
+
+    fn refer(&mut self, name: CowStr<'a>) {
+        if !self.notes.contains_key(&name) && !self.order.contains(&name) {
+            return self.out.push(Event::Text(format!("[^{name}]").into()));
+        }
+        let known = self.order.iter().position(|known| *known == name);
+        let number = known.map_or(self.order.len(), |at| at) + 1;
+        if known.is_none() {
+            self.order.push(name);
+        }
+        let ids = self.ids;
+        let id = known.is_none().then(|| format!("{ids}fnref:{number}"));
+        self.out.push(Event::InlineHtml(
+            html! { sup id=[id] { a href={ "#" (ids) "fn:" (number) } { (number) } } }
+                .into_string()
+                .into(),
+        ));
+    }
+
+    fn footnotes(&mut self) {
+        if self.order.is_empty() {
+            return;
+        }
+        self.out
+            .push(Event::Html(r#"<ol class="footnotes">"#.into()));
+        // One may refer to another, which then comes after.
+        let mut at = 0;
+        while let Some(name) = self.order.get(at).cloned() {
+            at += 1;
+            let ids = self.ids;
+            self.open(html! { li id={ (ids) "fn:" (at) } {} }, "</li>");
+            let note = self.notes.remove(&name).unwrap_or_default();
+            self.notes.insert(name, Vec::new());
+            self.walk(note);
+            let label = say!(self.lang, wiki::back_to_text);
+            let back = html! { " " a href={ "#" (ids) "fnref:" (at) } aria-label=(label) { "↩" } };
+            let last = self
+                .out
+                .pop_if(|event| *event == Event::End(TagEnd::Paragraph));
+            self.out.push(Event::InlineHtml(back.into_string().into()));
+            self.out.extend(last);
+            self.out.push(Event::Html("</li>".into()));
+        }
+        self.out.push(Event::Html("</ol>".into()));
+    }
+}
+
+fn written(html: &str) -> Event<'static> {
+    Event::InlineHtml(format!("{WRITTEN}{html}").into())
+}
+
+/// The length of the tag that a text begins with, if it is one that people may write.
+fn allowed_tag(text: &str) -> Option<usize> {
+    // Not further than the longest, or a text of nothing but `<` would be read once for each.
+    let end = text.bytes().take(12).position(|b| b == b'>')?;
+    let name = text[1..end].strip_prefix('/').unwrap_or(&text[1..end]);
+    let name = name.trim_end_matches('/').trim_end().to_ascii_lowercase();
+    ["br", "kbd", "sub", "sup", "details", "summary"]
+        .contains(&name.as_str())
+        .then_some(end + 1)
+}
+
+fn alert(lang: Language, kind: BlockQuoteKind) -> (&'static str, &'static str) {
+    match kind {
+        BlockQuoteKind::Note => ("note", say!(lang, wiki::alert_note)),
+        BlockQuoteKind::Tip => ("tip", say!(lang, wiki::alert_tip)),
+        BlockQuoteKind::Important => ("important", say!(lang, wiki::alert_important)),
+        BlockQuoteKind::Warning => ("warning", say!(lang, wiki::alert_warning)),
+        BlockQuoteKind::Caution => ("caution", say!(lang, wiki::alert_caution)),
+    }
+}
+
+/// `%C3%A9` as `é`.
+fn decoded(name: &str) -> String {
+    let mut bytes = Vec::with_capacity(name.len());
+    let mut rest = name.as_bytes();
+    while let Some((&first, after)) = rest.split_first() {
+        let code = after
+            .get(..2)
+            .and_then(|code| std::str::from_utf8(code).ok());
+        match code.and_then(|code| u8::from_str_radix(code, 16).ok()) {
+            Some(byte) if first == b'%' => {
+                bytes.push(byte);
+                rest = &after[2..];
+            }
+            _ => {
+                bytes.push(first);
+                rest = after;
+            }
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}

@@ -70,7 +70,8 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   nothing builds. Any other language is offered once it has those of `texts/required.txt`, and says in English what
   it lacks ([Translating](translating.md)). A translation is data: its markup is held to the English, and escaped.
   A workspace has a language too, English or Portuguese, which only names the columns that its new boards start with.
-- **Content is untrusted.** Agents write it, so markdown is sanitized, images from elsewhere become links, and
+- **Content is untrusted.** Agents write it, so markdown is sanitized, images from elsewhere become links, code
+  and formulas are drawn on the server (`src/ui/markdown/`) with no script or style of their own, and
   the content security policy allows no inline script and no third-party request.
 - **A file has one way in, `attachments::store`, which looks at it first.** `kinds` tells the type and what
   there is to say against it, with a parser of our own for each container (`archives`, `compound`, `pdf`): they read what

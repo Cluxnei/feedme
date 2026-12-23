@@ -1363,6 +1363,40 @@ pt-BR = "página"
 en = "This page does not exist"
 pt-BR = "Esta página não existe"
 
+[wiki.link_to_heading]
+en = "Link to this heading"
+pt-BR = "Link para este título"
+
+[wiki.back_to_text]
+en = "Back to the text"
+pt-BR = "Voltar ao texto"
+
+[wiki.alert_note]
+en = "Note"
+pt-BR = "Observação"
+
+[wiki.alert_tip]
+en = "Tip"
+pt-BR = "Dica"
+
+[wiki.alert_important]
+en = "Important"
+pt-BR = "Importante"
+
+[wiki.alert_warning]
+en = "Warning"
+pt-BR = "Aviso"
+
+[wiki.alert_caution]
+en = "Caution"
+pt-BR = "Cuidado"
+
+[wiki.show_all_lines]
+en.one = "Show the only line"
+en.other = "Show all {count} lines"
+pt-BR.one = "Mostrar a única linha"
+pt-BR.other = "Mostrar as {count} linhas"
+
 [wiki.old_version]
 en = "This is an old version. <current>See the current one</current> or <since>compare with it</since>."
 pt-BR = "Esta é uma versão antiga. <current>Ver a atual</current> ou <since>comparar com ela</since>."

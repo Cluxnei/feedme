@@ -348,6 +348,12 @@ none: `versoes-e-arvore`, `設計メモ`. Latin letters lose their accents. In a
 UTF-8. A title with nothing to keep, as `🚀`, gives `page`. A new title does not change the slug. A slug that a
 page has had is never given to another.
 
+**What is rendered.** GitHub's markdown, in pages, descriptions and comments alike: tables, task lists,
+code in colours (` ```rust `), formulas (`$x^2$`, `$$…$$`, in LaTeX), alerts (`> [!NOTE]`, `TIP`, `IMPORTANT`,
+`WARNING`, `CAUTION`), and footnotes (`[^1]`). A heading's address is its `anchor` in the outline:
+`[text](#anchor)` in the same text, `/w/{ws}/pages/{slug}#anchor` from elsewhere. HTML shows as text. The API gives
+what was written, never what it looks like.
+
 **Links.** `[[slug]]` shows the page's title and `[[slug|text]]` your text. A link may come before its
 page: it is marked as missing until the page exists. Inside code, it is only text.
 

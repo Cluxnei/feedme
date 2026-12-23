@@ -55,6 +55,26 @@ const MARKDOWN: &[&str] = &[
     " CAS-5 ",
     "-6",
     "\n\n# Title\n\n",
+    "<details>",
+    "</details>",
+    "<summary>",
+    "<kbd>",
+    "</kbd>",
+    "<sup>",
+    "<br>",
+    "[^1]",
+    "\n\n[^1]: ",
+    "\n\n> [!NOTE]\n> ",
+    "$",
+    "$$",
+    "\\frac{",
+    "}",
+    "\\href{javascript:x}{",
+    "\\text{",
+    "\n```mermaid\n",
+    "\n```rust\n",
+    "\n```math\n",
+    "#title",
     "\n\n## Part\n",
     "\n\n### Part\n",
     "\nTitle\n===\n",
@@ -156,6 +176,40 @@ fn tags(html: &str) -> Vec<(String, Vec<(String, String)>)> {
 }
 
 const ALLOWED: &[&str] = &[
+    "button",
+    "details",
+    "kbd",
+    "link",
+    "math",
+    "mfrac",
+    "mi",
+    "mn",
+    "mo",
+    "mover",
+    "mpadded",
+    "mphantom",
+    "mprescripts",
+    "mroot",
+    "mrow",
+    "mspace",
+    "msqrt",
+    "mstyle",
+    "msub",
+    "msubsup",
+    "msup",
+    "mtable",
+    "mtd",
+    "mtext",
+    "mtr",
+    "munder",
+    "munderover",
+    "mmultiscripts",
+    "ms",
+    "merror",
+    "figure",
+    "sub",
+    "summary",
+    "sup",
     "a",
     "blockquote",
     "br",
@@ -219,15 +273,21 @@ fn unsafe_html(html: &str) -> Option<String> {
                 // Another address would tell its server who reads this.
                 ("img", "src") => value.starts_with("/w/casa/files/"),
                 ("input", "type") => value == "checkbox",
+                ("link", "rel") => value == "stylesheet",
+                ("link", "href") => value.starts_with("/assets/rich.css?"),
+                // Of a heading, a footnote or code: the name that a link to it has.
+                (_, "id") => value
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-:".contains(c)),
                 (_, name) => {
-                    !name.starts_with("on") && !matches!(name, "style" | "id" | "srcset" | "action")
+                    !name.starts_with("on") && !matches!(name, "style" | "srcset" | "action")
                 }
             };
             if !fine {
                 return Some(format!("<{name} {attribute}=\"{value}\">"));
             }
         }
-        if !matches!(name.as_str(), "br" | "hr" | "img" | "input") {
+        if !matches!(name.as_str(), "br" | "hr" | "img" | "input" | "link") {
             open.push(name);
         }
     }
@@ -260,6 +320,7 @@ fn render(source: &str) -> String {
     markdown_of_workspace(
         Language::English,
         source,
+        "",
         page,
         card,
         "/w/casa/files/",

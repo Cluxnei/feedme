@@ -1,0 +1,48 @@
+/* What a text has besides words. Linked by ui::markdown, only from the texts that need it. */
+.markdown > link + * { margin-top: 0; }
+
+.markdown .anchor { margin-inline-start: 6px; color: var(--muted); font-weight: 400; text-decoration: none; opacity: 0; }
+.markdown :is(h1, h2, h3, h4, h5, h6):hover > .anchor, .markdown .anchor:focus-visible { opacity: 1; }
+.markdown :is(h1, h2, h3, h4, h5, h6, li, sup):target { scroll-margin-top: 16px; background: var(--accent-soft); box-shadow: 0 0 0 4px var(--accent-soft); }
+@media (hover: none) { .markdown .anchor { opacity: .6; } }
+
+.markdown .code { --string: light-dark(#23693f, #8fd3a5); --number: light-dark(#8a4b00, #e8b673); --word: light-dark(#8b2f6b, #eb9fce); --name: light-dark(#2a5a94, #93bdf0); position: relative; }
+/* Its lines stay whole, and scroll. */
+.markdown .code pre { max-height: none; margin: 0; line-height: 18px; white-space: pre; overflow-wrap: normal; user-select: auto; }
+.markdown .code button { position: absolute; inset-block-start: 5px; inset-inline-end: 5px; margin: 0; padding: 2px 8px; font-size: 12px; opacity: 0; }
+.markdown .code:is(:hover, :focus-within) button { opacity: 1; }
+@media (hover: none) { .markdown .code button { opacity: 1; } .markdown .code pre { padding-top: 34px; } }
+/* 40 lines, until its button opens it. */
+.markdown .long:not(:has(> details[open])) pre { max-height: 720px; overflow: auto hidden; }
+.markdown .long summary { padding: 6px 10px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 4px 4px; background: var(--surface); color: var(--muted); font-size: 12px; cursor: pointer; }
+.code .c { color: var(--muted); font-style: italic; }
+.code .s, .code .i { color: var(--string); }
+.code .n { color: var(--number); }
+.code .k { color: var(--word); }
+.code .f, .code .t { color: var(--name); }
+.code .d { color: light-dark(#a4262c, #f59a9a); }
+
+.markdown math { font-size: 1.15em; }
+.markdown .math.block { display: block; padding-block: 4px; overflow-x: auto; overflow-y: hidden; }
+.markdown .broken { text-decoration: underline wavy; text-decoration-thickness: 1px; cursor: help; }
+mtd { padding: .25em .4em; }
+mtd.start { text-align: start; padding-inline-start: 0; }
+mtd.end { text-align: end; }
+mtd.joined { padding-inline-end: 0; }
+mtd.top { border-top: 1px solid; }
+mtd.bottom { border-bottom: 1px solid; }
+mtd.left { border-left: 1px solid; }
+mtd.right { border-right: 1px solid; }
+
+.markdown .alert { --kind: light-dark(#2a5a94, #93bdf0); padding: 8px 12px; border: 1px solid var(--line); border-inline-start: 3px solid var(--kind); border-radius: 4px; }
+.markdown .alert.tip { --kind: var(--ok); }
+.markdown .alert.important { --kind: light-dark(#6f42a8, #c7a5f2); }
+.markdown .alert.warning { --kind: light-dark(#8a5a00, #e5b95c); }
+.markdown .alert.caution { --kind: light-dark(#a4262c, #f59a9a); }
+.markdown .alert > * + * { margin-top: 6px; }
+.markdown .alert-title { color: var(--kind); font-weight: 600; }
+
+.markdown .footnotes { margin-top: 18px; padding-top: 9px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.markdown sup { line-height: 0; }
+.markdown sup a { padding: 0 2px; }
+.markdown kbd { padding: 1px 5px; border: 1px solid var(--edge); border-bottom-width: 2px; border-radius: 4px; font: 11px var(--mono); }

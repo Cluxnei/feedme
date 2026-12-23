@@ -40,7 +40,8 @@ fn main() {
     let js = fs::read_to_string("assets/live.js").unwrap();
     let mut hasher = DefaultHasher::new();
     let favicon = fs::read_to_string("assets/brand/favicon.svg").unwrap();
-    (&css, &js, &favicon).hash(&mut hasher);
+    let rich = fs::read_to_string("assets/rich.css").unwrap();
+    (&css, &rich, &js, &favicon).hash(&mut hasher);
     println!("cargo:rustc-env=ASSET_VERSION={:016x}", hasher.finish());
     fs::write(out.join("app.css"), css).unwrap();
 

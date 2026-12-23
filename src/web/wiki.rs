@@ -290,11 +290,13 @@ struct Loaded {
 }
 
 /// A text of the workspace as HTML, with its links to pages and cards and its images. Cards and comments use it too.
+/// `ids` goes before the addresses in it, where the page shows other texts.
 pub(super) fn render_body(
     lang: Language,
     app: &App,
     actor: &Actor,
     ws: &str,
+    ids: &str,
     body: &str,
 ) -> Result<Html> {
     let pages = wiki::linked_pages(app, actor, ws, body)?;
@@ -338,7 +340,9 @@ pub(super) fn render_body(
                 .filter(|_| file.withheld.is_none()),
         })
     };
-    Ok(markdown_of_workspace(lang, body, page, card, &base, file))
+    Ok(markdown_of_workspace(
+        lang, body, ids, page, card, &base, file,
+    ))
 }
 
 async fn load(app: &App, cx: &Cx, page: String) -> WebResult<Loaded> {
@@ -351,7 +355,7 @@ async fn load(app: &App, cx: &Cx, page: String) -> WebResult<Loaded> {
             cursor: None,
         };
         let body = match &page.content {
-            Content::Body(body) => render_body(lang, app, actor, ws, body)?,
+            Content::Body(body) => render_body(lang, app, actor, ws, "", body)?,
             _ => html! {},
         };
         Ok(Loaded {
@@ -603,7 +607,7 @@ async fn version(
         let info = wiki::get(app, actor, ws, &page, View::Outline)?.info;
         let ancestors = wiki::ancestors(app, actor, ws, &info.id)?;
         let version = wiki::version(app, actor, ws, &info.id, number)?;
-        let body = render_body(lang, app, actor, ws, &version.body)?;
+        let body = render_body(lang, app, actor, ws, "", &version.body)?;
         Ok((info, ancestors, version.info, body))
     })
     .await?;
