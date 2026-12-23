@@ -2,10 +2,12 @@
 
 mod common;
 
-use std::io::Cursor;
+use std::io::{BufRead, BufReader, Cursor, Read, Write};
+use std::net::{TcpListener, TcpStream};
 #[cfg(unix)]
 use std::process::Command;
-use std::time::{Duration, SystemTime};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode, header};
@@ -328,6 +330,15 @@ fn what_nothing_refers_to_is_deleted_only_after_as_long() {
     assert_eq!(w.count("SELECT count(*) FROM unattached_files"), 0);
 }
 
+/// What was stored and then refused is deleted soon, with no cleaning, and by nobody who waits for an answer.
+fn taken_back(w: &World) {
+    let until = Instant::now() + Duration::from_secs(10);
+    while w.count("SELECT count(*) FROM unattached_files") > 0 {
+        assert!(Instant::now() < until, "it is still there");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 #[test]
 fn what_is_refused_leaves_nothing_in_the_store() {
     let w = World::new();
@@ -357,10 +368,12 @@ fn what_is_refused_leaves_nothing_in_the_store() {
         code(attach(app, &w.rui, &owner, "a.png", &png())),
         "forbidden"
     );
+    taken_back(&w);
     assert!(objects(app, "casa").is_empty());
     assert_eq!(w.count("SELECT count(*) FROM unattached_files"), 0);
     // The same image twice in a comment is one file.
     assert_eq!(comment("a", &[upload(&png()), upload(&png())]), "ok");
+    taken_back(&w);
     assert_eq!(objects(app, "casa").len(), 1);
     assert_eq!(w.count("SELECT count(*) FROM unattached_files"), 0);
 }
@@ -392,15 +405,143 @@ fn an_upload_is_known_before_its_bytes_are_stored() {
 
 /// A service that nobody listens at.
 fn down() -> StorageConfig {
+    service("http://127.0.0.1:9".into(), S3::SILENCE)
+}
+
+fn service(endpoint: String, silence: Duration) -> StorageConfig {
     StorageConfig::S3(S3 {
-        endpoint: "http://127.0.0.1:9".into(),
+        endpoint,
         region: "auto".into(),
         bucket: "files".into(),
         prefix: String::new(),
         path_style: true,
         access_key: "id".into(),
         secret_key: "secret".into(),
+        silence,
     })
+}
+
+/// A service that takes every connection, and leaves it to `answer` with the request's head already read. Its address.
+fn listening(answer: impl Fn(&str, &mut BufReader<TcpStream>) + Clone + Send + 'static) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let answer = answer.clone();
+            std::thread::spawn(move || {
+                let mut stream = BufReader::new(stream.unwrap());
+                let mut head = String::new();
+                while !head.ends_with("\r\n\r\n") {
+                    if stream.read_line(&mut head).unwrap_or(0) == 0 {
+                        return;
+                    }
+                }
+                answer(&head, &mut stream);
+            });
+        }
+    });
+    format!("http://{address}")
+}
+
+/// As a service whose container is paused does: it is there, and never says a word.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_store_that_hangs_fails_once_and_soon() {
+    const SILENCE: Duration = Duration::from_secs(2);
+    let w = World::new();
+    let owner = card(&w, "casa");
+    let photo = picture(900, 600, ImageFormat::Png);
+    let file = attach(&w.app, &w.ana, &owner, "a.png", &photo)
+        .unwrap()
+        .file;
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let seen = asked.clone();
+    let endpoint = listening(move |head, _| {
+        let (method, _) = head.split_once(' ').unwrap();
+        seen.lock().unwrap().push(method.to_owned());
+        std::thread::sleep(Duration::from_secs(60));
+    });
+    let app = App::open(Config {
+        storage: service(endpoint, SILENCE),
+        ..common::config(&w.dir)
+    })
+    .unwrap();
+    let http = Http::new(&w, &app);
+    let ana = session(&w, "ana");
+    let start = Instant::now();
+    let get = async |path: String| {
+        let status = http.send("GET", &path, &[], Body::empty()).await.status();
+        (status, start.elapsed())
+    };
+    let photo = picture(900, 601, ImageFormat::Png);
+    let answers = tokio::join!(
+        async { (http.attach("b.png", &photo).await.0, start.elapsed()) },
+        get(format!("/attachments/{}/content", file.id)),
+        async {
+            let thumbnail = format!("/w/casa/files/{}/thumbnail", file.id);
+            let request = Request::get(thumbnail).header("cookie", &ana);
+            let request = request.body(Body::empty()).unwrap();
+            let answer = tower::ServiceExt::oneshot(http.router.clone(), request)
+                .await
+                .unwrap();
+            (answer.status(), start.elapsed())
+        },
+        async {
+            tokio::time::sleep(SILENCE / 4).await;
+            get("/cards/CAS-1".into()).await
+        },
+    );
+    // One silence, and not another one to take back what was never stored.
+    for (status, after) in [answers.0, answers.1, answers.2] {
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert!(after >= SILENCE && after < SILENCE * 2, "{after:?}");
+    }
+    // Everything else answers meanwhile.
+    assert_eq!(answers.3.0, StatusCode::OK);
+    assert!(answers.3.1 < SILENCE, "{:?}", answers.3.1);
+    let mut asked = asked.lock().unwrap().clone();
+    asked.sort();
+    assert_eq!(asked, ["GET", "GET", "PUT"]);
+    // It goes with the next cleaning, once the store is back.
+    assert_eq!(w.count("SELECT count(*) FROM unattached_files"), 1);
+    assert_eq!(cleaning::delete_due(&w.app, false).unwrap(), 1);
+}
+
+#[test]
+fn a_large_file_on_a_slow_line_is_given_its_time() {
+    const SILENCE: Duration = Duration::from_secs(1);
+    const MB: usize = 1024 * 1024;
+    // More than the system keeps on its way: the rest can only leave as it is read.
+    const SIZE: usize = 32 * MB;
+    let pause = || std::thread::sleep(Duration::from_millis(60));
+    let endpoint = listening(move |head, stream| {
+        if head.starts_with("PUT") {
+            let mut piece = vec![0; MB];
+            for _ in 0..SIZE / MB {
+                stream.read_exact(&mut piece).unwrap();
+                pause();
+            }
+            let answer = b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n";
+            return stream.get_mut().write_all(answer).unwrap();
+        }
+        let answer = "HTTP/1.1 200 OK\r\ncontent-length: 30\r\n\r\n";
+        stream.get_mut().write_all(answer.as_bytes()).unwrap();
+        for _ in 0..30 {
+            stream.get_mut().write_all(b"x").unwrap();
+            pause();
+        }
+    });
+    let w = World::new();
+    let app = App::open(Config {
+        storage: service(endpoint, SILENCE),
+        ..common::config(&w.dir)
+    })
+    .unwrap();
+    let start = Instant::now();
+    app.store().put("a/b", &vec![7; SIZE]).unwrap();
+    assert!(start.elapsed() > SILENCE, "it was not slow");
+    let start = Instant::now();
+    assert_eq!(app.store().get("a/b", None).unwrap(), [b'x'; 30]);
+    assert!(start.elapsed() > SILENCE, "it was not slow");
 }
 
 #[tokio::test]
@@ -644,6 +785,7 @@ fn uploads_at_once_never_pass_the_limit_of_the_workspace() {
         (5, 7),
         "{results:?}"
     );
+    taken_back(&w); // Those that were stored before the room was found taken.
     let error = attach(&app, &w.ana, &owners[0], "x", &vec![9; 700 * 1024])
         .err()
         .unwrap();
@@ -1254,6 +1396,8 @@ async fn a_comment_sent_twice_is_posted_once() {
     assert_eq!(to(&sent).await, first);
     assert_eq!(commented(), 1);
     assert_eq!(w.count("SELECT count(*) FROM attachments"), 1);
+    // The second one's goes with the next cleaning.
+    taken_back(&w);
     assert_eq!(objects(&w.app, "casa").len(), 1);
 
     // Another text, or another image, is another comment.

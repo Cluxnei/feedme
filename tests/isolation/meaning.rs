@@ -166,7 +166,7 @@ fn means(name: &str) -> Option<Means> {
         "update_card.version" => Number("1", Some("version")),
         "PATCH /api/v1/workspaces/{ws}/cards/{card}.version" => Number("1", Some("version")),
         "card edit.base_version" => Number("1", Some("version")),
-        "last-event-id" | "since" => Number("1", Some("event")),
+        "last-event-id" | "since" | "oldest" => Number("1", Some("event")),
         "limit" => Number("100", None),
         "days" => Number("7", None),
         "comments" => Number("10", None),

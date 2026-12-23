@@ -238,7 +238,7 @@ async fn pages_show_only_ones_own_workspaces() {
     assert!(activity.contains(">codex</a></em> como membro"));
     assert!(activity.contains(">codex</a></em> de membro para leitor"));
     assert!(activity.contains("&lt;b&gt;Casa") && !activity.contains("<b>Casa"));
-    assert!(activity.contains("data-live=\"/w/casa/activity/feed\""));
+    assert!(activity.contains("data-live=\"/w/casa/activity/feed?oldest="));
     // The live region swaps in exactly what the page rendered.
     let (_, feed) = browser.get("/w/casa/activity/feed").await;
     assert!(feed.starts_with("<ol") && activity.contains(&feed));

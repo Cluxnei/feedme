@@ -241,9 +241,8 @@ class Story:
         self.base = f"/w/{slug}"
         self.at(1570)
         self.admin("init", "--username", "ana", "--display-name", "Ana Lima", "--workspace", slug,
-                   "--workspace-name", name, "--language", demo_language.founded_in(t["language"]), stdin=PASSWORD + "\n")  # fmt: skip
+                   "--workspace-name", name, "--language", t["language"], stdin=PASSWORD + "\n")  # fmt: skip
         self.check_clock()
-        demo_language.rename_in(self.tmp / "feedme.db", t["language"])
         for agent in ("codex-api", "claude-web", "gemini-docs"):
             role = "admin" if agent == "gemini-docs" else "member"
             printed = self.admin("create-agent", "--workspace", slug, "--name", agent, "--as", "ana", "--role", role)

@@ -119,7 +119,8 @@ title=(say!(lang, board::went_silent, name = agent))              // text: a Str
 - A debug build also has two languages made of the English: `en-XA`, longer and with accents, and `ar-XB`, from right to
   left. What is not between ⟦ and ⟧ there is in no file. `tests/languages.rs` renders every page in both, and fails on that,
   and on a text that is the same in English and Portuguese. A new page goes in its list, a new event in its table of sentences.
-- Column names are data, in the language of the workspace (`default_columns` in the migrations): English or Portuguese.
+- Column names are data, in the language of the workspace (`default_columns` in the migrations): any of the UI's, in the
+  words that its file has for the states. When those change, so does the view, in a new migration (`tests/board.rs`).
   The reader's language never changes them.
 
 ## Adding a module
@@ -230,7 +231,8 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   `ui::comment::comment_form`, which carries its author.
 - `.card-title` covers its card. A link or something with a hover text on a card goes above it (`40-board.css`).
 - A heartbeat is no event: `live.js` asks again for the regions with something `.working`.
-- Live updates keep the scroll of an element only if it has an `id`.
+- Live updates keep the scroll of an element only if it has an `id`, and what is being read in its place on the screen only
+  if it, or something around it in the list, has one (`swap` in `live.js`).
 - An accent border means a card is being worked on; do not use it for anything else on a card.
 - `relative_time` counts in `ui/basics.rs` and in `assets/live.js`: change both. The words and the plurals are only in the first.
 - A change of `assets/live.js`, or of what it swaps, needs `tests/browser.rs`: what broke once is a scenario there.

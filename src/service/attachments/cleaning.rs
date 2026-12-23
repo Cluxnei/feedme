@@ -61,6 +61,18 @@ pub(super) fn end(tx: &WriteTx, id: &str) -> Result<()> {
     ))
 }
 
+/// The opposite of `end`, for an upload that will not be attached: its bytes, or what arrived of them, are due now.
+pub(super) fn give_up(app: &App, id: &str) {
+    let marked = app.write(|tx| {
+        let sql = "UPDATE unattached_files SET uploading = NULL, delete_after = ?2 WHERE id = ?1";
+        tx.execute(sql, (id, Timestamp::now()))?;
+        Ok(())
+    });
+    if let Err(error) = marked {
+        tracing::warn!("a file that was not attached stays for now: {error}");
+    }
+}
+
 /// Deletes the bytes whose time has come, or of every removed file if `now`. Never of an upload under way. One that the store does not
 /// delete is tried again in an hour. Returns how many files it deleted.
 pub fn delete_due(app: &App, now: bool) -> Result<usize> {

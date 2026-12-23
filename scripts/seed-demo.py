@@ -30,8 +30,6 @@ import urllib.request
 
 sys.dont_write_bytecode = True  # Nothing is left beside the script.
 
-import demo_language  # noqa: E402
-
 URL = os.environ.get("FEEDME_URL", "http://localhost:3000").rstrip("/") + "/api/v1"
 HOLD = 4 * 60 * 60
 CONTENT = {"en": "demo_content.en", "pt-BR": "demo_content.pt_br", "es": "demo_content.es"}
@@ -206,10 +204,6 @@ def main():
     if admin("GET", "/cards?limit=1")["items"] or admin("GET", "/pages?limit=1")["items"]:
         sys.exit(f"{workspace} already has content: use a new workspace")
     main_board = admin("GET", "/boards")["items"][0]
-    name = demo_language.NAMES.get(language, {}).get("board", main_board["name"])
-    if name != main_board["name"]:
-        admin("PATCH", f"/boards/{main_board['id']}", {"name": name})
-    demo_language.rename_over(admin, main_board, language)
     if arguments.small:
         return seed_small(admin, text)
 
@@ -231,7 +225,7 @@ def main():
 
     columns["review"] = add_column(text.REVIEW, "doing", columns["doing"])
     add_column(text.WAITING, "todo", columns["todo"])
-    demo_language.rename_over(admin, admin("POST", "/boards", {"name": text.SECOND_BOARD}), language)
+    admin("POST", "/boards", {"name": text.SECOND_BOARD})
 
     slugs = {}
     writers = [api, web, qa]

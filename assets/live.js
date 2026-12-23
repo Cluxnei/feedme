@@ -1,5 +1,4 @@
-// Keeps pages current: an event arrives over SSE, the live regions it concerns fetch their HTML
-// again and swap it in. See ui::live_region for the markup.
+// Keeps pages current: at an event over SSE, the live regions it concerns fetch their HTML again (ui::live_region).
 (() => {
   const { body, documentElement: root } = document;
   let source, retry, last;
@@ -9,8 +8,7 @@
   const states = new WeakMap(); // region -> { timer, loading, stale }
   const stateOf = (region) => states.get(region) ?? states.set(region, {}).get(region);
 
-  // Do not pull the page from under someone. Disabled fields are the checkboxes of a task list, whose
-  // value never equals its default.
+  // Do not pull the page from under someone. The value of a disabled field, a task's box, never equals its default.
   const inUse = (region) =>
     region.querySelector('dialog[open], :popover-open') ||
     (!getSelection().isCollapsed && getSelection().containsNode(region, true)) ||
@@ -30,7 +28,7 @@
     state.stale = false;
     try {
       const response = await fetch(region.dataset.live, { headers: { 'X-Page-Language': root.lang } });
-      // Signed out, or gone: a full load says so. A 429 passes.
+      // Signed out, or gone: a full load says so.
       const gone = response.status >= 400 && response.status < 500 && response.status !== 429;
       if (response.redirected || gone) return location.reload();
       if (!response.ok) throw new Error(response.status);
@@ -47,43 +45,46 @@
   }
 
   function swap(region, html) {
-    const template = document.createElement('template');
-    template.innerHTML = html;
-    const old = new Map([...region.querySelectorAll('[id]')].map((node) => [node.id, node]));
-    const scrolled = [];
-    for (const node of template.content.querySelectorAll('[id]')) {
-      const before = old.get(node.id);
+    const { content } = Object.assign(document.createElement('template'), { innerHTML: html });
+    for (const node of content.querySelectorAll('[id]')) {
+      const before = document.getElementById(node.id);
       if (!before) node.classList.add('is-new');
-      else {
-        if (node.localName === 'details') node.open = before.open;
-        if (before.scrollLeft || before.scrollTop) scrolled.push([node, before.scrollLeft, before.scrollTop]);
+      else if (node.localName === 'details') node.open = before.open;
+    }
+    const scrolled = [];
+    for (const old of region.querySelectorAll('[id], pre, table')) {
+      const { id, scrollLeft: left, scrollTop: top } = old;
+      const node = id ? content.getElementById(id)
+        : [...content.querySelectorAll('pre, table')].find((node) => node.isEqualNode(old));
+      if (left || top) scrolled.push([node, { left, top, behavior: 'instant' }]);
+    }
+    // What is read stays where it is on the screen: the field with the focus or, below the very top, the first line,
+    // of the column under the pointer if any, that is still in its list.
+    const active = document.activeElement;
+    const place = region.closest('.wiki-side, .wiki-main, main');
+    const box = place.popover ? place : root;
+    const lines = [];
+    for (const css of ['input:focus, textarea:focus', '.column:hover .card', '[id]:not(:has([id]))'].slice(0, box.scrollTop ? 3 : 1)) {
+      for (const node of place.querySelectorAll(css)) {
+        const { top, bottom, left } = node.getBoundingClientRect();
+        const key = `#${node.parentNode.closest('[id]').id} #${node.id}`;
+        if (bottom > 0 && top < innerHeight && left >= 0 && left < innerWidth) lines.push([node, key, top]);
       }
     }
-    // Wide code and tables have no id.
-    for (const node of template.content.querySelectorAll('pre, table')) {
-      const before = [...region.querySelectorAll('pre, table')].find(
-        (old) => old.scrollLeft && old.isEqualNode(node));
-      if (before) scrolled.push([node, before.scrollLeft]);
-    }
-    // A focused link or button keeps the focus if its replacement can be told by its address.
-    const focused = region.contains(document.activeElement) && document.activeElement;
-    const [id, href] = focused ? [focused.id, focused.getAttribute('href')] : [];
-    // Many lines link to the same agent: look first in the one that had the focus.
-    const line = focused && focused.closest('[data-live] [id]')?.id;
-    // The box someone writes in, further down, stays where they see it.
-    const field = !focused && document.activeElement?.matches('input, textarea') && document.activeElement;
-    const { top: was, bottom } = field ? field.getBoundingClientRect() : {};
-    region.replaceChildren(template.content);
+    // A link or button keeps the focus if its address tells it, in the same line first. An avatar links to the
+    // same place as the name after it, and the keyboard skips it.
+    const link = active.id ? `#${active.id}`
+      : `[href="${CSS.escape(active.getAttribute('href'))}"]${active.tabIndex < 0 ? '' : ':not([tabindex="-1"])'}`;
+    const line = region.contains(active) && `#${active.closest('[data-live] [id]')?.id} ${link}`;
+    region.replaceChildren(content);
     draw();
-    for (const [node, left, top] of scrolled) node.scrollTo({ left, top, behavior: 'instant' });
-    if (bottom > 0 && was < innerHeight) {
-      scrollBy({ top: field.getBoundingClientRect().top - was, behavior: 'instant' });
-    }
-    // An avatar links to the same place as the name after it, and the keyboard skips it.
-    const link = `[href="${CSS.escape(href ?? '')}"]${focused?.tabIndex < 0 ? '' : ':not([tabindex="-1"])'}`;
-    const again = (id && document.getElementById(id)) ||
-      (href && ((line && document.getElementById(line)) || region).querySelector(link));
-    if (again) again.focus({ preventScroll: true });
+    for (const [node, to] of scrolled) node?.scrollTo(to);
+    lines.some(([node, key, top]) => {
+      const now = node.isConnected ? node : region.querySelector(key);
+      if (now) box.scrollBy({ top: now.getBoundingClientRect().top - top, behavior: 'instant' });
+      return now;
+    });
+    if (line) (region.querySelector(line) ?? region.querySelector(link))?.focus({ preventScroll: true });
   }
 
   // What draws diagrams only comes to a page that has one. Without it, their text is there.
@@ -111,7 +112,7 @@
       root.dataset.stream = 'off';
       // The browser reconnects by itself unless it was refused.
       if (source.readyState !== EventSource.CLOSED) return;
-      // Asking says why, if the session ended. Once, as the server may be busy.
+      // Asking once says why, if the session ended.
       if (!retry) regions().forEach(refresh);
       retry = setTimeout(connect, 5000);
     };
@@ -131,7 +132,7 @@
   }
 
   if (body.dataset.events) {
-    // A hidden tab lets go of its connection (browsers allow six per site) and catches up later.
+    // A hidden tab lets go of its connection, as browsers allow six per site.
     const follow = () => (document.hidden ? disconnect() : connect());
     document.addEventListener('visibilitychange', follow);
     // Back from the back/forward cache, where connections do not survive.
@@ -175,11 +176,11 @@
       field.files = all.files;
       check();
     };
-    // Text copied from an office program brings a picture of itself: the text is what is meant.
+    // Text from an office program brings a picture of itself.
     form.addEventListener('paste', (event) => {
       if (!event.clipboardData.types.includes('text/plain')) take(event, event.clipboardData);
     });
-    // On the whole page: next to the form, the browser would open the file.
+    // Beside the form, the browser would open the file.
     document.addEventListener('dragover', (event) => {
       if (event.dataTransfer.types.includes('Files')) event.preventDefault();
     });
@@ -222,7 +223,7 @@
     try {
       await navigator.clipboard.writeText(text.textContent);
     } catch {
-      // Over plain http there is no clipboard.
+      // No clipboard over plain http.
       getSelection().selectAllChildren(text);
       if (!document.execCommand('copy')) return;
     }
@@ -290,7 +291,7 @@
 
   // ---- Keyboard ----
 
-  // Browsers leave a focused card where it is as long as a bit of its column shows.
+  // Browsers leave a focused card half hidden.
   document.addEventListener('keyup', ({ key }) => {
     if (key === 'Tab') document.activeElement.closest('.card')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
@@ -307,7 +308,7 @@
       time.textContent = minutes < 1 ? now
         : ago[unit * ago.length / 3 + +plurals[count]].replace('{count}', count);
     }
-    // A sign of life is not an event, so ask, or an agent at work would seem silent.
+    // A sign of life is no event: ask for it.
     if (document.hidden || !getSelection().isCollapsed) return;
     for (const region of regions()) if (region.querySelector('.working')) refresh(region);
   }, 30000);
