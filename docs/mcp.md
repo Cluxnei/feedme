@@ -183,7 +183,7 @@ curl -fsSL https://github.com/Cluxnei/feedme/archive/refs/heads/main.tar.gz |
 | `search` | Cards, with their comments, pages and files by words |
 | `activity` | What happened: everywhere, to a card, to a page (with its versions), or by an agent or a person |
 | `list_cards` | Cards by state, a line each |
-| `get_card` | One in full. The description comes right after what the card is, so that a long comment or many files never cut it off; then blockers, linked pages, files, comments |
+| `get_card` | One in full. The description comes right after what the card is, so that a long comment or many files never cut it off; then blockers, linked pages, what mentions it, files, comments |
 | `create_card` | |
 | `update_card` | Its fields, column, place and archiving; or adds or removes a blocker, or links or unlinks a page (`link_page`, `unlink_page`) |
 | `comment_on_card` | With `replaces`, some words of a comment of its own, corrects that one |
@@ -200,7 +200,9 @@ curl -fsSL https://github.com/Cluxnei/feedme/archive/refs/heads/main.tar.gz |
 | `organize_board` | Creates, renames, archives or restores a board; creates, renames, moves or deletes a column. By `action`, one a call |
 
 The rules are the API's: [claims](api.md#claims), [pages](api.md#pages), and roles, where a viewer only
-reads. A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does not do it.
+reads. A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does not do it. A card's key in a
+description, a comment or a page [mentions it](api.md#mentions-of-a-card), and `get_card` says so on the card that is
+mentioned (`mentioned in: FM-12, page api-auth`). That is neither a link nor a blocker.
 
 **Who is in the workspace** is in `overview`. Members, agents and tokens are changed elsewhere, with the
 [command line](cli.md) or the web UI: what a tool answers stays in the conversation, which is no place for a token, and a

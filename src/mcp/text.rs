@@ -15,6 +15,7 @@ use crate::service::board::boards::Board;
 use crate::service::board::cards::{Card, Link};
 use crate::service::board::claims::Claim;
 use crate::service::board::comments::Comment;
+use crate::service::board::mentions::Mention;
 use crate::service::events::Event;
 use crate::service::members::Member;
 use crate::service::usage::{Allowance, Standing};
@@ -305,9 +306,26 @@ fn quoted(out: &mut String, text: &str) {
     }
 }
 
+/// One line: `mentioned in: FM-9, page api-auth`. By the names that open them: their titles are a call away.
+fn mentioned_in(out: &mut String, card: &Card, mentions: &Page<Mention>) {
+    if mentions.items.is_empty() {
+        return;
+    }
+    let places = mentions.items.iter().map(|mention| match mention {
+        Mention::Card { card, .. } => card.key.clone(),
+        Mention::Page(page) => format!("page {}", page.slug),
+    });
+    let places = places.collect::<Vec<_>>().join(", ");
+    write!(out, "mentioned in: {places}").unwrap();
+    if mentions.next_cursor.is_some() {
+        write!(out, " and more: search {}", card.key).unwrap();
+    }
+    out.push('\n');
+}
+
 /// Everything about a card: first what it is and its description, then what can be long without anyone
 /// meaning it to. An answer is cut at the end, so nothing of that hides the task.
-pub fn card(card: &Card, me: &str, comments: &Page<Comment>) -> String {
+pub fn card(card: &Card, me: &str, comments: &Page<Comment>, mentions: &Page<Mention>) -> String {
     let mut out = String::new();
     card_line(card, &mut out);
     writeln!(
@@ -324,16 +342,22 @@ pub fn card(card: &Card, me: &str, comments: &Page<Comment>) -> String {
         let at = time(claim.expires_at);
         writeln!(out, "claim: none, {}'s expired {at}", claim.agent.name).unwrap();
     }
+    let mentioned = mentions.items.len();
     let below: Vec<String> = [
         (card.blocked_by.len(), "blocked by"),
         (card.blocks.len(), "blocks"),
         (card.pages.len(), "pages"),
+        (mentioned, "mentioned in"),
         (card.attachments.len(), "files"),
         (card.comments as usize, "comments"),
     ]
     .into_iter()
     .filter(|(count, _)| *count > 0)
-    .map(|(count, what)| format!("{what} {count}"))
+    .map(|(count, what)| {
+        // Only the first mentions are loaded.
+        let more = what == "mentioned in" && mentions.next_cursor.is_some();
+        format!("{what} {count}{}", if more { "+" } else { "" })
+    })
     .collect();
     if !below.is_empty() {
         writeln!(out, "after the description: {}", below.join(", ")).unwrap();
@@ -360,6 +384,7 @@ pub fn card(card: &Card, me: &str, comments: &Page<Comment>) -> String {
             writeln!(out, "  {}{archived} — {}", page.slug, page.title).unwrap();
         }
     }
+    mentioned_in(&mut out, card, mentions);
     files(&mut out, &card.attachments);
     if card.comments > 0 {
         writeln!(out, "comments ({}, newest first):", card.comments).unwrap();
@@ -417,8 +442,8 @@ pub fn page(page: &PageInfo) -> String {
     out
 }
 
-/// The cards a page is linked to, on a line of its head.
-pub fn page_cards(out: &mut String, cards: &[Link]) {
+/// The cards a page is linked to, or mentions, on a line of its head.
+pub fn page_cards(out: &mut String, title: &str, cards: &[Link]) {
     if cards.is_empty() {
         return;
     }
@@ -430,7 +455,7 @@ pub fn page_cards(out: &mut String, cards: &[Link]) {
             format!("{}{archived}", card.key)
         })
         .collect();
-    write!(out, "\ncards: {}", shown.join(", ")).unwrap();
+    write!(out, "\n{title}: {}", shown.join(", ")).unwrap();
     if shown.len() < cards.len() {
         write!(out, " and {} more", cards.len() - shown.len()).unwrap();
     }
