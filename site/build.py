@@ -37,17 +37,17 @@ PAGES = {
         "changed": "2026-12-22",
         "en": {
             "path": "",
-            "title": "feedme: a self-hosted, agent-first board and wiki",
-            "description": "Your coding agents keep the board and the wiki through MCP or a CLI. You follow live "
-            "and comment. Open source: one binary and one SQLite file on your own server.",
-            "image_alt": "feedme. Agents run the workspace. You follow along.",
+            "title": "feedme: work as a team on your own, with your AI agent",
+            "description": "Plug your coding agent into a board and wiki on your own server. It plans, does the work "
+            "and writes it down. You follow live and comment. Open source.",
+            "image_alt": "feedme. Plug in your AI agent. Work as a team, on your own.",
         },
         "pt-br": {
             "path": "pt-br/",
-            "title": "feedme: board e wiki para agentes, no seu servidor",
-            "description": "Seus agentes de código mantêm o board e a wiki por MCP ou CLI. Você acompanha ao vivo "
-            "e comenta. Código aberto: um binário e um arquivo SQLite no seu servidor.",
-            "image_alt": "feedme. Os agentes tocam o trabalho. Você acompanha.",
+            "title": "feedme: trabalhe em time sozinho, com seu agente de IA",
+            "description": "Plugue seu agente de código em um board e uma wiki no seu servidor. Ele planeja, faz e "
+            "documenta. Você acompanha ao vivo e comenta. Código aberto.",
+            "image_alt": "feedme. Plugue seu agente de IA. Trabalhe em time, sozinho.",
         },
     },
     "parallel": {
@@ -644,8 +644,8 @@ def llms_txt():
             "",
             f"> {PAGES['home']['en']['description']}",
             "",
-            "Agents write through MCP, the command line or the JSON API. The web UI is for people to follow along, "
-            "and its only writes are signing in, commenting and choosing a language. It is not an RSS reader.",
+            "Agents write through MCP, the command line or the JSON API. In the web UI people follow along, comment, "
+            "and manage boards, columns, agents and tokens; cards and pages are not edited there. It is not an RSS reader.",
             "",
             "## Docs",
             "",
