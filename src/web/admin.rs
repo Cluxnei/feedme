@@ -21,6 +21,7 @@ use crate::service::suspensions::{
     self, About, Kind, NewSuspension, REASON_MAX, Refusal, Related, Subject, Suspension,
 };
 use crate::service::usage::{self, Flag, LISTED, Window};
+use crate::texts::{say, say_html};
 use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::files::{file_size, mark_words, type_words};
 use crate::ui::form::{
@@ -96,29 +97,21 @@ impl Superadmin {
     fn page(&self, title: &str, tab: Option<Tab>, content: Html) -> Html {
         let lang = self.lang;
         let tabs = [
-            (
-                Tab::Suspensions,
-                "/admin",
-                lang.pick("Suspensions", "Suspensões"),
-            ),
-            (
-                Tab::Reports,
-                "/admin/reports",
-                lang.pick("Reports", "Denúncias"),
-            ),
-            (Tab::Files, "/admin/files", lang.pick("Files", "Arquivos")),
-            (Tab::Usage, "/admin/usage", lang.pick("Usage", "Uso")),
-            (Tab::Log, "/admin/log", lang.pick("Audit log", "Auditoria")),
+            (Tab::Suspensions, "/admin", say!(lang, admin::suspensions)),
+            (Tab::Reports, "/admin/reports", say!(lang, admin::reports)),
+            (Tab::Files, "/admin/files", say!(lang, admin::files)),
+            (Tab::Usage, "/admin/usage", say!(lang, admin::usage)),
+            (Tab::Log, "/admin/log", say!(lang, admin::audit_log)),
         ];
         document(
             Document::new(lang, title),
             html! {
                 main.admin.wide[tab == Some(Tab::Usage)] {
                     (page_header_with(lang, title, false, html! {
-                        a.action href="/workspaces" { (lang.pick("Leave administration", "Sair da administração")) }
+                        a.action href="/workspaces" { (say!(lang, admin::leave_administration)) }
                         (language_switch(lang, &self.session.csrf, &self.here))
                     }))
-                    nav.tabs aria-label=(lang.pick("Administration", "Administração")) {
+                    nav.tabs aria-label=(say!(lang, admin::administration)) {
                         @for (this, href, label) in tabs {
                             a href=(href) aria-current=[(tab == Some(this)).then_some("page")] { (label) }
                         }
@@ -141,9 +134,9 @@ fn path(subject: &Subject) -> String {
 
 fn kind_words(lang: Language, kind: Kind) -> &'static str {
     match kind {
-        Kind::User => lang.pick("person", "pessoa"),
-        Kind::Agent => lang.pick("agent", "agente"),
-        Kind::Workspace => "workspace",
+        Kind::User => say!(lang, admin::kind_person),
+        Kind::Agent => say!(lang, admin::kind_agent),
+        Kind::Workspace => say!(lang, admin::kind_workspace),
     }
 }
 
@@ -179,63 +172,48 @@ async fn overview_page(
     let content = html! {
         (scanner_notice(app, lang))
         @if waiting > 0 {
-            p.notice { a href="/admin/reports" { (match waiting {
-                1 => lang.pick("1 report is waiting", "1 denúncia está esperando").to_owned(),
-                _ => lang.pick(format!("{waiting} reports are waiting"), format!("{waiting} denúncias estão esperando")),
-            }) } }
+            p.notice { a href="/admin/reports" { (say!(lang, admin::reports_waiting, count = waiting)) } }
         }
         (panel(
-            lang.pick("Find", "Encontrar"),
-            Some(lang.pick(
-                "By username, by workspace address, or an agent as workspace/agent.",
-                "Pelo nome de usuário, pelo endereço do workspace, ou um agente como workspace/agente.",
-            )),
+            say!(lang, admin::find),
+            Some(say!(lang, admin::by_username_by_workspace_address)),
             html! {
                 form.form method="get" action="/admin/find" {
                     @if missing.is_some() {
-                        (refusal(lang.pick(
-                            "Nothing has exactly this name. Check the spelling and what you are looking for.",
-                            "Nada tem exatamente esse nome. Confira como se escreve e o que você procura.",
-                        )))
+                        (refusal(say!(lang, admin::nothing_has_exactly_this_name)))
                     }
                     div.row {
-                        label.unseen for="kind" { (lang.pick("What to find", "O que encontrar")) }
+                        label.unseen for="kind" { (say!(lang, admin::what_to_find)) }
                         (select("kind", kind.as_str(), &[
-                            (Kind::User.as_str(), lang.pick("Person", "Pessoa")),
-                            (Kind::Agent.as_str(), lang.pick("Agent", "Agente")),
-                            (Kind::Workspace.as_str(), lang.pick("Workspace", "Workspace")),
+                            (Kind::User.as_str(), say!(lang, admin::find_person)),
+                            (Kind::Agent.as_str(), say!(lang, admin::find_agent)),
+                            (Kind::Workspace.as_str(), say!(lang, admin::find_workspace)),
                         ]))
                         input name="name" value=(name) required maxlength="80" autocomplete="off"
-                            autocapitalize="none" spellcheck="false" aria-label=(lang.pick("Exact name", "Nome exato"))
-                            placeholder=(lang.pick("Exact name", "Nome exato"));
-                        button { (lang.pick("Open", "Abrir")) }
+                            autocapitalize="none" spellcheck="false" aria-label=(say!(lang, admin::exact_name))
+                            placeholder=(say!(lang, admin::exact_name));
+                        button { (say!(lang, admin::open)) }
                     }
                 }
             },
         ))
-        (panel(lang.pick("Suspended now", "Suspensos agora"), None, html! {
+        (panel(say!(lang, admin::suspended_now), None, html! {
             @if list.items.is_empty() {
                 (empty_state(
-                    lang.pick("Nobody is suspended", "Ninguém está suspenso"),
-                    html! { (lang.pick(
-                        "Find a person, an agent or a workspace above to suspend it.",
-                        "Encontre acima uma pessoa, um agente ou um workspace para suspender.",
-                    )) },
+                    say!(lang, admin::nobody_suspended),
+                    html! { (say!(lang, admin::find_person_agent_or_workspace)) },
                 ))
             } @else {
                 ul.items { @for suspension in &list.items { li { (summary(lang, suspension)) } } }
                 @if let Some(cursor) = &list.next_cursor {
-                    p { a href={ "/admin?cursor=" (cursor) } { (lang.pick("Older", "Mais antigos")) } }
+                    p { a href={ "/admin?cursor=" (cursor) } { (say!(lang, admin::older)) } }
                 }
             }
         }))
         @if !unmanaged.is_empty() {
             (panel(
-                lang.pick("Workspaces without an active admin", "Workspaces sem admin ativo"),
-                Some(lang.pick(
-                    "They go on for their members, but nobody can manage them. Name an admin with feedme admin set-member.",
-                    "Continuam funcionando para os membros, mas ninguém pode administrá-los. Defina um admin com feedme admin set-member.",
-                )),
+                say!(lang, admin::workspaces_without_active_admin),
+                Some(say!(lang, admin::they_go_on_for_their)),
                 html! {
                     ul.items {
                         @for slug in &unmanaged { li { a href={ "/admin/workspaces/" (slug) } { (slug) } } }
@@ -244,7 +222,7 @@ async fn overview_page(
             ))
         }
     };
-    let title = lang.pick("Suspensions", "Suspensões");
+    let title = say!(lang, admin::suspensions);
     Ok(admin.page(title, Some(Tab::Suspensions), content))
 }
 
@@ -254,7 +232,7 @@ fn summary(lang: Language, suspension: &Suspension) -> Html {
             a href=(path(&suspension.subject)) { (suspension.subject.name) }
             div.row.end {
                 (tag(kind_words(lang, suspension.subject.kind)))
-                @if suspension.ban { (tag(lang.pick("banned", "banido"))) }
+                @if suspension.ban { (tag(say!(lang, admin::tag_banned))) }
                 (relative_time(lang, suspension.created_at))
             }
         }
@@ -267,9 +245,9 @@ fn end_words(lang: Language, suspension: &Suspension) -> String {
     match suspension.until {
         Some(until) => {
             let until = until.absolute(lang);
-            lang.pick(format!("Until {until}."), format!("Até {until}."))
+            say!(lang, admin::until, until = until)
         }
-        None => lang.pick("No end date.", "Sem data para terminar.").into(),
+        None => say!(lang, admin::no_end_date).into(),
     }
 }
 
@@ -432,49 +410,26 @@ async fn apply(
 fn explain(lang: Language, error: &Error) -> Option<String> {
     let words = match error {
         Error::Suspending(refusal) => match refusal {
-            Refusal::Yourself => lang.pick(
-                "You cannot suspend yourself. Ask another admin of the instance.",
-                "Você não pode suspender a si mesmo. Peça a outro admin da instância.",
-            ),
-            Refusal::LastAdmin => lang.pick(
-                "This is the only admin of the instance who is not suspended. Make somebody else one first.",
-                "Este é o único admin da instância que não está suspenso. Torne outra pessoa admin antes.",
-            ),
-            Refusal::OnlyPeopleAreBanned => lang.pick(
-                "Only a person can be banned. Suspend it without an end date instead.",
-                "Só dá para banir uma pessoa. Suspenda sem data para terminar.",
-            ),
-            Refusal::NotSuspended => lang.pick(
-                "It is no longer suspended: it ended, or another admin ended it.",
-                "A suspensão já não vale: terminou, ou outro admin a encerrou.",
-            ),
-            Refusal::Deactivated => lang.pick(
-                "This agent was deactivated, and can never act again.",
-                "Este agente foi desativado e nunca mais poderá agir.",
-            ),
+            Refusal::Yourself => say!(lang, admin::you_cannot_suspend_yourself_ask),
+            Refusal::LastAdmin => say!(lang, admin::this_only_admin_instance_who),
+            Refusal::OnlyPeopleAreBanned => say!(lang, admin::only_person_can_banned_suspend),
+            Refusal::NotSuspended => say!(lang, admin::no_longer_suspended_ended_or),
+            Refusal::Deactivated => say!(lang, admin::this_agent_was_deactivated_and),
             // Of connecting an agent, not of a form here.
             Refusal::AgentSuspended => return None,
         },
         Error::Invalid { field, .. } => match *field {
-            "password" => lang.pick(
-                "That is not your password. Nothing was changed.",
-                "Essa não é a sua senha. Nada foi alterado.",
-            ),
-            "until" => lang.pick(
-                "The end has to be a day to come, and a ban has none: leave it empty.",
-                "O fim precisa ser um dia futuro, e um banimento não tem fim: deixe em branco.",
-            ),
+            "password" => say!(lang, admin::that_not_your_password_nothing),
+            "until" => say!(lang, admin::end_has_to_day_to),
             _ => {
-                return Some(lang.pick(
-                    format!("Write the reason and the note on one line each, of up to {REASON_MAX} characters."),
-                    format!("Escreva o motivo e a nota em uma linha cada, de até {REASON_MAX} caracteres."),
+                return Some(say!(
+                    lang,
+                    admin::write_reason_and_note_on,
+                    reason_max = REASON_MAX
                 ));
             }
         },
-        Error::RateLimited { .. } => lang.pick(
-            "Too many wrong passwords. Try again in 15 minutes.",
-            "Senhas erradas demais. Tente de novo em 15 minutos.",
-        ),
+        Error::RateLimited { .. } => say!(lang, admin::too_many_wrong_passwords_try),
         _ => return None,
     };
     Some(words.into())
@@ -505,36 +460,33 @@ async fn subject_page(
     });
     let content = html! {
         @if let Some((_, message)) = astray { (refusal(message)) }
-        (panel(lang.pick("Who this is", "Quem é"), None, facts(lang, &about)))
+        (panel(say!(lang, admin::who_this), None, facts(lang, &about)))
         @for other in &about.stopped_by {
             p.notice {
-                (lang.pick(
-                    html! { "Stopped as long as " a href=(path(&other.subject)) { (other.subject.name) } " is suspended." },
-                    html! { "Parado enquanto " a href=(path(&other.subject)) { (other.subject.name) } " continuar suspenso." },
-                ))
+                (say_html!(lang, admin::stopped_by, name = html! { a href=(path(&other.subject)) { (other.subject.name) } }))
             }
         }
         @if let Some(suspension) = &about.suspension {
             (panel(
-                if suspension.ban { lang.pick("Banned", "Banimento em vigor") } else { lang.pick("Suspended", "Suspensão em vigor") },
+                if suspension.ban { say!(lang, admin::ban_in_force) } else { say!(lang, admin::suspension_in_force) },
                 None,
                 html! {
                     (summary(lang, suspension))
                     @if let Some(note) = &suspension.note {
-                        p { (lang.pick("Note for admins: ", "Nota para admins: ")) (note) }
+                        p { (say!(lang, admin::note_for_admins, note = note)) }
                     }
-                    p.hint { (lang.pick("Reference: ", "Referência: ")) code { (suspension.reference()) } }
+                    p.hint { (say_html!(lang, admin::reference, reference = suspension.reference())) }
                     (reinstate_form(admin, &about, refused))
                 },
             ))
         }
         @if itself {
-            p.notice { (lang.pick("This is you: only another admin of the instance can suspend you.", "Esta é a sua conta: só outro admin da instância pode suspender você.")) }
+            p.notice { (say!(lang, admin::this_you_only_another_admin)) }
         } @else if about.deactivated_at.is_none() {
             (suspend_panel(admin, &about, refused))
         }
         @if !history.items.is_empty() {
-            (panel(lang.pick("History", "Histórico"), None, entries(lang, &history)))
+            (panel(say!(lang, admin::history), None, entries(lang, &history)))
         }
     };
     Ok(admin.page(&about.subject.name, None, content))
@@ -557,12 +509,9 @@ fn facts(lang: Language, about: &About) -> Html {
         }
     };
     let (people, agents) = match kind {
-        Kind::Agent => (lang.pick("Answers to", "Responde a"), ""),
-        Kind::User => ("", lang.pick("Their agents", "Os agentes dela")),
-        Kind::Workspace => (
-            lang.pick("People", "Pessoas"),
-            lang.pick("Agents", "Agentes"),
-        ),
+        Kind::Agent => (say!(lang, admin::answers_to), ""),
+        Kind::User => ("", say!(lang, admin::their_agents)),
+        Kind::Workspace => (say!(lang, admin::people), say!(lang, admin::agents)),
     };
     html! {
         div.row {
@@ -573,21 +522,21 @@ fn facts(lang: Language, about: &About) -> Html {
             }
             strong { (about.name) }
             (tag(kind_words(lang, kind)))
-            @if about.is_admin { (tag(lang.pick("instance admin", "admin da instância"))) }
-            @if about.deactivated_at.is_some() { (tag(lang.pick("deactivated", "desativado"))) }
-            span.muted { (lang.pick("since ", "desde ")) (about.created_at.date(lang)) }
+            @if about.is_admin { (tag(say!(lang, admin::instance_admin))) }
+            @if about.deactivated_at.is_some() { (tag(say!(lang, admin::deactivated))) }
+            span.muted { (say!(lang, admin::since, date = about.created_at.date(lang))) }
         }
         (related(people, &about.people))
-        (related(lang.pick("In the workspaces", "Nos workspaces"), &about.workspaces))
+        (related(say!(lang, admin::in_workspaces), &about.workspaces))
         (related(agents, &about.agents))
     }
 }
 
 fn role(lang: Language, related: &Related) -> &'static str {
     match related.role {
-        crate::service::Role::Viewer => lang.pick("viewer", "leitor"),
-        crate::service::Role::Member => lang.pick("member", "membro"),
-        crate::service::Role::Admin => lang.pick("admin", "admin"),
+        crate::service::Role::Viewer => say!(lang, admin::role_viewer),
+        crate::service::Role::Member => say!(lang, admin::role_member),
+        crate::service::Role::Admin => say!(lang, admin::role_admin),
     }
 }
 
@@ -605,14 +554,8 @@ fn reinstate_form(admin: &Superadmin, about: &About, refused: Option<(&Change, &
     let mine = refused.filter(|(change, _)| change.action == "reinstate");
     let typed = mine.map_or("", |(change, _)| change.reason.as_str());
     let hint = match about.subject.kind {
-        Kind::User => lang.pick(
-            "For the audit log. They log in again, and their agents go on with the tokens they have.",
-            "Para a auditoria. A pessoa entra de novo, e os agentes dela continuam com os tokens que já têm.",
-        ),
-        _ => lang.pick(
-            "For the audit log. Agents go on with the tokens they have.",
-            "Para a auditoria. Os agentes continuam com os tokens que já têm.",
-        ),
+        Kind::User => say!(lang, admin::for_audit_log_they_log),
+        _ => say!(lang, admin::for_audit_log_agents_go),
     };
     post_to(
         admin,
@@ -620,11 +563,11 @@ fn reinstate_form(admin: &Superadmin, about: &About, refused: Option<(&Change, &
         mine.map(|(_, message)| message),
         html! {
             (field(
-                lang.pick("Why it ends now", "Por que termina agora"),
+                say!(lang, admin::why_ends_now),
                 Some(hint),
                 text_input("reason", typed, REASON_MAX, true),
             ))
-            (submit("reinstate", lang.pick("Reinstate", "Encerrar a suspensão"), true))
+            (submit("reinstate", say!(lang, admin::reinstate), true))
         },
     )
 }
@@ -635,59 +578,41 @@ fn suspend_panel(admin: &Superadmin, about: &About, refused: Option<(&Change, &s
     let blank = Change::default();
     let typed = mine.map_or(&blank, |(change, _)| change);
     let hint = match about.subject.kind {
-        Kind::User => lang.pick(
-            "It holds from their next request. Their agents stop too, in every workspace, and let go of their cards. The workspaces go on for the others.",
-            "Vale já no próximo pedido. Os agentes dela também param, em todos os workspaces, e liberam os cards. Os workspaces continuam para os outros.",
-        ),
-        Kind::Agent => lang.pick(
-            "It holds from its next request, and it lets go of its cards. It is told to stop and to tell its user.",
-            "Vale já no próximo pedido, e ele libera os cards. O agente recebe a ordem de parar e avisar o usuário dele.",
-        ),
-        Kind::Workspace => lang.pick(
-            "It holds from the next request: its members see why in the place of its pages, and its agents stop.",
-            "Vale já no próximo pedido: os membros veem o motivo no lugar das páginas, e os agentes param.",
-        ),
+        Kind::User => say!(lang, admin::holds_from_their_next_request),
+        Kind::Agent => say!(lang, admin::holds_from_next_request_and),
+        Kind::Workspace => say!(lang, admin::holds_from_next_request_members),
     };
     let title = if about.suspension.is_some() {
-        lang.pick("Change the suspension", "Mudar a suspensão")
+        say!(lang, admin::change_suspension)
     } else {
-        lang.pick("Suspend", "Suspender")
+        say!(lang, admin::suspend)
     };
     let content = html! {
         (field(
-            lang.pick("Reason", "Motivo"),
-            Some(lang.pick(
-                "They read it: say what happened, in their language.",
-                "É o que será mostrado: diga o que aconteceu, no idioma de quem vai ler.",
-            )),
+            say!(lang, admin::reason),
+            Some(say!(lang, admin::they_read_say_what_happened)),
             text_input("reason", &typed.reason, REASON_MAX, true),
         ))
         (field(
-            lang.pick("Note", "Nota"),
-            Some(lang.pick("Optional, for the admins of the instance only.", "Opcional, só para os admins da instância.")),
+            say!(lang, admin::private_note),
+            Some(say!(lang, admin::optional_for_admins_instance_only)),
             text_input("note", &typed.note, REASON_MAX, false),
         ))
         (field(
-            lang.pick("Ends on", "Termina em"),
-            Some(lang.pick(
-                "Optional. It is over as that day begins, in UTC.",
-                "Opcional. Acaba quando esse dia começa, em UTC.",
-            )),
+            say!(lang, admin::field_ends_on),
+            Some(say!(lang, admin::optional_over_as_that_day)),
             html! { input type="date" name="until" value=(typed.until); },
         ))
         (field(
-            lang.pick("Your password", "Sua senha"),
+            say!(lang, admin::your_password),
             None,
             html! { input type="password" name="password" required autocomplete="current-password"; },
         ))
         div.row {
             (submit("suspend", title, about.suspension.is_none()))
             @if about.subject.kind == Kind::User {
-                (submit("ban", lang.pick("Ban", "Banir"), false))
-                span.hint { (lang.pick(
-                    "A ban has no end, and nobody can use the username again.",
-                    "Um banimento não termina, e ninguém pode voltar a usar o nome de usuário.",
-                )) }
+                (submit("ban", say!(lang, admin::ban), false))
+                span.hint { (say!(lang, admin::ban_has_no_end_and)) }
             }
         }
     };
@@ -727,14 +652,11 @@ async fn show_usage(
         })
         .await?;
     let kinds = [
-        (None, lang.pick("Everything", "Tudo")),
-        (Some(usage::Kind::Workspace), "Workspaces"),
-        (Some(usage::Kind::User), lang.pick("People", "Pessoas")),
-        (Some(usage::Kind::Agent), lang.pick("Agents", "Agentes")),
-        (
-            Some(usage::Kind::Address),
-            lang.pick("Addresses", "Endereços"),
-        ),
+        (None, say!(lang, admin::everything)),
+        (Some(usage::Kind::Workspace), say!(lang, admin::workspaces)),
+        (Some(usage::Kind::User), say!(lang, admin::people)),
+        (Some(usage::Kind::Agent), say!(lang, admin::agents)),
+        (Some(usage::Kind::Address), say!(lang, admin::addresses)),
     ];
     let address = |window: Window, kind: Option<usage::Kind>| {
         let kind = kind.map(|kind| format!("&kind={}", kind.as_str()));
@@ -745,38 +667,35 @@ async fn show_usage(
         )
     };
     let window_words = |window| match window {
-        Window::Hour => lang.pick("Last hour", "Última hora"),
-        Window::Day => lang.pick("Last day", "Último dia"),
-        Window::Week => lang.pick("Last week", "Última semana"),
+        Window::Hour => say!(lang, admin::last_hour),
+        Window::Day => say!(lang, admin::last_day),
+        Window::Week => say!(lang, admin::last_week),
     };
     let shown: Vec<Usage> = rows.iter().map(|row| usage_row(lang, row)).collect();
     let content = html! {
-        p.notice { (lang.pick(
-            "Counts only, never what was asked for or written. They are kept for 30 days, and those of addresses for 7. The worst come first. Whoever is far over a limit is slowed down until it stops.",
-            "Só contagens, nunca o que foi pedido ou escrito. Ficam guardadas por 30 dias, e as de endereços por 7. Os piores vêm primeiro. Quem passa muito de um limite é freado até parar.",
-        )) }
-        nav.tabs aria-label=(lang.pick("Period", "Período")) {
+        p.notice { (say!(lang, admin::counts_only_never_what_was)) }
+        nav.tabs aria-label=(say!(lang, admin::period)) {
             @for other in Window::ALL {
                 a href=(address(other, kind)) aria-current=[(other == window).then_some("true")] { (window_words(other)) }
             }
         }
-        nav.tabs aria-label=(lang.pick("What to list", "O que listar")) {
+        nav.tabs aria-label=(say!(lang, admin::what_to_list)) {
             @for (other, words) in kinds {
                 a href=(address(window, other)) aria-current=[(other == kind).then_some("true")] { (words) }
             }
         }
         @if rows.is_empty() {
-            (empty_state(lang.pick("Nothing in this period", "Nada neste período"), html! {
-                (lang.pick("Counts appear here within a minute.", "As contagens aparecem aqui em até um minuto."))
+            (empty_state(say!(lang, admin::nothing_in_this_period), html! {
+                (say!(lang, admin::counts_appear_here_within_minute))
             }))
         } @else {
             (usage_table(lang, &shown))
             @if rows.len() == LISTED {
-                p.hint { (lang.pick("Only the 100 worst are listed.", "Só os 100 piores aparecem.")) }
+                p.hint { (say!(lang, admin::only_100_worst_listed)) }
             }
         }
     };
-    let title = lang.pick("Usage", "Uso");
+    let title = say!(lang, admin::usage);
     Ok(admin.page(title, Some(Tab::Usage), content))
 }
 
@@ -788,21 +707,15 @@ fn usage_row<'a>(lang: Language, row: &'a usage::Row) -> Usage<'a> {
         usage::Kind::Address => None,
     };
     let unusual = row.flags.iter().map(|flag| match flag {
-        Flag::Limited => lang.pick("reached a limit", "atingiu um limite"),
-        Flag::Refused => lang.pick("many refused logins", "muitos logins recusados"),
-        Flag::Requests => lang.pick(
-            "far more requests than usual",
-            "muito mais pedidos do que o normal",
-        ),
-        Flag::Writes => lang.pick(
-            "far more changes than usual",
-            "muito mais mudanças do que o normal",
-        ),
-        Flag::Growth => lang.pick("growing fast", "crescendo rápido"),
+        Flag::Limited => say!(lang, admin::reached_limit),
+        Flag::Refused => say!(lang, admin::many_refused_logins),
+        Flag::Requests => say!(lang, admin::far_more_requests_than_usual),
+        Flag::Writes => say!(lang, admin::far_more_changes_than_usual),
+        Flag::Growth => say!(lang, admin::growing_fast),
     });
     Usage {
         kind: kind.map_or_else(
-            || lang.pick("address", "endereço"),
+            || say!(lang, admin::kind_address),
             |kind| kind_words(lang, kind),
         ),
         name: &row.name,
@@ -846,19 +759,20 @@ async fn list_reports(
         .call(move |app| reports::list(app, &actor, closed, &page))
         .await?;
     let tabs = [
-        (false, "/admin/reports", lang.pick("Waiting", "Esperando")),
+        (
+            false,
+            "/admin/reports",
+            say!(lang, admin::reports_not_dealt_with),
+        ),
         (
             true,
             "/admin/reports?closed=true",
-            lang.pick("Dealt with", "Resolvidas"),
+            say!(lang, admin::reports_dealt_with),
         ),
     ];
     let content = html! {
-        p.notice { (lang.pick(
-            "What people and agents reported. Opening one shows a copy of what was reported and nothing else of the workspace, and is recorded in the audit log.",
-            "O que pessoas e agentes denunciaram. Abrir uma denúncia mostra uma cópia do que foi denunciado e nada mais do workspace, e fica registrado na auditoria.",
-        )) }
-        nav.tabs aria-label=(lang.pick("Which reports", "Quais denúncias")) {
+        p.notice { (say!(lang, admin::what_people_and_agents_reported)) }
+        nav.tabs aria-label=(say!(lang, admin::which_reports)) {
             @for (this, href, words) in tabs {
                 a href=(href) aria-current=[(this == closed).then_some("true")] { (words) }
             }
@@ -866,15 +780,12 @@ async fn list_reports(
         // An address can have anything in it.
         @if let Some(done) = done.filter(|done| done.len() == 12 && done.bytes().all(|b| b.is_ascii_hexdigit())) {
             (focused_note(html! {
-                (lang.pick(
-                    html! { "The report " code { (done) } " was dealt with." },
-                    html! { "A denúncia " code { (done) } " foi resolvida." },
-                ))
+                (say_html!(lang, admin::report_just_dealt_with, done = done))
             }))
         }
         @if list.items.is_empty() {
-            (empty_state(lang.pick("No reports here", "Nenhuma denúncia aqui"), html! {
-                (lang.pick("Everybody in a workspace can send one.", "Qualquer pessoa de um workspace pode enviar uma."))
+            (empty_state(say!(lang, admin::no_reports_here), html! {
+                (say!(lang, admin::everybody_in_workspace_can_send))
             }))
         } @else {
             ul.items {
@@ -890,20 +801,20 @@ async fn list_reports(
             }
         }
         @if let Some(cursor) = &list.next_cursor {
-            p { a href={ "/admin/reports?closed=" (closed) "&cursor=" (cursor) } { (lang.pick("More", "Mais")) } }
+            p { a href={ "/admin/reports?closed=" (closed) "&cursor=" (cursor) } { (say!(lang, admin::more)) } }
         }
     };
-    let title = lang.pick("Reports", "Denúncias");
+    let title = say!(lang, admin::reports);
     Ok(admin.page(title, Some(Tab::Reports), content))
 }
 
 fn what_words(lang: Language, what: &str) -> &'static str {
     match what {
-        "card" => lang.pick("a card", "um card"),
-        "comment" => lang.pick("a comment", "um comentário"),
-        "page" => lang.pick("a page", "uma página"),
-        "file" => lang.pick("a file", "um arquivo"),
-        _ => lang.pick("a whole workspace", "um workspace inteiro"),
+        "card" => say!(lang, admin::what_card),
+        "comment" => say!(lang, admin::what_comment),
+        "page" => say!(lang, admin::what_page),
+        "file" => say!(lang, admin::what_file),
+        _ => say!(lang, admin::what_workspace),
     }
 }
 
@@ -914,17 +825,25 @@ fn parties(lang: Language, report: &Summary) -> Html {
         html! { a href={ "/admin/workspaces/" (report.workspace) } { (report.workspace) } };
     let reporter = link(&report.reporter);
     match &report.author {
-        Some(author) if report.what == "file" => lang.pick(
-            html! { "Reported by " (reporter) ", attached by " (link(author)) ", in " (workspace) },
-            html! { "Denúncia de " (reporter) ", arquivo de " (link(author)) ", em " (workspace) },
+        Some(author) if report.what == "file" => say_html!(
+            lang,
+            admin::reported_file,
+            reporter = reporter,
+            author = link(author),
+            workspace = workspace
         ),
-        Some(author) => lang.pick(
-            html! { "Reported by " (reporter) ", written by " (link(author)) ", in " (workspace) },
-            html! { "Denúncia de " (reporter) ", texto de " (link(author)) ", em " (workspace) },
+        Some(author) => say_html!(
+            lang,
+            admin::reported_text,
+            reporter = reporter,
+            author = link(author),
+            workspace = workspace
         ),
-        None => lang.pick(
-            html! { "Reported by " (reporter) ", in " (workspace) },
-            html! { "Denúncia de " (reporter) ", em " (workspace) },
+        None => say_html!(
+            lang,
+            admin::reported_by_in,
+            reporter = reporter,
+            workspace = workspace
         ),
     }
 }
@@ -962,17 +881,11 @@ async fn close_report(
         }
         Err(Error::Invalid { .. }) => (
             StatusCode::UNPROCESSABLE_ENTITY,
-            lang.pick(
-                "Say what was done, on one line.",
-                "Diga o que foi feito, em uma linha.",
-            ),
+            say!(lang, admin::say_what_was_done_on),
         ),
         Err(Error::Conflict(_)) => (
             StatusCode::CONFLICT,
-            lang.pick(
-                "Another admin has just dealt with this report.",
-                "Outro admin acabou de resolver esta denúncia.",
-            ),
+            say!(lang, admin::another_admin_has_just_dealt),
         ),
         Err(error) => return Err(error.into()),
     };
@@ -1000,63 +913,54 @@ async fn report_page(
             .filter(|_| summary.closed_at.is_none()),
     };
     let content = html! {
-        (panel(lang.pick("The report", "A denúncia"), None, html! {
+        (panel(say!(lang, admin::panel_report), None, html! {
             p { strong { (summary.reason) } }
             p.hint { (parties(lang, summary)) ", " (summary.created_at.absolute(lang)) }
         }))
         (panel(
-            lang.pick("What was reported", "O que foi denunciado"),
+            say!(lang, admin::what_was_reported),
             Some(match report.file {
-                Some(_) => lang.pick(
-                    "What the file was when it was reported. The file itself is not in the report, and only the workspace can open it.",
-                    "O que o arquivo era quando foi denunciado. O arquivo em si não vem na denúncia, e só o workspace pode abri-lo.",
-                ),
-                None => lang.pick(
-                    "A copy from when it was reported, as plain text: it may have changed since.",
-                    "Uma cópia de quando foi denunciado, em texto puro: pode ter mudado depois.",
-                ),
+                Some(_) => say!(lang, admin::what_file_was_when_was),
+                None => say!(lang, admin::copy_from_when_was_reported),
             }),
             html! {
                 div.row { (tag(what_words(lang, &summary.what))) strong { (report.title) } }
                 @if let Some(file) = &report.file {
                     div.facts {
-                        span.muted { (lang.pick("Type", "Tipo")) } span { (file.kind) }
-                        span.muted { (lang.pick("Size", "Tamanho")) } span { (file_size(lang, file.size)) " (" (file.size) " bytes)" }
+                        span.muted { (say!(lang, admin::file_type)) } span { (file.kind) }
+                        span.muted { (say!(lang, admin::file_size)) } span { (file_size(lang, file.size)) " (" (say!(lang, admin::exact_size, count = file.size)) ")" }
                         span.muted { "SHA-256" } code { (file.sha256) }
                     }
-                    p { a href={ "/admin/files/" (report.subject_id) } { (lang.pick("Remove this file", "Remover este arquivo")) } }
+                    p { a href={ "/admin/files/" (report.subject_id) } { (say!(lang, admin::remove_this_file)) } }
                 } @else if !report.body.is_empty() {
                     pre.reported tabindex="0" { (report.body) }
                 } @else if report.title.is_empty() {
-                    p { (lang.pick("The copy was dropped, 30 days after the report was dealt with.", "A cópia foi descartada, 30 dias depois de a denúncia ser resolvida.")) }
+                    p { (say!(lang, admin::copy_was_dropped_30_days)) }
                 }
             },
         ))
         @if let Some(at) = summary.closed_at {
-            (panel(lang.pick("Dealt with", "Resolvida"), None, html! {
+            (panel(say!(lang, admin::this_report_dealt_with), None, html! {
                 @if let Some((_, message)) = refused { (refusal(message)) }
                 p { (summary.outcome.as_deref().unwrap_or_default()) }
                 p.hint { (at.absolute(lang)) }
             }))
         } @else {
             (panel(
-                lang.pick("Mark as dealt with", "Marcar como resolvida"),
-                Some(lang.pick(
-                    "To suspend somebody, open them above first. Whoever reported is not told.",
-                    "Para suspender alguém, abra antes a página dele acima. Quem denunciou não é avisado.",
-                )),
+                say!(lang, admin::mark_as_dealt_with),
+                Some(say!(lang, admin::to_suspend_somebody_open_them)),
                 form(&to, html! {
                     (field(
-                        lang.pick("What was done", "O que foi feito"),
-                        Some(lang.pick("For the audit log.", "Para a auditoria.")),
+                        say!(lang, admin::what_was_done),
+                        Some(say!(lang, admin::for_audit_log)),
                         text_input("outcome", refused.map_or("", |(typed, _)| typed), reports::REASON_MAX, true),
                     ))
-                    (submit("close", lang.pick("Mark as dealt with", "Marcar como resolvida"), true))
+                    (submit("close", say!(lang, admin::mark_as_dealt_with), true))
                 }),
             ))
         }
     };
-    let title = lang.pick("Report", "Denúncia");
+    let title = say!(lang, admin::title_report);
     Ok(admin.page(
         &format!("{title} {}", summary.reference),
         Some(Tab::Reports),
@@ -1075,14 +979,8 @@ fn scanner_notice(app: &App, lang: Language) -> Html {
             p.error role="status" {
                 @let since = since.absolute(lang);
                 (match then {
-                    WhenDown::Refuse => lang.pick(
-                        format!("The antivirus has not answered since {since}. Until it does, no file can be attached."),
-                        format!("O antivírus não responde desde {since}. Enquanto isso, nenhum arquivo pode ser anexado."),
-                    ),
-                    WhenDown::Hold => lang.pick(
-                        format!("The antivirus has not answered since {since}. Until it does, new files are kept, and nobody can download them."),
-                        format!("O antivírus não responde desde {since}. Enquanto isso, os arquivos novos ficam guardados, e ninguém pode baixar."),
-                    ),
+                    WhenDown::Refuse => say!(lang, admin::antivirus_down_refuses, since = since),
+                    WhenDown::Hold => say!(lang, admin::antivirus_down_holds, since = since),
                 })
             }
         }
@@ -1115,39 +1013,33 @@ async fn show_files(
         })
         .await?;
     let periods = [
-        lang.pick("Today", "Hoje"),
-        lang.pick("Last 7 days", "Últimos 7 dias"),
-        lang.pick("Last 90 days", "Últimos 90 dias"),
+        say!(lang, admin::refused_today),
+        say!(lang, admin::refused_week),
+        say!(lang, admin::refused_all),
     ];
     let content = html! {
         @if let Some(count) = query.removed {
-            (focused_note(html! { (match count {
-                1 => lang.pick("1 file was removed.", "1 arquivo foi removido.").to_owned(),
-                _ => lang.pick(format!("{count} files were removed."), format!("{count} arquivos foram removidos.")),
-            }) }))
+            (focused_note(html! { (say!(lang, admin::files_removed, count = count)) }))
         }
         (scanner_notice(&app, lang))
         (panel(
-            lang.pick("Refused", "Recusados"),
-            Some(lang.pick(
-                "Files that were not taken, by reason. Neither their names nor what was in them is kept.",
-                "Arquivos que não foram aceitos, por motivo. Nem o nome nem o conteúdo ficam guardados.",
-            )),
+            say!(lang, admin::refused_files),
+            Some(say!(lang, admin::refused_files_hint)),
             html! {
                 @if refused.is_empty() {
-                    p { (lang.pick("None in the last 90 days.", "Nenhum nos últimos 90 dias.")) }
+                    p { (say!(lang, admin::no_refused_files)) }
                 } @else {
-                    div.usage tabindex="0" role="region" aria-label=(lang.pick("Refused", "Recusados")) {
+                    div.usage tabindex="0" role="region" aria-label=(say!(lang, admin::refused_files)) {
                         table {
                             thead { tr {
-                                th scope="col" { (lang.pick("Reason", "Motivo")) }
+                                th scope="col" { (say!(lang, admin::refused_reason)) }
                                 @for period in periods { th.number scope="col" { (period) } }
                             } }
                             tbody {
                                 @for row in &refused {
                                     tr {
                                         th scope="row" { div.row { (mark_words(lang, &row.reason)) code.muted { (row.reason) } } }
-                                        @for count in [row.day, row.week, row.all] { td.number { (count) } }
+                                        @for count in [row.day, row.week, row.all] { td.number { (lang.number(count)) } }
                                     }
                                 }
                             }
@@ -1157,17 +1049,11 @@ async fn show_files(
             },
         ))
         (panel(
-            lang.pick("Malware found", "Malware encontrado"),
+            say!(lang, admin::malware_found),
             Some(if app.scanner().is_some() {
-                lang.pick(
-                    "What the antivirus found, and who attached it. That account may be in somebody else's hands.",
-                    "O que o antivírus encontrou, e quem anexou. Essa conta pode estar nas mãos de outra pessoa.",
-                )
+                say!(lang, admin::malware_found_hint)
             } else {
-                lang.pick(
-                    "This server has no antivirus. The documentation says how to connect one.",
-                    "Este servidor não tem antivírus. A documentação diz como ligar um.",
-                )
+                say!(lang, admin::no_antivirus)
             }),
             html! {
                 @for found in &infected.items {
@@ -1178,36 +1064,33 @@ async fn show_files(
                             a href={ "/admin/" @if found.author_kind == "agent" { "agents/" } @else { "users/" } (found.author) } { (found.author) }
                             p.hint { (type_words(lang, &found.kind)) ", " (file_size(lang, found.size)) ", " (found.workspace) }
                             @if let Some(id) = &found.attachment_id {
-                                a href={ "/admin/files/" (id) } { (lang.pick("Remove this file", "Remover este arquivo")) }
+                                a href={ "/admin/files/" (id) } { (say!(lang, admin::remove_this_file)) }
                             }
                         }
                     }
                 }
                 @if let Some(cursor) = &infected.next_cursor {
-                    p { a href={ "/admin/files?cursor=" (cursor) } { (lang.pick("Older", "Mais antigos")) } }
+                    p { a href={ "/admin/files?cursor=" (cursor) } { (say!(lang, admin::older)) } }
                 }
             },
         ))
         (panel(
-            lang.pick("Remove a file", "Remover um arquivo"),
-            Some(lang.pick(
-                "By its id, as a report or a workspace's admin gives it. You see its type and size, never its name or what is in it.",
-                "Pelo id, como aparece em uma denúncia ou como o admin do workspace informa. Você vê o tipo e o tamanho, nunca o nome nem o conteúdo.",
-            )),
+            say!(lang, admin::remove_a_file),
+            Some(say!(lang, admin::remove_a_file_hint)),
             html! {
                 form.form method="get" action="/admin/files/find" {
                     @if query.missing {
-                        (refusal(lang.pick("There is no file with this id.", "Não há arquivo com esse id.")))
+                        (refusal(say!(lang, admin::no_file_with_id)))
                     }
                     div.row {
-                        input name="id" required maxlength="80" autocomplete="off" aria-label=(lang.pick("Id of the file", "Id do arquivo"));
-                        button { (lang.pick("Find", "Encontrar")) }
+                        input name="id" required maxlength="80" autocomplete="off" aria-label=(say!(lang, admin::file_id));
+                        button { (say!(lang, admin::find_file)) }
                     }
                 }
             },
         ))
     };
-    Ok(admin.page(lang.pick("Files", "Arquivos"), Some(Tab::Files), content))
+    Ok(admin.page(say!(lang, admin::files), Some(Tab::Files), content))
 }
 
 #[derive(Deserialize)]
@@ -1274,17 +1157,10 @@ async fn remove_file(
             let to = format!("/admin/files?removed={count}");
             return Ok(Redirect::to(&to).into_response());
         }
-        Err(Error::Invalid { .. }) => (
-            StatusCode::UNPROCESSABLE_ENTITY,
-            lang.pick("Say why, on one line.", "Diga o motivo, em uma linha."),
-        ),
-        Err(Error::Conflict(_)) => (
-            StatusCode::CONFLICT,
-            lang.pick(
-                "There are more files like this one than a moment ago. Check how many, and send it again.",
-                "Há mais arquivos iguais a este do que há pouco. Confira quantos são e envie de novo.",
-            ),
-        ),
+        Err(Error::Invalid { .. }) => {
+            (StatusCode::UNPROCESSABLE_ENTITY, say!(lang, admin::say_why))
+        }
+        Err(Error::Conflict(_)) => (StatusCode::CONFLICT, say!(lang, admin::more_copies_by_now)),
         Err(error) => return Err(error.into()),
     };
     let page = file_page(&app, &admin, id, Some((&reason, message))).await?;
@@ -1309,49 +1185,40 @@ async fn file_page(
     };
     let (copies, workspaces) = (facts.copies, facts.workspaces);
     let content = html! {
-        (panel(lang.pick("The file", "O arquivo"), None, html! {
+        (panel(say!(lang, admin::the_file), None, html! {
             div.facts {
-                span.muted { (lang.pick("Type", "Tipo")) } span { (type_words(lang, &facts.kind)) " " code.muted { (facts.kind) } }
-                span.muted { (lang.pick("Size", "Tamanho")) } span { (file_size(lang, facts.size)) }
-                span.muted { "Workspace" } a href={ "/admin/workspaces/" (facts.workspace) } { (facts.workspace) }
-                span.muted { (lang.pick("Attached by", "Anexado por")) } span { (facts.author) ", " (facts.created_at.absolute(lang)) }
+                span.muted { (say!(lang, admin::file_type)) } span { (type_words(lang, &facts.kind)) " " code.muted { (facts.kind) } }
+                span.muted { (say!(lang, admin::file_size)) } span { (file_size(lang, facts.size)) }
+                span.muted { (say!(lang, admin::find_workspace)) } a href={ "/admin/workspaces/" (facts.workspace) } { (facts.workspace) }
+                span.muted { (say!(lang, admin::file_attached_by)) } div.row { span { (facts.author) } span.muted { (facts.created_at.absolute(lang)) } }
                 span.muted { "SHA-256" } code { (facts.sha256) }
-                span.muted { (lang.pick("Same content", "Mesmo conteúdo")) }
+                span.muted { (say!(lang, admin::same_content)) }
                 span { (match copies {
-                    1 => lang.pick("Only this file", "Só este arquivo").to_owned(),
-                    _ => lang.pick(
-                        format!("{copies} files, workspaces: {workspaces}"),
-                        format!("{copies} arquivos, em workspaces: {workspaces}"),
-                    ),
+                    1 => say!(lang, admin::only_this_file).to_owned(),
+                    _ => say!(lang, admin::copies, count = copies, workspaces = workspaces),
                 }) }
             }
         }))
         (panel(
-            lang.pick("Remove", "Remover"),
-            Some(lang.pick(
-                "It is gone from its card or page at once, and its people see that the administration of the server removed it. They are not told why.",
-                "Ele some do card ou da página na hora, e as pessoas de lá veem que a administração do servidor removeu. O motivo não é informado.",
-            )),
+            say!(lang, admin::remove_file),
+            Some(say!(lang, admin::remove_file_hint)),
             form(&to, html! {
                 input type="hidden" name="copies" value=(copies);
                 (field(
-                    lang.pick("Reason", "Motivo"),
-                    Some(lang.pick("For the audit log.", "Para a auditoria.")),
+                    say!(lang, admin::reason),
+                    Some(say!(lang, admin::for_audit_log)),
                     text_input("reason", refused.map_or("", |(typed, _)| typed), REASON_MAX, true),
                 ))
                 div.row {
-                    (submit("one", lang.pick("Remove this file", "Remover este arquivo"), true))
+                    (submit("one", say!(lang, admin::remove_this_file), true))
                     @if copies > 1 {
-                        (submit("all", &lang.pick(
-                            format!("Remove all {copies} with the same content"),
-                            format!("Remover todos os {copies} com o mesmo conteúdo"),
-                        ), false))
+                        (submit("all", &say!(lang, admin::remove_copies, count = copies), false))
                     }
                 }
             }),
         ))
     };
-    let title = lang.pick("Remove a file", "Remover um arquivo");
+    let title = say!(lang, admin::remove_a_file);
     Ok(admin.page(title, Some(Tab::Files), content))
 }
 
@@ -1368,22 +1235,19 @@ async fn log(
         .call(move |app| audit::list(app, &actor, None, &page))
         .await?;
     let content = html! {
-        p.notice { (lang.pick(
-            "Everything that admins of the instance did about abuse. Nothing here can be changed or deleted.",
-            "Tudo o que os admins da instância fizeram contra abusos. Nada aqui pode ser alterado ou excluído.",
-        )) }
+        p.notice { (say!(lang, admin::everything_that_admins_instance_did)) }
         @if list.items.is_empty() {
-            (empty_state(lang.pick("Nothing yet", "Nada ainda"), html! {
-                (lang.pick("Suspensions and bans are recorded here.", "Suspensões e banimentos ficam registrados aqui."))
+            (empty_state(say!(lang, admin::nothing_yet), html! {
+                (say!(lang, admin::suspensions_and_bans_recorded_here))
             }))
         } @else {
             (entries(lang, &list))
         }
         @if let Some(cursor) = &list.next_cursor {
-            p { a href={ "/admin/log?cursor=" (cursor) } { (lang.pick("Older", "Mais antigos")) } }
+            p { a href={ "/admin/log?cursor=" (cursor) } { (say!(lang, admin::older)) } }
         }
     };
-    let title = lang.pick("Audit log", "Auditoria");
+    let title = say!(lang, admin::audit_log);
     Ok(admin.page(title, Some(Tab::Log), content))
 }
 
@@ -1410,44 +1274,46 @@ fn describe(lang: Language, entry: &Entry) -> Html {
         .and_then(|until| until.parse::<jiff::Timestamp>().ok())
         .map(|until| crate::time::Timestamp(until.as_millisecond()).absolute(lang));
     let what = match (entry.action.as_str(), until) {
-        ("suspended", None) => lang.pick(
-            html! { "suspended " (subject) },
-            html! { "suspendeu " (subject) },
+        ("suspended", None) => say_html!(lang, activity::suspended_without_end, subject = subject),
+        ("suspended", Some(until)) => say_html!(
+            lang,
+            activity::suspended_until,
+            subject = subject,
+            until = until
         ),
-        ("suspended", Some(until)) => lang.pick(
-            html! { "suspended " (subject) " until " (until) },
-            html! { "suspendeu " (subject) " até " (until) },
-        ),
-        ("banned", _) => lang.pick(html! { "banned " (subject) }, html! { "baniu " (subject) }),
-        ("reinstated", _) => lang.pick(
-            html! { "ended the suspension of " (subject) },
-            html! { "encerrou a suspensão de " (subject) },
-        ),
+        ("banned", _) => say_html!(lang, activity::banned, subject = subject),
+        ("reinstated", _) => say_html!(lang, activity::ended_suspension, subject = subject),
         ("read_report", _) => {
             let report = report_link(entry);
-            lang.pick(
-                html! { "read the report " (report) " from " (subject) },
-                html! { "leu a denúncia " (report) " de " (subject) },
+            say_html!(
+                lang,
+                activity::read_report_from,
+                report = report,
+                subject = subject
             )
         }
         ("removed_file", _) => {
             let kind = type_words(lang, entry.details["type"].as_str().unwrap_or_default());
-            lang.pick(
-                html! { "removed a file (" (kind) ") from " (subject) },
-                html! { "removeu um arquivo (" (kind) ") de " (subject) },
+            say_html!(
+                lang,
+                activity::removed_a_file,
+                kind = kind,
+                subject = subject
             )
         }
         ("closed_report", _) => {
             let report = report_link(entry);
-            lang.pick(
-                html! { "dealt with the report " (report) " from " (subject) },
-                html! { "resolveu a denúncia " (report) " de " (subject) },
+            say_html!(
+                lang,
+                activity::dealt_with_report_from,
+                report = report,
+                subject = subject
             )
         }
         (other, _) => html! { (other) " " (subject) },
     };
     html! {
         (what) ": " em { (entry.reason) }
-        @if entry.via == "cli" { " " (tag(lang.pick("command line", "linha de comando"))) }
+        @if entry.via == "cli" { " " (tag(say!(lang, activity::command_line))) }
     }
 }

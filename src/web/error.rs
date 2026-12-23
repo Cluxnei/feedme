@@ -7,6 +7,7 @@ use maud::{Html, html};
 
 use crate::service::attachments::Withheld;
 use crate::service::suspensions::{Kind, Notice};
+use crate::texts::say;
 use crate::ui::files::withheld_words;
 use crate::ui::layout::{Document, document};
 use crate::ui::suspension::{Suspended, suspended};
@@ -102,89 +103,62 @@ fn suspended_page(lang: Language, notice: &Notice) -> Html {
         contact: notice.contact.as_deref(),
     };
     document(
-        Document::new(lang, lang.pick("Suspended", "Suspensão")),
+        Document::new(lang, say!(lang, error::suspended)),
         html! { main.single { (suspended(lang, &shown)) } },
     )
 }
 
 fn withheld_page(lang: Language, why: Withheld) -> Html {
     let (_, text) = withheld_words(lang, why);
-    say(lang, lang.pick("Not available", "Não disponível"), text)
+    message_page(lang, say!(lang, files::not_available), text)
 }
 
 fn page(lang: Language, status: StatusCode) -> Html {
     let (title, text) = match status {
         StatusCode::NOT_FOUND => (
-            lang.pick("Page not found", "Página não encontrada"),
-            lang.pick(
-                "It does not exist, or you do not have access to it.",
-                "Ela não existe, ou você não tem acesso a ela.",
-            ),
+            say!(lang, error::page_not_found),
+            say!(lang, error::does_not_exist_or_you),
         ),
         StatusCode::FORBIDDEN => (
-            lang.pick("Not allowed", "Sem permissão"),
-            lang.pick(
-                "You do not have permission to do this. If you sent a form, reload the page and try again.",
-                "Você não tem permissão para isso. Se enviou um formulário, recarregue a página e tente de novo.",
-            ),
+            say!(lang, error::not_allowed),
+            say!(lang, error::you_do_not_have_permission),
         ),
         StatusCode::PAYLOAD_TOO_LARGE => (
-            lang.pick("Too large", "Grande demais"),
-            lang.pick(
-                "The comment was not posted. Go back, and choose smaller images or fewer of them.",
-                "O comentário não foi publicado. Volte e escolha imagens menores, ou menos imagens.",
-            ),
+            say!(lang, error::too_large),
+            say!(lang, error::comment_was_not_posted_go),
         ),
         // Of what people can do here, only an image can find no room.
         StatusCode::CONFLICT => (
-            lang.pick("No room for more files", "Não cabem mais arquivos"),
-            lang.pick(
-                "The comment was not posted: the card or the workspace has all the files it can. Go back, and post it without images.",
-                "O comentário não foi publicado: o card ou o workspace já tem todos os arquivos que pode. Volte e publique sem imagens.",
-            ),
+            say!(lang, error::no_room_for_more_files),
+            say!(lang, error::comment_was_not_posted_card),
         ),
         StatusCode::UNPROCESSABLE_ENTITY => (
-            lang.pick("Not accepted", "Não foi aceito"),
-            lang.pick(
-                "A comment takes text, and up to 10 PNG, JPEG, WebP or GIF images. Go back and check them.",
-                "Um comentário aceita texto e até 10 imagens PNG, JPEG, WebP ou GIF. Volte e confira.",
-            ),
+            say!(lang, error::not_accepted),
+            say!(lang, error::comment_takes_text_and_up),
         ),
         StatusCode::SERVICE_UNAVAILABLE => (
-            lang.pick("Files are not available now", "Os arquivos estão fora do ar"),
-            lang.pick(
-                "Everything else works. A comment with images was not posted: go back and try again in a while, or post it without them.",
-                "O resto funciona. Um comentário com imagens não foi publicado: volte e tente de novo daqui a pouco, ou publique sem elas.",
-            ),
+            say!(lang, error::files_not_available_now),
+            say!(lang, error::everything_else_works_comment_with),
         ),
         StatusCode::TOO_MANY_REQUESTS => (
-            lang.pick("Too many requests", "Pedidos demais"),
-            lang.pick(
-                "Your account is asking for far more than usual. Wait a minute and reload the page.",
-                "Sua conta está fazendo muito mais pedidos do que o normal. Espere um minuto e recarregue a página.",
-            ),
+            say!(lang, error::too_many_requests),
+            say!(lang, error::your_account_asking_for_far),
         ),
         StatusCode::INTERNAL_SERVER_ERROR => (
-            lang.pick("Internal error", "Algo deu errado"),
-            lang.pick(
-                "The error was logged. Try again.",
-                "O erro foi registrado. Tente de novo.",
-            ),
+            say!(lang, error::internal_error),
+            say!(lang, error::error_was_logged_try_again),
         ),
         _ => (
-            lang.pick("Invalid request", "Pedido inválido"),
-            lang.pick(
-                "Check the address, or go back and try again.",
-                "Confira o endereço ou volte e tente de novo.",
-            ),
+            say!(lang, error::invalid_request),
+            say!(lang, error::check_address_or_go_back),
         ),
     };
-    say(lang, title, text)
+    message_page(lang, title, text)
 }
 
-fn say(lang: Language, title: &str, text: &str) -> Html {
+fn message_page(lang: Language, title: &str, text: &str) -> Html {
     let text = html! {
-        (text) " " a href="/" { (lang.pick("Go to the start page", "Ir para o início")) }
+        (text) " " a href="/" { (say!(lang, error::go_to_start_page)) }
     };
     document(
         Document::new(lang, title),

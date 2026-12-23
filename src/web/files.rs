@@ -12,6 +12,7 @@ use super::{Cx, Session, WebResult, board, wiki};
 use crate::service::attachments::content::SMALL;
 use crate::service::attachments::rules::offered_name;
 use crate::service::attachments::{self, FileRef, Withheld, kinds};
+use crate::texts::{say, say_html};
 use crate::ui::files::{
     File, file_list, file_size, mark_advice, mark_words, type_words, withheld_words,
 };
@@ -102,13 +103,13 @@ async fn about(
         (page_header(lang, &file.name, false))
         section.panel {
             div.facts {
-                span.muted { (lang.pick("What it is", "O que é")) }
+                span.muted { (say!(lang, files::what_it_is)) }
                 span { (type_words(lang, &file.kind)) " " code.muted { (file.kind) } }
-                span.muted { (lang.pick("Size", "Tamanho")) }
+                span.muted { (say!(lang, files::size)) }
                 span { (file_size(lang, file.size)) }
-                span.muted { (lang.pick("Attached by", "Anexado por")) }
+                span.muted { (say!(lang, files::attached_by)) }
                 span.row { (author.avatar(lang)) (author.name()) (relative_time(lang, found.created_at)) }
-                span.muted { (lang.pick("Attached to", "Anexado a")) }
+                span.muted { (say!(lang, files::attached_to)) }
                 span { a href=(place) { (from.1) } }
                 span.muted { "SHA-256" }
                 code { (found.sha256) }
@@ -125,19 +126,13 @@ async fn about(
                 }
             }
             @if withheld.is_none() {
-                p.hint { (lang.pick(
-                    "Only open it if you expected it from who attached it: no check finds everything.",
-                    "Só abra se você esperava isso de quem anexou: nenhuma verificação encontra tudo.",
-                )) }
+                p.hint { (say!(lang, files::only_if_expected)) }
                 @if offered != file.name {
-                    p.hint { (lang.pick(
-                        html! { "It is saved as " code { (offered) } ", so that it opens as text and does not run." },
-                        html! { "Ele é salvo como " code { (offered) } ", para abrir como texto e não ser executado." },
-                    )) }
+                    p.hint { (say_html!(lang, files::saved_as, name = html! { code { (offered) } })) }
                 }
-                p.download { a.button href={ (files_url(&ws)) (file.id) } download { (lang.pick("Download", "Baixar")) } }
+                p.download { a.button href={ (files_url(&ws)) (file.id) } download { (say!(lang, files::download)) } }
             }
-            p.hint { a href={ (cx.path("report")) "?" (report) } { (lang.pick("Report abuse", "Denunciar abuso")) } }
+            p.hint { a href={ (cx.path("report")) "?" (report) } { (say!(lang, files::report_abuse)) } }
         }
     };
     Ok(cx.page(&file.name, nav, content))

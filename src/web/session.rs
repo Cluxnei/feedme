@@ -18,6 +18,7 @@ use crate::http::client_address;
 use crate::page::PageRequest;
 use crate::service::users::{self, User};
 use crate::service::{Access, Actor, auth, auth::Credential, events, workspaces};
+use crate::texts::say;
 use crate::ui::files::viewer;
 use crate::ui::layout::{Document, document};
 use crate::ui::shell::{Nav, Shell, navigation};
@@ -203,7 +204,7 @@ impl Cx {
                 ..Document::new(self.lang, &format!("{title} · {}", workspace.name))
             },
             html! {
-                a.skip href="#main" { (self.lang.pick("Skip to content", "Pular para o conteúdo")) }
+                a.skip href="#main" { (say!(self.lang, shell::skip_to_content)) }
                 div.app {
                     (navigation(&shell))
                     main #main { (content) }

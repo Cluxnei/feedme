@@ -6,6 +6,7 @@ use super::{Sample, tag};
 use crate::Language;
 use crate::service::attachments::Withheld;
 use crate::service::attachments::rules::Concern;
+use crate::texts::say;
 
 pub struct File<'a> {
     pub id: &'a str,
@@ -27,55 +28,55 @@ pub struct File<'a> {
 pub fn file_size(lang: Language, bytes: i64) -> String {
     let kb = (bytes + 1023) / 1024;
     if kb < 1000 {
-        return format!("{kb}\u{a0}KB");
+        return say!(lang, common::kilobytes, number = kb);
     }
-    let mb = format!("{:.1}\u{a0}MB", bytes as f64 / (1024.0 * 1024.0));
-    lang.pick(mb.clone(), mb.replace('.', ","))
+    let mb = lang.decimal(bytes as f64 / (1024.0 * 1024.0));
+    say!(lang, common::megabytes, number = mb)
 }
 
 /// What a type is called by people, on its own or before a comma.
 pub fn type_words(lang: Language, kind: &str) -> &'static str {
     match kind {
-        "text/plain" => lang.pick("Text", "Texto"),
-        "text/csv" => lang.pick("CSV table", "Tabela CSV"),
-        "application/json" => lang.pick("JSON data", "Dados JSON"),
-        "text/html" | "multipart/related" => lang.pick("Web page", "Página web"),
-        "image/svg+xml" => lang.pick("SVG drawing", "Desenho SVG"),
-        "application/pdf" => lang.pick("PDF document", "Documento PDF"),
-        "application/rtf" => lang.pick("RTF document", "Documento RTF"),
+        "text/plain" => say!(lang, files::type_text),
+        "text/csv" => say!(lang, files::type_csv),
+        "application/json" => say!(lang, files::type_json),
+        "text/html" | "multipart/related" => say!(lang, files::type_web_page),
+        "image/svg+xml" => say!(lang, files::type_svg),
+        "application/pdf" => say!(lang, files::type_pdf),
+        "application/rtf" => say!(lang, files::type_rtf),
         "application/msword"
         | "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => {
-            lang.pick("Word document", "Documento do Word")
+            say!(lang, files::type_word)
         }
         "application/vnd.ms-excel"
         | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" => {
-            lang.pick("Excel workbook", "Planilha do Excel")
+            say!(lang, files::type_excel)
         }
         "application/vnd.ms-powerpoint"
         | "application/vnd.openxmlformats-officedocument.presentationml.presentation" => {
-            lang.pick("PowerPoint slides", "Apresentação do PowerPoint")
+            say!(lang, files::type_powerpoint)
         }
-        "application/vnd.ms-outlook" => lang.pick("Outlook message", "Mensagem do Outlook"),
-        "application/epub+zip" => lang.pick("EPUB book", "Livro EPUB"),
-        "application/zip" => lang.pick("Zip archive", "Arquivo zip"),
-        "application/gzip" => lang.pick("Gzip archive", "Arquivo gzip"),
-        "application/x-tar" => lang.pick("Tar archive", "Arquivo tar"),
-        "application/vnd.sqlite3" => lang.pick("SQLite database", "Banco de dados SQLite"),
-        "application/x-disk-image" => lang.pick("Disk image", "Imagem de disco"),
+        "application/vnd.ms-outlook" => say!(lang, files::type_outlook),
+        "application/epub+zip" => say!(lang, files::type_epub),
+        "application/zip" => say!(lang, files::type_zip),
+        "application/gzip" => say!(lang, files::type_gzip),
+        "application/x-tar" => say!(lang, files::type_tar),
+        "application/vnd.sqlite3" => say!(lang, files::type_sqlite),
+        "application/x-disk-image" => say!(lang, files::type_disk_image),
         "application/vnd.microsoft.portable-executable" => {
-            lang.pick("Windows program", "Programa do Windows")
+            say!(lang, files::type_windows_program)
         }
-        "application/x-elf" => lang.pick("Linux program", "Programa do Linux"),
-        "application/x-mach-binary" => lang.pick("Mac program", "Programa do Mac"),
+        "application/x-elf" => say!(lang, files::type_linux_program),
+        "application/x-mach-binary" => say!(lang, files::type_mac_program),
         _ if kind.starts_with("application/vnd.oasis") => {
-            lang.pick("OpenDocument file", "Documento OpenDocument")
+            say!(lang, files::type_opendocument)
         }
-        _ if kind.starts_with("image/") => lang.pick("Image", "Imagem"),
-        _ if kind.starts_with("video/") => lang.pick("Video", "Vídeo"),
-        _ if kind.starts_with("audio/") => lang.pick("Audio", "Áudio"),
-        _ if kind.starts_with("font/") => lang.pick("Font", "Fonte"),
-        "application/octet-stream" => lang.pick("Unknown type", "Tipo desconhecido"),
-        _ => lang.pick("Other file", "Outro arquivo"),
+        _ if kind.starts_with("image/") => say!(lang, files::type_image),
+        _ if kind.starts_with("video/") => say!(lang, files::type_video),
+        _ if kind.starts_with("audio/") => say!(lang, files::type_audio),
+        _ if kind.starts_with("font/") => say!(lang, files::type_font),
+        "application/octet-stream" => say!(lang, files::type_unknown),
+        _ => say!(lang, files::type_other),
     }
 }
 
@@ -83,27 +84,27 @@ pub fn type_words(lang: Language, kind: &str) -> &'static str {
 pub fn mark_words(lang: Language, code: &str) -> &'static str {
     use Concern::*;
     let Some(concern) = Concern::of_code(code) else {
-        return lang.pick("type not taken here", "tipo não aceito aqui");
+        return say!(lang, files::mark_not_taken);
     };
     match concern {
-        Infected => lang.pick("malware found", "malware encontrado"),
-        Program => lang.pick("program", "programa"),
-        Installer => lang.pick("installer", "instalador"),
-        DiskImage => lang.pick("disk image", "imagem de disco"),
-        Shortcut => lang.pick("shortcut", "atalho"),
-        Macros => lang.pick("has macros", "tem macros"),
-        Disguised => lang.pick("not what it says", "não é o que diz"),
-        DoubleExtension => lang.pick("hidden extension", "extensão escondida"),
-        Launch => lang.pick("starts programs", "abre programas"),
-        Encrypted | PdfPassword => lang.pick("has a password", "tem senha"),
-        Damaged => lang.pick("damaged", "danificado"),
-        TooComplex => lang.pick("too large to check", "grande demais para verificar"),
-        UnknownArchive => lang.pick("cannot be checked", "não dá para verificar"),
-        PdfScripts | Scripts => lang.pick("has scripts", "tem scripts"),
-        Embedded => lang.pick("has files inside", "tem arquivos dentro"),
-        OldOffice => lang.pick("old format", "formato antigo"),
-        WebPage => lang.pick("can run scripts", "pode rodar scripts"),
-        UnknownType => lang.pick("unknown type", "tipo desconhecido"),
+        Infected => say!(lang, files::mark_malware),
+        Program => say!(lang, files::mark_program),
+        Installer => say!(lang, files::mark_installer),
+        DiskImage => say!(lang, files::mark_disk_image),
+        Shortcut => say!(lang, files::mark_shortcut),
+        Macros => say!(lang, files::mark_macros),
+        Disguised => say!(lang, files::mark_disguised),
+        DoubleExtension => say!(lang, files::mark_hidden_extension),
+        Launch => say!(lang, files::mark_starts_programs),
+        Encrypted | PdfPassword => say!(lang, files::mark_password),
+        Damaged => say!(lang, files::mark_damaged),
+        TooComplex => say!(lang, files::mark_too_large_to_check),
+        UnknownArchive => say!(lang, files::mark_cannot_be_checked),
+        PdfScripts | Scripts => say!(lang, files::mark_has_scripts),
+        Embedded => say!(lang, files::mark_files_inside),
+        OldOffice => say!(lang, files::mark_old_format),
+        WebPage => say!(lang, files::mark_can_run_scripts),
+        UnknownType => say!(lang, files::mark_unknown_type),
     }
 }
 
@@ -114,70 +115,22 @@ pub fn mark_advice(lang: Language, code: &str) -> &'static str {
         return "";
     };
     match concern {
-        Infected => lang.pick(
-            "The antivirus of this server found malware in it.",
-            "O antivírus deste servidor encontrou malware nele.",
-        ),
-        Program => lang.pick(
-            "It is a program, or has one inside. Opening it lets it do anything that you can do on your computer.",
-            "É um programa, ou tem um dentro. Ao ser aberto, ele pode fazer tudo o que você pode no seu computador.",
-        ),
-        Installer | DiskImage => lang.pick(
-            "It installs programs, or carries them. Opening it lets them do anything that you can do on your computer.",
-            "Instala programas, ou traz alguns. Ao ser aberto, eles podem fazer tudo o que você pode no seu computador.",
-        ),
-        Shortcut => lang.pick(
-            "Opening it opens something else, or runs a command.",
-            "Ao ser aberto, ele abre outra coisa ou executa um comando.",
-        ),
-        Macros => lang.pick(
-            "It has macros, which are programs. Do not turn them on unless you know who wrote them.",
-            "Tem macros, que são programas. Não ative sem saber quem escreveu.",
-        ),
-        Disguised => lang.pick(
-            "What is in it is not what its name says.",
-            "O conteúdo não é o que o nome diz.",
-        ),
-        DoubleExtension => lang.pick(
-            "Its name is made to hide its real extension.",
-            "O nome foi feito para esconder a extensão de verdade.",
-        ),
-        Launch => lang.pick(
-            "This PDF asks to start a program. Say no.",
-            "Este PDF pede para abrir um programa. Não deixe.",
-        ),
-        Encrypted | PdfPassword => lang.pick(
-            "It has a password, so nobody could check what is in it.",
-            "Tem senha, então não deu para verificar o que há nele.",
-        ),
-        Damaged | TooComplex | UnknownArchive => lang.pick(
-            "Nobody could check what is in it.",
-            "Não deu para verificar o que há nele.",
-        ),
-        PdfScripts => lang.pick(
-            "This PDF has scripts. Open it in the browser, which keeps them in, and not in another program.",
-            "Este PDF tem scripts. Abra no navegador, que os mantém presos, e não em outro programa.",
-        ),
-        Embedded => lang.pick(
-            "It has other files inside, which were not all checked. Do not open those that you did not expect.",
-            "Tem outros arquivos dentro, que não foram todos verificados. Não abra os que você não esperava.",
-        ),
-        OldOffice => lang.pick(
-            "An Office file of the old format can have macros that a check does not see. Do not turn them on.",
-            "Um arquivo do Office no formato antigo pode ter macros que a verificação não vê. Não ative.",
-        ),
-        Scripts => lang.pick(
-            "It has scripts inside that a double click runs.",
-            "Tem scripts dentro que um clique duplo executa.",
-        ),
-        WebPage => lang.pick(
-            "It opens in your browser, where it can run scripts and look like any site. Never type a password in it.",
-            "Abre no seu navegador, onde pode executar scripts e parecer qualquer site. Nunca digite uma senha nele.",
-        ),
-        UnknownType => lang.pick(
-            "Nobody here could tell what it is.",
-            "Não deu para saber o que ele é.",
-        ),
+        Infected => say!(lang, files::about_infected),
+        Program => say!(lang, files::about_program),
+        Installer | DiskImage => say!(lang, files::about_installer),
+        Shortcut => say!(lang, files::about_shortcut),
+        Macros => say!(lang, files::about_macros),
+        Disguised => say!(lang, files::about_disguised),
+        DoubleExtension => say!(lang, files::about_hidden_extension),
+        Launch => say!(lang, files::about_starts_programs),
+        Encrypted | PdfPassword => say!(lang, files::about_password),
+        Damaged | TooComplex | UnknownArchive => say!(lang, files::about_not_checked),
+        PdfScripts => say!(lang, files::about_pdf_scripts),
+        Embedded => say!(lang, files::about_files_inside),
+        OldOffice => say!(lang, files::about_old_format),
+        Scripts => say!(lang, files::about_scripts),
+        WebPage => say!(lang, files::about_web_page),
+        UnknownType => say!(lang, files::about_unknown_type),
     }
 }
 
@@ -185,18 +138,12 @@ pub fn mark_advice(lang: Language, code: &str) -> &'static str {
 pub fn withheld_words(lang: Language, why: Withheld) -> (&'static str, &'static str) {
     match why {
         Withheld::Waiting => (
-            lang.pick("waiting for the antivirus", "esperando o antivírus"),
-            lang.pick(
-                "It can be downloaded once the antivirus of this server has seen it.",
-                "Vai dar para baixar quando o antivírus deste servidor tiver verificado.",
-            ),
+            say!(lang, files::mark_waiting),
+            say!(lang, files::about_waiting),
         ),
         Withheld::Infected => (
-            lang.pick("malware found", "malware encontrado"),
-            lang.pick(
-                "The antivirus of this server found malware in it, so nobody can download it.",
-                "O antivírus deste servidor encontrou malware nele, então ninguém pode baixar.",
-            ),
+            say!(lang, files::mark_malware),
+            say!(lang, files::about_withheld),
         ),
     }
 }
@@ -229,7 +176,8 @@ pub fn file_list(lang: Language, files: &[File]) -> Html {
                         }
                         span.file-name { (file.name) }
                     }
-                    span.muted { @if !file.image { (file.kind) ", " } (file_size(lang, file.size)) }
+                    span.muted { @let size = file_size(lang, file.size);
+                        @if file.image { (size) } @else { (say!(lang, files::type_and_size, kind = file.kind, size = size)) } }
                     @if let Some(mark) = file.mark { (tag(mark)) }
                 }
             }
@@ -243,8 +191,8 @@ pub fn viewer(lang: Language) -> Html {
         dialog.viewer aria-labelledby="viewer-name" closedby="any" {
             form.row method="dialog" {
                 strong #viewer-name {}
-                a href="" download { (lang.pick("Download", "Baixar")) }
-                button { (lang.pick("Close", "Fechar")) }
+                a href="" download { (say!(lang, files::download)) }
+                button { (say!(lang, files::close)) }
             }
             img alt="";
         }
@@ -266,7 +214,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
     let files = [
         file(
             "s1",
-            lang.pick("symbol.svg", "simbolo.svg"),
+            say!(lang, design::symbol_svg),
             2_400,
             "image/png",
             None,
@@ -274,10 +222,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         ),
         file(
             "s2",
-            lang.pick(
-                "load-report-with-a-long-name.pdf",
-                "relatorio-de-carga-com-nome-longo.pdf",
-            ),
+            say!(lang, design::load_report_with_long_name),
             1_310_720,
             "application/pdf",
             None,
@@ -286,7 +231,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         file("s3", "server.log", 48_000, "text/plain", None, None),
         file(
             "s4",
-            lang.pick("report.html", "relatorio.html"),
+            say!(lang, design::load_test_html),
             91_000,
             "text/html",
             Some("web_page"),
@@ -294,7 +239,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         ),
     ];
     vec![(
-        lang.pick("Files", "Arquivos"),
+        say!(lang, design::files),
         html! { (file_list(lang, &files)) (viewer(lang)) },
     )]
 }

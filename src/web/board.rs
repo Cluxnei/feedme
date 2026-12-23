@@ -19,6 +19,7 @@ use crate::service::board::mentions::{self, Mention};
 use crate::service::board::{Kind, Person, Priority};
 use crate::service::events::{self, Event, Filter};
 use crate::service::{Role, connect};
+use crate::texts::{say, say_html};
 use crate::time::Timestamp;
 use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::board::{self as view, priority};
@@ -26,7 +27,8 @@ use crate::ui::comment::{CommentForm, comment, comment_form};
 use crate::ui::connect::first_cards;
 use crate::ui::shell::{Nav, page_header, page_header_with};
 use crate::ui::{
-    Author, CardLink, Status, Who, card_link, live_region, page_link, relative_time, status, tag,
+    Author, CardLink, Status, Who, card_link, listed, live_region, page_link, relative_time,
+    status, tag,
 };
 use crate::{App, Error, Language, Result};
 
@@ -69,11 +71,11 @@ async fn show(State(app): State<App>, cx: Cx, Query(which): Query<Which>) -> Web
     let content = html! {
         (page_header_with(cx.lang, &board.name, true, html! {
             @if boards::may_manage(&cx.access) {
-                a.action href=(board_settings::path(&cx, &board.id)) { (cx.lang.pick("Settings", "Configurar")) }
+                a.action href=(board_settings::path(&cx, &board.id)) { (say!(cx.lang, board::settings)) }
             }
         }))
         @if list.len() > 1 {
-            nav.tabs aria-label=(cx.lang.pick("Boards", "Boards")) {
+            nav.tabs aria-label=(say!(cx.lang, board::boards)) {
                 @for other in &list {
                     a href=(url("board", other))
                       aria-current=[(other.id == board.id).then_some("page")] { (other.name) }
@@ -112,9 +114,9 @@ async fn load_board(app: &App, cx: &Cx, board: Option<String>) -> WebResult<(Boa
                     @for card in cards { (board_card(lang, cx.slug(), card)) }
                     @if column.cards as usize > cards.len() {
                         @let more = column.cards as usize - cards.len();
-                        p.muted { (lang.pick(html! { "and " (more) " more" }, html! { "e mais " (more) })) }
+                        p.muted { (say_html!(lang, board::and_more, count = more)) }
                     } @else if cards.is_empty() && connected.is_none() {
-                        p.muted.none { (lang.pick("No cards", "Nenhum card")) }
+                        p.muted.none { (say!(lang, board::no_cards)) }
                     }
                 }))
             }
@@ -124,10 +126,7 @@ async fn load_board(app: &App, cx: &Cx, board: Option<String>) -> WebResult<(Boa
         // Here, for the pages that are open as it is archived.
         @if board.archived_at.is_some() {
             p.notice {
-                (lang.pick(
-                    "This board is archived. Its cards stay here to be read, and agents are not handed any of them.",
-                    "Este board está arquivado. Os cards continuam aqui para leitura, e nenhum é entregue a agentes.",
-                ))
+                (say!(lang, board::this_board_archived_cards_stay))
             }
         }
         @if let Some(connected) = connected {
@@ -179,10 +178,10 @@ fn state(card: &Card) -> Status {
 fn priority_words(lang: Language, value: Priority) -> Option<&'static str> {
     match value {
         Priority::None => None,
-        Priority::Low => Some(lang.pick("low", "baixa")),
-        Priority::Medium => Some(lang.pick("medium", "média")),
-        Priority::High => Some(lang.pick("high", "alta")),
-        Priority::Urgent => Some(lang.pick("urgent", "urgente")),
+        Priority::Low => Some(say!(lang, board::low)),
+        Priority::Medium => Some(say!(lang, board::medium)),
+        Priority::High => Some(say!(lang, board::high)),
+        Priority::Urgent => Some(say!(lang, board::urgent)),
     }
 }
 
@@ -321,24 +320,21 @@ pub(super) async fn card_page(
             (live_region(&format!("{path}/content"), &["card", "column", "board", "page"], content))
         } @else {
             (content)
-            p { a href=(path) { (lang.pick("Back to the latest comments", "Voltar aos comentários mais recentes")) } }
+            p { a href=(path) { (say!(lang, board::back_to_latest_comments)) } }
         }
         @if cx.access.role >= Role::Member {
             (new_comment(app, cx, &path, back))
         } @else {
             p.muted.card-section {
-                (lang.pick(
-                    "Viewers follow along. Commenting is for members of the workspace.",
-                    "Leitores acompanham; comentar é para membros do workspace.",
-                ))
+                (say!(lang, board::viewers_follow_along_commenting_for))
             }
         }
-        @let title = lang.pick("History", "Histórico");
+        @let title = say!(lang, board::history);
         section.card-section aria-label=(title) {
             h2 { (title) }
             (live_region(&format!("{path}/history"), &["card"], history(app, cx, card).await?))
         }
-        p.report { a href={ (cx.path("report")) "?card=" (card.key) } { (lang.pick("Report abuse", "Denunciar abuso")) } }
+        p.report { a href={ (cx.path("report")) "?card=" (card.key) } { (say!(lang, board::report_abuse)) } }
     };
     Ok(cx.page(&format!("{} {}", card.key, card.title), Nav::Board, content))
 }
@@ -436,17 +432,20 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
             div.row {
                 (status(lang, state(card)))
                 a.muted href=(column_path(cx.slug(), card)) { (card.board.name) " › " (card.column.name) }
-                @if card.archived_at.is_some() { (tag(lang.pick("archived", "arquivado"))) }
-                @if card.board_archived { (tag(lang.pick("archived board", "board arquivado"))) }
-                @if let Some(words) = priority_words(lang, card.priority) {
-                    (priority(lang, words, card.priority >= Priority::High))
+                @if card.archived_at.is_some() { (tag(say!(lang, board::tag_archived))) }
+                @if card.board_archived { (tag(say!(lang, board::tag_archived_board))) }
+                @match card.priority {
+                    Priority::None => {}
+                    Priority::Low => (priority(lang, say!(lang, board::low_priority), false)),
+                    Priority::Medium => (priority(lang, say!(lang, board::medium_priority), false)),
+                    high => (priority(lang, priority_words(lang, high).unwrap_or_default(), true)),
                 }
                 @for label in &card.labels { (tag(label)) }
             }
             @if let Some(assignee) = &card.assignee {
                 @let by = person(cx.slug(), assignee, card.claim.as_ref());
                 div.row #assignee {
-                    span.muted { (lang.pick("Assignee", "Responsável")) } (by.avatar(lang)) span { (by.name()) }
+                    span.muted { (say!(lang, board::assignee)) } (by.avatar(lang)) span { (by.name()) }
                 }
             }
             @if let Some(claim) = &card.claim {
@@ -456,49 +455,36 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
                     @let agent = html! { strong { (by.name()) } };
                     @let sign = relative_time(lang, claim.last_sign());
                     @let since = relative_time(lang, claim.claimed_at);
-                    @let lease = duration(claim.lease_seconds);
+                    @let lease = duration(lang, claim.lease_seconds);
                     span {
-                        (lang.pick(
-                            html! {
-                                "Claimed by " (agent) ", " (since) ". Last sign of life " (sign)
-                                ". The claim expires after " (lease) " without one."
-                            },
-                            html! {
-                                (agent) " está trabalhando neste card, começou " (since)
-                                ". Último sinal de vida " (sign)
-                                ". O claim expira se ficar " (lease) " sem sinal."
-                            },
-                        ))
+                        (say_html!(lang, board::claimed_by, agent = agent, since = since, sign = sign, lease = lease))
                     }
                 }
             } @else if let Some(claim) = &card.expired_claim {
                 @let agent = html! { strong { (holder(cx.slug(), claim, false).name()) } };
                 @let when = relative_time(lang, claim.expires_at);
                 p.claim #claim {
-                    (lang.pick(
-                        html! { "The claim of " (agent) " expired " (when) ". The card is free for another agent." },
-                        html! { "O claim de " (agent) " expirou " (when) ". O card está livre para outro agente." },
-                    ))
+                    (say_html!(lang, board::claim_expired, agent = agent, when = when))
                 }
             }
             @if card.description.trim().is_empty() {
-                p.muted { (lang.pick("No description.", "Sem descrição.")) }
+                p.muted { (say!(lang, board::no_description)) }
             } @else {
                 (description)
             }
         }
         @if !card.attachments.is_empty() {
-            @let title = lang.pick("Files", "Arquivos");
+            @let title = say!(lang, board::files);
             section.card-section aria-label=(title) {
                 h2 { (title) span.count { (card.attachments.len()) } }
                 (files::render(lang, cx.slug(), &card.attachments))
             }
         }
-        (links(lang.pick("Blocked by", "Bloqueado por"), &card.blocked_by))
-        (links(lang.pick("Blocks", "Bloqueia"), &card.blocks))
+        (links(say!(lang, board::blocked_by), &card.blocked_by))
+        (links(say!(lang, board::blocks), &card.blocks))
         @if !card.pages.is_empty() {
             section.card-section {
-                h2 { (lang.pick("Pages", "Páginas")) }
+                h2 { (say!(lang, board::pages)) }
                 ul.links {
                     @for page in &card.pages {
                         (page_link(lang, &page.title, &wiki::page_url(cx.slug(), &page.slug), page.archived))
@@ -507,11 +493,11 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
             }
         }
         (mentioned_in(cx, card, mentions))
-        @let title = lang.pick("Comments", "Comentários");
+        @let title = say!(lang, board::comments);
         section.card-section aria-label=(title) {
             h2 { (title) span.count { (card.comments) } }
             @if let Some(cursor) = &comments.next_cursor {
-                p { a href=(older_path(cx.slug(), &card.key, cursor)) { (lang.pick("Earlier comments", "Comentários anteriores")) } }
+                p { a href=(older_path(cx.slug(), &card.key, cursor)) { (say!(lang, board::earlier_comments)) } }
             }
             @for (item, body) in comments.items.iter().zip(bodies).rev() {
                 @let own = item.author.kind == "user" && item.author.id == cx.session.user.id;
@@ -519,7 +505,7 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
                     .then(|| super::comments::edit_path(cx.slug(), &card.key, &item.id));
                 (comment(lang, &item.id, &person(cx.slug(), &item.author, card.claim.as_ref()), body.clone(), item.created_at, item.edited_at.is_some(), edit.as_deref()))
             }
-            @if comments.items.is_empty() { p.muted { (lang.pick("No comments yet.", "Nenhum comentário ainda.")) } }
+            @if comments.items.is_empty() { p.muted { (say!(lang, board::no_comments_yet)) } }
         }
     }
 }
@@ -530,7 +516,7 @@ fn mentioned_in(cx: &Cx, card: &Card, mentions: &Page<Mention>) -> Html {
     html! {
         @if !mentions.items.is_empty() {
             section.card-section {
-                h2 { (lang.pick("Mentioned in", "Mencionado em")) }
+                h2 { (say!(lang, board::mentioned_in)) }
                 ul.links {
                     @for mention in &mentions.items {
                         @match mention {
@@ -540,7 +526,7 @@ fn mentioned_in(cx: &Cx, card: &Card, mentions: &Page<Mention>) -> Html {
                     }
                 }
                 @if mentions.next_cursor.is_some() {
-                    p { a href={ (cx.path("search")) "?q=" (card.key) } { (lang.pick("Search for all of them", "Buscar todos")) } }
+                    p { a href={ (cx.path("search")) "?q=" (card.key) } { (say!(lang, board::search_all_mentions)) } }
                 }
             }
         }
@@ -548,12 +534,17 @@ fn mentioned_in(cx: &Cx, card: &Card, mentions: &Page<Mention>) -> Html {
 }
 
 /// `15 min`, `2 h`, `1 h 30 min`, kept on one line.
-fn duration(seconds: i64) -> String {
+fn duration(lang: Language, seconds: i64) -> String {
     let minutes = (seconds + 59) / 60;
     match (minutes / 60, minutes % 60) {
-        (0, minutes) => format!("{minutes}\u{a0}min"),
-        (hours, 0) => format!("{hours}\u{a0}h"),
-        (hours, minutes) => format!("{hours}\u{a0}h\u{a0}{minutes}\u{a0}min"),
+        (0, minutes) => say!(lang, common::minutes, minutes = minutes),
+        (hours, 0) => say!(lang, common::hours, hours = hours),
+        (hours, minutes) => say!(
+            lang,
+            common::hours_and_minutes,
+            hours = hours,
+            minutes = minutes
+        ),
     }
 }
 
@@ -572,20 +563,18 @@ async fn history(app: &App, cx: &Cx, card: &Card) -> WebResult<Html> {
         .expired_claim
         .as_ref()
         .filter(|claim| !claim.expiry_logged);
-    // The page's own card needs no link to itself.
-    let this = Named::this();
     Ok(html! {
         (activity_list(html! {
             @if let Some(claim) = pending {
-                (activity_item(lang, 0, &holder(cx.slug(), claim, false), expired(lang, &this), None, claim.expires_at))
+                (activity_item(lang, 0, &holder(cx.slug(), claim, false), say_html!(lang, activity::this_card_expired), None, claim.expires_at))
             }
             @for event in &list.items {
-                @let what = describe_card(lang, cx.slug(), event, &this);
+                @let what = describe_card(lang, cx.slug(), event, None);
                 (activity_item(lang, event.id, &activity::by(cx.slug(), event), what.unwrap_or_default(), None, event.created_at))
             }
         }))
         @if list.next_cursor.is_some() {
-            p { a href={ (cx.path("activity")) "?subject_id=" (card.id) } { (lang.pick("Full history", "Histórico completo")) } }
+            p { a href={ (cx.path("activity")) "?subject_id=" (card.id) } { (say!(lang, board::full_history)) } }
         }
     })
 }
@@ -668,40 +657,20 @@ fn new_comment(app: &App, cx: &Cx, path: &str, back: Option<Back<'_>>) -> Html {
 
 // ---- Events and search ----
 
-/// The card of an event, inside a sentence: a link, or only "the card" on its own page. Portuguese
-/// joins the article to a preposition, so there it comes with one.
-struct Named {
-    /// After any English word.
-    the: Html,
-    o: Html,
-    em: Html,
-    de: Html,
-    a: Html,
+/// A text about the card of an event: with a link to it, or the one that says "the card", on its own page. They are two
+/// texts, since what a language does to its words around a name and around "the card" differs.
+macro_rules! of_card {
+    ($lang:expr, $card:expr, $named:ident, $this:ident $(, $key:ident = $value:expr)*) => {
+        match $card {
+            Some(card) => say_html!($lang, activity::$named, card = card $(, $key = $value)*),
+            None => say_html!($lang, activity::$this $(, $key = $value)*),
+        }
+    };
 }
 
-impl Named {
-    fn link(ws: &str, event: &Event) -> Self {
-        let text = |key: &str| event.payload[key].as_str().unwrap_or("?");
-        let link =
-            html! { a href=(card_path(ws, text("key"))) { (text("key")) " " (text("title")) } };
-        Self {
-            em: html! { "em " (link) },
-            de: html! { "de " (link) },
-            a: html! { "a " (link) },
-            the: link.clone(),
-            o: link,
-        }
-    }
-
-    fn this() -> Self {
-        Self {
-            the: html! { "the card" },
-            o: html! { "o card" },
-            em: html! { "no card" },
-            de: html! { "do card" },
-            a: html! { "ao card" },
-        }
-    }
+fn link_to(ws: &str, event: &Event) -> Html {
+    let text = |key: &str| event.payload[key].as_str().unwrap_or("?");
+    html! { a href=(card_path(ws, text("key"))) { (text("key")) " " (text("title")) } }
 }
 
 /// This module's events in the activity feed, continuing "<name> …". None if not its own.
@@ -709,134 +678,139 @@ pub fn describe(lang: Language, ws: &str, event: &Event) -> Option<Html> {
     let em = |key: &str| html! { em { (event.payload[key].as_str().unwrap_or("?")) } };
     let (name, from, board) = (em("name"), em("from"), em("board"));
     Some(match (event.subject.kind.as_str(), event.verb.as_str()) {
-        ("card", _) => return describe_card(lang, ws, event, &Named::link(ws, event)),
-        ("board", "created") => lang.pick(
-            html! { "created the board " (name) },
-            html! { "criou o board " (name) },
+        ("card", _) => return describe_card(lang, ws, event, Some(&link_to(ws, event))),
+        ("board", "created") => say_html!(lang, activity::created_board, name = name),
+        ("board", "renamed") => say_html!(
+            lang,
+            activity::renamed_board_from_to,
+            from = from,
+            name = name
         ),
-        ("board", "renamed") => lang.pick(
-            html! { "renamed the board from " (from) " to " (name) },
-            html! { "renomeou o board de " (from) " para " (name) },
+        ("board", "archived") => say_html!(lang, activity::archived_board, name = name),
+        ("board", "restored") => {
+            say_html!(lang, activity::restored_board_from_archive, name = name)
+        }
+        ("column", "created") => say_html!(
+            lang,
+            activity::created_column_on_board,
+            name = name,
+            board = board
         ),
-        ("board", "archived") => lang.pick(
-            html! { "archived the board " (name) },
-            html! { "arquivou o board " (name) },
+        ("column", "renamed") => say_html!(
+            lang,
+            activity::renamed_column_from_to_on,
+            from = from,
+            name = name,
+            board = board
         ),
-        ("board", "restored") => lang.pick(
-            html! { "restored the board " (name) " from the archive" },
-            html! { "tirou o board " (name) " do arquivo" },
+        ("column", "reordered") => say_html!(
+            lang,
+            activity::reordered_column_on_board,
+            name = name,
+            board = board
         ),
-        ("column", "created") => lang.pick(
-            html! { "created the column " (name) " on the board " (board) },
-            html! { "criou a coluna " (name) " do board " (board) },
+        ("column", "deleted") => say_html!(
+            lang,
+            activity::deleted_column_from_board,
+            name = name,
+            board = board
         ),
-        ("column", "renamed") => lang.pick(
-            html! { "renamed the column from " (from) " to " (name) " on the board " (board) },
-            html! { "renomeou a coluna de " (from) " para " (name) " do board " (board) },
-        ),
-        ("column", "reordered") => lang.pick(
-            html! { "reordered the column " (name) " on the board " (board) },
-            html! { "mudou a ordem da coluna " (name) " do board " (board) },
-        ),
-        ("column", "deleted") => lang.pick(
-            html! { "deleted the column " (name) " from the board " (board) },
-            html! { "excluiu a coluna " (name) " do board " (board) },
-        ),
-        ("workspace", "card_prefix_changed") => lang.pick(
-            html! { "changed the prefix of the cards from " (from) " to " (em("prefix")) },
-            html! { "mudou o prefixo dos cards de " (from) " para " (em("prefix")) },
+        ("workspace", "card_prefix_changed") => say_html!(
+            lang,
+            activity::changed_prefix_cards_from_to,
+            from = from,
+            prefix = em("prefix")
         ),
         _ => return None,
     })
 }
 
-fn expired(lang: Language, card: &Named) -> Html {
-    lang.pick(
-        html! { "went silent and lost " (card.the) ": the claim expired" },
-        html! { "ficou sem sinal e perdeu " (card.o) ": o claim expirou" },
-    )
-}
-
-/// A card's event, continuing "<name> …".
-fn describe_card(lang: Language, ws: &str, event: &Event, card: &Named) -> Option<Html> {
+/// A card's event, continuing "<name> …". Without its link on its own page.
+fn describe_card(lang: Language, ws: &str, event: &Event, card: Option<&Html>) -> Option<Html> {
     let payload = &event.payload;
     let text = |key: &str| payload[key].as_str().unwrap_or("?");
     let em = |key: &str| html! { em { (text(key)) } };
     let (from, to, column) = (em("from"), em("to"), em("column"));
     let agent = activity::named(ws, text("agent"), payload["agent_id"].as_str());
     Some(match event.verb.as_str() {
-        "created" => lang.pick(
-            html! { "created " (card.the) " in " (column) },
-            html! { "criou " (card.o) " em " (column) },
+        "created" => of_card!(lang, card, card_created, this_card_created, column = column),
+        "updated" => of_card!(
+            lang,
+            card,
+            card_updated,
+            this_card_updated,
+            changes = changes(lang, payload)
         ),
-        "updated" => lang.pick(
-            html! { "changed " (changes(lang, payload)) " of " (card.the) },
-            html! { "mudou " (changes(lang, payload)) " " (card.de) },
+        "moved" => of_card!(
+            lang,
+            card,
+            card_moved,
+            this_card_moved,
+            from = from,
+            to = to
         ),
-        "moved" => lang.pick(
-            html! { "moved " (card.the) " from " (from) " to " (to) },
-            html! { "moveu " (card.o) " de " (from) " para " (to) },
+        "reordered" => of_card!(
+            lang,
+            card,
+            card_reordered,
+            this_card_reordered,
+            column = column
         ),
-        "reordered" => lang.pick(
-            html! { "reordered " (card.the) " in " (column) },
-            html! { "mudou a ordem " (card.de) " em " (column) },
+        "archived" => of_card!(lang, card, card_archived, this_card_archived),
+        "restored" => of_card!(lang, card, card_restored, this_card_restored),
+        "claimed" if payload["to"].is_string() => of_card!(
+            lang,
+            card,
+            card_claimed_and_moved,
+            this_card_claimed_and_moved,
+            from = from,
+            to = to
         ),
-        "archived" => lang.pick(
-            html! { "archived " (card.the) },
-            html! { "arquivou " (card.o) },
+        "claimed" => of_card!(lang, card, card_claimed, this_card_claimed),
+        "released" if event.actor.id.as_deref() != payload["agent_id"].as_str() => of_card!(
+            lang,
+            card,
+            card_released_from,
+            this_card_released_from,
+            agent = agent
         ),
-        "restored" => lang.pick(
-            html! { "restored " (card.the) " from the archive" },
-            html! { "tirou " (card.o) " do arquivo" },
-        ),
-        "claimed" if payload["to"].is_string() => lang.pick(
-            html! { "claimed " (card.the) " and moved it from " (from) " to " (to) },
-            html! { "começou a trabalhar " (card.em) ", movido de " (from) " para " (to) },
-        ),
-        "claimed" => lang.pick(
-            html! { "claimed " (card.the) },
-            html! { "começou a trabalhar " (card.em) },
-        ),
-        "released" if event.actor.id.as_deref() != payload["agent_id"].as_str() => lang.pick(
-            html! { "released " (card.the) ", which was claimed by " (agent) },
-            html! { "liberou " (card.o) ", que estava com " (agent) },
-        ),
-        "released" => lang.pick(
-            html! { "released " (card.the) },
-            html! { "liberou " (card.o) },
-        ),
-        "completed" => lang.pick(
-            html! { "completed " (card.the) " and moved it from " (from) " to " (to) },
-            html! { "concluiu " (card.o) ", movido de " (from) " para " (to) },
+        "released" => of_card!(lang, card, card_released, this_card_released),
+        "completed" => of_card!(
+            lang,
+            card,
+            card_completed,
+            this_card_completed,
+            from = from,
+            to = to
         ),
         "claim_expired" => {
             let at = text("expired_at").parse::<jiff::Timestamp>().ok();
             let at = at.map(|at| Timestamp(at.as_millisecond()));
             // The event may have been written long after, by the next change to the board.
             let late = at.filter(|at| event.created_at.0 - at.0 > 60_000);
-            html! { (expired(lang, card)) @if let Some(at) = late { " " (relative_time(lang, at)) } }
+            html! { (of_card!(lang, card, card_expired, this_card_expired)) @if let Some(at) = late { " " (relative_time(lang, at)) } }
         }
-        "commented" => lang.pick(
-            html! { "commented on " (card.the) },
-            html! { "comentou " (card.em) },
-        ),
-        "comment_edited" => lang.pick(
-            html! { "edited a comment on " (card.the) },
-            html! { "editou um comentário " (card.em) },
-        ),
+        "commented" => of_card!(lang, card, card_commented, this_card_commented),
+        "comment_edited" => of_card!(lang, card, card_comment_edited, this_card_comment_edited),
         "blocked" | "unblocked" => {
             let part = |key: &str| payload["blocker"][key].as_str().unwrap_or("?");
             let blocker =
                 html! { a href=(card_path(ws, part("key"))) { (part("key")) " " (part("title")) } };
             if event.verb == "blocked" {
-                lang.pick(
-                    html! { "marked " (card.the) " as blocked by " (blocker) },
-                    html! { "marcou " (card.o) " como bloqueado por " (blocker) },
+                of_card!(
+                    lang,
+                    card,
+                    card_blocked,
+                    this_card_blocked,
+                    blocker = blocker
                 )
             } else {
-                lang.pick(
-                    html! { "marked " (card.the) " as no longer blocked by " (blocker) },
-                    html! { "removeu o bloqueio " (card.de) " por " (blocker) },
+                of_card!(
+                    lang,
+                    card,
+                    card_unblocked,
+                    this_card_unblocked,
+                    blocker = blocker
                 )
             }
         }
@@ -844,14 +818,20 @@ fn describe_card(lang: Language, ws: &str, event: &Event, card: &Named) -> Optio
             let part = |key: &str| payload["page"][key].as_str().unwrap_or("?");
             let page = html! { a href=(wiki::page_url(ws, part("id"))) { (part("title")) } };
             if event.verb == "page_linked" {
-                lang.pick(
-                    html! { "linked the page " (page) " to " (card.the) },
-                    html! { "vinculou a página " (page) " " (card.a) },
+                of_card!(
+                    lang,
+                    card,
+                    card_page_linked,
+                    this_card_page_linked,
+                    page = page
                 )
             } else {
-                lang.pick(
-                    html! { "unlinked the page " (page) " from " (card.the) },
-                    html! { "desvinculou a página " (page) " " (card.de) },
+                of_card!(
+                    lang,
+                    card,
+                    card_page_unlinked,
+                    this_card_page_unlinked,
+                    page = page
                 )
             }
         }
@@ -863,18 +843,27 @@ fn describe_card(lang: Language, ws: &str, event: &Event, card: &Named) -> Optio
                     html! { a href=(card_path(ws, part("key"))) { (part("key")) " " (part("title")) } }
                 }
             };
-            lang.pick(
-                html! { "mentioned " (card.the) " in " (place) },
-                html! { "mencionou " (card.o) " em " (place) },
+            of_card!(
+                lang,
+                card,
+                card_mentioned,
+                this_card_mentioned,
+                place = place
             )
         }
-        "file_attached" => lang.pick(
-            html! { "attached " (em("file")) " to " (card.the) },
-            html! { "anexou " (em("file")) " " (card.a) },
+        "file_attached" => of_card!(
+            lang,
+            card,
+            card_file_attached,
+            this_card_file_attached,
+            file = em("file")
         ),
-        "file_removed" => lang.pick(
-            html! { "removed the file " (em("file")) " from " (card.the) },
-            html! { "removeu o arquivo " (em("file")) " " (card.de) },
+        "file_removed" => of_card!(
+            lang,
+            card,
+            card_file_removed,
+            this_card_file_removed,
+            file = em("file")
         ),
         _ => return None,
     })
@@ -885,50 +874,46 @@ fn changes(lang: Language, payload: &serde_json::Value) -> Html {
     let changes = &payload["changes"];
     let assignee = |key: &str| {
         let name = changes["assignee"][key].as_str();
-        name.unwrap_or(lang.pick("no one", "ninguém"))
+        name.unwrap_or(say!(lang, board::changed_no_one))
     };
     let priority = |key: &str| {
         serde_json::from_value(changes["priority"][key].clone())
             .ok()
             .and_then(|value| priority_words(lang, value))
-            .unwrap_or(lang.pick("none", "nenhuma"))
+            .unwrap_or(say!(lang, board::changed_no_priority))
     };
     let mut parts = Vec::new();
     for (field, name) in [
-        ("title", lang.pick("the title", "o título")),
-        ("description", lang.pick("the description", "a descrição")),
-        ("labels", lang.pick("the labels", "as etiquetas")),
+        ("title", say!(lang, board::changed_title)),
+        ("description", say!(lang, board::changed_description)),
+        ("labels", say!(lang, board::changed_labels)),
     ] {
         if !changes[field].is_null() {
             parts.push(name.to_owned());
         }
     }
     if !changes["priority"].is_null() {
-        let name = lang.pick("the priority", "a prioridade");
-        parts.push(format!(
-            "{name} ({} → {})",
-            priority("from"),
-            priority("to")
+        parts.push(say!(
+            lang,
+            activity::change_from_to,
+            what = say!(lang, board::changed_priority),
+            from = priority("from"),
+            to = priority("to")
         ));
     }
     if !changes["assignee"].is_null() {
-        let name = lang.pick("the assignee", "o responsável");
-        parts.push(format!(
-            "{name} ({} → {})",
-            assignee("from"),
-            assignee("to")
+        parts.push(say!(
+            lang,
+            activity::change_from_to,
+            what = say!(lang, board::changed_assignee),
+            from = assignee("from"),
+            to = assignee("to")
         ));
     }
-    let last = parts.len().saturating_sub(1);
-    html! {
-        @for (n, part) in parts.iter().enumerate() {
-            @if n > 0 { @if n == last { (lang.pick(" and ", " e ")) } @else { ", " } }
-            (part)
-        }
-    }
+    html! { (listed(lang, &parts)) }
 }
 
 /// What this module's search results are called, and where they open. None if not its own.
 pub fn link(lang: Language, ws: &str, kind: &str, id: &str) -> Option<(&'static str, String)> {
-    (kind == "card").then(|| (lang.pick("card", "card"), card_path(ws, id)))
+    (kind == "card").then(|| (say!(lang, board::found_card), card_path(ws, id)))
 }

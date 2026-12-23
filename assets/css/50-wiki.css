@@ -1,13 +1,14 @@
 .tree { max-width: 260px; }
-.tree ul ul { margin-left: 9px; padding-left: 9px; border-left: 1px solid var(--line); }
+.tree ul ul { margin-inline-start: 9px; padding-inline-start: 9px; border-inline-start: 1px solid var(--line); }
 .tree a { display: block; padding: 3px 6px; border-radius: 4px; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
 .tree a:hover { background: var(--hover); }
 .tree a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.tree li > a { margin-left: 14px; }
+.tree li > a { margin-inline-start: 14px; }
 .tree summary { display: flex; align-items: center; cursor: pointer; }
 .tree summary::-webkit-details-marker { display: none; }
-.tree summary::before { content: ""; flex: none; width: 5px; height: 5px; margin: 0 5px 0 4px; border: solid var(--muted); border-width: 0 1px 1px 0; rotate: -45deg; }
-.tree [open] > summary::before { rotate: 45deg; }
+.tree summary::before { content: ""; flex: none; width: 5px; height: 5px; margin-inline: 4px 5px; border: solid var(--muted); border-width: 0 1px 1px 0; rotate: -45deg; }
+[dir="rtl"] .tree summary::before { rotate: 135deg; }
+.tree [open] > summary::before, [dir="rtl"] .tree [open] > summary::before { rotate: 45deg; }
 .tree summary a { flex: 1; }
 
 .markdown { max-width: 72ch; overflow-wrap: anywhere; }
@@ -18,8 +19,9 @@
 /* What has blocks of its own: paragraphs in it stay apart, and a short list stays close to its item. */
 .markdown :is(li, blockquote) > :is(p, pre, table, ul, ol, blockquote) + :is(p, pre, table, ul, ol, blockquote) { margin-top: 9px; }
 .markdown :is(li:has(> p, > pre) + li, li + li:has(> p)) { margin-top: 9px; }
-/* Arabic and Hebrew start on the right, whatever the language of the page. */
-.markdown :is(p, h1, h2, h3, h4, h5, h6, th, td), .card-title, .card-heading, .wiki h1, .result > p, .quote, .diff td:last-child, textarea { unicode-bidi: plaintext; text-align: start; }
+/* Arabic and Hebrew start on the right, whatever the language of the page, and so does a title above its own text.
+   In a list, a tree or on the board, titles keep to the page's side: 10-base.css. */
+.markdown :is(p, h1, h2, h3, h4, h5, h6, th, td), .card-heading, .wiki h1, .result > p, .diff td:last-child, textarea { unicode-bidi: plaintext; text-align: start; }
 /* One name in a sentence does not turn the rest of it around. */
 :where(a, strong, em, .key) { unicode-bidi: isolate; }
 .markdown > :first-child { margin-top: 0; }
@@ -36,7 +38,7 @@
 .markdown pre code { padding: 0; background: none; }
 .markdown table { display: block; overflow-x: auto; border-collapse: collapse; }
 /* Words stay whole: a wide table scrolls. */
-.markdown :is(th, td) { padding: 4px 8px; overflow-wrap: break-word; border: 1px solid var(--line); }
+.markdown :is(th, td) { padding: 4px 8px; overflow-wrap: break-word; border: 1px solid var(--line); text-align: start; }
 .markdown [align="center"] { text-align: center; }
 .markdown [align="right"] { text-align: right; }
 .markdown hr { border: 0; border-top: 1px solid var(--line); }
@@ -44,7 +46,7 @@
 .diff { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .diff table { width: 100%; border-collapse: collapse; font: 12px/1.5 var(--mono); }
 .diff td { padding: 0 6px; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
-.diff .line { width: 1%; min-width: 26px; color: var(--muted); text-align: right; user-select: none; white-space: nowrap; }
+.diff .line { width: 1%; min-width: 26px; color: var(--muted); text-align: end; user-select: none; white-space: nowrap; }
 .diff .sign { width: 1%; }
 .diff .del { background: var(--accent-soft); }
 .diff .ins { background: var(--ok-soft); }
@@ -83,7 +85,7 @@
 
 .crumbs ol { display: flex; flex-wrap: wrap; gap: 2px 6px; margin-bottom: 6px; font-size: 12px; }
 .crumbs li { overflow-wrap: anywhere; }
-.crumbs li + li::before { content: "/"; margin-right: 6px; color: var(--muted); }
+.crumbs li + li::before { content: "/"; margin-inline-end: 6px; color: var(--muted); }
 .crumbs a { color: var(--muted); text-decoration: none; }
 .crumbs a:hover { text-decoration: underline; }
 .page-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; max-width: 760px; margin-bottom: 14px; color: var(--muted); }
@@ -97,7 +99,7 @@
 .page-list, .version-list { max-width: 760px; }
 .page-list li, .version-list li { display: grid; gap: 4px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
 .page-list .row, .version-list .what { min-width: 0; overflow-wrap: anywhere; }
-.version-list .compare { display: flex; gap: 14px; margin-left: auto; }
+.version-list .compare { display: flex; gap: 14px; margin-inline-start: auto; }
 .older { margin-top: 12px; }
 
 @media (max-width: 900px) {
@@ -106,11 +108,12 @@
   .wiki:not(.home) > .wiki-side:not(:popover-open) { display: none; }
   .wiki-side:popover-open {
     position: fixed;
-    inset: 0 auto 0 0;
+    inset-block: 0;
+    inset-inline: 0 auto;
     width: min(85%, 320px);
     height: 100dvh;
     padding: 16px 12px;
-    border-right: 1px solid var(--line);
+    border-inline-end: 1px solid var(--line);
     background: var(--bg);
   }
   .wiki-side::backdrop { background: rgb(0 0 0 / .35); }
