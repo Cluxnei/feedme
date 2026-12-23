@@ -38,7 +38,7 @@ Suspending and banning, for people, agents and workspaces that misuse the instan
 
 `/admin/database`, for the instance's admins, and `feedme admin database`, for who is at the server, say what is wrong
 first and then the numbers. There is nothing to install. The page reads the server's memory. The command is another
-process: it shows the sizes as they are now, and the counts that the server saves every five minutes, and says how old
+process: it shows the sizes as they are now, and the counts that the server saves every minute, and says how old
 those are. `--json` gives a script all of it.
 
 The counts are kept in memory, and begin again when the server starts. Only the last saved report and one size a day are

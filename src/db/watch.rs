@@ -18,9 +18,10 @@ use serde::{Deserialize, Serialize};
 use crate::operation::{self, Operation};
 use crate::time::Timestamp;
 
-/// Memory bounds. Our code has some three hundred statements, and a file for each workspace is to come: what is
-/// past these is counted together.
+/// Memory bounds, of a file and of all of them. Our code has some three hundred statements, each about 1.5 KB
+/// here, and a file for each workspace is to come: what is past these is counted together.
 const MAX_STATEMENTS: usize = 600;
+const MAX_STATEMENTS_IN_ALL: usize = 4000;
 const MAX_FILES: usize = 100;
 const OTHERS: &str = "all other statements";
 const OTHER_FILES: &str = "all other files";
@@ -205,6 +206,8 @@ pub struct Watch {
     pub file: String,
     slow: Option<Duration>,
     statements: Mutex<Statements>,
+    /// Those of every file.
+    in_all: Arc<AtomicUsize>,
     writer: Mutex<Writer>,
     reading: AtomicUsize,
     most_reading: AtomicUsize,
@@ -228,11 +231,12 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Watch {
-    fn new(file: &str, slow: Option<Duration>) -> Self {
+    fn new(file: &str, slow: Option<Duration>, in_all: Arc<AtomicUsize>) -> Self {
         Self {
             file: file.to_owned(),
             slow,
             statements: Mutex::default(),
+            in_all,
             writer: Mutex::default(),
             reading: AtomicUsize::new(0),
             most_reading: AtomicUsize::new(0),
@@ -280,7 +284,8 @@ impl Watch {
     fn ran(&self, sql: &str, took: Duration, rows: u64, scanned: u64, sorts: bool) {
         let mut statements = lock(&self.statements);
         let minute = statements.minute;
-        let full = statements.by_text.len() >= MAX_STATEMENTS;
+        let full = statements.by_text.len() >= MAX_STATEMENTS
+            || self.in_all.load(Relaxed) >= MAX_STATEMENTS_IN_ALL;
         let sql = if full && !statements.by_text.contains_key(sql) {
             OTHERS
         } else {
@@ -288,6 +293,7 @@ impl Watch {
         };
         if !statements.by_text.contains_key(sql) {
             statements.by_text.insert(sql.into(), Statement::new(sql));
+            self.in_all.fetch_add(1, Relaxed);
         }
         let Some(statement) = statements.by_text.get_mut(sql) else {
             return;
@@ -407,6 +413,7 @@ pub struct Watches {
     settings: Settings,
     pub since: Timestamp,
     files: Mutex<HashMap<String, Arc<Watch>>>,
+    statements: Arc<AtomicUsize>,
 }
 
 impl Watches {
@@ -415,6 +422,7 @@ impl Watches {
             settings,
             since: Timestamp::now(),
             files: Mutex::default(),
+            statements: Arc::default(),
         }
     }
 
@@ -430,9 +438,10 @@ impl Watches {
         let mut files = lock(&self.files);
         let full = files.len() >= MAX_FILES && !files.contains_key(name);
         let name = if full { OTHER_FILES } else { name };
-        let watch = files
-            .entry(name.to_owned())
-            .or_insert_with(|| Arc::new(Watch::new(name, self.settings.slow)));
+        let watch = files.entry(name.to_owned()).or_insert_with(|| {
+            let in_all = Arc::clone(&self.statements);
+            Arc::new(Watch::new(name, self.settings.slow, in_all))
+        });
         Some(Arc::clone(watch))
     }
 
@@ -464,4 +473,55 @@ impl Watches {
 /// Times something, only if it is counted.
 pub fn timer(watch: Option<&Arc<Watch>>) -> Option<Instant> {
     watch.map(|_| Instant::now())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TOOK: Duration = Duration::from_micros(50);
+
+    #[test]
+    fn memory_is_bounded_however_many_files_and_statements_there_are() {
+        let watches = Watches::new(Settings::default());
+        for file in 0..MAX_FILES + 5 {
+            let watch = watches.file(&format!("file {file}")).unwrap();
+            for statement in 0..MAX_STATEMENTS + 5 {
+                watch.ran(&format!("SELECT {statement}"), TOOK, 1, 0, false);
+            }
+        }
+        let counted = watches.counted();
+        assert_eq!(counted.len(), MAX_FILES + 1);
+        let of = |file: &Counted| file.statements.len();
+        let most = counted.iter().map(of).max().unwrap();
+        assert_eq!(most, MAX_STATEMENTS + 1, "and the one for all others");
+        let kept: usize = counted.iter().map(of).sum();
+        assert!(kept <= MAX_STATEMENTS_IN_ALL + MAX_FILES + 1, "{kept}");
+        // Nothing is lost: what has no place of its own is counted with the others.
+        let runs = counted.iter().flat_map(|file| &file.statements);
+        let runs: u64 = runs.map(|statement| statement.time.count).sum();
+        assert_eq!(runs as usize, (MAX_FILES + 5) * (MAX_STATEMENTS + 5));
+    }
+
+    #[test]
+    fn a_slow_statement_is_told_once_a_minute_with_how_many_more() {
+        let settings = Settings {
+            slow: Some(Duration::from_millis(1)),
+            ..Settings::default()
+        };
+        let watches = Watches::new(settings);
+        let watch = watches.file("database").unwrap();
+        let slow = || watch.ran("SELECT 1", Duration::from_millis(2), 1, 0, false);
+        let told = || {
+            let told = std::mem::take(&mut *lock(&watch.to_tell));
+            told.iter().map(|slow| slow.more).collect::<Vec<_>>()
+        };
+        watch.ran("SELECT 1", TOOK, 1, 0, false);
+        assert_eq!(told(), [0; 0]);
+        (0..3).for_each(|_| slow());
+        assert_eq!(told(), [0]);
+        watches.a_minute_later();
+        slow();
+        assert_eq!(told(), [2]);
+    }
 }

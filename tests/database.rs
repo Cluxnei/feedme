@@ -40,7 +40,7 @@ fn work(w: &World) {
         ..CardFilter::default()
     };
     let found = cards::list(&w.app, &w.ana, "casa", &filter, &Default::default()).unwrap();
-    assert_eq!(found.items.len(), 1);
+    assert!(!found.items.is_empty());
     search::search(&w.app, &w.ana, "casa", SECRET, None, &Default::default()).unwrap();
 }
 

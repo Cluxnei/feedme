@@ -164,7 +164,10 @@ pub fn kept(app: &App, actor: &Actor, sizing: bool) -> Result<Report> {
                     file.facts = same.facts.clone();
                 }
             }
-            report.warnings = warnings(&report.files, &report.statements);
+            // What became slow is known of every statement, and only the first ones are kept.
+            let slower = report.warnings.into_iter();
+            let slower = slower.filter(|it| matches!(it, Warning::BecameSlow { .. }));
+            report.warnings = warnings(&report.files, slower.collect());
             report
         }
     };
@@ -178,7 +181,7 @@ pub fn kept(app: &App, actor: &Actor, sizing: bool) -> Result<Report> {
 fn last(connection: &Connection) -> Result<Option<Report>> {
     let sql = "SELECT report FROM database_status WHERE id = 1";
     let report: Option<String> = connection.query_row(sql, [], |row| row.get(0)).optional()?;
-    // One of another version is as good as none: the next is a few minutes away.
+    // One of another version is as good as none: the next is a minute away.
     Ok(report.and_then(|report| serde_json::from_str(&report).ok()))
 }
 
@@ -206,7 +209,7 @@ fn take(app: &App) -> Result<Report> {
             statements_ns: 0,
         });
     }
-    let warnings = warnings(&files, &statements);
+    let warnings = warnings(&files, slower(&statements));
     statements.sort_by_key(|statement| std::cmp::Reverse(statement.time.total_ns));
     let (statement_count, file_count) = (statements.len(), files.len());
     statements.truncate(STATEMENTS);
@@ -346,7 +349,7 @@ fn today() -> i64 {
 }
 
 /// What somebody should do something about, the most urgent first. docs/operations.md says what.
-fn warnings(files: &[File], statements: &[Statement]) -> Vec<Warning> {
+fn warnings(files: &[File], slower: Vec<Warning>) -> Vec<Warning> {
     let mut found = Vec::new();
     for File { name, facts, .. } in files {
         let days = facts.disk_free.zip(facts.a_day.filter(|more| *more > 0));
@@ -376,16 +379,7 @@ fn warnings(files: &[File], statements: &[Statement]) -> Vec<Warning> {
             found.push(Warning::WritersWait { file, worst_ns });
         }
     }
-    let mut slower: Vec<_> = statements
-        .iter()
-        .filter(|s| became_slow(&s.lately))
-        .collect();
-    slower.sort_by_key(|statement| std::cmp::Reverse(statement.lately.recent().ns));
-    found.extend(slower.into_iter().map(|statement| Warning::BecameSlow {
-        sql: statement.sql.clone(),
-        ns: statement.lately.recent().mean_ns(),
-        before_ns: statement.lately.before.mean_ns(),
-    }));
+    found.extend(slower);
     for File { name, facts, .. } in files {
         if facts.free_bytes >= FREE_LARGE && facts.free_bytes >= facts.bytes / 4 {
             let (file, bytes) = (name.clone(), facts.free_bytes);
@@ -395,6 +389,21 @@ fn warnings(files: &[File], statements: &[Statement]) -> Vec<Warning> {
     found
 }
 
+/// Those that became slow, the one that takes the most time first.
+fn slower(statements: &[Statement]) -> Vec<Warning> {
+    let mut slower: Vec<_> = statements
+        .iter()
+        .filter(|statement| became_slow(&statement.lately))
+        .collect();
+    slower.sort_by_key(|statement| std::cmp::Reverse(statement.lately.recent().ns));
+    let warning = |statement: &Statement| Warning::BecameSlow {
+        sql: statement.sql.clone(),
+        ns: statement.lately.recent().mean_ns(),
+        before_ns: statement.lately.before.mean_ns(),
+    };
+    slower.into_iter().map(warning).collect()
+}
+
 fn became_slow(lately: &Lately) -> bool {
     let (recent, before) = (lately.recent(), lately.before);
     recent.count >= SEEN_LATELY
@@ -402,7 +411,7 @@ fn became_slow(lately: &Lately) -> bool {
         && recent.mean_ns() >= SLOWER_FLOOR_NS.max(before.mean_ns() * TIMES_SLOWER)
 }
 
-/// Keeps the report for `kept`, and today's size. The server calls it every few minutes and as it stops. It acts
+/// Keeps the report for `kept`, and today's size. The server calls it every minute and as it stops. It acts
 /// for nobody, which is why it takes no actor.
 pub fn keep(app: &App) -> Result<()> {
     let report = take(app)?;

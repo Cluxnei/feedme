@@ -2,7 +2,7 @@
 -- grew, to tell when the disk will be full. Counts, sizes and the statements of our own code; nothing that people
 -- wrote. Both belong to the instance and refer to nothing.
 
--- One row, written over every few minutes. The counts in it are those since the server started.
+-- One row, written over every minute. The counts in it are those since the server started.
 CREATE TABLE database_status (
     id     INTEGER PRIMARY KEY CHECK (id = 1),
     report TEXT NOT NULL CHECK (json_valid(report))

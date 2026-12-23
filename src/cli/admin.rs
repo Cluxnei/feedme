@@ -123,7 +123,7 @@ enum Command {
     },
     /// What the database is doing: what is wrong first, then sizes, waits and the statements that take longest
     ///
-    /// The server keeps it every five minutes, with what it counted since it started. The sizes are those of now.
+    /// The server saves it every minute, with what it counted since it started. The sizes are those of now.
     Database {
         /// Size the tables and indexes now, which reads the whole file. The server does it once a day, up to 2 GB
         #[arg(long)]

@@ -2,11 +2,12 @@
 
 use crate::db::watch::Spread;
 use crate::service::database::{Report, Warning, nine_in_ten};
+use crate::time::Timestamp;
 
 const SHOWN: usize = 15;
 const WIDTH: usize = 100;
-/// The server keeps its counts every five minutes.
-const OLD: i64 = 11 * 60;
+/// The server keeps its counts every minute.
+const OLD: i64 = 3 * 60;
 
 pub fn show(report: &Report, json: bool) -> anyhow::Result<()> {
     if json {
@@ -20,7 +21,9 @@ pub fn show(report: &Report, json: bool) -> anyhow::Result<()> {
             minutes(old)
         );
         if old > OLD {
-            println!("  it keeps this every 5 min: it is stopped, or cannot write");
+            println!(
+                "  it saves this every minute: it is stopped, cannot write, or no longer counts"
+            );
         }
     } else {
         println!(
@@ -64,7 +67,11 @@ pub fn show(report: &Report, json: bool) -> anyhow::Result<()> {
         }
     }
     if !report.tables.is_empty() {
-        println!("\nlargest tables and indexes:");
+        let old = report.tables_at.map_or(String::new(), |at| {
+            let seconds = (Timestamp::now().0 - at) / 1000;
+            format!(", as of {} ago", minutes(seconds))
+        });
+        println!("\nlargest tables and indexes{old}:");
         for table in &report.tables {
             let of = table
                 .index_of
@@ -101,7 +108,7 @@ fn ms(ns: u64) -> f64 {
 fn minutes(seconds: i64) -> String {
     match seconds {
         ..120 => format!("{} s", seconds.max(0)),
-        ..7200 => format!("{} min", seconds / 60),
+        120..7200 => format!("{} min", seconds / 60),
         _ => format!("{} h", seconds / 3600),
     }
 }
@@ -109,7 +116,7 @@ fn minutes(seconds: i64) -> String {
 fn size(bytes: u64) -> String {
     match bytes {
         ..1_048_576 => format!("{} KB", bytes / 1024),
-        ..1_073_741_824 => format!("{:.1} MB", bytes as f64 / 1_048_576.0),
+        1_048_576..1_073_741_824 => format!("{:.1} MB", bytes as f64 / 1_048_576.0),
         _ => format!("{:.1} GB", bytes as f64 / 1_073_741_824.0),
     }
 }
