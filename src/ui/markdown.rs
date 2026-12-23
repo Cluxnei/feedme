@@ -9,6 +9,7 @@ use super::{Sample, layout::RICH};
 use crate::Language;
 use crate::service::attachments::SCHEME;
 use crate::service::board::mentions::keys_in;
+use crate::service::wiki::formulas::escaped;
 use crate::service::wiki::text::{OPTIONS, page_and_heading, slugify};
 use crate::texts::say;
 
@@ -218,9 +219,10 @@ fn render(
     let mut events = Vec::new();
     // The open links and images.
     let mut open: Vec<Open> = Vec::new();
+    let read = escaped(text.source, text.options);
     // Whole pieces of text, or a key could be in two.
     let mut parser =
-        TextMergeStream::new(rich::events(text.lang, text.source, text.options, text.ids));
+        TextMergeStream::new(rich::events(text.lang, &read.text, text.options, text.ids));
     while let Some(event) = parser.next() {
         if let Some(files) = &files
             && let Event::Start(tag @ (Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. })) =
@@ -1058,6 +1060,40 @@ mod tests {
         assert!(html(r"$\frac{a}$").contains("class=\"broken\""));
         assert!(
             html(r"$$\begin{aligned} a &= b \\ c &= d \end{aligned}$$").contains("class=\"end")
+        );
+        let cases = html(r"$$\begin{cases} 1 & x>0 \\ 0 & x \le 0 \end{cases}$$");
+        assert_eq!(cases.matches("apart").count(), 2, "{cases}");
+    }
+
+    /// The table of what is money is in `service::wiki::formulas`.
+    #[test]
+    fn a_price_shows_as_it_was_written_with_its_marks() {
+        let shown = html("Costs **$5** (**R$ 25**), see [it](https://e.example)");
+        for part in [
+            "<strong>$5</strong>",
+            "<strong>R$ 25</strong>",
+            "href=\"https://e.example",
+        ] {
+            assert!(shown.contains(part), "{part} in {shown}");
+        }
+        assert_eq!(html("De $5 a US$ 10").matches("De $5 a US$ 10").count(), 1);
+        // A page's name is taken as it is.
+        let shown = markdown_with_pages(English, "[[$5 (R$ 25)]] and $5 (R$ 25)", |_| None);
+        assert!(!shown.into_string().contains('\\'));
+    }
+
+    #[test]
+    fn a_price_in_a_heading_is_in_the_outline_as_it_was_written() {
+        let source = "# De $5 a US$ 10\n\nx $1 (R$ 5)\n\n## Then **$5** (**R$ 25**)\n\ny";
+        let outline = crate::service::wiki::text::outline(source);
+        let headings: Vec<_> = outline.iter().map(|one| one.heading.as_str()).collect();
+        assert_eq!(headings, ["De $5 a US$ 10", "Then $5 (R$ 25)"]);
+        let (_, section) = crate::service::wiki::text::section(source, "then-5-r-25").unwrap();
+        assert_eq!(section.trim(), "y");
+        assert!(
+            html(source).contains("id=\"then-5-r-25\""),
+            "{}",
+            html(source)
         );
     }
 

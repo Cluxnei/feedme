@@ -17,10 +17,15 @@ const dark = () => (document.documentElement.dataset.theme ?? (night.matches ? '
 
 let painter, ready, asked = 0, line = Promise.resolve();
 const waiting = new Map(); // question -> what to do with its answer
-const pictures = new WeakMap(); // window of a frame -> what it shows
 addEventListener('message', ({ source, data }) => {
+  if (!source) return; // Its frame is gone.
   if (source === painter?.contentWindow) waiting.get(data?.id)?.(data);
-  else if (pictures.has(source)) source.postMessage(pictures.get(source), '*');
+  else {
+    // A frame has another window each time that it enters the page.
+    const made = [...document.querySelectorAll('iframe')].find((one) => one.shows && one.contentWindow === source);
+    if (data === 'ready') source.postMessage(made?.shows, '*');
+    else made?.shown?.(data);
+  }
 });
 
 const answer = (id, ms) => new Promise((done) => {
@@ -56,32 +61,40 @@ async function paint(text) {
 // ---- On the page ----
 
 const known = new Map(); // theme and text -> the drawing, for when a live update brings the same again
-const seen = new Set(); // whose text was closed once: after that it is as it was left
 
-const picture = ({ svg }) => {
-  const made = frame('picture.html');
-  const show = { svg, background: dark() ? 'dark' : 'light' };
-  // Its window only exists once it is in the page.
-  queueMicrotask(() => pictures.set(made.contentWindow, show));
-  return made;
-};
+// Whether the reader has the text open. Without a drawing it always is, and that says nothing.
+const left = (figure) => (figure.querySelector('.drawing') ? figure.querySelector('details').open : figure.left);
+
+const picture = ({ svg }) => Object.assign(frame('picture.html'), { shows: { svg, background: dark() ? 'dark' : 'light' } });
+
+// Puts something else over the text.
+function put(figure, open, add) {
+  const focused = figure.querySelector('.larger') === document.activeElement;
+  figure.querySelectorAll('.drawing, .larger, .failed').forEach((old) => old.remove());
+  add();
+  figure.querySelector('details').open = open;
+  if (focused) focus(figure);
+}
+
+const focus = (figure) => figure.querySelector('.larger, summary').focus({ preventScroll: true });
 
 function show(figure, drawing) {
-  figure.querySelectorAll('.drawing, .larger, .failed').forEach((old) => old.remove());
+  figure.querySelector('.coming')?.remove();
   const details = figure.querySelector('details');
   const { failed, larger, name } = figure.dataset;
   if (drawing.error !== undefined) {
     const why = document.createElement('p');
     why.className = 'failed';
     why.textContent = drawing.error ? `${failed}: ${drawing.error}` : failed;
-    figure.prepend(why);
-    details.open = true;
+    figure.left = left(figure);
+    put(figure, true, () => figure.prepend(why));
     return;
   }
   const box = document.createElement('div');
-  box.className = 'drawing';
+  box.className = 'coming';
   box.role = 'img';
   box.ariaLabel = name;
+  box.of = source(figure);
   const shown = picture(drawing);
   const { width, height } = drawing;
   // As wide as there is room for, but never so small that it cannot be read: then it scrolls.
@@ -95,12 +108,24 @@ function show(figure, drawing) {
   button.textContent = larger;
   const open = async () => (await import(at('view.js'))).default(button, {
     name, width, height, frame: () => picture(drawing),
-    again: () => document.getElementById(details.id)?.closest('.diagram').querySelector('.larger'),
+    again: () => {
+      let now = figure;
+      while (now.next) now = now.next; // An edit puts another in its place.
+      focus(now);
+    },
   });
   button.onclick = box.onclick = open;
-  figure.prepend(box, button);
-  if (!seen.has(details.id)) details.open = false;
-  seen.add(details.id);
+  // Until then what was there stays: the text, or the drawing before an edit.
+  shown.shown = ({ x, y }) => {
+    shown.shown = null;
+    const { scrollLeft, scrollTop } = figure.querySelector('.drawing') ?? {};
+    const now = left(figure) ?? false;
+    // It stays where it is: moved, its frame would load again.
+    put(figure, now, () => { box.className = 'drawing'; box.after(button); });
+    // A large one opens where it begins, and not on the empty corner that a tree has.
+    box.scrollTo({ left: scrollLeft ?? x * shown.clientWidth - box.clientWidth / 2, top: scrollTop ?? y * shown.clientHeight - box.clientHeight / 2, behavior: 'instant' });
+  };
+  figure.prepend(box);
 }
 
 export default function draw() {
@@ -114,29 +139,57 @@ export default function draw() {
         if (!figure.isConnected) return;
         const drawing = known.get(key) ?? await paint(text);
         known.set(key, drawing);
-        show(figure, drawing);
+        if (figure.isConnected) show(figure, drawing);
       }).catch(() => {});
     }
   }
 }
+
+const source = (figure) => figure.querySelector('pre').textContent;
+const place = (figure) => figure.parentNode.closest('[id]')?.id;
+
+// Which figure is now in the place of each old one: that with the same text or, in the same comment, the one
+// that was edited, if as many are left on both sides.
+function pairs(old, fresh) {
+  const found = [];
+  for (const figure of fresh) {
+    const at = old.findIndex((before) => source(before) === source(figure));
+    if (at >= 0) found.push([...old.splice(at, 1), figure]);
+  }
+  const rest = fresh.filter((figure) => !found.flat().includes(figure));
+  for (const id of new Set(rest.map(place))) {
+    const [was, now] = [old, rest].map((all) => all.filter((figure) => place(figure) === id));
+    if (was.length === now.length) was.forEach((before, i) => found.push([before, now[i]]));
+  }
+  return found;
+}
+
 // Puts new content in a region, with the drawings that it had: a frame that leaves the page loads again.
 export function replace(region, content) {
-  const old = [...region.childNodes];
-  const drawn = [...region.querySelectorAll('.diagram[data-drawn]')].filter((figure) => figure.querySelector('.drawing'));
+  const nodes = [...region.childNodes];
+  const old = [...region.querySelectorAll('.diagram[data-drawn]')];
+  const fresh = [...content.querySelectorAll('.diagram')];
   region.append(content);
-  for (const figure of region.moveBefore ? region.querySelectorAll('.diagram:not([data-drawn])') : []) {
-    const text = figure.querySelector('pre').textContent;
-    const at = drawn.findIndex((before) => before.querySelector('pre').textContent === text);
-    if (at < 0) continue;
-    const [before] = drawn.splice(at, 1);
+  for (const [before, figure] of pairs(old, fresh)) {
+    before.next = figure;
+    figure.left = left(before);
+    const failed = before.querySelector('.failed');
+    if (failed && source(before) === source(figure)) {
+      figure.prepend(failed);
+      figure.querySelector('details').open = before.querySelector('details').open;
+      figure.dataset.drawn = '';
+    }
     const box = before.querySelector('.drawing');
-    const { scrollLeft: left, scrollTop: top } = box;
+    if (!box || !region.moveBefore) continue;
+    const { scrollLeft, scrollTop } = box;
     const first = figure.firstChild;
     for (const part of [box, before.querySelector('.larger')]) figure.moveBefore(part, first);
-    box.scrollTo({ left, top, behavior: 'instant' });
-    figure.dataset.drawn = '';
+    box.scrollTo({ left: scrollLeft, top: scrollTop, behavior: 'instant' });
+    figure.querySelector('details').open = figure.left;
+    // Of an older text, it is only there until the new one is.
+    if (box.of === source(figure)) figure.dataset.drawn = '';
   }
-  for (const node of old) node.remove();
+  for (const node of nodes) node.remove();
   draw();
   return true;
 }

@@ -27,7 +27,7 @@ const MAX_DIAGRAM: usize = 20_000;
 
 type Events<'a> = Vec<(Event<'a>, Range<usize>)>;
 
-/// The text's events, ready for `push_html` but for its links. `ids` comes before each address in
+/// The events of a text that went through `formulas::escaped`, ready for `push_html` but for its links. `ids` comes before each address in
 /// the text, for the pages that show more than one text.
 pub fn events<'a>(
     lang: Language,
@@ -41,7 +41,6 @@ pub fn events<'a>(
     let anchors = anchors(source, &parsed);
     let mut rich = Rich {
         lang,
-        source,
         ids,
         numbered: numbered(&anchors),
         taken: anchors.values().cloned().collect(),
@@ -152,7 +151,6 @@ fn numbered(anchors: &HashMap<usize, String>) -> HashSet<String> {
 
 struct Rich<'a> {
     lang: Language,
-    source: &'a str,
     ids: &'a str,
     anchors: HashMap<usize, String>,
     numbered: HashSet<String>,
@@ -198,18 +196,6 @@ impl<'a> Rich<'a> {
                         CodeBlockKind::Indented => "",
                     };
                     self.code(info, &code);
-                }
-                Event::InlineMath(latex) => {
-                    // `$5-$10` and `$HOME/bin:$PATH` are no formulas.
-                    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
-                    let (before, after) = (&self.source[..range.start], &self.source[range.end..]);
-                    self.out.push(
-                        if word(before.chars().next_back()) || word(after.chars().next()) {
-                            written(&format!("${latex}$"))
-                        } else {
-                            Event::InlineMath(latex)
-                        },
-                    );
                 }
                 Event::Start(Tag::BlockQuote(Some(kind))) => {
                     let (class, title) = alert(self.lang, kind);

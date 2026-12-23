@@ -3,6 +3,7 @@
 //! A page's title and body are its content, and every change to them is a version (`versions`).
 //! Where it is (`tree`), its slug and its labels are not: they have events, but no version.
 
+pub mod formulas;
 pub mod text;
 mod tree;
 mod versions;

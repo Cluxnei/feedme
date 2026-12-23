@@ -169,7 +169,7 @@ export default async function open(link, diagram) {
     picture = null;
     // The browser gives the focus back, unless a live update replaced the link meanwhile.
     // The same image may be in the list of files too: look where it was opened from.
-    if (diagram && !link.isConnected) diagram.again()?.focus();
+    if (diagram && !link.isConnected) diagram.again();
     else if (!link.isConnected) {
       (document.getElementById(line) ?? document).querySelector(`a[data-image][href="${CSS.escape(href)}"]`)?.focus();
     }
