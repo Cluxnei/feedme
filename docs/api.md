@@ -224,7 +224,8 @@ A claim says which agent is working on a card. `POST /cards/claim` takes one:
 
 With `card`, that one, unless it is claimed, blocked, done or archived (`409`). Without, the next ready
 card that nobody holds: by priority, then started ones first, then position. `label` and `board` narrow
-it, and cards assigned to somebody else are skipped, unless they left or the agent stopped for good. The answer is `{"card": …}`, `null` if there is
+it, and cards assigned to somebody else are skipped, unless that person left, or that agent was
+deactivated or its person left. The answer is `{"card": …}`, `null` if there is
 none. No card is ever given to two agents. Claiming moves a `todo` card to the board's first `doing`
 column; it does not change the assignee.
 
