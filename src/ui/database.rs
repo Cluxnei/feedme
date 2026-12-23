@@ -97,7 +97,7 @@ pub fn database(lang: Language, report: &Report) -> Html {
         }
         section.card-section {
             h2 { (say!(lang, database::the_file)) }
-            (files(lang, &report.files))
+            (files(lang, &report.files, report.counting))
         }
         @if report.counting {
             section.card-section {
@@ -128,7 +128,7 @@ pub fn database(lang: Language, report: &Report) -> Html {
 }
 
 /// A row for each thing that is known, and a column for each file.
-fn files(lang: Language, files: &[File]) -> Html {
+fn files(lang: Language, files: &[File], counting: bool) -> Html {
     type Cell = fn(Language, &File) -> Option<Html>;
     fn text(words: String) -> Option<Html> {
         Some(html! { (words) })
@@ -155,6 +155,7 @@ fn files(lang: Language, files: &[File]) -> Html {
         (say!(lang, database::log_started_over), |lang, f| {
             text(count(lang, f.facts.log_restarts?.into()))
         }),
+        // From here on, counted.
         (say!(lang, database::changes_written), |lang, f| {
             text(count(lang, f.writer.held.count))
         }),
@@ -169,6 +170,7 @@ fn files(lang: Language, files: &[File]) -> Html {
             text(format!("{} / {}", count(lang, now), count(lang, most)))
         }),
     ];
+    let known = if counting { rows.len() } else { 7 };
     html! {
         // One fits a narrow screen. More scroll.
         div.usage.one-file[files.len() == 1] tabindex="0" role="region" aria-label=(say!(lang, database::the_file)) {
@@ -177,7 +179,7 @@ fn files(lang: Language, files: &[File]) -> Html {
                     thead { tr { th {} @for file in files { th.number scope="col" { (ours(&file.name)) } } } }
                 }
                 tbody {
-                    @for (title, cell) in rows {
+                    @for (title, cell) in rows.into_iter().take(known) {
                         @let cells: Vec<_> = files.iter().map(|file| cell(lang, file)).collect();
                         @if cells.iter().any(Option::is_some) {
                             tr {

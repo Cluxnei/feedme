@@ -142,6 +142,12 @@ async fn the_page_promises_sizes_only_if_somebody_takes_them() {
         ] {
             assert_eq!(page.contains(each), each == words, "{on}: {each}");
         }
+        assert!(page.contains("Times the log started over"));
+        assert_eq!(
+            page.contains("Changes written"),
+            on,
+            "a count of 0 is not known"
+        );
     }
 }
 
