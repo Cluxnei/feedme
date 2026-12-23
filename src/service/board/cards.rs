@@ -452,7 +452,7 @@ pub fn list(
 }
 
 /// Which cards `:agent` can be handed: ready, not claimed, and not assigned to somebody else who is
-/// still around.
+/// still around. An agent whose person left is not, as `access::role_in` has it.
 fn available() -> String {
     format!(
         "c.workspace_id = :workspace AND {READY}
@@ -461,7 +461,9 @@ fn available() -> String {
                 SELECT 1 FROM memberships
                 WHERE workspace_id = c.workspace_id AND user_id = c.assignee_id
                 UNION ALL
-                SELECT 1 FROM agents WHERE id = c.assignee_id AND deactivated_at IS NULL))"
+                SELECT 1 FROM agents a JOIN memberships m
+                  ON m.workspace_id = a.workspace_id AND m.user_id = a.created_by
+                WHERE a.id = c.assignee_id AND a.deactivated_at IS NULL))"
     )
 }
 
