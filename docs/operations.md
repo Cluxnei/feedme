@@ -225,7 +225,9 @@ the ones since the conversion once more, because 1.x numbers them again. Going b
 written since, is putting `feedme.v1.db` back under its name, with `platform.db` and `workspaces/` moved away.
 
 **With `feedme-ctl`** ([below](#deploying-to-a-server)), install the `bin/` of 2.0.0 first: the one of 1.x copies one database only.
-A 2.0.0 that does not come up is rolled back by itself, with the database from before. To go back later, in `~/apps/feedme`:
+A 2.0.0 that does not come up is rolled back by itself, with the database from before. The conversion
+has to fit in `FEEDME_HEALTH_TIMEOUT` (60 seconds): that is plenty for a few workspaces, and with many hundreds set it higher in `.env` for this
+deploy. To go back later, in `~/apps/feedme`:
 
 ```sh
 docker compose stop feedme
