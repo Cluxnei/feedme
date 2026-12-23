@@ -55,6 +55,8 @@ impl WriteTx<'_> {
 pub struct Hit {
     pub kind: String,
     pub id: String,
+    /// Of a page, which its commands and addresses take. None of anything else.
+    pub slug: Option<String>,
     pub title: String,
     pub snippet: Snippet,
     pub updated_at: Timestamp,
@@ -121,7 +123,8 @@ const SEARCH: &str = "WITH matches (id, rank) AS MATERIALIZED (
      SELECT p.kind, p.subject_id, s.title,
             (SELECT snippet(search_fts, 1, char(0xE000), char(0xE001), '…', 24)
              FROM search_fts WHERE search_fts MATCH ?1 AND rowid = p.id),
-            max(p.updated_at, s.updated_at)
+            max(p.updated_at, s.updated_at),
+            (SELECT slug FROM pages WHERE p.kind = 'page' AND id = p.subject_id)
      FROM page p JOIN search_entries s
        ON s.workspace_id = ?2 AND s.kind = p.kind AND s.subject_id = p.subject_id
      ORDER BY p.rank, p.id";
@@ -153,6 +156,7 @@ pub fn search(
                         title: row.get(2)?,
                         snippet: Snippet(row.get(3)?),
                         updated_at: row.get(4)?,
+                        slug: row.get(5)?,
                     })
                 },
             )?,

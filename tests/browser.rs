@@ -299,6 +299,7 @@ impl Browser {
 
 const TAB: &str = "\u{E004}";
 const ESCAPE: &str = "\u{E00C}";
+const END: &str = "\u{E010}";
 
 // ---- Live updates ----
 
@@ -546,6 +547,138 @@ fn what_is_being_written_is_never_lost() {
     browser.run("document.querySelector('form[action=\"/logout\"]').requestSubmit()");
     browser.wait("the login page", "location.pathname === '/login'");
     assert_eq!(browser.see(drafts), 0);
+}
+
+/// The text in the box for a comment, and whether it says that it was not sent.
+#[track_caller]
+fn assert_box(browser: &Browser, text: &str, unsent: bool) {
+    let form = "document.querySelector('.comment-form')";
+    assert_eq!(browser.see(&format!("{form}.elements.body.value")), text);
+    let hidden = browser.see(&format!("{form}.querySelector('.notice').hidden"));
+    assert_eq!(hidden, !unsent, "the notice");
+}
+
+/// Back to a form's answer that never came, and loads it again, which sends the form.
+fn send_again(browser: &Browser) {
+    browser.run("history.back()");
+    let failed = "document.readyState === 'complete' && !document.querySelector('.comment-form')";
+    browser.wait("the failure", failed);
+    browser.post("refresh", &json!({}));
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_comment_sent_again_is_not_offered_once_more() {
+    let mut site = Site::new();
+    let (key, _) = site.card("Discuss");
+    let (other, _) = site.card("Another");
+    let browser = Browser::of(&site);
+    let url = site.url(&format!("/w/casa/cards/{key}"));
+    let field = ".comment-form textarea";
+    browser.open(&url);
+    browser.type_in(field, "Only once");
+    site.stop();
+    browser.click(".comment-form button.primary");
+    browser.wait("the failure", "!document.querySelector('.comment-form')");
+    site.start();
+
+    // Another page meanwhile, then back, and sent again.
+    browser.open(&site.url(&format!("/w/casa/cards/{other}")));
+    assert_box(&browser, "", false);
+    send_again(&browser);
+    browser.wait("the comment", "location.hash.startsWith('#comment-')");
+    assert_eq!(
+        browser.see("document.querySelectorAll('.comment').length"),
+        1
+    );
+    assert_box(&browser, "", false);
+    browser.open(&url);
+    assert_box(&browser, "", false);
+
+    // So with the correction of one.
+    browser.click(".comment a[href$='/edit']");
+    browser.wait("the form", "location.pathname.endsWith('/edit')");
+    let edit = browser.see("location.href");
+    browser.type_in(field, &format!("{END} more"));
+    site.stop();
+    browser.click(".comment-form button.primary");
+    browser.wait("the failure", "!document.querySelector('.comment-form')");
+    site.start();
+    browser.open(&site.url("/w/casa/board"));
+    send_again(&browser);
+    browser.wait("the comment", "location.hash.startsWith('#comment-')");
+    browser.open(edit.as_str().unwrap());
+    assert_box(&browser, "Only once more", false);
+    assert_eq!(browser.see("document.cookie"), "");
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_comment_that_was_not_posted_is_kept() {
+    let mut site = Site::new();
+    let (key, _) = site.card("Discuss");
+    site.comment(&key, "From before");
+    let browser = Browser::of(&site);
+    let url = site.url(&format!("/w/casa/cards/{key}"));
+    let field = ".comment-form textarea";
+    browser.open(&url);
+    let comment = browser.see("document.querySelector('.comment').id");
+    let comment = format!("{url}#{}", comment.as_str().unwrap());
+    browser.type_in(field, "Not sent");
+    site.stop();
+    browser.click(".comment-form button.primary");
+    browser.wait("the failure", "!document.querySelector('.comment-form')");
+    site.start();
+
+    // A link to a comment is not the answer to having posted one.
+    browser.open(&site.url("/w/casa/board"));
+    browser.open(&comment);
+    assert_box(&browser, "Not sent", true);
+
+    // What is written while another tab posts what was there before stays.
+    browser.run("window.other = open(location.pathname)");
+    let tabs = browser.request(
+        "GET",
+        format!("{}/window/handles", browser.session),
+        &json!({}),
+    );
+    let tab = |n: usize| browser.post("window", &json!({ "handle": tabs[n] }));
+    tab(1);
+    browser.wait(
+        "the form",
+        "document.querySelector('.comment-form textarea')?.value",
+    );
+    browser.type_in(field, ", and more");
+    tab(0);
+    browser.click(".comment-form button.primary");
+    browser.wait(
+        "the comment",
+        "document.querySelectorAll('.comment').length === 2",
+    );
+    tab(1);
+    browser.type_in(field, " of it");
+    browser.open(&site.url("/w/casa/board"));
+    browser.open(&url);
+    assert_box(&browser, "Not sent, and more of it", true);
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn spaces_are_no_draft() {
+    let site = Site::new();
+    let (key, _) = site.card("Discuss");
+    let browser = Browser::of(&site);
+    let url = site.url(&format!("/w/casa/cards/{key}"));
+    browser.open(&url);
+    browser.type_in(".comment-form textarea", "  \n ");
+    browser.open(&site.url("/w/casa/board"));
+    browser.open(&url);
+    assert_box(&browser, "", false);
+    // Nor one that was kept by a version from before.
+    browser.run("document.querySelector('.comment-form textarea').value = 'a'; document.querySelector('.comment-form textarea').dispatchEvent(new Event('input'))");
+    browser.run("for (const key of Object.keys(localStorage)) localStorage[key] = '\\n   '");
+    browser.open(&url);
+    assert_box(&browser, "", false);
 }
 
 #[test]

@@ -45,8 +45,11 @@ impl<'w> Browser<'w> {
         let response = self.world.send(request).await;
         for cookie in response.headers().get_all(header::SET_COOKIE) {
             let cookie = cookie.to_str().unwrap();
+            // The one that the script reads: which draft was posted, and nothing of what it said.
             assert!(
-                cookie.contains("HttpOnly") || cookie.contains("Max-Age=0"),
+                cookie.contains("HttpOnly")
+                    || cookie.contains("Max-Age=0")
+                    || cookie.starts_with("feedme_posted=draft:"),
                 "{cookie}"
             );
             let (name, value) = cookie.split(';').next().unwrap().split_once('=').unwrap();
