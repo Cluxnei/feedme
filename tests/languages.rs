@@ -397,6 +397,21 @@ fn outside_the_files(html: &str) -> BTreeSet<String> {
     found
 }
 
+/// The names in what is counted at /admin/overview: tools, commands, clients and codes of errors.
+fn is_counted(text: &str) -> bool {
+    let others = ["MCP", "CLI", "API", "internal", "feedme-cli 0.1.0", "0.1.0"];
+    let all = [Surface::Mcp, Surface::Cli]
+        .into_iter()
+        .flat_map(Operation::all);
+    let mut names = all.map(|operation| operation.name);
+    // They can break between their parts.
+    let is = |name: &str| {
+        name.split_inclusive(['_', ':', '/'])
+            .any(|part| part == text)
+    };
+    others.contains(&text) || names.any(|name| name == text || is(name))
+}
+
 /// What is not a text of the UI: data of the test's world, and what is the same in every language.
 fn is_data(text: &str) -> bool {
     const DATA: &[&str] = &[
@@ -451,6 +466,7 @@ fn is_data(text: &str) -> bool {
         || hash
         || date
         || known()
+        || is_counted(text)
 }
 
 /// Texts that are the same in both languages. What people wrote in the test's world has `zz`.
@@ -469,13 +485,6 @@ fn may_be_shared(text: &str) -> bool {
         "rui",
         "feedme",
         "Design system",
-        // Of what is counted: the surfaces, and a client with its version.
-        "MCP",
-        "CLI",
-        "API",
-        "internal",
-        "feedme-cli 0.1.0",
-        "0.1.0",
         // On the tiles of files.
         "TXT",
         // What is known of a reported one.
@@ -507,22 +516,6 @@ fn may_be_shared(text: &str) -> bool {
         .trim_end()
         .parse::<u32>()
         .is_ok();
-    // Of what is counted: how long it took, and the names of tools and commands.
-    let under = text
-        .strip_prefix("&lt; ")
-        .and_then(|text| text.split_once(' '));
-    let under = under.is_some_and(|(_, unit)| ["ms", "s", "min", "h"].contains(&unit));
-    let operation = || {
-        let all = [Surface::Mcp, Surface::Cli]
-            .into_iter()
-            .flat_map(Operation::all);
-        let is = |name: &str| {
-            name.split_inclusive(['_', ':', '/'])
-                .any(|part| part == text)
-        };
-        all.map(|operation| operation.name)
-            .any(|name| name == text || is(name))
-    };
     // Of a suspension.
     let reference = text.len() == 12 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
     // Of a file that was reported.
@@ -530,8 +523,14 @@ fn may_be_shared(text: &str) -> bool {
     let known = || text.split(" › ").all(|part| SHARED.contains(&part));
     // The start of a token, by which to recognise it.
     let prefix = text.starts_with("fdm_");
-    let counted = || under || operation();
-    text.contains("zz") || prefix || short || duration || reference || hash || known() || counted()
+    text.contains("zz")
+        || prefix
+        || short
+        || duration
+        || reference
+        || hash
+        || known()
+        || is_counted(text)
 }
 
 /// A workspace with something for every part of every page to say.

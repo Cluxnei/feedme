@@ -2,9 +2,9 @@
 
 use maud::{Html, html};
 
-use super::usage::grouped;
 use super::{Sample, tag};
 use crate::Language;
+use crate::texts::say;
 use crate::time::Timestamp;
 
 /// How a number is beside the one of the period before.
@@ -33,7 +33,7 @@ impl Cell {
 
     pub fn count(lang: Language, count: i64, change: Change) -> Self {
         Self {
-            words: grouped(lang, count),
+            words: lang.number(count),
             change: Some(change),
         }
     }
@@ -41,14 +41,14 @@ impl Cell {
 
 fn change_words(lang: Language, change: Change) -> String {
     match change {
-        Change::Percent(0) => lang.pick("the same", "igual").into(),
+        Change::Percent(0) => say!(lang, overview::the_same).into(),
         Change::Percent(percent) => {
             let sign = if percent > 0 { "+" } else { "" };
-            format!("{sign}{}%", grouped(lang, percent))
+            let number = format!("{sign}{}", lang.number(percent));
+            say!(lang, overview::percent, number = number)
         }
         Change::Before(before) => {
-            let before = grouped(lang, before);
-            lang.pick(format!("{before} before"), format!("{before} antes"))
+            say!(lang, overview::before, count = before)
         }
         Change::Unknown => "—".into(),
     }
@@ -114,26 +114,21 @@ pub fn days_chart(lang: Language, title: &str, days: &[(Timestamp, i64)]) -> Htm
     let peak = days.iter().find(|(_, count)| *count == most && most > 0);
     let label = match peak {
         Some((day, _)) => {
-            let (day, most) = (day.date(lang), grouped(lang, most));
-            lang.pick(
-                format!("At most {most}, on {day}"),
-                format!("No máximo {most}, em {day}"),
-            )
+            let (day, most) = (day.date(lang), lang.number(most));
+            say!(lang, overview::at_most, number = most, day = day)
         }
-        None => lang
-            .pick("Nothing on these days", "Nada nestes dias")
-            .into(),
+        None => say!(lang, overview::nothing_on_these_days).into(),
     };
     html! {
         figure.days {
             figcaption { strong { (title) } " " span { (label) } }
             svg viewBox={ "0 0 " (days.len() * WIDTH) " " (HEIGHT) } preserveAspectRatio="none" role="img"
-                aria-label={ (title) ". " (label) } {
+                aria-label=(say!(lang, overview::chart_label, title = title, summary = label)) {
                 @for (at, (day, count)) in days.iter().enumerate() {
                     // Never so low that it looks like none.
                     @let height = if *count == 0 { 0 } else { (count * HEIGHT / most).max(1) };
                     g {
-                        title { (day.date(lang)) ": " (grouped(lang, *count)) }
+                        title { (say!(lang, overview::day_and_number, day = day.date(lang), number = lang.number(*count))) }
                         rect.hit x=(at * WIDTH) y="0" width=(WIDTH) height=(HEIGHT) {}
                         rect x=(at * WIDTH + 1) y=(HEIGHT - height) width=(WIDTH - 2) height=(height) {}
                     }
@@ -157,7 +152,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         let cells = vec![
             Cell::count(lang, calls, change),
             Cell::count(lang, refused, before),
-            Cell::words("< 20 ms"),
+            Cell::words(say!(lang, overview::under_milliseconds, number = 20)),
         ];
         (about, cells)
     };
@@ -172,21 +167,21 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         ),
         row("card done", "CLI", 9, Change::Before(4), 1, Change::Unknown),
     ];
-    let title = lang.pick("Tools and commands", "Ferramentas e comandos");
+    let title = say!(lang, overview::mcp_and_cli);
     let heads = [
-        lang.pick("What", "O quê"),
-        lang.pick("Calls", "Chamadas"),
-        lang.pick("Refused", "Recusadas"),
-        lang.pick("Half took", "Metade levou"),
+        say!(lang, overview::what),
+        say!(lang, overview::calls),
+        say!(lang, overview::refused),
+        say!(lang, overview::half_took),
     ];
     vec![
         (
-            lang.pick("Numbers with their change", "Números com a mudança"),
+            say!(lang, design::numbers_with_change),
             numbers_table(lang, title, &heads, &rows),
         ),
         (
-            lang.pick("Days", "Dias"),
-            days_chart(lang, lang.pick("Active agents", "Agentes ativos"), &days),
+            say!(lang, design::chart_of_days),
+            days_chart(lang, say!(lang, overview::active_agents), &days),
         ),
     ]
 }

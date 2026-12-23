@@ -9,9 +9,11 @@ use super::WebResult;
 use super::admin::{Superadmin, Tab};
 use crate::operation::Surface;
 use crate::service::overview::{self, Active, Attention, DAYS, Number, OperationRow, Report};
+use crate::texts::{say, say_html};
+use crate::time::Timestamp;
 use crate::ui::form::panel;
 use crate::ui::overview::{About, Cell, Change, days_chart, numbers_table, operation_name};
-use crate::ui::usage::{grouped, size};
+use crate::ui::usage::size;
 use crate::ui::{empty_state, tag};
 use crate::{App, Language};
 
@@ -40,43 +42,31 @@ pub(super) async fn show(
             overview::report(app, &actor, days, room)
         })
         .await?;
-    let title = lang.pick("Overview", "Visão geral");
+    let title = say!(lang, overview::overview);
     Ok(admin.page(title, Some(Tab::Overview), content(lang, &report)))
 }
 
 fn content(lang: Language, report: &Report) -> Html {
     let period = |days: i64| match days {
-        1 => lang.pick("Last day", "Último dia").to_owned(),
-        _ => lang.pick(format!("{days} days"), format!("{days} dias")),
+        1 => say!(lang, admin::last_day).to_owned(),
+        _ => say!(lang, overview::days, count = days),
     };
     html! {
         div.overview {
-            p.notice { (lang.pick(
-                "Counts only, never what was asked for or written. They stay in this instance: feedme sends nothing to anybody.",
-                "Só contagens, nunca o que foi pedido ou escrito. Elas ficam nesta instância: o feedme não envia nada a ninguém.",
-            )) }
-            nav.tabs aria-label=(lang.pick("Period", "Período")) {
+            p.notice { (say!(lang, overview::counts_only)) }
+            nav.tabs aria-label=(say!(lang, admin::period)) {
                 @for days in DAYS {
                     a href={ "/admin/overview?days=" (days) } aria-current=[(days == report.days).then_some("true")] {
                         (period(days))
                     }
                 }
             }
-            p.hint { (lang.pick(
-                "Below each number is its change against the same time before: in percent, or as it was then if there were few.",
-                "Embaixo de cada número está a mudança em relação ao mesmo tempo antes: em porcentagem, ou quanto era se eram poucos.",
-            )) " " (since(lang, report)) }
+            p.hint { (say!(lang, overview::how_to_read)) " " (since(lang, report)) }
             @if !report.counting {
-                p.notice { (lang.pick(
-                    "This instance counts nothing any more (FEEDME_OVERVIEW). What was counted is deleted as it gets old.",
-                    "Esta instância não conta mais nada (FEEDME_OVERVIEW). O que foi contado é apagado conforme envelhece.",
-                )) }
+                p.notice { (say_html!(lang, overview::counting_is_off)) }
             }
             @if report.to_count > 0 {
-                p.notice { (lang.pick(
-                    format!("Past work is still being counted, in {} workspaces.", report.to_count),
-                    format!("O trabalho passado ainda está sendo contado, em {} workspaces.", report.to_count),
-                )) }
+                p.notice { (say!(lang, overview::past_still_counted, count = report.to_count)) }
             }
             (attention(lang, report))
             (who(lang, report))
@@ -88,25 +78,12 @@ fn content(lang: Language, report: &Report) -> Html {
 
 /// From when each kind of number is.
 fn since(lang: Language, report: &Report) -> Html {
-    let kinds = [
-        (
-            report.calls_since,
-            lang.pick("Calls are counted since", "As chamadas são contadas desde"),
-        ),
-        (
-            report.active_since,
-            lang.pick("who is active since", "quem está ativo desde"),
-        ),
-        (
-            report.work_since,
-            lang.pick("cards since", "os cards desde"),
-        ),
-    ];
-    let known: Vec<String> = kinds
-        .into_iter()
-        .filter_map(|(since, words)| Some(format!("{words} {}", since?.date(lang))))
-        .collect();
-    html! { @if report.calls_since.is_some() { (known.join(", ")) "." } }
+    let day = |since: Option<Timestamp>| since.map(|since| since.date(lang));
+    html! {
+        @if let Some(date) = day(report.calls_since) { (say!(lang, overview::calls_since, date = date)) " " }
+        @if let Some(date) = day(report.active_since) { (say!(lang, overview::active_since, date = date)) " " }
+        @if let Some(date) = day(report.work_since) { (say!(lang, overview::cards_since, date = date)) }
+    }
 }
 
 fn change(number: Number) -> Change {
@@ -129,7 +106,7 @@ fn count(lang: Language, number: Number) -> Cell {
 }
 
 fn agents(lang: Language, known: Option<i64>) -> Cell {
-    Cell::words(known.map_or("—".into(), |agents| grouped(lang, agents)))
+    Cell::words(known.map_or("—".into(), |agents| lang.number(agents)))
 }
 
 fn surface(name: &str) -> &'static str {
@@ -165,16 +142,13 @@ fn agent(name: &str) -> Html {
 // ---- What needs attention ----
 
 fn attention(lang: Language, report: &Report) -> Html {
-    let title = lang.pick("Needs attention", "Precisa de atenção");
+    let title = say!(lang, overview::needs_attention);
     panel(
         title,
         None,
         html! {
             @if report.attention.is_empty() {
-                (empty_state(lang.pick("All is well", "Está tudo bem"), html! { (lang.pick(
-                    "No errors that grew, no agent stuck on a refusal, no workspace near its limits.",
-                    "Nenhum erro que cresceu, nenhum agente preso em uma recusa, nenhum workspace perto do limite.",
-                )) }))
+                (empty_state(say!(lang, overview::all_is_well), html! { (say!(lang, overview::nothing_needs_attention)) }))
             } @else {
                 ul.items { @for found in &report.attention { li { (one(lang, found)) } } }
             }
@@ -183,14 +157,11 @@ fn attention(lang: Language, report: &Report) -> Html {
 }
 
 fn one(lang: Language, found: &Attention) -> Html {
-    let before = |number: &Number| match number.before {
-        Some(before) => {
-            let before = grouped(lang, before);
-            lang.pick(format!("{before} before"), format!("{before} antes"))
-        }
-        None => lang
-            .pick("nothing to compare with", "sem com o que comparar")
-            .into(),
+    let before = |number: &Number| {
+        let before = number
+            .before
+            .map(|before| say!(lang, overview::times_before, count = before));
+        html! { @if let Some(before) = before { (before) " " } }
     };
     match found {
         Attention::Failing {
@@ -199,16 +170,11 @@ fn one(lang: Language, found: &Attention) -> Html {
             reason,
             calls,
         } => {
-            let (now, before) = (grouped(lang, calls.now), before(calls));
             html! {
-                p { (tag(surface(on))) " " (lang.pick(
-                    html! { code { (operation) } " failed " (now) " times (" (before) ")." },
-                    html! { code { (operation) } " falhou " (now) " vezes (" (before) ")." },
+                p { (tag(surface(on))) " " (say_html!(
+                    lang, overview::failed_times, operation = operation, count = calls.now
                 )) }
-                p.hint { (lang.pick(
-                    html! { "The error is feedme's or its storage's: " code { (reason) } ". The server's log says more." },
-                    html! { "O erro é do feedme ou do armazenamento: " code { (reason) } ". O log do servidor diz mais." },
-                )) }
+                p.hint { (before(calls)) (say_html!(lang, overview::error_is_ours, reason = reason)) }
             }
         }
         Attention::Refusing {
@@ -217,16 +183,11 @@ fn one(lang: Language, found: &Attention) -> Html {
             reason,
             calls,
         } => {
-            let (now, before) = (grouped(lang, calls.now), before(calls));
             html! {
-                p { (tag(surface(on))) " " (lang.pick(
-                    html! { code { (operation) } " was refused " (now) " times with " code { (reason) } " (" (before) ")." },
-                    html! { code { (operation) } " foi recusado " (now) " vezes com " code { (reason) } " (" (before) ")." },
+                p { (tag(surface(on))) " " (say_html!(
+                    lang, overview::refused_times, operation = operation, reason = reason, count = calls.now
                 )) }
-                p.hint { (lang.pick(
-                    "More of its calls end like this than before: what it says to agents may not help them.",
-                    "Mais chamadas terminam assim do que antes: o que ele diz aos agentes talvez não ajude.",
-                )) }
+                p.hint { (before(calls)) (say!(lang, overview::refusals_may_not_help)) }
             }
         }
         Attention::Looping {
@@ -237,16 +198,12 @@ fn one(lang: Language, found: &Attention) -> Html {
             calls,
             at,
         } => {
-            let (calls, at) = (grouped(lang, *calls), at.absolute(lang));
             html! {
-                p { (tag(surface(on))) " " (lang.pick(
-                    html! { (agent(name)) " was refused " code { (operation) } " with " code { (reason) } " " (calls) " times in an hour." },
-                    html! { (agent(name)) " teve " code { (operation) } " recusado com " code { (reason) } " " (calls) " vezes em uma hora." },
+                p { (tag(surface(on))) " " (say_html!(
+                    lang, overview::agent_repeats,
+                    agent = agent(name), operation = operation, reason = reason, count = *calls
                 )) }
-                p.hint { (lang.pick(
-                    format!("It repeats what does not work. The hour began at {at}."),
-                    format!("Ele repete o que não funciona. A hora começou em {at}."),
-                )) }
+                p.hint { (say!(lang, overview::it_repeats_what_fails, time = at.absolute(lang))) }
             }
         }
         Attention::NearlyFull {
@@ -255,26 +212,19 @@ fn one(lang: Language, found: &Attention) -> Html {
             bytes,
             limit,
         } => {
-            let (bytes, limit) = (size(lang, *bytes), size(lang, *limit));
+            let (size, limit) = (size(lang, *bytes), size(lang, *limit));
             html! {
-                p { (lang.pick(
-                    html! { (workspace(slug)) " uses " (percent) "% of its room for files." },
-                    html! { (workspace(slug)) " usa " (percent) "% do espaço para arquivos." },
-                )) }
-                p.hint { (lang.pick(format!("{bytes} of {limit}."), format!("{bytes} de {limit}."))) }
+                p { (say_html!(lang, overview::nearly_full, workspace = workspace(slug), percent = percent)) }
+                p.hint { (say!(lang, overview::size_of_limit, size = size, limit = limit)) }
             }
         }
         Attention::Limited {
             workspace: slug,
             times,
         } => {
-            let times = grouped(lang, *times);
             html! {
-                p { (lang.pick(
-                    html! { "The agents of " (workspace(slug)) " were told to wait " (times) " times." },
-                    html! { "Os agentes de " (workspace(slug)) " tiveram de esperar " (times) " vezes." },
-                )) }
-                p.hint { a href="/admin/usage?window=week" { (lang.pick("See who asks that much", "Ver quem pede tanto")) } }
+                p { (say_html!(lang, overview::told_to_wait, workspace = workspace(slug), count = *times)) }
+                p.hint { a href="/admin/usage?window=week" { (say!(lang, overview::see_who_asks)) } }
             }
         }
     }
@@ -284,26 +234,26 @@ fn one(lang: Language, found: &Attention) -> Html {
 
 fn who(lang: Language, report: &Report) -> Html {
     let kind = |row: &Active| match row.kind {
-        "workspaces" => "Workspaces",
-        "users" => lang.pick("People", "Pessoas"),
-        _ => lang.pick("Agents", "Agentes"),
+        "workspaces" => say!(lang, overview::workspaces),
+        "users" => say!(lang, overview::people),
+        _ => say!(lang, overview::agents),
     };
     let rows: Vec<_> = report
         .active
         .iter()
         .map(|row| {
-            let today = Cell::words(grouped(lang, row.today));
+            let today = Cell::words(lang.number(row.today));
             let cells = vec![today, count(lang, row.week), count(lang, row.new)];
             (about(html! { (kind(row)) }), cells)
         })
         .collect();
     let heads = [
-        lang.pick("Active", "Ativos"),
-        lang.pick("Today", "Hoje"),
-        lang.pick("In 7 days", "Em 7 dias"),
-        lang.pick("New in the period", "Novos no período"),
+        say!(lang, overview::active),
+        say!(lang, overview::today),
+        say!(lang, overview::in_seven_days),
+        say!(lang, overview::new_in_period),
     ];
-    let title = lang.pick("Who uses it", "Quem usa");
+    let title = say!(lang, overview::who_uses_it);
 
     let of = |value: fn(&overview::Day) -> i64| -> Vec<_> {
         let days = report.by_day.iter();
@@ -312,23 +262,14 @@ fn who(lang: Language, report: &Report) -> Html {
     };
     let charts = [
         (
-            lang.pick("Active workspaces", "Workspaces ativos"),
+            say!(lang, overview::active_workspaces),
             of(|day| day.workspaces),
         ),
-        (
-            lang.pick("Active people", "Pessoas ativas"),
-            of(|day| day.users),
-        ),
-        (
-            lang.pick("Active agents", "Agentes ativos"),
-            of(|day| day.agents),
-        ),
-        (
-            lang.pick("Calls of agents", "Chamadas de agentes"),
-            of(|day| day.calls),
-        ),
+        (say!(lang, overview::active_people), of(|day| day.users)),
+        (say!(lang, overview::active_agents), of(|day| day.agents)),
+        (say!(lang, overview::calls_of_agents), of(|day| day.calls)),
     ];
-    let mut by_day_heads = vec![lang.pick("Day (UTC)", "Dia (UTC)")];
+    let mut by_day_heads = vec![say!(lang, overview::day)];
     by_day_heads.extend(charts.iter().map(|(title, _)| *title));
     let by_day: Vec<_> = report
         .by_day
@@ -337,17 +278,14 @@ fn who(lang: Language, report: &Report) -> Html {
         .map(|day| {
             let date = day.date.map(|date| date.date(lang)).unwrap_or_default();
             let counts = [day.workspaces, day.users, day.agents, day.calls];
-            let cells = counts.map(|count| Cell::words(grouped(lang, count)));
+            let cells = counts.map(|count| Cell::words(lang.number(count)));
             (about(html! { (date) }), cells.into())
         })
         .collect();
 
     let growth: Vec<_> = [
-        (
-            lang.pick("Texts, with their history", "Textos, com o histórico"),
-            report.texts,
-        ),
-        (lang.pick("Files", "Arquivos"), report.files),
+        (say!(lang, overview::texts_with_history), report.texts),
+        (say!(lang, overview::files), report.files),
     ]
     .into_iter()
     .map(|(name, bytes)| {
@@ -359,11 +297,11 @@ fn who(lang: Language, report: &Report) -> Html {
         (about(html! { (name) }), cells)
     })
     .collect();
-    let growth_title = lang.pick("Data", "Dados");
+    let growth_title = say!(lang, overview::data);
     let growth_heads = [
         growth_title,
-        lang.pick("Now", "Agora"),
-        lang.pick("Grew in the period", "Cresceu no período"),
+        say!(lang, overview::now),
+        say!(lang, overview::grew_in_period),
     ];
     panel(
         title,
@@ -372,8 +310,8 @@ fn who(lang: Language, report: &Report) -> Html {
             (numbers_table(lang, title, &heads, &rows))
             div.charts { @for (title, days) in &charts { (days_chart(lang, title, days)) } }
             details {
-                summary { (lang.pick("The same, day by day", "O mesmo, dia por dia")) }
-                (numbers_table(lang, lang.pick("Day by day", "Dia por dia"), &by_day_heads, &by_day))
+                summary { (say!(lang, overview::day_by_day)) }
+                (numbers_table(lang, say!(lang, overview::day_by_day), &by_day_heads, &by_day))
             }
             (steps(lang, report))
             h3 { (growth_title) }
@@ -386,22 +324,16 @@ fn steps(lang: Language, report: &Report) -> Html {
     let steps = &report.steps;
     let created = steps.created.now;
     let rows: Vec<_> = [
-        (lang.pick("Created", "Criados"), steps.created),
-        (lang.pick("Connected", "Conectados"), steps.connected),
-        (
-            lang.pick("Claimed a card", "Pegaram um card"),
-            steps.claimed,
-        ),
-        (
-            lang.pick("Completed a card", "Concluíram um card"),
-            steps.completed,
-        ),
+        (say!(lang, overview::created), steps.created),
+        (say!(lang, overview::connected), steps.connected),
+        (say!(lang, overview::claimed_a_card), steps.claimed),
+        (say!(lang, overview::completed_a_card), steps.completed),
     ]
     .into_iter()
     .map(|(name, number)| {
         let part = match number.now {
             _ if created == 0 => "—".into(),
-            now => lang.pick(format!("{now} of {created}"), format!("{now} de {created}")),
+            now => say!(lang, overview::part_of, part = now, all = created),
         };
         (
             about(html! { (name) }),
@@ -409,18 +341,15 @@ fn steps(lang: Language, report: &Report) -> Html {
         )
     })
     .collect();
-    let title = lang.pick("How far new agents got", "Até onde foram os agentes novos");
+    let title = say!(lang, overview::steps);
     let heads = [
-        lang.pick("Step", "Passo"),
-        lang.pick("Agents", "Agentes"),
-        lang.pick("Of those created", "Dos criados"),
+        say!(lang, overview::step),
+        say!(lang, overview::agents),
+        say!(lang, overview::of_those_created),
     ];
     html! {
         h3 { (title) }
-        p.hint { (lang.pick(
-            "Of the agents created in the period, within 30 days from then.",
-            "Dos agentes criados no período, até 30 dias depois.",
-        )) }
+        p.hint { (say!(lang, overview::steps_are_of)) }
         (numbers_table(lang, title, &heads, &rows))
     }
 }
@@ -429,14 +358,14 @@ fn steps(lang: Language, report: &Report) -> Html {
 
 fn milliseconds(lang: Language, under: Option<u64>) -> Cell {
     Cell::words(match under {
-        Some(under) if under < 1000 => format!("< {under} ms"),
-        Some(under) => format!("< {} s", under / 1000),
-        None => lang.pick("over 5 s", "mais de 5 s").into(),
+        Some(under) if under < 1000 => say!(lang, overview::under_milliseconds, number = under),
+        Some(under) => say!(lang, overview::under_seconds, number = under / 1000),
+        None => say!(lang, overview::over_five_seconds).into(),
     })
 }
 
 fn tools(lang: Language, report: &Report) -> Html {
-    let title = lang.pick("MCP and command line", "MCP e linha de comando");
+    let title = say!(lang, overview::mcp_and_cli);
     let row = |row: &OperationRow| {
         let cells = vec![
             count(lang, row.calls),
@@ -450,13 +379,13 @@ fn tools(lang: Language, report: &Report) -> Html {
     };
     let rows: Vec<_> = report.operations.iter().map(row).collect();
     let heads = [
-        lang.pick("What", "O quê"),
-        lang.pick("Calls", "Chamadas"),
-        lang.pick("Refused", "Recusadas"),
-        lang.pick("Failed", "Falhas"),
-        lang.pick("Half took", "Metade levou"),
-        lang.pick("95 in 100 took", "95 de 100 levaram"),
-        lang.pick("Answer, on average", "Resposta, em média"),
+        say!(lang, overview::what),
+        say!(lang, overview::calls),
+        say!(lang, overview::refused),
+        say!(lang, overview::failed),
+        say!(lang, overview::half_took),
+        say!(lang, overview::most_took),
+        say!(lang, overview::answer_on_average),
     ];
     let (first, rest) = rows.split_at(rows.len().min(12));
     let table = |rows| numbers_table(lang, title, &heads, rows);
@@ -465,14 +394,14 @@ fn tools(lang: Language, report: &Report) -> Html {
         None,
         html! {
             @if rows.is_empty() {
-                (empty_state(lang.pick("No calls in this period", "Nenhuma chamada neste período"), html! {
-                    (lang.pick("Counts appear here within a minute.", "As contagens aparecem aqui em até um minuto."))
+                (empty_state(say!(lang, overview::no_calls), html! {
+                    (say!(lang, admin::counts_appear_here_within_minute))
                 }))
             } @else {
                 (table(first))
                 @if !rest.is_empty() {
                     details {
-                        summary { (lang.pick(format!("{} more", rest.len()), format!("Mais {}", rest.len()))) }
+                        summary { (say!(lang, overview::more, count = rest.len())) }
                         (table(rest))
                     }
                 }
@@ -486,12 +415,12 @@ fn tools(lang: Language, report: &Report) -> Html {
 }
 
 fn slowest(lang: Language, report: &Report) -> Html {
-    let title = lang.pick("The slowest", "Os mais lentos");
+    let title = say!(lang, overview::slowest);
     let heads = [
-        lang.pick("What", "O quê"),
-        lang.pick("95 in 100 took", "95 de 100 levaram"),
-        lang.pick("Half took", "Metade levou"),
-        lang.pick("Calls", "Chamadas"),
+        say!(lang, overview::what),
+        say!(lang, overview::most_took),
+        say!(lang, overview::half_took),
+        say!(lang, overview::calls),
     ];
     let rows: Vec<_> = report
         .slowest()
@@ -500,28 +429,25 @@ fn slowest(lang: Language, report: &Report) -> Html {
             let cells = vec![
                 milliseconds(lang, row.most_under),
                 milliseconds(lang, row.half_under),
-                Cell::words(grouped(lang, row.calls.now)),
+                Cell::words(lang.number(row.calls.now)),
             ];
             (operation(&row.surface, &row.operation), cells)
         })
         .collect();
     html! {
         h3 { (title) }
-        p.hint { (lang.pick(
-            "However seldom they are used. Of a stream, only the time until it opens.",
-            "Por menos que sejam usados. De um stream, só o tempo até abrir.",
-        )) }
+        p.hint { (say!(lang, overview::slowest_hint)) }
         (numbers_table(lang, title, &heads, &rows))
     }
 }
 
 fn refusals(lang: Language, report: &Report) -> Html {
-    let title = lang.pick("Refusals met most", "Recusas mais encontradas");
+    let title = say!(lang, overview::refusals_met_most);
     let heads = [
-        lang.pick("What", "O quê"),
-        lang.pick("Reason", "Motivo"),
-        lang.pick("Times", "Vezes"),
-        lang.pick("Agents", "Agentes"),
+        say!(lang, overview::what),
+        say!(lang, overview::reason),
+        say!(lang, overview::times),
+        say!(lang, overview::agents),
     ];
     let rows: Vec<_> = report
         .refusals
@@ -539,50 +465,44 @@ fn refusals(lang: Language, report: &Report) -> Html {
     html! {
         @if !rows.is_empty() {
             h3 { (title) }
-            p.hint { (lang.pick(
-                "One that many agents meet again and again is a text of feedme's to improve. Agents are counted over 30 days at most.",
-                "Uma que muitos agentes encontram toda hora é um texto do feedme a melhorar. Os agentes são contados em 30 dias, no máximo.",
-            )) }
+            p.hint { (say!(lang, overview::refusals_are_texts)) }
             (numbers_table(lang, title, &heads, &rows))
         }
     }
 }
 
 fn clients(lang: Language, report: &Report) -> Html {
-    let title = lang.pick("Clients", "Clientes");
+    let title = say!(lang, overview::clients);
     let heads = [
         title,
-        lang.pick("Calls", "Chamadas"),
-        lang.pick("Agents", "Agentes"),
+        say!(lang, overview::calls),
+        say!(lang, overview::agents),
     ];
     let rows: Vec<_> = report
         .clients
         .iter()
         .map(|row| {
             let name = match row.client.as_str() {
-                "" => html! { (lang.pick("does not say", "não diz")) },
-                "other" => html! { (lang.pick("others", "outros")) },
+                "" => html! { (say!(lang, overview::client_does_not_say)) },
+                "other" => html! { (say!(lang, overview::other_clients)) },
                 name => html! { (name) " " (row.version) },
             };
             let about = About {
                 tag: Some(surface(&row.surface)),
                 name,
             };
-            let calls = Cell::words(grouped(lang, row.calls));
+            let calls = Cell::words(lang.number(row.calls));
             (about, vec![calls, agents(lang, row.agents)])
         })
         .collect();
     let version = report.server_version;
     html! {
         h3 { (title) }
-        p.hint { (lang.pick("As they name themselves.", "Como eles mesmos se chamam.")) }
+        p.hint { (say!(lang, overview::clients_name_themselves)) }
         (numbers_table(lang, title, &heads, &rows))
         @if !report.old_command_lines.is_empty() {
-            h3 { (lang.pick("Older command lines", "Linhas de comando antigas")) }
-            p.hint { (lang.pick(
-                format!("The server is {version}. These agents still ask with an older one."),
-                format!("O servidor é {version}. Estes agentes ainda usam uma mais antiga."),
-            )) }
+            h3 { (say!(lang, overview::older_command_lines)) }
+            p.hint { (say!(lang, overview::older_than_server, version = version)) }
             ul.items { @for old in &report.old_command_lines {
                 li { div.row { (agent(&old.agent)) (tag(&old.version)) } }
             } }
@@ -595,10 +515,7 @@ fn unused(lang: Language, report: &Report) -> Html {
     html! {
         @if count > 0 {
             details {
-                summary { (lang.pick(
-                    format!("{count} tools and commands that nobody used"),
-                    format!("{count} ferramentas e comandos que ninguém usou"),
-                )) }
+                summary { (say!(lang, overview::nobody_used, count = count)) }
                 @for on in [Surface::Mcp, Surface::Cli] {
                     p.names {
                         (tag(surface(overview::surface_name(on))))
@@ -613,16 +530,12 @@ fn unused(lang: Language, report: &Report) -> Html {
 // ---- Work ----
 
 fn work(lang: Language, report: &Report) -> Html {
-    let title = lang.pick("Work", "Trabalho");
+    let title = say!(lang, overview::work);
     let took = |under: Option<i64>| match under {
-        Some(minutes) if minutes < 60 => format!("< {minutes} min"),
-        Some(minutes) if minutes < 1440 => format!("< {} h", minutes / 60),
-        Some(1440) => lang.pick("< 1 day", "< 1 dia").into(),
-        Some(minutes) => {
-            let days = minutes / 1440;
-            lang.pick(format!("< {days} days"), format!("< {days} dias"))
-        }
-        None => lang.pick("over 7 days", "mais de 7 dias").into(),
+        Some(minutes) if minutes < 60 => say!(lang, overview::under_minutes, number = minutes),
+        Some(minutes) if minutes < 1440 => say!(lang, overview::under_hours, number = minutes / 60),
+        Some(minutes) => say!(lang, overview::under_days, count = minutes / 1440),
+        None => say!(lang, overview::over_seven_days).into(),
     };
     let rows: Vec<_> = report
         .work
@@ -643,24 +556,21 @@ fn work(lang: Language, report: &Report) -> Html {
         })
         .collect();
     let heads = [
-        "Workspace",
-        lang.pick("Cards created", "Cards criados"),
-        lang.pick("Claimed", "Pegos"),
-        lang.pick("Completed", "Concluídos"),
-        lang.pick("Claims expired", "Claims expirados"),
-        lang.pick("Half done in", "Metade pronta em"),
+        say!(lang, overview::workspace),
+        say!(lang, overview::cards_created),
+        say!(lang, overview::claimed),
+        say!(lang, overview::completed),
+        say!(lang, overview::claims_expired),
+        say!(lang, overview::half_done_in),
     ];
-    let hint = lang.pick(
-        "Days are whole, in UTC, and counted every ten minutes. The time is from a card's last claim until it was done.",
-        "Os dias são inteiros, em UTC, e contados a cada dez minutos. O tempo é do último claim de um card até ele ficar pronto.",
-    );
+    let hint = say!(lang, overview::work_hint);
     panel(
         title,
         Some(hint),
         html! {
             @if rows.is_empty() {
-                (empty_state(lang.pick("No work in this period", "Nenhum trabalho neste período"), html! {
-                    (lang.pick("Cards that agents claim and complete are counted here.", "Os cards que os agentes pegam e concluem são contados aqui."))
+                (empty_state(say!(lang, overview::no_work), html! {
+                    (say!(lang, overview::no_work_hint))
                 }))
             } @else {
                 (numbers_table(lang, title, &heads, &rows))
