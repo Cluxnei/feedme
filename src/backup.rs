@@ -15,7 +15,7 @@ use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::db::{Home, PLATFORM, RESTORING as SCRATCH, WORKSPACE, copy, sync};
+use crate::db::{Home, PLATFORM, RESTORING as SCRATCH, WORKSPACE, copy, ours, sync};
 use crate::service::query_all;
 use crate::split::tables::{Index, check_known, check_sound};
 use crate::split::{hold, is_database, size_of};
@@ -145,9 +145,16 @@ fn restore_in_steps(
         check_sound(&first, "the backup", Index::None)?;
         Vec::new()
     };
+    let scratch = home.join(SCRATCH);
+    ours::check_place(&scratch)?;
+    ours::check_name(&home.first)?;
+    // Without a platform.db beside it, it may be somebody's own. If not, it is what is left of an instance.
+    let workspaces = home.workspaces();
+    if !home.platform().exists() && !ours::has_only_workspaces(&workspaces)? {
+        ours::check_place(&workspaces)?;
+    }
     let needed = size_of(from);
     let free = os::free_space(&home.folder()).map_err(Error::internal)?;
-    let scratch = home.join(SCRATCH);
     if free + size_of(&scratch) < needed {
         let mb = |bytes: u64| bytes.div_ceil(1024 * 1024);
         return Err(wrong(format_args!(
@@ -159,9 +166,7 @@ fn restore_in_steps(
     }
 
     // On this volume first, where what is left is to give it its name.
-    if scratch.exists() {
-        fs::remove_dir_all(&scratch).map_err(Error::internal)?;
-    }
+    ours::make(&scratch)?;
     os::private_directory(&scratch.join("workspaces")).map_err(Error::internal)?;
     let put = |from: &Path, name: &str| -> Result<()> {
         let to = scratch.join(name);
@@ -196,10 +201,10 @@ fn restore_in_steps(
     if is_database(&home.first)? {
         drop(hold(&home.first)?);
     }
-    let replaced = replaced_folder(home);
+    let replaced = replaced_folder(home)?;
     let moved = |from: PathBuf, to: PathBuf| -> Result<()> {
         if from.exists() {
-            os::private_directory(&replaced).map_err(Error::internal)?;
+            ours::open(&replaced)?;
             fs::rename(from, to).map_err(Error::internal)?;
         }
         Ok(())
@@ -221,10 +226,10 @@ fn restore_in_steps(
     }
     os::sync_directory(&home.folder()).map_err(Error::internal)?;
     steps("it is in place")?;
-    let _ = fs::remove_dir_all(&scratch);
+    let _ = ours::clear_place(&scratch);
     Ok(Restored {
         databases: files.len().max(1),
-        replaced: replaced.exists().then_some(replaced),
+        replaced: ours::is_ours(&replaced).then_some(replaced),
     })
 }
 
@@ -272,17 +277,11 @@ fn check_whole(from: &Path) -> Result<Vec<Copied>> {
 }
 
 /// Where what is there goes: a new folder, or the one of a restore that was cut short in between.
-fn replaced_folder(home: &Home) -> PathBuf {
-    let cut_short =
-        |folder: &Path| folder.join("platform.db").exists() && !folder.join("workspaces").exists();
-    let folders = (1..).map(|n| match n {
-        1 => home.join("replaced"),
-        n => home.join(&format!("replaced-{n}")),
-    });
-    folders
-        .into_iter()
-        .find(|folder| !folder.exists() || (!home.platform().exists() && cut_short(folder)))
-        .expect("there is always another number")
+fn replaced_folder(home: &Home) -> Result<PathBuf> {
+    ours::next_of(&home.folder(), "replaced", |folder| {
+        let cut_short = folder.join("platform.db").exists() && !folder.join("workspaces").exists();
+        !home.platform().exists() && cut_short
+    })
 }
 
 fn open(path: &Path) -> Result<Connection> {
@@ -380,6 +379,43 @@ mod tests {
             stops += 1;
         }
         assert!(stops >= 5, "only {stops} steps");
+    }
+
+    #[test]
+    fn a_restore_leaves_what_is_somebody_else_s() {
+        let folder = tempfile::tempdir().unwrap();
+        let from = Home::new(&folder.path().join("from/feedme.db"));
+        fs::create_dir(folder.path().join("from")).unwrap();
+        add(&from, "casa");
+        let backup = folder.path().join("backup");
+        make(&App::open(Config::new(&from.first)).unwrap(), &backup).unwrap();
+        for name in ["workspaces", SCRATCH, "feedme.db", "replaced"] {
+            let place = folder.path().join(format!("in-{name}"));
+            fs::create_dir(&place).unwrap();
+            let home = Home::new(&place.join("feedme.db"));
+            let own = if name == "feedme.db" {
+                place.join(name)
+            } else {
+                fs::create_dir(place.join(name)).unwrap();
+                place.join(name).join("thesis.txt")
+            };
+            fs::write(&own, "years of work").unwrap();
+            let restored = restore(&home, &backup);
+            assert_eq!(fs::read(&own).unwrap(), b"years of work", "{name}");
+            if name == "replaced" {
+                // Another folder takes what was there.
+                restored.unwrap();
+                let again = restore(&home, &backup).unwrap();
+                assert_eq!(again.replaced, Some(place.join("replaced-2")));
+                assert_eq!(slugs(&home), ["casa"]);
+            } else {
+                assert!(
+                    format!("{:?}", restored.unwrap_err()).contains("move it"),
+                    "{name}"
+                );
+                assert!(!home.platform().exists());
+            }
+        }
     }
 
     #[test]

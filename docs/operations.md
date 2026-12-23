@@ -209,6 +209,7 @@ changed: 1.x still starts, and 2.0.0 starts over. What it says:
 |---|---|
 | *is open in another process* | A server of 1.x still runs, or a `sqlite3` |
 | *it does not know the table …* | Somebody added it, or it is from a later 1.x than this 2.x knows. Move your own table elsewhere, or take a later 2.x |
+| *is there, and feedme did not make it* | A folder of yours has a name that feedme needs beside the database: move it, or give `feedme.db` a folder of its own |
 | *needs … MB free* | On the volume of the database |
 | *the rows of … are not the same* | It was going to lose something, and stopped. Please [report it](https://github.com/Cluxnei/feedme/issues) |
 

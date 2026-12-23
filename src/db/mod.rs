@@ -7,6 +7,7 @@
 //! `Inside` checks it in debug builds, which the tests are.
 
 mod migrate;
+pub(crate) mod ours;
 mod trace;
 pub mod watch;
 pub mod workspaces;
@@ -107,11 +108,14 @@ impl Home {
                     path.display()
                 )));
             }
-            if self.join(RESTORING).exists() {
+            if ours::is_ours(&self.join(RESTORING)) {
                 return Err(Error::internal(anyhow::anyhow!(
                     "putting back a backup was cut short here: run `feedme admin restore` again to end it"
                 )));
             }
+            // A new instance would put its files in there.
+            ours::check_place(&self.workspaces())?;
+            ours::settle(&self.workspaces())?;
             drop(create(&path)?);
         }
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;

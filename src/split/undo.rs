@@ -22,7 +22,7 @@ use super::tables::{
     in_workspace,
 };
 use super::{Origin, Report, Steps, attach, close, hold, hurry, is_database, reopen, wrong};
-use crate::db::{FIRST, Home, PLATFORM, WORKSPACE, create, sync};
+use crate::db::{FIRST, Home, PLATFORM, WORKSPACE, create, ours, sync};
 use crate::service::query_all;
 use crate::{Error, Result, os};
 
@@ -65,6 +65,8 @@ pub(super) fn undo_in_steps(home: &Home, steps: Steps) -> Result<Report> {
         rows: Vec::new(),
     };
     if !is_database(&home.first)? {
+        ours::check_name(&home.first)?;
+        ours::check_place(&home.join(SCRATCH))?;
         let waiting: i64 =
             platform.query_row("SELECT count(*) FROM tasks", [], |row| row.get(0))?;
         if waiting > 0 {
@@ -95,15 +97,10 @@ pub(super) fn undo_in_steps(home: &Home, steps: Steps) -> Result<Report> {
         return Err(super::two_of_them(home));
     }
     drop(platform);
-    let undone = (1..)
-        .map(|n| match n {
-            1 => home.join("undone"),
-            n => home.join(&format!("undone-{n}")),
-        })
-        // One with the workspaces and no platform.db is this one, cut short.
-        .find(|folder| !folder.join("platform.db").exists())
-        .expect("there is always another number");
-    os::private_directory(&undone).map_err(Error::internal)?;
+    // One of ours with no platform.db is this one, cut short.
+    let is_this = |folder: &Path| !folder.join("platform.db").exists();
+    let undone = ours::next_of(&home.folder(), "undone", is_this)?;
+    ours::open(&undone)?;
     if home.workspaces().exists() {
         fs::rename(home.workspaces(), undone.join("workspaces")).map_err(Error::internal)?;
         steps("the workspaces are out of the way")?;
@@ -112,7 +109,9 @@ pub(super) fn undo_in_steps(home: &Home, steps: Steps) -> Result<Report> {
     os::sync_directory(&undone).map_err(Error::internal)?;
     os::sync_directory(&home.folder()).map_err(Error::internal)?;
     steps("platform.db is out of the way")?;
-    let _ = fs::remove_dir(home.join(SCRATCH));
+    if ours::is_ours(&home.join(SCRATCH)) {
+        let _ = ours::clear_place(&home.join(SCRATCH));
+    }
     Ok(report)
 }
 
@@ -230,10 +229,7 @@ fn build(
     }
     steps("what there is was read")?;
 
-    if scratch.exists() {
-        fs::remove_dir_all(scratch).map_err(Error::internal)?;
-    }
-    os::private_directory(scratch).map_err(Error::internal)?;
+    ours::make(scratch)?;
     // `platform` is held, and lets nobody else read it.
     let of_platform = scratch.join("platform.copy");
     crate::db::copy(platform, &of_platform)?;

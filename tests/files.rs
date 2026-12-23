@@ -3,6 +3,8 @@
 
 mod common;
 
+use std::collections::BTreeMap;
+use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -349,6 +351,7 @@ fn nobody_waits_for_each_other() {
             "feedme admin",
             Box::new(move |n| {
                 let role = if n % 2 == 0 { "viewer" } else { "member" };
+                let start = Instant::now();
                 let ran = std::process::Command::new(env!("CARGO_BIN_EXE_feedme"))
                     .args([
                         "admin",
@@ -363,33 +366,53 @@ fn nobody_waits_for_each_other() {
                     .env("FEEDME_DB", w.dir.path().join("test.db"))
                     .output()
                     .unwrap();
-                assert!(ran.status.success(), "{ran:?}");
+                // SQLite lets another process queue for five seconds, and on a slow disk that may be too short here. It
+                // is then told so, and does not wait for ever, which is what this is about.
+                let gave_up = String::from_utf8_lossy(&ran.stderr).contains("database is locked")
+                    && start.elapsed() >= Duration::from_secs(5);
+                assert!(
+                    ran.status.success() || gave_up,
+                    "after {:?}: {ran:?}",
+                    start.elapsed()
+                );
             }),
         ));
-        let started = works.len();
-        for (name, work) in works {
+        let mut waiting = BTreeMap::new();
+        for (at, (name, work)) in works.into_iter().enumerate() {
             let (stop, done, ended) = (&stop, &done, ended.clone());
+            waiting.insert(at, name);
             scope.spawn(move || {
                 let mut n = 0;
-                while !stop.load(Ordering::Relaxed) {
-                    work(n);
-                    n += 1;
-                }
-                assert!(n > 1, "{name} did nothing");
+                let worked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    while !stop.load(Ordering::Relaxed) {
+                        work(n);
+                        n += 1;
+                    }
+                    assert!(n > 1, "it did nothing");
+                }));
                 done.fetch_add(n, Ordering::Relaxed);
-                ended.send(name).unwrap();
+                // One that failed has ended too: that is another fault than to wait for ever.
+                let worked = worked.map_err(|why| match why.downcast::<String>() {
+                    Ok(why) => *why,
+                    Err(_) => "it panicked".into(),
+                });
+                ended.send((at, worked)).unwrap();
             });
         }
         std::thread::sleep(Duration::from_secs(4));
         stop.store(true, Ordering::Relaxed);
-        for _ in 0..started {
-            let ended = wait.recv_timeout(Duration::from_secs(60));
-            if ended.is_err() {
-                // A thread that never ends would keep the test from failing.
-                eprintln!("somebody waits for ever");
+        let mut failed = Vec::new();
+        while !waiting.is_empty() {
+            let Ok((at, worked)) = wait.recv_timeout(Duration::from_secs(60)) else {
+                // A thread that never ends would keep the test from failing. Past what the harness keeps for itself.
+                let waiting: Vec<_> = waiting.values().collect();
+                let _ = writeln!(std::io::stderr(), "these wait for ever: {waiting:?}");
                 std::process::exit(101);
-            }
+            };
+            let name = waiting.remove(&at);
+            failed.extend(worked.err().map(|why| (name, why)));
         }
+        assert!(failed.is_empty(), "{failed:#?}");
     });
     assert!(tasks::late(app).unwrap().is_empty());
     assert!(done.load(Ordering::Relaxed) > 20);

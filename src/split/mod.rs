@@ -27,7 +27,7 @@ use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::db::{Home, PLATFORM, WORKSPACE, copy, create, remove, sync};
+use crate::db::{Home, PLATFORM, WORKSPACE, copy, create, ours, remove, sync};
 use crate::service::{query_all, search};
 use crate::time::Timestamp;
 use crate::{Error, Result, os};
@@ -35,8 +35,6 @@ use tables::{Columns, Index, MOVED, Moved, Tallies, To, in_workspace};
 pub use undo::undo;
 
 const SCRATCH: &str = "split.tmp";
-/// In the folder of the new files while they are on their way to their place: they are nobody's yet.
-const UNFINISHED: &str = "unfinished";
 
 /// What a platform.db says of the database that it came from.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -141,13 +139,16 @@ fn convert_in_steps(home: &Home, steps: Steps) -> Result<()> {
     let old = hold(&home.first)?;
     tables::check_known(&old)?;
     let workspaces = home.workspaces();
-    if workspaces.exists() && !workspaces.join(UNFINISHED).exists() && home.has_workspaces() {
+    if home.has_workspaces() && !ours::is_ours(&workspaces) {
         return Err(wrong(format_args!(
             "there are workspaces of 2.x in {}, and a database of 1.x beside them: move one of the two away. \
              Nothing was changed",
             workspaces.display()
         )));
     }
+    // They may be somebody's own, who keeps the database in their home.
+    ours::check_place(&workspaces)?;
+    ours::check_place(&home.join(SCRATCH))?;
     check_room(home)?;
     tracing::info!(
         "converting {} to a file for each workspace",
@@ -157,9 +158,7 @@ fn convert_in_steps(home: &Home, steps: Steps) -> Result<()> {
     let report = build(&old, &home.first, &scratch, steps)?;
 
     // What was cut short between the two moves below. It is made anew from the same database.
-    if workspaces.exists() {
-        fs::remove_dir_all(&workspaces).map_err(Error::internal)?;
-    }
+    ours::clear_place(&workspaces)?;
     fs::rename(scratch.join("workspaces"), &workspaces).map_err(Error::internal)?;
     os::sync_directory(&home.folder()).map_err(Error::internal)?;
     steps("workspaces are in place")?;
@@ -178,10 +177,7 @@ fn convert_in_steps(home: &Home, steps: Steps) -> Result<()> {
 
 /// After `platform.db` is in its place: gives the old database its other name.
 fn finish(home: &Home, steps: Steps) -> Result<()> {
-    let marker = home.workspaces().join(UNFINISHED);
-    if marker.exists() {
-        fs::remove_file(&marker).map_err(Error::internal)?;
-    }
+    ours::settle(&home.workspaces())?;
     steps("the workspaces are somebody's")?;
     let is_first = is_database(&home.first)?;
     let platform = Connection::open(home.platform())?;
@@ -230,9 +226,10 @@ fn two_of_them(home: &Home) -> Error {
 /// In the place of the old database. A 1.x that finds it says "file is not a database".
 fn leave_a_note(home: &Home, kept_as: &str) -> Result<()> {
     let text = format!(
-        "This is not a database any more. feedme 2 keeps its data in platform.db and in workspaces/, beside this file.\n\
+        "{} in platform.db and in workspaces/, beside this file.\n\
          What was here is now {kept_as}, as feedme 1 left it. To go back to feedme 1 with everything written since,\n\
-         run `feedme admin split undo`: https://github.com/Cluxnei/feedme/blob/main/docs/operations.md\n"
+         run `feedme admin split undo`: https://github.com/Cluxnei/feedme/blob/main/docs/operations.md\n",
+        ours::NOTE
     );
     let partial = home.join(".note.partial");
     remove(&partial)?;
@@ -281,12 +278,10 @@ fn free_name(first: &Path) -> String {
 
 /// Makes and checks all the new files in a folder of their own, which is emptied first. Only reads `old`.
 fn build(old: &Connection, first: &Path, scratch: &Path, steps: Steps) -> Result<Report> {
-    if scratch.exists() {
-        fs::remove_dir_all(scratch).map_err(Error::internal)?;
-    }
+    ours::make(scratch)?;
     let workspaces = scratch.join("workspaces");
-    os::private_directory(&workspaces).map_err(Error::internal)?;
-    drop(os::private_file(&workspaces.join(UNFINISHED), true).map_err(Error::internal)?);
+    // Until it is in its place and platform.db too, what is in it is nobody's yet.
+    ours::make(&workspaces)?;
     let copied = scratch.join("copy.db");
     copy(old, &copied)?;
     steps("the database is copied")?;
@@ -499,8 +494,10 @@ pub fn check(database: &Path) -> Result<Report> {
     check_room(&home)?;
     let scratch = home.join(&format!("split-check-{}.tmp", std::process::id()));
     let report = build(&old, database, &scratch, &mut |_| Ok(()));
-    // Made here, under a name of this process.
-    let _ = fs::remove_dir_all(&scratch);
+    // Only if it was made here: the name may be taken.
+    if ours::is_ours(&scratch) {
+        let _ = ours::clear_place(&scratch);
+    }
     report
 }
 
@@ -508,10 +505,15 @@ pub fn check(database: &Path) -> Result<Report> {
 pub fn forgettable(home: &Home) -> Result<Vec<(PathBuf, u64)>> {
     let mut found = Vec::new();
     if let Some(origin) = origin_of(home)?.filter(|origin| origin.settled) {
-        found.push(home.join(&origin.kept_as));
+        let kept = home.join(&origin.kept_as);
+        if is_database(&kept)? {
+            found.push(kept);
+        }
     }
-    found.push(home.join(SCRATCH));
-    found.retain(|path| path.exists());
+    let scratch = home.join(SCRATCH);
+    if ours::is_ours(&scratch) {
+        found.push(scratch);
+    }
     Ok(found
         .into_iter()
         .map(|path| (path.clone(), size_of(&path)))
@@ -531,8 +533,8 @@ fn origin_of(home: &Home) -> Result<Option<Origin>> {
 pub fn forget(home: &Home) -> Result<()> {
     for (path, _) in forgettable(home)? {
         let deleted = match path.is_dir() {
-            true => fs::remove_dir_all(&path),
-            false => fs::remove_file(&path),
+            true => ours::clear_place(&path),
+            false => fs::remove_file(&path).map_err(Error::internal),
         };
         deleted.map_err(|error| wrong(format_args!("{}: {error}", path.display())))?;
     }
@@ -865,6 +867,101 @@ mod tests {
         crate::db::remove(&home.platform()).unwrap();
         let error = home.open_platform().map(drop).unwrap_err();
         assert!(format!("{error:?}").contains("put it back from a backup"));
+    }
+
+    /// Everything in a folder, with what is in it.
+    fn all_in(folder: &Path) -> BTreeSet<(PathBuf, Option<Vec<u8>>)> {
+        let mut all = BTreeSet::new();
+        for file in fs::read_dir(folder).unwrap() {
+            let path = file.unwrap().path();
+            // SQLite's own, and the lock, come with looking.
+            let name = path.to_string_lossy().into_owned();
+            if name.ends_with("-shm") || name.ends_with("-wal") || name.ends_with(".lock") {
+                continue;
+            }
+            if path.is_dir() {
+                all.extend(all_in(&path));
+                all.insert((path, None));
+            } else {
+                let content = fs::read(&path).unwrap();
+                all.insert((path, Some(content)));
+            }
+        }
+        all
+    }
+
+    /// Of somebody who keeps the database in their home, with folders of their own that are called like ours.
+    fn put_a_stranger(home: &Home, name: &str) {
+        fs::create_dir_all(home.join(name).join("project")).unwrap();
+        fs::write(home.join(name).join("project/thesis.txt"), "years of work").unwrap();
+        fs::write(home.join(name).join("unfinished"), "").unwrap();
+    }
+
+    #[test]
+    fn a_folder_of_somebody_else_stops_the_conversion_and_stays() {
+        let (_, bytes) = released().pop().unwrap();
+        for name in ["workspaces", SCRATCH] {
+            let (_folder, home) = put(&bytes);
+            put_a_stranger(&home, name);
+            let before = all_in(&home.folder());
+            let error = format!("{:?}", convert_if_needed(&home).unwrap_err());
+            assert!(error.contains(name) && error.contains("move it"), "{error}");
+            assert_eq!(all_in(&home.folder()), before, "{name}");
+            // Out of the way, it goes on.
+            fs::rename(home.join(name), home.join("mine")).unwrap();
+            convert_if_needed(&home).unwrap();
+            assert!(home.join("mine/project/thesis.txt").exists());
+        }
+        // An empty one is nobody's loss.
+        let (_folder, home) = put(&bytes);
+        fs::create_dir(home.workspaces()).unwrap();
+        convert_if_needed(&home).unwrap();
+        // What is there later under the name of the scratch folder is not deleted with it.
+        fs::remove_dir_all(home.join(SCRATCH)).unwrap();
+        put_a_stranger(&home, SCRATCH);
+        forget(&home).unwrap();
+        assert!(!home.join("feedme.v1.db").exists());
+        assert!(home.join(SCRATCH).join("project/thesis.txt").exists());
+    }
+
+    #[test]
+    fn a_new_instance_does_not_move_in_with_somebody_else() {
+        let (_folder, home) = put(b"");
+        put_a_stranger(&home, "workspaces");
+        let before = all_in(&home.folder());
+        let about = fs::metadata(home.workspaces()).unwrap().permissions();
+        let error = App::open(Config::new(&home.first)).map(drop).unwrap_err();
+        assert!(format!("{error:?}").contains("move it"), "{error:?}");
+        assert_eq!(all_in(&home.folder()), before);
+        assert_eq!(
+            fs::metadata(home.workspaces()).unwrap().permissions(),
+            about
+        );
+    }
+
+    #[test]
+    fn going_back_leaves_what_is_somebody_else_s() {
+        let (_, bytes) = released().pop().unwrap();
+        let (_folder, home) = put(&bytes);
+        convert_if_needed(&home).unwrap();
+        put_a_stranger(&home, "undo.tmp");
+        let before = all_in(&home.folder());
+        assert!(undo(&home).is_err());
+        assert_eq!(all_in(&home.folder()), before);
+        fs::rename(home.join("undo.tmp"), home.join("mine")).unwrap();
+        // In the place of the text that we left.
+        let note = fs::read(&home.first).unwrap();
+        fs::write(&home.first, "a shopping list").unwrap();
+        assert!(undo(&home).is_err());
+        assert_eq!(fs::read(&home.first).unwrap(), b"a shopping list");
+        fs::write(&home.first, note).unwrap();
+        // One that is called like where it puts what 2.x had: it takes another.
+        put_a_stranger(&home, "undone");
+        undo(&home).unwrap();
+        assert!(!home.join("undone/platform.db").exists());
+        assert!(home.join("undone/project/thesis.txt").exists());
+        assert!(home.join("undone-2/platform.db").exists());
+        assert!(home.join("undone-2/workspaces").exists());
     }
 
     #[test]

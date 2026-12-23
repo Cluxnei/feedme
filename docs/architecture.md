@@ -190,6 +190,10 @@ at all if two of them failed, or the only one: then the version is at fault. A f
    starts over from the old database, which is as it was. Killed after it, only the next step is left.
 6. `feedme.db` becomes `feedme.v1.db`, and a text takes its name, which makes a 1.x that is started there fail loudly.
 
+The database may be in a folder with other things in it. feedme deletes, or moves into, only a folder with a file of its own
+in it that says so (`db/ours.rs`), or an empty one, and refuses otherwise with nothing changed. So does a new instance beside a
+`workspaces` that is somebody else's, and so do `undo`, `restore` and `forget`.
+
 Nothing is deleted. Ids stay, those of events included: a client goes on from the last id that it saw. From then on each
 workspace counts its events for itself, so two may have the same id, in different files.
 
