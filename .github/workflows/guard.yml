@@ -1,0 +1,29 @@
+# Nothing secret or internal enters this repository, which is public. docs/operations.md, "Security checks".
+#
+# `leaks` is a required check: no path filter, and no `concurrency`, since a push and an edit at the same time would leave
+# a cancelled run of it. The token only reads, there are no secrets here, and what people wrote (the title, the
+# description, the messages) is read by guard.py from the event's file, never by a shell.
+name: Guard
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  leaks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # v6.0.3 or later: this repository uses SHA-256 object ids, which older ones cannot fetch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Every commit of the pull request.
+          fetch-depth: 0
+          persist-credentials: false
+      - run: scripts/security-tools.sh "$RUNNER_TEMP/bin" gitleaks
+      - run: PATH="$RUNNER_TEMP/bin:$PATH" python3 scripts/guard.py ci

@@ -151,12 +151,16 @@ pub fn has_connected(
 }
 
 /// The workspaces where someone who has just signed in would do well to connect an agent first:
-/// where none of theirs has. If they cannot create one, where nobody's has.
+/// where none of theirs has. If they cannot create one, where nobody's has. Not one that is suspended,
+/// which must not keep them from the others.
 pub fn to_offer(app: &App, actor: &Actor, workspaces: &[Workspace]) -> Result<Vec<String>> {
     let mut offers = Vec::new();
     for workspace in workspaces {
         let slug = &workspace.slug;
-        let admin = workspaces::get(app, actor, slug)?.role >= Role::Admin;
+        let admin = match workspaces::get(app, actor, slug) {
+            Err(Error::Suspended(_)) => continue,
+            access => access?.role >= Role::Admin,
+        };
         let agents = all_agents(app, actor, slug)?;
         let connected = agents.iter().any(|agent| {
             agent.last_seen_at.is_some() && (!admin || actor.id() == Some(&agent.created_by))

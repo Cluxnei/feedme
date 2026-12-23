@@ -123,6 +123,9 @@ jobs:
 
   macos-build:
     needs: version
+    strategy:
+      matrix:
+        arch: [x86_64, aarch64]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -132,16 +135,19 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - run: scripts/build-macos.sh dist
+      - run: scripts/build-macos.sh dist ${{ matrix.arch }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: binary-macos
+          name: binary-macos-${{ matrix.arch }}
           path: dist/*.tar.gz
           if-no-files-found: error
           retention-days: 7
 
   windows-build:
     needs: version
+    strategy:
+      matrix:
+        arch: [x86_64, aarch64]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -151,10 +157,10 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - run: scripts/build-windows.sh dist
+      - run: scripts/build-windows.sh dist ${{ matrix.arch }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: binary-windows
+          name: binary-windows-${{ matrix.arch }}
           path: dist/*.zip
           if-no-files-found: error
           retention-days: 7
