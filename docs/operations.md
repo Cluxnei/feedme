@@ -224,6 +224,15 @@ again. It refuses if a workspace's file does not open or a server runs. Agents t
 the ones since the conversion once more, because 1.x numbers them again. Going back only to what 1.x had, without what was
 written since, is putting `feedme.v1.db` back under its name, with `platform.db` and `workspaces/` moved away.
 
+**With `feedme-ctl`** ([below](#deploying-to-a-server)), install the `bin/` of 2.0.0 first: the one of 1.x copies one database only.
+A 2.0.0 that does not come up is rolled back by itself, with the database from before. To go back later, in `~/apps/feedme`:
+
+```sh
+docker compose stop feedme
+docker compose run --rm feedme admin split undo
+bin/feedme-ctl deploy --allow-downgrade 1.2.0 <image>@sha256:<digest>
+```
+
 **When you are sure**, `feedme admin split forget` deletes `feedme.v1.db` and `split.tmp`, a copy that the conversion worked on.
 It says what it deletes, and asks. Until then they take twice the size of the old database.
 
@@ -739,10 +748,10 @@ disk if that is why. If the database is damaged, take it out as it is:
 
 ```sh
 cd ~/apps/feedme
-docker compose cp feedme:/data/replaced.db backups/damaged.db
-docker compose cp feedme:/data/replaced.db-wal backups/damaged.db-wal   # "not found" is fine: it may not have one
-ls -l backups/damaged.db*                                               # before removing the original
-docker run --rm --volume feedme_data:/data busybox:1.37 sh -c 'rm -f /data/replaced.db*'
+docker compose cp feedme:/data/replaced.db backups/damaged.db           # a folder, or one database of feedme 1
+docker compose cp feedme:/data/replaced.db-wal backups/damaged.db-wal   # "not found" is fine: a folder has its own
+ls -lR backups/damaged.db*                                              # before removing the original
+docker run --rm --volume feedme_data:/data busybox:1.37 sh -c 'rm -rf /data/replaced.db*'
 ```
 
 ### Backups and restoring
@@ -750,7 +759,9 @@ docker run --rm --volume feedme_data:/data busybox:1.37 sh -c 'rm -f /data/repla
 `~/apps/feedme/backups` keeps the last 7 (`FEEDME_KEEP_BACKUPS`) of each kind: `daily-…`; `deploy-…`, from
 before each deploy; `replaced-…`, a database that a restore or a rollback took out; and `undo-…`, from
 `resolve keep`. Each name has the time in
-UTC and the version that wrote it. Each is a whole SQLite database, gzipped, whose integrity was checked. They
+UTC and the version that wrote it. Each is a `.tar.gz` with all databases, `platform.db` and `workspaces/`, whose integrity was
+checked; one of feedme 1 is a `.db.gz`, a single database, and is restored in the same way: feedme converts it as it starts. If
+the file of a workspace is damaged, the backup has it as it is and says so, and the others are whole. They
 hold password hashes and everything people wrote, but not the [files](#files) that are attached, and they are **on the same disk as the database**: copy them to
 another machine, too.
 
@@ -758,7 +769,7 @@ another machine, too.
 cd ~/apps/feedme
 systemctl list-timers 'feedme-backup@*'      # when it last ran, and when it will
 bin/feedme-ctl backup                         # one now
-bin/feedme-ctl restore backups/daily-20270131T041500Z-1.2.3.db.gz
+bin/feedme-ctl restore backups/daily-20270131T041500Z-2.0.0.tar.gz
 ```
 
 A restore checks the file before it touches anything, stops feedme, swaps the database, and waits for

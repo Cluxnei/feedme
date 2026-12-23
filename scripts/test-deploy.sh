@@ -86,7 +86,7 @@ release 1.2.0 1.2.0 <<<$'FROM busybox:1.37\nSTOPSIGNAL SIGKILL\nENTRYPOINT ["sle
 release 1.3.0 1.3.0 <<DOCKERFILE
 FROM $python_image
 USER 65532:65532
-ENTRYPOINT ["python3", "-c", "import sqlite3; d = sqlite3.connect('/data/feedme.db'); d.execute(\"INSERT INTO schema_migrations VALUES ('9000_bad', 0)\"); d.execute('CREATE TABLE left_behind (x)'); d.commit(); raise SystemExit('migration 9001 failed')"]
+ENTRYPOINT ["python3", "-c", "import sqlite3; d = sqlite3.connect('/data/platform.db'); d.execute(\"INSERT INTO schema_migrations VALUES ('9000_bad', 0)\"); d.execute('CREATE TABLE left_behind (x)'); d.commit(); raise SystemExit('migration 9001 failed')"]
 DOCKERFILE
 for version in 1.4.0 1.5.0 1.6.0 1.7.0; do
     release "$version" "$version" <<<"FROM $image"$'\nLABEL release='"$version"
@@ -129,10 +129,10 @@ add_agent() { feedme admin create-agent --workspace casa --name "$1" --as ana >/
 agents() {
     host "cat ${1:-/dev/null}" | docker run --rm -i --user 65532:65532 -v "${name}_data:/data" \
         "$python_image" python3 -c '
-import gzip, os, sqlite3, sys
+import io, sqlite3, sys, tarfile
 data = sys.stdin.buffer.read()
-database = sqlite3.connect(":memory:" if data else "/data/feedme.db")
-if data: database.deserialize(gzip.decompress(data))
+database = sqlite3.connect(":memory:" if data else "/data/platform.db")
+if data: database.deserialize(tarfile.open(fileobj=io.BytesIO(data)).extractfile("platform.db").read())
 assert database.execute("PRAGMA integrity_check").fetchone() == ("ok",)
 print(" ".join(sorted(row[0] for row in database.execute("SELECT name FROM agents"))))'
 }
@@ -144,9 +144,9 @@ volume_has() { docker run --rm -v "${name}_data:/data:ro" "$python_image" test -
 plant_damaged() { in_volume sh -c 'echo the only copy >/data/replaced.db'; }
 damaged_is_there() { [ "$(in_volume cat /data/replaced.db)" = 'the only copy' ] || fail "the only copy was lost"; }
 take_damaged_out() {
-    host 'rm -f backups/damaged.db; docker compose cp feedme:/data/replaced.db backups/damaged.db' >/dev/null 2>&1
+    host 'rm -rf backups/damaged.db; docker compose cp feedme:/data/replaced.db backups/damaged.db' >/dev/null 2>&1
     [ "$(host 'cat backups/damaged.db')" = 'the only copy' ] || fail "the damaged database was not copied out"
-    docker run --rm --volume "${name}_data:/data" busybox:1.37 sh -c 'rm -f /data/replaced.db*'
+    docker run --rm --volume "${name}_data:/data" busybox:1.37 sh -c 'rm -rf /data/replaced.db*'
 }
 # first_deploy: 1.0.0, with a person, a workspace and an agent
 first_deploy() {
@@ -220,9 +220,24 @@ passed "the container is confined"
 writer=$!
 succeeds 'backup: backups/daily-' ctl backup
 wait "$writer"
-backup=$(host 'ls backups/daily-*-1.0.0.db.gz')
+backup=$(host 'ls backups/daily-*-1.0.0.tar.gz')
 [[ $(agents "$backup") == *first* ]] || fail "the backup misses an agent"
+# Each with the file of its workspace, whole.
+host "cat $backup" | docker run --rm -i "$python_image" python3 -c '
+import io, sqlite3, sys, tarfile
+backup = tarfile.open(fileobj=io.BytesIO(sys.stdin.buffer.read()))
+files = [name for name in backup.getnames() if name.startswith("workspaces/")]
+assert len(files) == 1, files
+database = sqlite3.connect(":memory:")
+database.deserialize(backup.extractfile(files[0]).read())
+assert database.execute("PRAGMA integrity_check").fetchone() == ("ok",)' || fail "the backup misses the workspace"
 passed "backup while feedme runs and is written to"
+
+# As the standard input of a shell, which goes on with what comes after.
+rest=$(printf 'bin/feedme-ctl backup\nbin/feedme-ctl status\necho the rest ran\n' |
+    docker exec -i -u ubuntu -w /home/ubuntu/apps/feedme "$name-server" bash -s)
+[[ $rest == *'backup: backups/daily-'*'the rest ran'* ]] || fail "it read the script that called it: $rest"
+passed "a script that calls it goes on"
 
 started=$(docker inspect -f '{{.State.StartedAt}}' "$name-feedme-1")
 succeeds 'already running 1.0.0' deploy 1.0.0
@@ -257,17 +272,18 @@ passed "an unhealthy version is rolled back"
 
 # A database replaced earlier, still waiting to be archived: the rollback needs its place, not its loss.
 in_volume python3 -c "
-import sqlite3
-sqlite3.connect('/data/feedme.db').backup(sqlite3.connect('/data/replaced.db'))"
+import os, sqlite3
+os.mkdir('/data/replaced.db')
+sqlite3.connect('/data/platform.db').backup(sqlite3.connect('/data/replaced.db/platform.db'))"
 add_agent before-migration
 refuses 'put back the copy from before' deploy 1.3.0
 runs 1.1.0
 [[ $(agents) == *before-migration* ]] || fail "the restored database misses the last write"
-if docker run --rm -v "${name}_data:/data:ro" "$python_image" ls /data | grep -vx 'feedme.db\(-wal\|-shm\)\?'; then
+if docker run --rm -v "${name}_data:/data:ro" "$python_image" ls /data | grep -vx 'platform.db\(-wal\|-shm\)\?\|workspaces\|\.lock'; then
     fail "files left in the volume"
 fi
 ! docker run --rm --user 65532:65532 -v "${name}_data:/data" "$python_image" python3 -c \
-    'import sqlite3; print(sqlite3.connect("/data/feedme.db").execute("SELECT name FROM sqlite_schema").fetchall())' |
+    'import sqlite3; print(sqlite3.connect("/data/platform.db").execute("SELECT name FROM sqlite_schema").fetchall())' |
     grep -q left_behind || fail "the failed migration is still in the database"
 [ "$(host 'ls backups/replaced-* | wc -l')" = 2 ] || fail "a replaced database was not archived"
 [[ $(agents "$(host 'ls backups/replaced-* | head -n 1')") == *before-unhealthy* &&
@@ -294,7 +310,7 @@ stopped_at() {
     [ -z "$(host 'ls -A | grep "^\.env\."')" ] || fail "left a half-written .env"
 }
 migrated() {
-    [[ $(in_volume python3 -c 'import sqlite3; print(sqlite3.connect("/data/feedme.db").execute("SELECT name FROM sqlite_schema").fetchall())') == *left_behind* ]]
+    [[ $(in_volume python3 -c 'import sqlite3; print(sqlite3.connect("/data/platform.db").execute("SELECT name FROM sqlite_schema").fetchall())') == *left_behind* ]]
 }
 
 add_agent before-broken-docker
@@ -351,7 +367,7 @@ interrupt() {
     for _ in $(seq 100); do curl -fs -o /dev/null "http://127.0.0.1:$port/healthz" && break; sleep 0.2; done
     docker run --rm --user 65532:65532 -v "${name}_data:/data" "$python_image" python3 -c "
 import sqlite3
-database = sqlite3.connect('/data/feedme.db', timeout=30)
+database = sqlite3.connect('/data/platform.db', timeout=30)
 database.execute('INSERT INTO schema_migrations VALUES (?, 0)', ('9000_$1',))
 database.commit()"
     add_agent "written-on-${1//./-}"
@@ -373,7 +389,7 @@ docker stop "$name-feedme-1" >/dev/null
 refuses 'a person has to choose' deploy 1.7.0
 refuses 'a person has to choose' deploy 1.7.0
 [ "$(running)" = "${releases[1.6.0]} exited" ] || fail "it did not stop there: $(running)"
-if ! volume_has undo.db || ! volume_has feedme.db || ! host '[ -e deploying ]'; then
+if ! volume_has undo.db || ! volume_has platform.db || ! host '[ -e deploying ]'; then
     fail "it did not keep both databases"
 fi
 [[ $(agents) == *written-on-1-6-0* ]] || fail "it changed the database"
@@ -404,13 +420,13 @@ passed "an interrupted deploy that does not answer is left to a person, who can 
 restores() {
 first_deploy
 succeeds 'backup: backups/daily-' ctl backup
-backup=$(host 'ls backups/daily-*-1.0.0.db.gz')
+backup=$(host 'ls backups/daily-*-1.0.0.tar.gz')
 succeeds 'running 1.6.0' deploy 1.6.0
 succeeds 'running 1.7.0' deploy 1.7.0
 add_agent before-migration
 
-host "head -c 3000 $backup >backups/cut.db.gz; echo no | gzip >backups/other.db.gz"
-refuses 'not usable: nothing was changed' ctl restore backups/cut.db.gz
+host "head -c 3000 $backup >backups/cut.tar.gz; echo no | gzip >backups/other.db.gz"
+refuses 'not usable: nothing was changed' ctl restore backups/cut.tar.gz
 refuses 'not usable: nothing was changed' ctl restore backups/other.db.gz
 plant_damaged
 started=$(docker inspect -f '{{.State.StartedAt}}' "$name-feedme-1")
@@ -432,6 +448,27 @@ runs 1.7.0
     fail "the replaced database was not kept"
 succeeds "healthy" ctl status
 passed "restore, keeping the database it replaced"
+
+# A backup of feedme 1 is one database. It is converted as feedme starts, and what it replaced goes back in its place.
+before=$(agents)
+docker exec -i -u ubuntu -w /home/ubuntu/apps/feedme "$name-server" sh -c 'cat >backups/old.db.gz' \
+    <tests/released/v1.2.0/feedme.db.gz
+succeeds "restored" ctl restore backups/old.db.gz
+runs 1.7.0
+[ "$(agents | wc -w)" = 6 ] || fail "not all agents of feedme 1 are there: $(agents)"
+volume_has feedme.v1.db || fail "the database of feedme 1 was not kept"
+[ "$(feedme admin status | head -n 1)" = "2 workspaces" ] || fail "$(feedme admin status)"
+replaced=$(host 'ls backups/replaced-*.tar.gz | tail -n 1')
+succeeds "restored" ctl restore "$replaced"
+[ "$(agents)" = "$before" ] || fail "going back from it lost data"
+passed "a backup of feedme 1 is restored and converted"
+
+# One workspace whose file is damaged keeps nobody from their backups, nor from deploys.
+in_volume sh -c 'echo damaged >/data/workspaces/00000000-0000-7000-8000-000000000000.db'
+damaged=$(ctl backup 2>&1) || fail "a damaged workspace stops the backup: $damaged"
+[[ $damaged == *"IS DAMAGED"*"backup: backups/daily-"* ]] || fail "it does not tell of a damaged workspace: $damaged"
+in_volume rm /data/workspaces/00000000-0000-7000-8000-000000000000.db
+passed "a damaged workspace is told of, and the others are backed up"
 
 # --- Attached files ----------------------------------------------------------------------------------
 
