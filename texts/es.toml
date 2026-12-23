@@ -1374,7 +1374,7 @@ es = "dañado"
 # A tag under a file, a warning in a word or two.
 # At most 30 characters.
 en = "too large to check"
-es = "demasiado grande para revisarlo"
+es = "demasiado grande para revisar"
 
 [files.mark_cannot_be_checked]
 # A tag under a file, a warning in a word or two. An archive of a format that the server does not read.
