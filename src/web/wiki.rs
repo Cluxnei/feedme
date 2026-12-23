@@ -17,7 +17,7 @@ use crate::service::attachments;
 use crate::service::board::cards::Link;
 use crate::service::board::mentions;
 use crate::service::events::Event;
-use crate::service::wiki::text::link_names;
+use crate::service::wiki::text::slugify;
 use crate::service::wiki::{
     self, Content, Filter, PageInfo, PageRef, PageView, Place, TreeNode, VersionInfo, View,
 };
@@ -300,12 +300,10 @@ pub(super) fn render_body(
     let pages = wiki::linked_pages(app, actor, ws, body)?;
     let mentioned = attachments::mentioned(app, actor, ws, body)?;
     let page = |name: &str| {
-        link_names(name)
-            .find_map(|name| pages.get(&name))
-            .map(|page| PageLink {
-                href: page_url(ws, &page.slug),
-                title: page.title.clone(),
-            })
+        pages.get(&slugify(name)).map(|page| PageLink {
+            href: page_url(ws, &page.slug),
+            title: page.title.clone(),
+        })
     };
     let cited = mentions::cited_cards(app, actor, ws, body)?;
     let card = |key: &str| {

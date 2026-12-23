@@ -1,6 +1,6 @@
 //! What the wiki reads in a page's markdown, and the partial edits. Pure functions on text.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
 use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
@@ -65,19 +65,14 @@ fn without_accent(c: char) -> Option<&'static str> {
     })
 }
 
-/// The names that a `[[link]]` may go by: its slug, and what that was up to version 1.1, when only Latin
-/// letters were kept. Links that were written then still lead to their pages.
-pub fn link_names(name: &str) -> impl Iterator<Item = String> + use<> {
-    let slug = slugify(name);
-    let former = Some(former_slug(name)).filter(|former| *former != slug);
-    [Some(slug), former]
-        .into_iter()
-        .flatten()
-        .filter(|name| !name.is_empty())
+/// What `slugify` made of a text up to version 1.1, when it kept only Latin letters, if that was another slug.
+/// It says less than the text does, and may be the slug of a page about something else: a link goes by it only
+/// to a page that had the link's own words for a title (see `wiki::linked_pages`).
+pub fn former_slug(text: &str) -> Option<String> {
+    Some(only_latin(text)).filter(|former| !former.is_empty() && *former != slugify(text))
 }
 
-/// `slugify`, up to version 1.1.
-fn former_slug(text: &str) -> String {
+fn only_latin(text: &str) -> String {
     let mut slug = String::new();
     for c in text.chars().flat_map(char::to_lowercase) {
         let kept = match c {
@@ -117,6 +112,11 @@ fn former_slug(text: &str) -> String {
 
 /// The names that `[[name]]` and `[[name|text]]` refer to, outside code.
 pub fn links(body: &str) -> BTreeSet<String> {
+    links_as_written(body).into_keys().collect()
+}
+
+/// `links`, each with its name as it was written: one of them, if several make the same slug.
+pub fn links_as_written(body: &str) -> BTreeMap<String, String> {
     Parser::new_ext(body, OPTIONS)
         .filter_map(|event| match event {
             Event::Start(
@@ -130,10 +130,10 @@ pub fn links(body: &str) -> BTreeSet<String> {
                     dest_url,
                     ..
                 },
-            ) => Some(link_names(&dest_url)),
+            ) => Some((slugify(&dest_url), dest_url.into_string())),
             _ => None,
         })
-        .flatten()
+        .filter(|(name, _)| !name.is_empty())
         .collect()
 }
 

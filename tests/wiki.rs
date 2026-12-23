@@ -361,19 +361,48 @@ fn a_title_in_any_script_makes_an_address() {
     };
     let old = wiki.new_page(old).id;
     let from = wiki.page("From", "[[Tiếng Việt]]").id;
-    let opens = || {
-        let found = wiki::linked_pages(app, &wiki.w.rui, "casa", "[[Tiếng Việt]]").unwrap();
-        let mut names = feedme::service::wiki::text::link_names("Tiếng Việt");
-        names
-            .find_map(|name| found.get(&name).map(|page| page.id.clone()))
-            .unwrap()
+    let opens = |link: &str| {
+        let found = wiki::linked_pages(app, &wiki.w.rui, "casa", &format!("[[{link}]]")).unwrap();
+        found.into_values().next().map(|page| page.id)
     };
-    assert_eq!(opens(), old);
-    let backlinks = wiki::backlinks(app, &wiki.w.rui, "casa", &old, &all()).unwrap();
-    assert_eq!(backlinks.items[0].id, from);
-    assert_eq!(opens(), old);
-    let new = wiki.page("Tiếng Việt", "").id;
-    assert_eq!(opens(), new);
+    let linking = |page: &str| {
+        let found = wiki::backlinks(app, &wiki.w.rui, "casa", page, &all()).unwrap();
+        found
+            .items
+            .into_iter()
+            .map(|page| page.id)
+            .collect::<Vec<_>>()
+    };
+    let title = "Tiếng Việt";
+    assert_eq!(
+        (opens(title), linking(&old)),
+        (Some(old.clone()), vec![from.clone()])
+    );
+    // By a title that it had, too.
+    let retitled = Edit {
+        base_version: 1,
+        title: Some("Vietnamese".into()),
+        ..Edit::default()
+    };
+    wiki::edit(app, &wiki.w.ana, "casa", &old, retitled).unwrap();
+    assert_eq!(
+        (opens(title), linking(&old)),
+        (Some(old.clone()), vec![from.clone()])
+    );
+    let new = wiki.page(title, "").id;
+    assert_eq!((opens(title), linking(&new)), (Some(new), vec![from]));
+    assert_eq!(linking(&old), [""; 0]);
+
+    // The Latin letters of a name are not the name: this is another page, before and after there is one.
+    let api = wiki.page("API", "").id;
+    let from = wiki.page("Design", "[[API 設計]]").id;
+    assert_eq!((opens("API 設計"), linking(&api)), (None, vec![]));
+    let design = wiki.page("API 設計", "").id;
+    assert_eq!(
+        (opens("API 設計"), linking(&design)),
+        (Some(design.clone()), vec![from])
+    );
+    assert_eq!((opens("API"), linking(&api)), (Some(api.clone()), vec![]));
 }
 
 #[tokio::test]
