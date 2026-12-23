@@ -45,7 +45,7 @@ Você precisa do Docker e de um agente de código na mesma máquina. [Sem Docker
 
 ```sh
 docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data \
-  ghcr.io/cluxnei/feedme:1.2.0
+  ghcr.io/cluxnei/feedme:2.0.0
 docker exec -it feedme /feedme admin init --username ana \
   --workspace casa --language pt-BR
 ```
@@ -69,7 +69,7 @@ guarda um login só para cada usuário da máquina: na mesma máquina, conecte o
 **Faça backup de duas coisas**: o banco e a pasta `files` ao lado dele, com o que foi anexado a cards e páginas. As duas
 ficam no volume `feedme`. [Como fazer](docs/operations.md#upgrades), em inglês.
 
-A imagem é para x86_64 e ARM. `1.2.0` não muda; `1` e `latest` avançam a cada versão.
+A imagem é para x86_64 e ARM. `2.0.0` não muda; `2` e `latest` avançam a cada versão.
 
 ### Sem Docker
 
