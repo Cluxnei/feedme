@@ -3,6 +3,20 @@
 What changes for people who use feedme. Each [release](https://github.com/Cluxnei/feedme/releases) has the
 binaries, the image's digest and every pull request.
 
+## [2.0.1](https://github.com/Cluxnei/feedme/compare/v2.0.0...v2.0.1) (2026-12-23)
+
+
+### Fixed
+
+* `feedme admin backup` and the other `admin` commands refuse a folder that has no feedme in it. They made an empty instance there, so a backup with a wrong path copied nothing and passed for a good one. Only `admin init` makes an instance, and `admin restore` puts one back. ([898a689](https://github.com/Cluxnei/feedme/commit/898a689561360f4768cca1e99d79b5ee6c85b541a0f7282381d3c07b4e43314f))
+* `feedme admin split forget` names all that is left of feedme 1, with its size, also after having gone back and converted again. It deletes what is provably feedme's, and leaves the rest. ([898a689](https://github.com/Cluxnei/feedme/commit/898a689561360f4768cca1e99d79b5ee6c85b541a0f7282381d3c07b4e43314f))
+* a conversion from 1.x that is killed right at its start goes on at the next start ([a0280a9](https://github.com/Cluxnei/feedme/commit/a0280a944349eb9fc4e4156866966941b789df2c8325a716c79f065bf22c5850))
+* A feedme 1 without any workspace can be converted, and `feedme admin split undo` works on an instance without any. ([898a689](https://github.com/Cluxnei/feedme/commit/898a689561360f4768cca1e99d79b5ee6c85b541a0f7282381d3c07b4e43314f))
+* A workspace whose file is damaged or gone is the first thing at `/admin/database`, in `feedme admin database` and in what needs attention at `/admin/overview`, with what to do. They said that nothing was wrong. ([898a689](https://github.com/Cluxnei/feedme/commit/898a689561360f4768cca1e99d79b5ee6c85b541a0f7282381d3c07b4e43314f))
+* At `/admin`, an empty reason and an end date in the past are refused in words that say so, and the id of a file that is not found stays in its field. ([898a689](https://github.com/Cluxnei/feedme/commit/898a689561360f4768cca1e99d79b5ee6c85b541a0f7282381d3c07b4e43314f))
+* Calls of MCP that go well are no longer in the server's log, where three lines for each buried the warnings. ([898a689](https://github.com/Cluxnei/feedme/commit/898a689561360f4768cca1e99d79b5ee6c85b541a0f7282381d3c07b4e43314f))
+* Commands whose reader leaves, as with `feedme admin database | head -1`, end quietly. ([898a689](https://github.com/Cluxnei/feedme/commit/898a689561360f4768cca1e99d79b5ee6c85b541a0f7282381d3c07b4e43314f))
+
 ## [2.0.0](https://github.com/Cluxnei/feedme/compare/v1.2.0...v2.0.0) (2026-12-23)
 
 
