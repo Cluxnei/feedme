@@ -8,6 +8,7 @@ use super::{Cx, WebResult, board, wiki};
 use crate::page::{Page, PageRequest};
 use crate::service::board::comments;
 use crate::service::events::{self, Event, EventActor, Filter};
+use crate::texts::{say, say_html};
 use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::shell::{Nav, page_header_with};
 use crate::ui::{Author, Who, empty_state, live_region};
@@ -39,15 +40,12 @@ async fn show(
     };
     let whose = whose(&app, &cx, &filter).await?;
     let title = match &whose {
-        Some(EventActor { name, .. }) => cx.lang.pick(
-            format!("Activity of {name}"),
-            format!("Atividade de {name}"),
-        ),
-        None => cx.lang.pick("Activity", "Atividade").to_owned(),
+        Some(EventActor { name, .. }) => say!(cx.lang, activity::activity_of, name = name),
+        None => say!(cx.lang, activity::title).to_owned(),
     };
     let all = html! {
         @if filter.actor.is_some() || filter.subject_type.is_some() || filter.subject_id.is_some() {
-            a.action href=(cx.path("activity")) { (cx.lang.pick("All activity", "Toda a atividade")) }
+            a.action href=(cx.path("activity")) { (say!(cx.lang, activity::all_activity)) }
         }
     };
     Ok(cx.page(
@@ -134,12 +132,9 @@ fn render(cx: &Cx, filter: &Filter, loaded: &Loaded) -> Html {
     let list = &loaded.events;
     if list.items.is_empty() {
         return empty_state(
-            lang.pick("No activity", "Nenhuma atividade"),
+            say!(lang, activity::empty),
             html! {
-                (lang.pick(
-                    "What agents and humans do in this workspace appears here as it happens.",
-                    "O que agentes e pessoas fizerem neste workspace aparece aqui na hora.",
-                ))
+                (say!(lang, activity::empty_hint))
             },
         );
     }
@@ -160,12 +155,12 @@ fn render(cx: &Cx, filter: &Filter, loaded: &Loaded) -> Html {
 
 /// From an older page of a list to its first.
 pub fn back_to_latest(lang: Language) -> &'static str {
-    lang.pick("Back to the latest", "Voltar ao mais recente")
+    say!(lang, activity::back_to_latest)
 }
 
 /// To the next page of a list.
 pub fn older(lang: Language) -> &'static str {
-    lang.pick("Older", "Mais antigas")
+    say!(lang, activity::older)
 }
 
 /// All that someone did in the workspace.
@@ -212,9 +207,9 @@ fn describe(lang: Language, ws: &str, event: &Event) -> Html {
 /// A stored role in the words of the UI.
 pub fn role_label(lang: Language, role: &str) -> &str {
     match role {
-        "admin" => lang.pick("admin", "admin"),
-        "member" => lang.pick("member", "membro"),
-        "viewer" => lang.pick("viewer", "leitor"),
+        "admin" => say!(lang, activity::role_admin),
+        "member" => say!(lang, activity::role_member),
+        "viewer" => say!(lang, activity::role_viewer),
         other => other,
     }
 }
@@ -229,56 +224,62 @@ fn describe_admin(lang: Language, ws: &str, event: &Event) -> Option<Html> {
     };
     let agent = named(ws, text("agent"), event.payload["agent_id"].as_str());
     Some(match (event.subject.kind.as_str(), event.verb.as_str()) {
-        ("workspace", "created") => lang.pick(
-            html! { "created the workspace " (name) },
-            html! { "criou o workspace " (name) },
+        ("workspace", "created") => say_html!(lang, activity::created_workspace, name = name),
+        ("workspace", "renamed") => say_html!(
+            lang,
+            activity::renamed_workspace_from_to,
+            from = em("from"),
+            name = name
         ),
-        ("workspace", "renamed") => lang.pick(
-            html! { "renamed the workspace from " (em("from")) " to " (name) },
-            html! { "renomeou o workspace de " (em("from")) " para " (name) },
-        ),
-        ("member", "added") => lang.pick(
-            html! { "added " (name) " as " (role("role")) },
-            html! { "adicionou " (name) " como " (role("role")) },
+        ("member", "added") => say_html!(
+            lang,
+            activity::added_member,
+            name = name,
+            role = role("role")
         ),
         ("member", "removed") => {
             let agents = event.payload["agents"].as_array().into_iter().flatten();
             let agents: Vec<&str> = agents.filter_map(|name| name.as_str()).collect();
             let names = html! { em { (agents.join(", ")) } };
-            lang.pick(
-                html! {
-                    "removed " (name) " from the workspace"
-                    @if !agents.is_empty() { ", which revoked the tokens of " (names) }
-                },
-                html! {
-                    "removeu " (name) " do workspace"
-                    @if !agents.is_empty() { ", o que revogou os tokens de " (names) }
-                },
-            )
+            if agents.is_empty() {
+                say_html!(lang, activity::removed_member, name = name)
+            } else {
+                say_html!(
+                    lang,
+                    activity::removed_member_and_tokens,
+                    name = name,
+                    agents = names
+                )
+            }
         }
-        ("agent", "created") => lang.pick(
-            html! { "created the agent " (name) " as " (role("role")) },
-            html! { "criou o agente " (name) " como " (role("role")) },
+        ("agent", "created") => say_html!(
+            lang,
+            activity::created_agent,
+            name = name,
+            role = role("role")
         ),
-        ("agent", "connected") => lang.pick(
-            html! { "connected, with the token " (em("label")) },
-            html! { "se conectou, com o token " (em("label")) },
+        ("agent", "connected") => {
+            say_html!(lang, activity::connected_with_token, label = em("label"))
+        }
+        ("agent", "deactivated") => say_html!(lang, activity::deactivated_agent, name = name),
+        ("member" | "agent", "role_changed") => say_html!(
+            lang,
+            activity::changed_role,
+            name = name,
+            from = role("from"),
+            to = role("role")
         ),
-        ("agent", "deactivated") => lang.pick(
-            html! { "deactivated the agent " (name) },
-            html! { "desativou o agente " (name) },
+        ("token", "created") => say_html!(
+            lang,
+            activity::created_token_for,
+            label = em("label"),
+            agent = agent
         ),
-        ("member" | "agent", "role_changed") => lang.pick(
-            html! { "changed the role of " (name) " from " (role("from")) " to " (role("role")) },
-            html! { "mudou o papel de " (name) " de " (role("from")) " para " (role("role")) },
-        ),
-        ("token", "created") => lang.pick(
-            html! { "created the token " (em("label")) " for " (agent) },
-            html! { "criou o token " (em("label")) " para " (agent) },
-        ),
-        ("token", "revoked") => lang.pick(
-            html! { "revoked the token " (em("label")) " of " (agent) },
-            html! { "revogou o token " (em("label")) " de " (agent) },
+        ("token", "revoked") => say_html!(
+            lang,
+            activity::revoked_token,
+            label = em("label"),
+            agent = agent
         ),
         _ => return None,
     })

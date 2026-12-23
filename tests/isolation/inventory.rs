@@ -583,6 +583,11 @@ impl Source {
             ("usize" | "i64" | "u64" | "i32" | "u32" | "u16" | "u8", _) => return Shape::Number,
             ("Option" | "Box", [inner]) => return self.shape(module, inner, place),
             ("Vec", [inner]) => return Shape::List(Box::new(self.shape(module, inner, place))),
+            // build.rs writes it, from texts/languages.toml.
+            ("Language", _) => {
+                let codes = feedme::Language::offered().map(|language| language.code().to_owned());
+                return Shape::Choice(codes.collect());
+            }
             _ => {}
         }
         let Type::Path(path) = ty else {

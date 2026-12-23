@@ -4,6 +4,7 @@ use maud::{Html, html};
 
 use super::{Author, Sample, Status, Who, avatar, relative_time, sign_of_life, status, tag};
 use crate::Language;
+use crate::texts::say;
 use crate::time::Timestamp;
 
 pub struct Card<'a> {
@@ -58,17 +59,11 @@ fn state(lang: Language, card: &Card) -> Html {
     let (class, label, words) = match card.status {
         Status::Working => (
             "working",
-            lang.pick(
-                format!("{name} (agent), in progress"),
-                format!("{name} (agente), em andamento"),
-            ),
+            say!(lang, board::agent_in_progress, name = name),
             name.to_owned(),
         ),
         _ if card.silent => {
-            let words = lang.pick(
-                format!("{name} went silent"),
-                format!("{name} ficou sem sinal"),
-            );
+            let words = say!(lang, board::went_silent, name = name);
             ("open", words.clone(), words)
         }
         _ => {
@@ -90,10 +85,7 @@ fn state(lang: Language, card: &Card) -> Html {
 
 /// A balloon and a number: words would not fit beside the rest of the foot.
 fn comment_count(lang: Language, count: usize) -> Html {
-    let label = match count {
-        1 => lang.pick("1 comment", "1 comentário").to_owned(),
-        _ => format!("{count} {}", lang.pick("comments", "comentários")),
-    };
+    let label = say!(lang, board::comment_count, count = count);
     html! {
         span role="img" aria-label=(label) title=(label) {
             svg viewBox="0 0 16 16" aria-hidden="true" { path d="M2 3h12v8H7.5L4.5 14v-3H2z" {} }
@@ -102,17 +94,18 @@ fn comment_count(lang: Language, count: usize) -> Html {
     }
 }
 
+/// `words` say the level and, if it is not `high`, that it is a priority.
 pub fn priority(lang: Language, words: &str, high: bool) -> Html {
     html! {
-        @if high { span.priority title=(lang.pick("Priority", "Prioridade")) { "↑ " (words) } }
-        @else { span.muted { (lang.pick(html! { (words) " priority" }, html! { "prioridade " (words) })) } }
+        @if high { span.priority title=(say!(lang, board::priority)) { "↑ " (words) } }
+        @else { span.muted { (words) } }
     }
 }
 
 /// Columns, side by side. On a narrow screen they scroll sideways, one at a time. By its id, live
 /// updates keep how far it is scrolled.
 pub fn board(lang: Language, columns: Html) -> Html {
-    html! { div.board #columns tabindex="0" role="region" aria-label=(lang.pick("Board columns", "Colunas do board")) { (columns) } }
+    html! { div.board #columns tabindex="0" role="region" aria-label=(say!(lang, board::board_columns)) { (columns) } }
 }
 
 pub fn column(id: &str, name: &str, count: usize, cards: Html) -> Html {
@@ -135,13 +128,10 @@ pub fn samples(lang: Language) -> Vec<Sample> {
     let base = Card {
         id: "1",
         key: "FM-1",
-        title: lang.pick(
-            "Limit login attempts per address",
-            "Limitar tentativas de login por endereço",
-        ),
+        title: say!(lang, design::limit_login_attempts_per_address),
         href: "#card-1",
-        labels: &["api", lang.pick("security", "segurança")],
-        priority: Some(lang.pick("high", "alta")),
+        labels: &["api", say!(lang, design::security)],
+        priority: Some(say!(lang, design::high)),
         status: Status::Working,
         silent: false,
         by: by(Who::Working("codex-api")),
@@ -151,10 +141,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
     let blocked = Card {
         id: "2",
         key: "FM-2",
-        title: lang.pick(
-            "Publish the Docker image with each version",
-            "Publicar a imagem Docker a cada versão",
-        ),
+        title: say!(lang, design::publish_docker_image_with_each),
         href: "#card-2",
         labels: &["infra"],
         priority: None,
@@ -167,10 +154,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
     let open = Card {
         id: "3",
         key: "FM-3",
-        title: lang.pick(
-            "Export a wiki page as markdown",
-            "Exportar uma página da wiki em markdown",
-        ),
+        title: say!(lang, design::export_wiki_page_as_markdown),
         href: "#card-3",
         labels: &[],
         priority: None,
@@ -183,10 +167,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
     let done = Card {
         id: "4",
         key: "FM-4",
-        title: lang.pick(
-            "Database schema and migrations",
-            "Esquema do banco e migrações",
-        ),
+        title: say!(lang, design::database_schema_and_migrations),
         href: "#card-4",
         labels: &["infra"],
         priority: None,
@@ -197,13 +178,13 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         at: ago(9000),
     };
     vec![(
-        lang.pick("Board column and card", "Coluna do board e card"),
+        say!(lang, design::board_column_and_card),
         board(
             lang,
             html! {
-                (column("todo", lang.pick("To do", "A fazer"), 1, card(lang, &open)))
-                (column("doing", lang.pick("In progress", "Em andamento"), 2, html! { (card(lang, &base)) (card(lang, &blocked)) }))
-                (column("done", lang.pick("Done", "Feito"), 1, card(lang, &done)))
+                (column("todo", say!(lang, design::to_do), 1, card(lang, &open)))
+                (column("doing", say!(lang, design::in_progress_2), 2, html! { (card(lang, &base)) (card(lang, &blocked)) }))
+                (column("done", say!(lang, design::done), 1, card(lang, &done)))
             },
         ),
     )]

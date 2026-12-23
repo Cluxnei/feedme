@@ -2,6 +2,7 @@ use maud::{Html, html};
 
 use super::{PRODUCT, Sample};
 use crate::Language;
+use crate::texts::say;
 
 /// Whose avatar. The shape tells agents from people at a glance: agents square, people round. The
 /// fill tells which agents are at work.
@@ -68,13 +69,10 @@ fn initials(name: &str) -> String {
 /// Only the picture. Where it stands for who did something, `Author` links it.
 pub fn avatar(lang: Language, who: Who) -> Html {
     let (class, kind) = match who {
-        Who::Human(_) => ("avatar human", lang.pick("human", "pessoa")),
-        Who::Agent(_) => ("avatar agent", lang.pick("agent", "agente")),
-        Who::Working(_) => (
-            "avatar agent at-work",
-            lang.pick("agent, working", "agente, trabalhando"),
-        ),
-        Who::System => ("avatar system", lang.pick("system", "sistema")),
+        Who::Human(_) => ("avatar human", say!(lang, who::human)),
+        Who::Agent(_) => ("avatar agent", say!(lang, who::agent)),
+        Who::Working(_) => ("avatar agent at-work", say!(lang, who::agent_working)),
+        Who::System => ("avatar system", say!(lang, who::system)),
     };
     let label = format!("{} ({kind})", who.name());
     html! {
@@ -92,9 +90,9 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         html! {
             div.row {
                 (avatar(lang, Who::Working("codex-api"))) span { "codex-api" }
-                span.muted { (lang.pick("under an active claim", "com um claim ativo")) }
+                span.muted { (say!(lang, design::under_active_claim)) }
                 (avatar(lang, Who::Agent("codex-api"))) span { "codex-api" }
-                span.muted { (lang.pick("otherwise", "nos outros casos")) }
+                span.muted { (say!(lang, design::otherwise)) }
             }
             div.row {
                 (avatar(lang, Who::Human("Ana Lima"))) span { "Ana Lima" }
@@ -102,7 +100,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
             }
             div.row {
                 (linked.avatar(lang)) span { (linked.name()) }
-                span.muted { (lang.pick("links to what they did", "leva ao que a pessoa ou o agente fez")) }
+                span.muted { (say!(lang, design::links_to_what_they_did)) }
             }
         },
     )]

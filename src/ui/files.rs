@@ -4,6 +4,7 @@ use maud::{Html, html};
 
 use super::Sample;
 use crate::Language;
+use crate::texts::say;
 
 pub struct File<'a> {
     pub id: &'a str,
@@ -20,10 +21,10 @@ pub struct File<'a> {
 pub fn file_size(lang: Language, bytes: i64) -> String {
     let kb = (bytes + 1023) / 1024;
     if kb < 1000 {
-        return format!("{kb}\u{a0}KB");
+        return say!(lang, common::kilobytes, number = kb);
     }
-    let mb = format!("{:.1}\u{a0}MB", bytes as f64 / (1024.0 * 1024.0));
-    lang.pick(mb.clone(), mb.replace('.', ","))
+    let mb = lang.decimal(bytes as f64 / (1024.0 * 1024.0));
+    say!(lang, common::megabytes, number = mb)
 }
 
 /// The end of a name, on the tile of a file that has no picture: `PDF`.
@@ -67,8 +68,8 @@ pub fn viewer(lang: Language) -> Html {
         dialog.viewer aria-labelledby="viewer-name" closedby="any" {
             form.row method="dialog" {
                 strong #viewer-name {}
-                a href="" download { (lang.pick("Download", "Baixar")) }
-                button { (lang.pick("Close", "Fechar")) }
+                a href="" download { (say!(lang, files::download)) }
+                button { (say!(lang, files::close)) }
             }
             img alt="";
         }
@@ -87,23 +88,20 @@ pub fn samples(lang: Language) -> Vec<Sample> {
     let files = [
         file(
             "s1",
-            lang.pick("symbol.svg", "simbolo.svg"),
+            say!(lang, design::symbol_svg),
             2_400,
             Some("/assets/favicon.svg"),
         ),
         file(
             "s2",
-            lang.pick(
-                "load-report-with-a-long-name.pdf",
-                "relatorio-de-carga-com-nome-longo.pdf",
-            ),
+            say!(lang, design::load_report_with_long_name),
             1_310_720,
             None,
         ),
         file("s3", "server.log", 48_000, None),
     ];
     vec![(
-        lang.pick("Files", "Arquivos"),
+        say!(lang, design::files),
         html! { (file_list(lang, &files)) (viewer(lang)) },
     )]
 }

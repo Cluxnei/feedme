@@ -15,6 +15,7 @@ use super::{CsrfForm, Cx, WebResult};
 use crate::http::{is_loopback, own_address};
 use crate::service::connect::{self, Progress, Setup, Start};
 use crate::service::suspensions::Refusal;
+use crate::texts::{say, say_html};
 use crate::ui::connect::{Access, connected, waiting, ways};
 use crate::ui::form::{Form, field, focused_note, form, name_input, panel, submit};
 use crate::ui::shell::{Nav, page_header_with};
@@ -116,35 +117,15 @@ struct Refused {
 /// What went wrong and what to do. None for what is not about the form.
 fn explain(lang: Language, error: &Error) -> Option<String> {
     Some(match error {
-        Error::Invalid { field: "name", .. } => lang
-            .pick(
-                "Use up to 32 lowercase letters, digits, “-” or “_”, starting with a letter or a digit.",
-                "Use até 32 letras minúsculas sem acento, números, “-” ou “_”, começando com letra ou número.",
-            )
-            .into(),
+        Error::Invalid { field: "name", .. } => say!(lang, connect::use_up_to_32_lowercase).into(),
         // A name that is taken, or an agent that was deactivated in the meantime.
-        Error::Conflict(_) => lang
-            .pick(
-                "There is an agent with this name, or there was. Choose another name, or give that one a new token under Agents.",
-                "Já existe ou existiu um agente com esse nome. Escolha outro, ou gere um token novo para ele em Agentes.",
-            )
-            .into(),
-        Error::Suspending(Refusal::AgentSuspended) => lang
-            .pick(
-                "That agent is suspended by whoever runs this server, and cannot connect until that ends. Choose another name.",
-                "Esse agente está suspenso por quem administra este servidor, e não consegue se conectar enquanto isso durar. Escolha outro nome.",
-            )
-            .into(),
+        Error::Conflict(_) => say!(lang, connect::there_agent_with_this_name).into(),
+        Error::Suspending(Refusal::AgentSuspended) => {
+            say!(lang, connect::that_agent_suspended_by_whoever).into()
+        }
         Error::RateLimited { retry_after } => {
             let minutes = retry_after.div_ceil(60);
-            match lang {
-                Language::English => {
-                    format!("Too many tokens in a short time. Try again in {minutes} min.")
-                }
-                Language::Portuguese => {
-                    format!("Muitos tokens em pouco tempo. Tente de novo em {minutes} min.")
-                }
-            }
+            say!(lang, connect::too_many_tokens, minutes = minutes)
         }
         _ => return None,
     })
@@ -164,14 +145,14 @@ fn is_exposed(url: &str) -> bool {
 }
 
 fn title(lang: Language) -> &'static str {
-    lang.pick("Connect an agent", "Conectar um agente")
+    say!(lang, connect::connect_agent)
 }
 
 fn whole(cx: &Cx, content: Html) -> Html {
     let lang = cx.lang;
     let content = html! {
         (page_header_with(lang, title(lang), false, html! {
-            a.action href=(cx.path("board")) { (lang.pick("Skip to the board", "Ir para o board")) }
+            a.action href=(cx.path("board")) { (say!(lang, connect::skip_to_board)) }
         }))
         (content)
     };
@@ -194,17 +175,14 @@ fn set_up(cx: &Cx, setup: &Setup, url: &str) -> Html {
             // For the script: loading the page again is not sending the form again.
             div data-once=(path(cx, &agent.id)) {
                 (panel(
-                    lang.pick("1. The agent and its token", "1. O agente e o token"),
+                    say!(lang, connect::step_agent),
                     None,
                     html! {
                         p.row { (avatar(lang, Who::Agent(&agent.name))) strong { (agent.name) } (tag(role_label(lang, agent.role.as_str()))) }
-                        (focused_note(lang.pick(
-                            html! { "The token of " (agent.name) " is ready, in step 2. It is shown only now: if you leave this page before using it, you get another and this one is revoked." },
-                            html! { "O token de " (agent.name) " está pronto, no passo 2. Ele só aparece agora: se você sair desta página antes de usá-lo, vai receber outro, e este será revogado." },
-                        )))
+                        (focused_note(say_html!(lang, connect::token_ready, name = agent.name)))
                     },
                 ))
-                (panel(lang.pick("2. Connect it", "2. Conecte"), None, ways(lang, &access)))
+                (panel(say!(lang, connect::step_connect), None, ways(lang, &access)))
             }
             (panel(
                 &format!("3. {}", first_call_title(lang)),
@@ -216,7 +194,7 @@ fn set_up(cx: &Cx, setup: &Setup, url: &str) -> Html {
 }
 
 fn first_call_title(lang: Language) -> &'static str {
-    lang.pick("The first call", "A primeira chamada")
+    say!(lang, connect::first_call)
 }
 
 /// The part that says when the agent has called, by itself.
@@ -271,24 +249,18 @@ async fn page(
             &to,
             html! {
                 (field(
-                    lang.pick("Name", "Nome"),
-                    Some(lang.pick(
-                        "How it signs what it does. It will read and write the board and the wiki, as a member.",
-                        "É como ele assina o que faz. Ele vai ler e escrever no board e na wiki, como membro.",
-                    )),
+                    say!(lang, connect::name),
+                    Some(say!(lang, connect::how_signs_what_does_will)),
                     name_input(None, name, NAME_MAX),
                 ))
-                (submit("create", lang.pick("Create agent and token", "Criar agente e token"), true))
+                (submit("create", say!(lang, connect::create_agent_and_token), true))
             },
         )
     };
     let content = match progress {
         Progress::Ask(admins) => panel(
-            lang.pick("Ask an admin", "Peça a quem administra"),
-            Some(lang.pick(
-                "Only admins of this workspace create agents. These people can create yours:",
-                "Só quem administra este workspace cria agentes. Estas pessoas podem criar o seu:",
-            )),
+            say!(lang, connect::ask_admin),
+            Some(say!(lang, connect::only_admins_this_workspace_create)),
             html! {
                 ul.items {
                     @for admin in &admins {
@@ -298,38 +270,32 @@ async fn page(
             },
         ),
         Progress::Start { suggested } => html! {
-            p.notice { (lang.pick(
-                "Agents do the work here, and people follow along. Create yours, hand it one text, and see its first call arrive on this page.",
-                "Aqui os agentes trabalham e as pessoas acompanham. Crie o seu, passe um texto para ele e veja a primeira chamada chegar nesta página.",
-            )) }
+            p.notice { (say!(lang, connect::agents_do_work_here_and)) }
             (panel(
-                lang.pick("1. The agent and its token", "1. O agente e o token"),
+                say!(lang, connect::step_agent),
                 None,
                 create(typed.unwrap_or(&suggested), message),
             ))
         },
         Progress::Waiting { agent, token } => html! {
             (panel(
-                lang.pick("Its token", "O token dele"),
+                say!(lang, connect::its_token),
                 None,
                 html! {
-                    p { (lang.pick(
-                        html! { strong { (agent.name) } " has a token that it has not used yet. If you have already set it up, start the agent and ask it something: its first call shows below. If you no longer have the token, get another, which revokes this one." },
-                        html! { strong { (agent.name) } " tem um token que ainda não usou. Se você já o configurou, abra o agente e peça algo a ele: a primeira chamada aparece abaixo. Se não tem mais o token, gere outro, que revoga esse." },
-                    )) }
+                    p { (say_html!(lang, connect::token_not_used_yet, name = agent.name)) }
                     (form(
                         &Form { to: &path(cx, &agent.id), csrf: &cx.session.csrf, error: message.filter(|_| typed.is_none()) },
                         html! {
                             input type="hidden" name="agent" value=(agent.id);
                             input type="hidden" name="token" value=(token.id);
-                            (submit("again", lang.pick("New token", "Novo token"), false))
+                            (submit("again", say!(lang, connect::new_token), false))
                         },
                     ))
                 },
             ))
             (panel(first_call_title(lang), None, watch(cx, &agent.id, &token.id, waiting(lang, &agent.name, url))))
             (panel(
-                lang.pick("Another agent", "Outro agente"),
+                say!(lang, connect::another_agent),
                 None,
                 create(typed.unwrap_or_default(), message.filter(|_| typed.is_some())),
             ))
@@ -340,17 +306,11 @@ async fn page(
             connected(lang, &agent.name, agent.last_seen_at, &cx.path("board")),
         ),
         Progress::Suspended { agent } => panel(
-            lang.pick(
-                "It cannot connect now",
-                "Ele não consegue se conectar agora",
-            ),
+            say!(lang, connect::cannot_connect_now),
             None,
             html! {
                 p.row { (avatar(lang, Who::Agent(&agent.name))) strong { (agent.name) } }
-                p { (lang.pick(
-                    "This agent is suspended by whoever runs this server. No token or code works for it until that ends, so there is none to give it here.",
-                    "Este agente está suspenso por quem administra este servidor. Nenhum token ou código funciona para ele enquanto isso durar, por isso não há o que passar a ele aqui.",
-                )) }
+                p { (say!(lang, connect::this_agent_suspended_by_whoever)) }
             },
         ),
     };
