@@ -573,14 +573,14 @@ mod tests {
     use crate::service::{Actor, Role, agents, events, workspaces};
     use crate::{App, Config};
 
-    /// The databases that the binaries of the releases made, oldest first.
+    /// The databases that the binaries of the releases of 1.x made, oldest first. Those of 2.x have nothing to convert.
     fn released() -> Vec<(String, Vec<u8>)> {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/released");
         let folders = fs::read_dir(folder)
             .unwrap()
             .map(|entry| entry.unwrap().path());
         let mut found: Vec<_> = folders
-            .filter(|path| path.is_dir())
+            .filter(|path| path.join("feedme.db.gz").exists())
             .map(|path| {
                 let file = fs::File::open(path.join("feedme.db.gz")).unwrap();
                 let mut bytes = Vec::new();
@@ -594,7 +594,7 @@ mod tests {
             })
             .collect();
         found.sort();
-        assert!(found.len() >= 3);
+        assert!(found.len() >= 4, "the four of 1.x: {}", found.len());
         found
     }
 
