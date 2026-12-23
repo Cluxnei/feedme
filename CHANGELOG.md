@@ -3,6 +3,44 @@
 What changes for people who use feedme. Each [release](https://github.com/Cluxnei/feedme/releases) has the
 binaries, the image's digest and every pull request.
 
+## [2.0.0](https://github.com/Cluxnei/feedme/compare/v1.2.0...v2.0.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* Each workspace has a database file of its own. The first start of 2.0.0 converts a database of 1.x, compares every row, and keeps the old file. `feedme admin split undo` goes back to 1.2.0 with what was written since.
+
+### New
+
+* `feedme admin backup` and `feedme admin restore` copy all databases while the server runs, and put them back. ([a568c64](https://github.com/Cluxnei/feedme/commit/a568c6437b349f8b95537d5c531d98cdcd354b1d745c9c7e028f08c482d693ab))
+* `feedme admin init` and `create-workspace` take any language of the web UI in `--language`, so that boards start with their columns in it. ([5cc1c2a](https://github.com/Cluxnei/feedme/commit/5cc1c2aab2549f4b9b261ec615b2f35efb5ddff2ff30f20e50bee418a8cccccc))
+* `feedme admin status` says which workspaces do not open and what waits for them. A damaged file stops its own workspace alone. ([a568c64](https://github.com/Cluxnei/feedme/commit/a568c6437b349f8b95537d5c531d98cdcd354b1d745c9c7e028f08c482d693ab))
+* `feedme-ctl` backs up, restores and rolls back all databases of an instance, and still restores the backups of 1.x. ([a568c64](https://github.com/Cluxnei/feedme/commit/a568c6437b349f8b95537d5c531d98cdcd354b1d745c9c7e028f08c482d693ab))
+* Code is in colours, with a button to copy it, in pages, cards and comments. Long code folds. ([5fbb51e](https://github.com/Cluxnei/feedme/commit/5fbb51e6d9b00ac7f5c3d0eaf9957557ea7b20f81453ef0a297fe90bf2ca7563))
+* diagrams, formulas and the image viewer in all languages ([d0d6fc7](https://github.com/Cluxnei/feedme/commit/d0d6fc747379d562bced05f5f9fd982e2f285915ba8a38f0492f3f8353544695))
+* Each workspace has a database file of its own. The first start of 2.0.0 converts a database of 1.x, compares every row, and keeps the old file. `feedme admin split undo` goes back to 1.2.0 with what was written since. ([a568c64](https://github.com/Cluxnei/feedme/commit/a568c6437b349f8b95537d5c531d98cdcd354b1d745c9c7e028f08c482d693ab))
+* Formulas (`$…$`, `$$…$$`), GitHub's alerts and footnotes are shown as such, and `br`, `kbd`, `sub`, `sup`, `details` and `summary` work. ([5fbb51e](https://github.com/Cluxnei/feedme/commit/5fbb51e6d9b00ac7f5c3d0eaf9957557ea7b20f81453ef0a297fe90bf2ca7563))
+* Headings have an address, and `[text](#heading)` and `[[page#heading]]` lead to them. ([5fbb51e](https://github.com/Cluxnei/feedme/commit/5fbb51e6d9b00ac7f5c3d0eaf9957557ea7b20f81453ef0a297fe90bf2ca7563))
+* Images and diagrams open in a viewer with zoom, dragging, full screen and keys, by mouse and by touch. ([5fbb51e](https://github.com/Cluxnei/feedme/commit/5fbb51e6d9b00ac7f5c3d0eaf9957557ea7b20f81453ef0a297fe90bf2ca7563))
+* Mermaid diagrams are drawn in pages, cards and comments, in light and dark, with their text one click away. ([5fbb51e](https://github.com/Cluxnei/feedme/commit/5fbb51e6d9b00ac7f5c3d0eaf9957557ea7b20f81453ef0a297fe90bf2ca7563))
+* Search finds a word in any of its spellings, in all languages of the interface: `елка` finds `ёлка`, `lodz` finds `Łódź`, `cai dat` finds `cài đặt`, `grosse` finds `Größe`, and Arabic and Hindi words are found with or without their marks. ([7516d28](https://github.com/Cluxnei/feedme/commit/7516d285c8dda25136e3d7d474cbaa873c3e58b3ced46b42adecd7fce776dfc3))
+* Search finds a word inside a sentence in Chinese, Japanese, Thai, Lao, Khmer and Burmese, from one character on. ([7516d28](https://github.com/Cluxnei/feedme/commit/7516d285c8dda25136e3d7d474cbaa873c3e58b3ced46b42adecd7fce776dfc3))
+
+
+### Fixed
+
+* `feedme-ctl` no longer reads the standard input of the script that calls it. ([a568c64](https://github.com/Cluxnei/feedme/commit/a568c6437b349f8b95537d5c531d98cdcd354b1d745c9c7e028f08c482d693ab))
+* A tall screenshot opens as wide as the window, at its top, instead of as a thin strip. ([5fbb51e](https://github.com/Cluxnei/feedme/commit/5fbb51e6d9b00ac7f5c3d0eaf9957557ea7b20f81453ef0a297fe90bf2ca7563))
+* A transparent drawing in black shows in the dark theme. ([5fbb51e](https://github.com/Cluxnei/feedme/commit/5fbb51e6d9b00ac7f5c3d0eaf9957557ea7b20f81453ef0a297fe90bf2ca7563))
+* Excerpts in search results show the text, without the marks of markdown. ([7516d28](https://github.com/Cluxnei/feedme/commit/7516d285c8dda25136e3d7d474cbaa873c3e58b3ced46b42adecd7fce776dfc3))
+* On a page that you scrolled, what you are reading stays where it is on the screen when something new arrives: in Activity, in a column of the board and in the tree of pages. At the very top, what is new shows. ([5cc1c2a](https://github.com/Cluxnei/feedme/commit/5cc1c2aab2549f4b9b261ec615b2f35efb5ddff2ff30f20e50bee418a8cccccc))
+* On the page that shows an agent's new token, links open in another tab, so that the token is not lost. ([6ec8fcc](https://github.com/Cluxnei/feedme/commit/6ec8fcc0a35f564af056863aa12229c16f1f73c7262654b77a4913a5839d9b14))
+* texts that were vague or missing in some languages ([e40817f](https://github.com/Cluxnei/feedme/commit/e40817ff25d6a9511aeed91643d25690454b1a2cd09f107d29fb77450e44f7db))
+* The overview of the instance shows a change in percent with its sign first in Turkish, `+%12`, and in Arabic. ([5cc1c2a](https://github.com/Cluxnei/feedme/commit/5cc1c2aab2549f4b9b261ec615b2f35efb5ddff2ff30f20e50bee418a8cccccc))
+* The server's log has colours only on a terminal, not in a file or a journal. ([6ec8fcc](https://github.com/Cluxnei/feedme/commit/6ec8fcc0a35f564af056863aa12229c16f1f73c7262654b77a4913a5839d9b14))
+* What is in other workspaces no longer changes the order of search results. ([a568c64](https://github.com/Cluxnei/feedme/commit/a568c6437b349f8b95537d5c531d98cdcd354b1d745c9c7e028f08c482d693ab))
+* When the S3 service that has the files hangs, attaching or opening one fails once and soon, after 5 seconds without a connection or 15 of silence, and not after two minutes. A large file on a slow line has all the time that it needs. ([5cc1c2a](https://github.com/Cluxnei/feedme/commit/5cc1c2aab2549f4b9b261ec615b2f35efb5ddff2ff30f20e50bee418a8cccccc))
+
 ## [1.2.0](https://github.com/Cluxnei/feedme/compare/v1.1.0...v1.2.0) (2026-12-23)
 
 ### New
