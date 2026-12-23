@@ -392,7 +392,7 @@ fr = "a révoqué le token {label} de l’agent {agent}"
 [activity.connected_with_code_ending_token]
 # After the agent's name: it connected with the other way that the page offered. {label} is the name of a token
 en = "connected with a code, which ended its token {label}, never used"
-fr = "s’est connecté avec un code, ce qui a invalidé son token {label}, jamais utilisé"
+fr = "a établi la connexion avec un code, ce qui a invalidé son token {label}, jamais utilisé"
 
 [activity.made_new_way_ending_token]
 # After a person's name. {label} is the name of a token
@@ -1386,7 +1386,7 @@ fr = "endommagé"
 # A tag under a file, a warning in a word or two.
 # At most 30 characters.
 en = "too large to check"
-fr = "trop gros à vérifier"
+fr = "trop gros pour être vérifié"
 
 [files.mark_cannot_be_checked]
 # A tag under a file, a warning in a word or two. An archive of a format that the server does not read.
@@ -3391,7 +3391,7 @@ fr = "Indiquez le motif, sur une ligne."
 [admin.more_copies_by_now]
 # Somebody attached the same file again while the admin was reading.
 en = "There are more files like this one than a moment ago. Check how many, and send it again."
-fr = "Il y a maintenant plus de fichiers comme celui-ci qu’il y a un instant. Vérifiez leur nombre, puis envoyez de nouveau."
+fr = "Il y a maintenant plus de fichiers comme celui-ci qu’il y a un instant. Vérifiez leur nombre, puis renvoyez le formulaire."
 
 [admin.the_file]
 # Heading.
@@ -3487,7 +3487,7 @@ fr = "Les cartes sont comptées depuis le {date}."
 [overview.counting_is_off]
 # FEEDME_OVERVIEW is the setting that turned it off.
 en = "This instance counts nothing any more (`FEEDME_OVERVIEW`). What was counted is deleted as it gets old."
-fr = "Cette instance ne compte plus rien (`FEEDME_OVERVIEW`). Ce qui a été compté est supprimé en vieillissant."
+fr = "Cette instance ne compte plus rien (`FEEDME_OVERVIEW`). Les données déjà comptées sont supprimées à mesure qu’elles vieillissent."
 
 [overview.past_still_counted]
 en.one = "Past work is still being counted, in {count} workspace."
@@ -3555,7 +3555,7 @@ fr.other = "<code>{operation}</code> a été refusé {count} fois avec <code>{re
 [overview.refusals_may_not_help]
 # About the message that an agent gets when a tool refuses.
 en = "More of its calls end like this than before: what it says to agents may not help them."
-fr = "Une plus grande part de ses appels finit ainsi qu’auparavant : ce qu’il dit aux agents ne les aide peut-être pas."
+fr = "Ses appels finissent ainsi plus souvent qu’avant : ce qu’il dit aux agents ne les aide peut-être pas."
 
 [overview.agent_repeats]
 # {agent} is a link to an agent, {operation} and {reason} as in refused_times.
@@ -3567,7 +3567,7 @@ fr.other = "{agent} s’est vu refuser <code>{operation}</code> avec <code>{reas
 [overview.it_repeats_what_fails]
 # {time} is a date with its time.
 en = "It repeats what does not work. The hour began at {time}."
-fr = "Répétition de ce qui ne fonctionne pas. L’heure a commencé à {time}."
+fr = "Répétition de ce qui ne fonctionne pas. Début de l’heure en question : {time}."
 
 [overview.nearly_full]
 # {workspace} is a link.
@@ -3624,7 +3624,7 @@ fr = "Aujourd’hui"
 [overview.in_seven_days]
 # Heading of a column.
 en = "In 7 days"
-fr = "En 7 jours"
+fr = "Sur 7 jours"
 
 [overview.new_in_period]
 # Heading of a column.
@@ -3659,7 +3659,7 @@ fr = "Au plus {number}, le {day}"
 [overview.nothing_on_these_days]
 # In the place of at_most.
 en = "Nothing on these days"
-fr = "Rien sur ces jours"
+fr = "Rien pendant ces jours"
 
 [overview.chart_label]
 # For who does not see the chart: {title} is its title, {summary} is at_most.
@@ -3723,7 +3723,7 @@ fr = "Étape"
 [overview.of_those_created]
 # Heading of a column.
 en = "Of those created"
-fr = "Des agents créés"
+fr = "Part des agents créés"
 
 [overview.part_of]
 # A part of all: 5 of 6.
@@ -3773,7 +3773,7 @@ fr = "Refusés"
 [overview.failed]
 # Heading of a column.
 en = "Failed"
-fr = "Échoués"
+fr = "En échec"
 
 [overview.half_took]
 # Heading of a column of times: half of the calls took less than this.
@@ -3874,7 +3874,7 @@ fr = "Travail"
 
 [overview.work_hint]
 en = "Days are whole, in UTC, and counted every ten minutes. The time is from a card's last claim until it was done."
-fr = "Les jours sont entiers, en UTC, et comptés toutes les dix minutes. La durée va de la dernière prise en charge d’une carte jusqu’à sa fin."
+fr = "Les jours sont entiers, en UTC, et comptés toutes les dix minutes. La durée va de la dernière prise en charge d’une carte jusqu’à son achèvement."
 
 [overview.workspace]
 # Heading of a column.
@@ -3904,7 +3904,7 @@ fr = "Prises en charge expirées"
 [overview.half_done_in]
 # Heading of a column of times: half of the cards were done in less than this.
 en = "Half done in"
-fr = "Moitié finie en"
+fr = "La moitié en moins de"
 
 [overview.no_work]
 # Title.
@@ -4002,7 +4002,7 @@ fr.other = "Le disque sera plein dans {count} jours."
 [database.disk_at_this_pace]
 # {size} is how much room the disk has.
 en = "It has {size} left, at the pace of the last weeks."
-fr = "Il reste {size}, au rythme des dernières semaines."
+fr = "Il reste {size}. Estimation au rythme des dernières semaines."
 
 [database.disk_almost_full]
 # A problem.
@@ -4071,7 +4071,7 @@ fr = "Croissance par jour"
 [database.empty_pages]
 # “It” is the file. Pages are how SQLite divides a file, not those of the wiki.
 en = "Empty pages in it"
-fr = "Pages vides dedans"
+fr = "Pages vides du fichier"
 
 [database.left_on_disk]
 en = "Left on the disk"
@@ -4155,7 +4155,7 @@ fr = "Moyenne"
 [database.nine_in_ten]
 # Heading of a column of times: nine in ten took less than this.
 en = "9 in 10 under"
-fr = "9 sur 10 sous"
+fr = "9 sur 10 en moins de"
 
 [database.worst]
 # Heading of a column: the longest time.
@@ -4165,7 +4165,7 @@ fr = "Pire"
 [database.rows_each]
 # Heading of a column: how many rows it answers with, on average.
 en = "Rows each"
-fr = "Lignes par fois"
+fr = "Lignes par exécution"
 
 [database.slowest_in]
 # About a statement of SQL. {operation} is what the server was doing, as “GET /w/ws/board” or the name of a job.
