@@ -1139,6 +1139,31 @@ nl = "De virusscanner die afbeeldingen controleert, reageert niet. Plaats de opm
 # ---- files ----
 # Files attached to cards and pages.
 
+[files.zoom_in]
+# The + button of the window that shows an image.
+en = "Zoom in"
+nl = "Inzoomen"
+
+[files.zoom_out]
+# The − button of the window that shows an image.
+en = "Zoom out"
+nl = "Uitzoomen"
+
+[files.fit]
+# A button: shows the whole image, as large as fits.
+en = "Fit"
+nl = "Passend maken"
+
+[files.full_screen]
+# A button of the window that shows an image.
+en = "Full screen"
+nl = "Volledig scherm"
+
+[files.how_to_move]
+# What a screen reader says of the image shown large. The keys work.
+en = "Image. Zoom with + and −, move with the arrows, and press 0 to fit it."
+nl = "Afbeelding. Zoom met + en −, verschuif met de pijltjestoetsen en druk op 0 om passend te maken."
+
 [files.download]
 # A link or a button.
 en = "Download"
@@ -1747,6 +1772,73 @@ nl = "pagina"
 # On hover, over a link in a text to a page that was never written.
 en = "This page does not exist"
 nl = "Deze pagina bestaat niet"
+
+[wiki.link_to_heading]
+# What a screen reader says of the # after a heading.
+en = "Link to this heading"
+nl = "Link naar deze kop"
+
+[wiki.back_to_text]
+# What a screen reader says of the arrow after a footnote, which goes back to where it is referred to.
+en = "Back to the text"
+nl = "Terug naar de tekst"
+
+[wiki.alert_note]
+# The title of a highlighted paragraph, as on GitHub: useful information.
+en = "Note"
+nl = "Notitie"
+
+[wiki.alert_tip]
+# The title of a highlighted paragraph, as on GitHub: advice.
+en = "Tip"
+nl = "Tip"
+
+[wiki.alert_important]
+# The title of a highlighted paragraph, as on GitHub: what one must know.
+en = "Important"
+nl = "Belangrijk"
+
+[wiki.alert_warning]
+# The title of a highlighted paragraph, as on GitHub: needs attention now.
+en = "Warning"
+nl = "Waarschuwing"
+
+[wiki.alert_caution]
+# The title of a highlighted paragraph, as on GitHub: what may go wrong.
+en = "Caution"
+nl = "Voorzichtig"
+
+[wiki.show_all_lines]
+# A button under code that shows only its first lines.
+en.one = "Show the only line"
+en.other = "Show all {count} lines"
+nl.one = "De enige regel tonen"
+nl.other = "Alle {count} regels tonen"
+
+[wiki.diagram]
+# What a screen reader calls a diagram, and the title of the window that shows it large.
+en = "Diagram"
+nl = "Diagram"
+
+[wiki.diagram_text]
+# Opens the text that a diagram is drawn from.
+en = "Text of the diagram"
+nl = "Tekst van het diagram"
+
+[wiki.diagram_larger]
+# A button over a diagram.
+en = "Open larger"
+nl = "Groter openen"
+
+[wiki.diagram_failed]
+# Over the text of a diagram that has a mistake. What is wrong comes after it, in English.
+en = "This diagram could not be drawn"
+nl = "Dit diagram kon niet worden getekend"
+
+[wiki.diagram_too_large]
+# Over the text of a diagram.
+en = "This diagram is too large to be drawn."
+nl = "Dit diagram is te groot om te tekenen."
 
 [wiki.old_version]
 # <current> and <since> are links.
@@ -3495,7 +3587,7 @@ nl.one = "Eerder werk wordt nog geteld, in {count} workspace."
 nl.other = "Eerder werk wordt nog geteld, in {count} workspaces."
 
 [overview.percent]
-# A change against the period before. {number} has its sign: +12, -7.
+# A change against the period before. {number} has no sign: + or - is put before the whole text, as in +12%.
 en = "{number}%"
 nl = "{number}%"
 

@@ -1139,6 +1139,31 @@ es = "El antivirus que revisa las imágenes no responde. Envía el comentario si
 # ---- files ----
 # Files attached to cards and pages.
 
+[files.zoom_in]
+# The + button of the window that shows an image.
+en = "Zoom in"
+es = "Acercar"
+
+[files.zoom_out]
+# The − button of the window that shows an image.
+en = "Zoom out"
+es = "Alejar"
+
+[files.fit]
+# A button: shows the whole image, as large as fits.
+en = "Fit"
+es = "Ajustar"
+
+[files.full_screen]
+# A button of the window that shows an image.
+en = "Full screen"
+es = "Pantalla completa"
+
+[files.how_to_move]
+# What a screen reader says of the image shown large. The keys work.
+en = "Image. Zoom with + and −, move with the arrows, and press 0 to fit it."
+es = "Imagen. Acerca y aleja con + y −, muévela con las flechas y pulsa 0 para ajustarla."
+
 [files.download]
 # A link or a button.
 en = "Download"
@@ -1747,6 +1772,73 @@ es = "página"
 # On hover, over a link in a text to a page that was never written.
 en = "This page does not exist"
 es = "Esta página no existe"
+
+[wiki.link_to_heading]
+# What a screen reader says of the # after a heading.
+en = "Link to this heading"
+es = "Enlace a este encabezado"
+
+[wiki.back_to_text]
+# What a screen reader says of the arrow after a footnote, which goes back to where it is referred to.
+en = "Back to the text"
+es = "Volver al texto"
+
+[wiki.alert_note]
+# The title of a highlighted paragraph, as on GitHub: useful information.
+en = "Note"
+es = "Nota"
+
+[wiki.alert_tip]
+# The title of a highlighted paragraph, as on GitHub: advice.
+en = "Tip"
+es = "Consejo"
+
+[wiki.alert_important]
+# The title of a highlighted paragraph, as on GitHub: what one must know.
+en = "Important"
+es = "Importante"
+
+[wiki.alert_warning]
+# The title of a highlighted paragraph, as on GitHub: needs attention now.
+en = "Warning"
+es = "Advertencia"
+
+[wiki.alert_caution]
+# The title of a highlighted paragraph, as on GitHub: what may go wrong.
+en = "Caution"
+es = "Precaución"
+
+[wiki.show_all_lines]
+# A button under code that shows only its first lines.
+en.one = "Show the only line"
+en.other = "Show all {count} lines"
+es.one = "Mostrar la única línea"
+es.other = "Mostrar las {count} líneas"
+
+[wiki.diagram]
+# What a screen reader calls a diagram, and the title of the window that shows it large.
+en = "Diagram"
+es = "Diagrama"
+
+[wiki.diagram_text]
+# Opens the text that a diagram is drawn from.
+en = "Text of the diagram"
+es = "Texto del diagrama"
+
+[wiki.diagram_larger]
+# A button over a diagram.
+en = "Open larger"
+es = "Abrir en grande"
+
+[wiki.diagram_failed]
+# Over the text of a diagram that has a mistake. What is wrong comes after it, in English.
+en = "This diagram could not be drawn"
+es = "No se pudo dibujar este diagrama"
+
+[wiki.diagram_too_large]
+# Over the text of a diagram.
+en = "This diagram is too large to be drawn."
+es = "Este diagrama es demasiado grande para dibujarlo."
 
 [wiki.old_version]
 # <current> and <since> are links.
@@ -3495,7 +3587,7 @@ es.one = "Todavía se está contando el trabajo anterior, en {count} espacio de 
 es.other = "Todavía se está contando el trabajo anterior, en {count} espacios de trabajo."
 
 [overview.percent]
-# A change against the period before. {number} has its sign: +12, -7.
+# A change against the period before. {number} has no sign: + or - is put before the whole text, as in +12%.
 en = "{number}%"
 es = "{number}\u00a0%"
 

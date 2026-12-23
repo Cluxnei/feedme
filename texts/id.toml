@@ -1130,6 +1130,31 @@ id = "Antivirus yang memeriksa gambar tidak merespons. Kirim komentar tanpa gamb
 # ---- files ----
 # Files attached to cards and pages.
 
+[files.zoom_in]
+# The + button of the window that shows an image.
+en = "Zoom in"
+id = "Perbesar"
+
+[files.zoom_out]
+# The − button of the window that shows an image.
+en = "Zoom out"
+id = "Perkecil"
+
+[files.fit]
+# A button: shows the whole image, as large as fits.
+en = "Fit"
+id = "Paskan"
+
+[files.full_screen]
+# A button of the window that shows an image.
+en = "Full screen"
+id = "Layar penuh"
+
+[files.how_to_move]
+# What a screen reader says of the image shown large. The keys work.
+en = "Image. Zoom with + and −, move with the arrows, and press 0 to fit it."
+id = "Gambar. Perbesar atau perkecil dengan + dan −, geser dengan tombol panah, dan tekan 0 untuk memaskannya."
+
 [files.download]
 # A link or a button.
 en = "Download"
@@ -1738,6 +1763,72 @@ id = "halaman"
 # On hover, over a link in a text to a page that was never written.
 en = "This page does not exist"
 id = "Halaman ini tidak ada"
+
+[wiki.link_to_heading]
+# What a screen reader says of the # after a heading.
+en = "Link to this heading"
+id = "Tautan ke judul ini"
+
+[wiki.back_to_text]
+# What a screen reader says of the arrow after a footnote, which goes back to where it is referred to.
+en = "Back to the text"
+id = "Kembali ke teks"
+
+[wiki.alert_note]
+# The title of a highlighted paragraph, as on GitHub: useful information.
+en = "Note"
+id = "Catatan"
+
+[wiki.alert_tip]
+# The title of a highlighted paragraph, as on GitHub: advice.
+en = "Tip"
+id = "Tips"
+
+[wiki.alert_important]
+# The title of a highlighted paragraph, as on GitHub: what one must know.
+en = "Important"
+id = "Penting"
+
+[wiki.alert_warning]
+# The title of a highlighted paragraph, as on GitHub: needs attention now.
+en = "Warning"
+id = "Peringatan"
+
+[wiki.alert_caution]
+# The title of a highlighted paragraph, as on GitHub: what may go wrong.
+en = "Caution"
+id = "Awas"
+
+[wiki.show_all_lines]
+# A button under code that shows only its first lines.
+en.one = "Show the only line"
+en.other = "Show all {count} lines"
+id = "Tampilkan semua {count} baris"
+
+[wiki.diagram]
+# What a screen reader calls a diagram, and the title of the window that shows it large.
+en = "Diagram"
+id = "Diagram"
+
+[wiki.diagram_text]
+# Opens the text that a diagram is drawn from.
+en = "Text of the diagram"
+id = "Teks diagram"
+
+[wiki.diagram_larger]
+# A button over a diagram.
+en = "Open larger"
+id = "Buka lebih besar"
+
+[wiki.diagram_failed]
+# Over the text of a diagram that has a mistake. What is wrong comes after it, in English.
+en = "This diagram could not be drawn"
+id = "Diagram ini tidak bisa digambar"
+
+[wiki.diagram_too_large]
+# Over the text of a diagram.
+en = "This diagram is too large to be drawn."
+id = "Diagram ini terlalu besar untuk digambar."
 
 [wiki.old_version]
 # <current> and <since> are links.
@@ -3476,7 +3567,7 @@ en.other = "Past work is still being counted, in {count} workspaces."
 id = "Pekerjaan lama masih dihitung, di {count} ruang kerja."
 
 [overview.percent]
-# A change against the period before. {number} has its sign: +12, -7.
+# A change against the period before. {number} has no sign: + or - is put before the whole text, as in +12%.
 en = "{number}%"
 id = "{number}%"
 

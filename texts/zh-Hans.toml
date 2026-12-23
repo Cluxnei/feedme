@@ -1135,6 +1135,31 @@ zh-Hans = "检查图片的杀毒软件没有响应。请不带图片发表评论
 # ---- files ----
 # Files attached to cards and pages.
 
+[files.zoom_in]
+# The + button of the window that shows an image.
+en = "Zoom in"
+zh-Hans = "放大"
+
+[files.zoom_out]
+# The − button of the window that shows an image.
+en = "Zoom out"
+zh-Hans = "缩小"
+
+[files.fit]
+# A button: shows the whole image, as large as fits.
+en = "Fit"
+zh-Hans = "适应窗口"
+
+[files.full_screen]
+# A button of the window that shows an image.
+en = "Full screen"
+zh-Hans = "全屏"
+
+[files.how_to_move]
+# What a screen reader says of the image shown large. The keys work.
+en = "Image. Zoom with + and −, move with the arrows, and press 0 to fit it."
+zh-Hans = "图片。按 + 和 − 缩放，用方向键移动，按 0 适应窗口。"
+
 [files.download]
 # A link or a button.
 en = "Download"
@@ -1743,6 +1768,72 @@ zh-Hans = "页面"
 # On hover, over a link in a text to a page that was never written.
 en = "This page does not exist"
 zh-Hans = "此页面不存在"
+
+[wiki.link_to_heading]
+# What a screen reader says of the # after a heading.
+en = "Link to this heading"
+zh-Hans = "指向此标题的链接"
+
+[wiki.back_to_text]
+# What a screen reader says of the arrow after a footnote, which goes back to where it is referred to.
+en = "Back to the text"
+zh-Hans = "返回正文"
+
+[wiki.alert_note]
+# The title of a highlighted paragraph, as on GitHub: useful information.
+en = "Note"
+zh-Hans = "说明"
+
+[wiki.alert_tip]
+# The title of a highlighted paragraph, as on GitHub: advice.
+en = "Tip"
+zh-Hans = "提示"
+
+[wiki.alert_important]
+# The title of a highlighted paragraph, as on GitHub: what one must know.
+en = "Important"
+zh-Hans = "重要"
+
+[wiki.alert_warning]
+# The title of a highlighted paragraph, as on GitHub: needs attention now.
+en = "Warning"
+zh-Hans = "警告"
+
+[wiki.alert_caution]
+# The title of a highlighted paragraph, as on GitHub: what may go wrong.
+en = "Caution"
+zh-Hans = "注意"
+
+[wiki.show_all_lines]
+# A button under code that shows only its first lines.
+en.one = "Show the only line"
+en.other = "Show all {count} lines"
+zh-Hans = "显示全部 {count} 行"
+
+[wiki.diagram]
+# What a screen reader calls a diagram, and the title of the window that shows it large.
+en = "Diagram"
+zh-Hans = "图表"
+
+[wiki.diagram_text]
+# Opens the text that a diagram is drawn from.
+en = "Text of the diagram"
+zh-Hans = "图表的文本"
+
+[wiki.diagram_larger]
+# A button over a diagram.
+en = "Open larger"
+zh-Hans = "放大打开"
+
+[wiki.diagram_failed]
+# Over the text of a diagram that has a mistake. What is wrong comes after it, in English.
+en = "This diagram could not be drawn"
+zh-Hans = "无法绘制此图表"
+
+[wiki.diagram_too_large]
+# Over the text of a diagram.
+en = "This diagram is too large to be drawn."
+zh-Hans = "此图表过大，无法绘制。"
 
 [wiki.old_version]
 # <current> and <since> are links.
@@ -3481,7 +3572,7 @@ en.other = "Past work is still being counted, in {count} workspaces."
 zh-Hans = "历史数据仍在统计中，涉及 {count} 个工作区。"
 
 [overview.percent]
-# A change against the period before. {number} has its sign: +12, -7.
+# A change against the period before. {number} has no sign: + or - is put before the whole text, as in +12%.
 en = "{number}%"
 zh-Hans = "{number}%"
 
