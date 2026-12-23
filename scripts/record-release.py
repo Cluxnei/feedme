@@ -39,6 +39,7 @@ ASSET = "feedme-x86_64-unknown-linux-musl.tar.gz"
 CHECKSUMS = {
     "v0.1.0": "ab2478995d7dedf25fd45c370dbd67d12bab9712fb16cc49c0e94ccd739c5672",
     "v1.0.0": "b0bea9b3e9ca7614b52231954bfe57ad7317c24c953bd1b0452dd8991ef1b820",
+    "v1.1.0": "554b5bab0abbe5eeda8a0913c023eb106443eff6f2c175a27891426c6db25bee",
 }
 OUT = Path(__file__).resolve().parent.parent / "tests" / "released"
 PASSWORD = "correct horse battery"
@@ -69,7 +70,7 @@ class Server:
 
     def __init__(self, binary, folder):
         self.binary, self.database = binary, folder / "feedme.db"
-        self.tokens, self.journal = {}, []
+        self.tokens, self.journal, self.banned = {}, [], []
 
     def admin(self, *arguments):
         command = [self.binary, "admin", "--db", self.database, *arguments]
@@ -95,6 +96,12 @@ class Server:
         connection.request(method, path, body, headers or {})
         response = connection.getresponse()
         return response, response.read()
+
+    def has_files(self):
+        """Whether it is 1.1.0 or later. Asked apart from the journal, which is of what each release can do."""
+        headers = {"Authorization": f"Bearer {self.tokens['maestro']}"}
+        response, _ = self.send("GET", "/api/v1/workspaces/casa/attachments", headers=headers)
+        return response.status == 200
 
     def call(self, who, method, path, body=None, status=200, content=None, final=False):
         """Asks the API as an agent. Another status than the expected one means that this script is wrong."""
@@ -303,13 +310,19 @@ def write(s):
     s.tool("codex", "activity", {"card": mcp, "limit": 5})
     s.tool("olheiro", "comment_on_card", {"card": mcp, "body": "no"}, refused=True)
 
-    # Files, in the releases that have them.
-    response, _ = s.send("GET", f"/api/v1{casa}/attachments", headers={"Authorization": f"Bearer {s.tokens['codex']}"})
-    if response.status == 200:
+    # What came with 1.1.0: files, one-time codes, reports, archived boards, and what an operator does about abuse.
+    if s.has_files():
         call("codex", "POST", f"/cards/{login}/attachments?name=dot.png", content=PNG, status=201)
         call("codex", "POST", "/pages/load-report/attachments?name=notes.txt", content=b"p99\n", status=201)
         removed = call("codex", "POST", f"/cards/{login}/attachments?name=old.txt", content=b"old", status=201)["id"]
         call("codex", "DELETE", f"/attachments/{removed}", status=204)
+        call("maestro", "POST", "/agents/claude/codes", status=201)
+        call("olheiro", "POST", "/reports", {"type": "card", "id": login, "reason": "It is an advertisement"}, 201)
+        call("codex", "POST", "/boards", {"name": "Attic"}, 201)
+        call("codex", "PATCH", "/boards/Attic", {"archived": True})
+        s.admin("create-user", "--username", "mallory")
+        s.admin("ban", "mallory", "--reason", "Spam", "--note", "Twice", "--as", "ana")
+        s.banned.append("mallory")
 
     # The other workspace, whose content is nobody's business here.
     s.call("vendas", "POST", "/workspaces/loja/cards", {"title": "Sell more"}, 201)
@@ -363,6 +376,9 @@ def read(s):
         "/events?actor=codex&subject_type=page",
     ]:
         get(casa + path)
+    if s.has_files():
+        for path in ["/attachments", "/boards?archived=true", "/pages/load-report/attachments", "/cards/CASA-1/attachments"]:
+            get(casa + path)
     first = get(f"{casa}/cards?limit=2")
     get(f"{casa}/cards?limit=2&cursor={first['next_cursor']}")
 
@@ -380,7 +396,7 @@ def save(s, out):
         for file in sorted(folder.rglob("*"))
         if file.is_file()
     }
-    journal = {"tokens": s.tokens, "password": PASSWORD, "files": files, "requests": s.journal}
+    journal = {"tokens": s.tokens, "password": PASSWORD, "banned": s.banned, "files": files, "requests": s.journal}
     text = json.dumps(journal, ensure_ascii=False, separators=(",", ":")).encode()
     for name, content in [("feedme.db", copy.read_bytes()), ("journal.json", text)]:
         (out / f"{name}.gz").write_bytes(gzip.compress(content, 9, mtime=0))
