@@ -44,9 +44,12 @@ Each of the three also takes the path of a feedme to use, such as the binary of 
 its own, as in the button that chooses a file, and has them in Portuguese and Spanish only with Debian's `chromium-l10n`.
 
 **The videos** are not in git. [record.py](../scripts/video/README.md) films them, and the server has them in `media/`,
-under the names that `VIDEOS` in `build.py` gives them. After filming: `uv run site/press.py posters target/video`, their
-lengths in `VIDEOS`, and the files on the server ([The site](../docs/operations.md#the-site)). After a change of the
-brand, `uv run site/press.py logos`.
+under the names that `VIDEOS` in `build.py` gives them. After filming: their lengths in
+`VIDEOS`, `uv run site/press.py posters target/video`, and the files on the server
+([The site](../docs/operations.md#the-site)) before the site that names them. Browsers and Cloudflare keep a video for 30
+days by its address, so each address ends in `?v=` and the first 8 characters of the file's SHA-256. `press.py posters`
+writes these in `VIDEOS`, as `version`, and says which were old: run it on the very files that go to the server. After a
+change of the brand, `uv run site/press.py logos`.
 
 **A guide** is worth reading by someone who never installs feedme, and shows only what was run. To add one: a line in
 `PAGES`, its text in every language, and `uv run site/og.py`, which a changed title also needs. In the text,

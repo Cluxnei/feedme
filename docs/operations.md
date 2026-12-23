@@ -569,6 +569,12 @@ scp feedme-{main,race,reply}-{en,pt-BR,es}{.mp4,-poster.png} <user>@<server>:/va
 ```
 
 Then on the server, `chmod 644 /var/www/feedme/media/* && ls -l /var/www/feedme/media`.
+
+New videos have the names of the old ones, which browsers and Cloudflare keep for 30 days. So the site asks for each with
+`?v=` and the first 8 characters of its SHA-256, which `uv run site/press.py posters <folder>` writes in `site/build.py`
+([site/README.md](../site/README.md)). Copy the videos **before** S4 installs the site that names them: asked for too
+early, the old file is kept under the new address. `sha256sum` on the server must begin with what `VIDEOS` has.
+
 *Undo:* `rm /var/www/feedme/media/feedme-*`.
 
 **S4. The site.** The digest is in the release's notes, after *Site*.
