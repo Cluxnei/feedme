@@ -404,13 +404,13 @@ en = "ended the suspension of {subject}"
 ko = "{subject} 대상의 정지를 해제했습니다"
 
 [activity.read_report_from]
-# {report} is a code.
-en = "read the report {report} from {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "read the report {report} about {subject}"
 ko = "{subject} 관련 신고 {report}의 내용을 열람했습니다"
 
 [activity.dealt_with_report_from]
-# {report} is a code, {subject} who sent the report or is the subject of it.
-en = "dealt with the report {report} from {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "dealt with the report {report} about {subject}"
 ko = "{subject} 관련 신고({report})를 처리했습니다"
 
 [activity.command_line]
@@ -1082,8 +1082,21 @@ ko = "이미지: 선택, 붙여넣기 또는 끌어다 놓기"
 
 [comment.each_image_can_have_up]
 # {mb} and {all} are numbers.
-en = "Each image can have up to {mb} MB, and all of them {all} MB."
-ko = "이미지는 개당 최대 {mb} MB, 전체 {all} MB까지 올릴 수 있습니다."
+en = "Each image can have up to {mb}\u00a0MB, and all of them {all}\u00a0MB."
+ko = "이미지는 개당 최대 {mb}\u00a0MB, 전체 {all}\u00a0MB까지 올릴 수 있습니다."
+
+[comment.image_empty]
+en = "An image is empty: its file has 0\u00a0bytes."
+ko = "빈 이미지가 있습니다. 파일 크기가 0바이트입니다."
+
+[comment.up_to_images]
+# {most} is a number, always more than one.
+en = "A comment can have up to {most} images."
+ko = "댓글 하나에 이미지를 {most}개까지 올릴 수 있습니다."
+
+[comment.image_too_many_pixels]
+en = "An image is too large: it can have up to 50\u00a0megapixels, and 30,000\u00a0pixels on a side."
+ko = "너무 큰 이미지가 있습니다. 50메가픽셀, 한 변 30,000픽셀까지 가능합니다."
 
 [comment.write_something_or_choose_image]
 en = "Write something, or choose an image."
@@ -3189,8 +3202,8 @@ ko = "크기"
 
 [admin.exact_size]
 # Of a file, after the same size rounded: 340 KB (347123 bytes).
-en.one = "{count} byte"
-en.other = "{count} bytes"
+en.one = "{count}\u00a0byte"
+en.other = "{count}\u00a0bytes"
 ko = "{count}바이트"
 
 [admin.copy_was_dropped_30_days]
@@ -3526,9 +3539,9 @@ en.other = "{agent} was refused <code>{operation}</code> with <code>{reason}</co
 ko = "{agent} 에이전트의 <code>{operation}</code> 요청이 한 시간에 {count}번 <code>{reason}</code> 사유로 거부되었습니다."
 
 [overview.it_repeats_what_fails]
-# {time} is a date with its time.
-en = "It repeats what does not work. The hour began at {time}."
-ko = "되지 않는 작업을 반복하고 있습니다. 해당 시간대 시작: {time}"
+# Under overview.agent_repeats, about the same agent. {time} is a date with its time.
+en = "The agent repeats a call that keeps being refused. The hour began at {time}."
+ko = "에이전트가 계속 거부되는 호출을 반복하고 있습니다. 해당 시간대 시작: {time}"
 
 [overview.nearly_full]
 # {workspace} is a link.
@@ -3582,9 +3595,9 @@ en = "Today"
 ko = "오늘"
 
 [overview.in_seven_days]
-# Heading of a column.
-en = "In 7 days"
-ko = "7일간"
+# Heading of a column. The 7 days up to now.
+en = "Last 7 days"
+ko = "최근 7일"
 
 [overview.new_in_period]
 # Heading of a column.
@@ -3977,7 +3990,7 @@ ko = "WAL 파일이 줄지 않습니다."
 
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
-en = "It has {size}, where 4 MB is usual: something has been reading for very long."
+en = "It has {size}, where 4\u00a0MB is usual: something has been reading for very long."
 ko = "크기가 {size}입니다(보통 4\u00a0MB). 무언가가 아주 오랫동안 읽기를 계속하고 있습니다."
 
 [database.became_slow]
@@ -4155,8 +4168,13 @@ en = "The largest tables and indexes"
 ko = "가장 큰 테이블과 인덱스"
 
 [database.tables_not_sized]
-en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
+en = "They are sized ten minutes after the server starts and then once a day, up to 2\u00a0GB."
 ko = "크기는 서버 시작 10분 후와 이후 하루에 한 번, 2\u00a0GB까지 측정합니다."
+
+[database.tables_never_sized]
+# Counting is off. {command} is a command of the server, that somebody types in a terminal.
+en = "They are not sized while counting is off. {command} sizes them now."
+ko = "집계가 꺼져 있는 동안에는 크기를 측정하지 않습니다. {command} 명령을 실행하면 지금 측정합니다."
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.

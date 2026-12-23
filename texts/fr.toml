@@ -418,14 +418,14 @@ en = "ended the suspension of {subject}"
 fr = "a levé une suspension\u00a0: {subject}"
 
 [activity.read_report_from]
-# {report} is a code.
-en = "read the report {report} from {subject}"
-fr = "a lu le signalement {report}, envoyé par {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "read the report {report} about {subject}"
+fr = "a lu le signalement {report}, concernant {subject}"
 
 [activity.dealt_with_report_from]
-# {report} is a code, {subject} who sent the report or is the subject of it.
-en = "dealt with the report {report} from {subject}"
-fr = "a traité le signalement {report}, envoyé par {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "dealt with the report {report} about {subject}"
+fr = "a traité le signalement {report}, concernant {subject}"
 
 [activity.command_line]
 # A tag: it was done with the command line, not in the browser.
@@ -1103,8 +1103,21 @@ fr = "Images\u00a0: à choisir, coller ou déposer"
 
 [comment.each_image_can_have_up]
 # {mb} and {all} are numbers.
-en = "Each image can have up to {mb} MB, and all of them {all} MB."
+en = "Each image can have up to {mb}\u00a0MB, and all of them {all}\u00a0MB."
 fr = "Chaque image peut peser jusqu’à {mb}\u00a0Mo, et toutes ensemble {all}\u00a0Mo."
+
+[comment.image_empty]
+en = "An image is empty: its file has 0\u00a0bytes."
+fr = "Une image est vide\u00a0: son fichier fait 0\u00a0octet."
+
+[comment.up_to_images]
+# {most} is a number, always more than one.
+en = "A comment can have up to {most} images."
+fr = "Un commentaire peut contenir jusqu’à {most} images."
+
+[comment.image_too_many_pixels]
+en = "An image is too large: it can have up to 50\u00a0megapixels, and 30,000\u00a0pixels on a side."
+fr = "Une image est trop grande\u00a0: elle peut avoir jusqu’à 50\u00a0mégapixels, et 30\u00a0000\u00a0pixels de côté."
 
 [comment.write_something_or_choose_image]
 en = "Write something, or choose an image."
@@ -3216,10 +3229,10 @@ fr = "Taille"
 
 [admin.exact_size]
 # Of a file, after the same size rounded: 340 KB (347123 bytes).
-en.one = "{count} byte"
-en.other = "{count} bytes"
-fr.one = "{count} octet"
-fr.other = "{count} octets"
+en.one = "{count}\u00a0byte"
+en.other = "{count}\u00a0bytes"
+fr.one = "{count}\u00a0octet"
+fr.other = "{count}\u00a0octets"
 
 [admin.copy_was_dropped_30_days]
 en = "The copy was dropped, 30 days after the report was dealt with."
@@ -3565,9 +3578,9 @@ fr.one = "{agent} s’est vu refuser <code>{operation}</code> avec <code>{reason
 fr.other = "{agent} s’est vu refuser <code>{operation}</code> avec <code>{reason}</code> {count} fois en une heure."
 
 [overview.it_repeats_what_fails]
-# {time} is a date with its time.
-en = "It repeats what does not work. The hour began at {time}."
-fr = "Répétition de ce qui ne fonctionne pas. Début de l’heure en question\u00a0: {time}."
+# Under overview.agent_repeats, about the same agent. {time} is a date with its time.
+en = "The agent repeats a call that keeps being refused. The hour began at {time}."
+fr = "L’agent répète un appel qui continue d’être refusé. Début de l’heure en question\u00a0: {time}."
 
 [overview.nearly_full]
 # {workspace} is a link.
@@ -3622,8 +3635,8 @@ en = "Today"
 fr = "Aujourd’hui"
 
 [overview.in_seven_days]
-# Heading of a column.
-en = "In 7 days"
+# Heading of a column. The 7 days up to now.
+en = "Last 7 days"
 fr = "Sur 7 jours"
 
 [overview.new_in_period]
@@ -4021,7 +4034,7 @@ fr = "Le write-ahead log ne diminue pas."
 
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
-en = "It has {size}, where 4 MB is usual: something has been reading for very long."
+en = "It has {size}, where 4\u00a0MB is usual: something has been reading for very long."
 fr = "Il fait {size}, au lieu de 4\u00a0Mo d’habitude\u00a0: une lecture dure depuis très longtemps."
 
 [database.became_slow]
@@ -4200,8 +4213,13 @@ en = "The largest tables and indexes"
 fr = "Les plus grandes tables et les plus grands index"
 
 [database.tables_not_sized]
-en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
+en = "They are sized ten minutes after the server starts and then once a day, up to 2\u00a0GB."
 fr = "Mesurés dix minutes après le démarrage du serveur, puis une fois par jour, jusqu’à 2\u00a0Go."
+
+[database.tables_never_sized]
+# Counting is off. {command} is a command of the server, that somebody types in a terminal.
+en = "They are not sized while counting is off. {command} sizes them now."
+fr = "Elles ne sont pas mesurées tant que le comptage est désactivé. {command} les mesure maintenant."
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.

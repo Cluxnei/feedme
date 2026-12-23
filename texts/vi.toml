@@ -404,14 +404,14 @@ en = "ended the suspension of {subject}"
 vi = "đã gỡ đình chỉ cho {subject}"
 
 [activity.read_report_from]
-# {report} is a code.
-en = "read the report {report} from {subject}"
-vi = "đã đọc báo cáo {report} từ {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "read the report {report} about {subject}"
+vi = "đã đọc báo cáo {report} về {subject}"
 
 [activity.dealt_with_report_from]
-# {report} is a code, {subject} who sent the report or is the subject of it.
-en = "dealt with the report {report} from {subject}"
-vi = "đã xử lý báo cáo {report} từ {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "dealt with the report {report} about {subject}"
+vi = "đã xử lý báo cáo {report} về {subject}"
 
 [activity.command_line]
 # A tag: it was done with the command line, not in the browser.
@@ -1081,8 +1081,21 @@ vi = "Ảnh: chọn, dán hoặc kéo thả vào đây"
 
 [comment.each_image_can_have_up]
 # {mb} and {all} are numbers.
-en = "Each image can have up to {mb} MB, and all of them {all} MB."
-vi = "Mỗi ảnh tối đa {mb} MB, tổng cộng tối đa {all} MB."
+en = "Each image can have up to {mb}\u00a0MB, and all of them {all}\u00a0MB."
+vi = "Mỗi ảnh tối đa {mb}\u00a0MB, tổng cộng tối đa {all}\u00a0MB."
+
+[comment.image_empty]
+en = "An image is empty: its file has 0\u00a0bytes."
+vi = "Có ảnh bị trống: tệp của ảnh có 0\u00a0byte."
+
+[comment.up_to_images]
+# {most} is a number, always more than one.
+en = "A comment can have up to {most} images."
+vi = "Một bình luận có tối đa {most} ảnh."
+
+[comment.image_too_many_pixels]
+en = "An image is too large: it can have up to 50\u00a0megapixels, and 30,000\u00a0pixels on a side."
+vi = "Có ảnh quá lớn: ảnh tối đa 50\u00a0megapixel và 30.000\u00a0pixel mỗi cạnh."
 
 [comment.write_something_or_choose_image]
 en = "Write something, or choose an image."
@@ -3188,9 +3201,9 @@ vi = "Kích thước"
 
 [admin.exact_size]
 # Of a file, after the same size rounded: 340 KB (347123 bytes).
-en.one = "{count} byte"
-en.other = "{count} bytes"
-vi = "{count} byte"
+en.one = "{count}\u00a0byte"
+en.other = "{count}\u00a0bytes"
+vi = "{count}\u00a0byte"
 
 [admin.copy_was_dropped_30_days]
 en = "The copy was dropped, 30 days after the report was dealt with."
@@ -3525,9 +3538,9 @@ en.other = "{agent} was refused <code>{operation}</code> with <code>{reason}</co
 vi = "{agent} bị từ chối <code>{operation}</code> với <code>{reason}</code> {count} lần trong một giờ."
 
 [overview.it_repeats_what_fails]
-# {time} is a date with its time.
-en = "It repeats what does not work. The hour began at {time}."
-vi = "Agent cứ lặp lại thao tác không thành công. Khung một giờ đó bắt đầu lúc {time}."
+# Under overview.agent_repeats, about the same agent. {time} is a date with its time.
+en = "The agent repeats a call that keeps being refused. The hour began at {time}."
+vi = "Agent cứ lặp lại một lệnh gọi liên tục bị từ chối. Khung một giờ đó bắt đầu lúc {time}."
 
 [overview.nearly_full]
 # {workspace} is a link.
@@ -3581,9 +3594,9 @@ en = "Today"
 vi = "Hôm nay"
 
 [overview.in_seven_days]
-# Heading of a column.
-en = "In 7 days"
-vi = "Trong 7 ngày"
+# Heading of a column. The 7 days up to now.
+en = "Last 7 days"
+vi = "7 ngày qua"
 
 [overview.new_in_period]
 # Heading of a column.
@@ -3976,7 +3989,7 @@ vi = "Write-ahead log không nhỏ lại."
 
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
-en = "It has {size}, where 4 MB is usual: something has been reading for very long."
+en = "It has {size}, where 4\u00a0MB is usual: something has been reading for very long."
 vi = "Kích thước hiện là {size}, trong khi bình thường là 4\u00a0MB: có thứ gì đó đã đọc rất lâu."
 
 [database.became_slow]
@@ -4154,8 +4167,13 @@ en = "The largest tables and indexes"
 vi = "Bảng và chỉ mục lớn nhất"
 
 [database.tables_not_sized]
-en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
+en = "They are sized ten minutes after the server starts and then once a day, up to 2\u00a0GB."
 vi = "Được đo mười phút sau khi máy chủ khởi động, rồi mỗi ngày một lần, tối đa 2\u00a0GB."
+
+[database.tables_never_sized]
+# Counting is off. {command} is a command of the server, that somebody types in a terminal.
+en = "They are not sized while counting is off. {command} sizes them now."
+vi = "Kích thước của chúng không được đo khi tính năng đếm đang tắt. {command} đo ngay."
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.

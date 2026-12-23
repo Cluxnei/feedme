@@ -412,14 +412,14 @@ en = "ended the suspension of {subject}"
 pl = "kończy zawieszenie: {subject}"
 
 [activity.read_report_from]
-# {report} is a code.
-en = "read the report {report} from {subject}"
-pl = "czyta zgłoszenie {report} (od: {subject})"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "read the report {report} about {subject}"
+pl = "czyta zgłoszenie {report} (dotyczy: {subject})"
 
 [activity.dealt_with_report_from]
-# {report} is a code, {subject} who sent the report or is the subject of it.
-en = "dealt with the report {report} from {subject}"
-pl = "rozpatruje zgłoszenie {report} ({subject})"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "dealt with the report {report} about {subject}"
+pl = "rozpatruje zgłoszenie {report} (dotyczy: {subject})"
 
 [activity.command_line]
 # A tag: it was done with the command line, not in the browser.
@@ -1104,8 +1104,21 @@ pl = "Obrazy: wybierz, wklej lub upuść"
 
 [comment.each_image_can_have_up]
 # {mb} and {all} are numbers.
-en = "Each image can have up to {mb} MB, and all of them {all} MB."
-pl = "Każdy obraz może mieć do {mb} MB, a wszystkie razem do {all} MB."
+en = "Each image can have up to {mb}\u00a0MB, and all of them {all}\u00a0MB."
+pl = "Każdy obraz może mieć do {mb}\u00a0MB, a wszystkie razem do {all}\u00a0MB."
+
+[comment.image_empty]
+en = "An image is empty: its file has 0\u00a0bytes."
+pl = "Obraz jest pusty: jego plik ma 0\u00a0bajtów."
+
+[comment.up_to_images]
+# {most} is a number, always more than one.
+en = "A comment can have up to {most} images."
+pl = "Komentarz może mieć maksymalnie {most} obrazów."
+
+[comment.image_too_many_pixels]
+en = "An image is too large: it can have up to 50\u00a0megapixels, and 30,000\u00a0pixels on a side."
+pl = "Obraz jest za duży: może mieć do 50\u00a0megapikseli i 30\u00a0000\u00a0pikseli na bok."
 
 [comment.write_something_or_choose_image]
 en = "Write something, or choose an image."
@@ -3220,11 +3233,11 @@ pl = "Rozmiar"
 
 [admin.exact_size]
 # Of a file, after the same size rounded: 340 KB (347123 bytes).
-en.one = "{count} byte"
-en.other = "{count} bytes"
-pl.one = "{count} bajt"
-pl.few = "{count} bajty"
-pl.many = "{count} bajtów"
+en.one = "{count}\u00a0byte"
+en.other = "{count}\u00a0bytes"
+pl.one = "{count}\u00a0bajt"
+pl.few = "{count}\u00a0bajty"
+pl.many = "{count}\u00a0bajtów"
 
 [admin.copy_was_dropped_30_days]
 en = "The copy was dropped, 30 days after the report was dealt with."
@@ -3581,9 +3594,9 @@ pl.few = "{agent}: {count} odmowy <code>{operation}</code> z kodem <code>{reason
 pl.many = "{agent}: {count} odmów <code>{operation}</code> z kodem <code>{reason}</code> w ciągu godziny."
 
 [overview.it_repeats_what_fails]
-# {time} is a date with its time.
-en = "It repeats what does not work. The hour began at {time}."
-pl = "Powtarza to, co nie działa. Początek tej godziny: {time}."
+# Under overview.agent_repeats, about the same agent. {time} is a date with its time.
+en = "The agent repeats a call that keeps being refused. The hour began at {time}."
+pl = "Agent powtarza wywołanie, które jest ciągle odrzucane. Początek tej godziny: {time}."
 
 [overview.nearly_full]
 # {workspace} is a link.
@@ -3639,8 +3652,8 @@ en = "Today"
 pl = "Dzisiaj"
 
 [overview.in_seven_days]
-# Heading of a column.
-en = "In 7 days"
+# Heading of a column. The 7 days up to now.
+en = "Last 7 days"
 pl = "Ostatnie 7 dni"
 
 [overview.new_in_period]
@@ -4042,8 +4055,8 @@ pl = "Write-ahead log się nie zmniejsza."
 
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
-en = "It has {size}, where 4 MB is usual: something has been reading for very long."
-pl = "Rozmiar: {size}, a zwykle są to 4 MB: coś czyta od bardzo dawna."
+en = "It has {size}, where 4\u00a0MB is usual: something has been reading for very long."
+pl = "Rozmiar: {size}, a zwykle są to 4\u00a0MB: coś czyta od bardzo dawna."
 
 [database.became_slow]
 # A problem. A statement is one of SQL.
@@ -4222,8 +4235,8 @@ en = "The largest tables and indexes"
 pl = "Największe tabele i indeksy"
 
 [database.tables_not_sized]
-en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
-pl = "Ich rozmiar jest mierzony dziesięć minut po starcie serwera, a potem raz dziennie, o ile baza nie przekracza 2 GB."
+en = "They are sized ten minutes after the server starts and then once a day, up to 2\u00a0GB."
+pl = "Ich rozmiar jest mierzony dziesięć minut po starcie serwera, a potem raz dziennie, o ile baza nie przekracza 2\u00a0GB."
 
 [database.tables_never_sized]
 # Counting is off. {command} is a command of the server, that somebody types in a terminal.

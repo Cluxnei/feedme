@@ -405,13 +405,13 @@ en = "ended the suspension of {subject}"
 zh-Hant = "解除了 {subject} 的停權"
 
 [activity.read_report_from]
-# {report} is a code.
-en = "read the report {report} from {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "read the report {report} about {subject}"
 zh-Hant = "查看了與 {subject} 相關的檢舉 {report}"
 
 [activity.dealt_with_report_from]
-# {report} is a code, {subject} who sent the report or is the subject of it.
-en = "dealt with the report {report} from {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "dealt with the report {report} about {subject}"
 zh-Hant = "處理了與 {subject} 相關的檢舉 {report}"
 
 [activity.command_line]
@@ -1082,8 +1082,21 @@ zh-Hant = "圖片：選擇、貼上或拖放"
 
 [comment.each_image_can_have_up]
 # {mb} and {all} are numbers.
-en = "Each image can have up to {mb} MB, and all of them {all} MB."
-zh-Hant = "每張圖片上限為 {mb} MB，全部合計上限為 {all} MB。"
+en = "Each image can have up to {mb}\u00a0MB, and all of them {all}\u00a0MB."
+zh-Hant = "每張圖片上限為 {mb}\u00a0MB，全部合計上限為 {all}\u00a0MB。"
+
+[comment.image_empty]
+en = "An image is empty: its file has 0\u00a0bytes."
+zh-Hant = "有一張圖片是空的：檔案大小為 0\u00a0位元組。"
+
+[comment.up_to_images]
+# {most} is a number, always more than one.
+en = "A comment can have up to {most} images."
+zh-Hant = "每則留言最多 {most} 張圖片。"
+
+[comment.image_too_many_pixels]
+en = "An image is too large: it can have up to 50\u00a0megapixels, and 30,000\u00a0pixels on a side."
+zh-Hant = "有一張圖片太大：最多 5000\u00a0萬像素，每邊最多 30,000\u00a0像素。"
 
 [comment.write_something_or_choose_image]
 en = "Write something, or choose an image."
@@ -3189,9 +3202,9 @@ zh-Hant = "大小"
 
 [admin.exact_size]
 # Of a file, after the same size rounded: 340 KB (347123 bytes).
-en.one = "{count} byte"
-en.other = "{count} bytes"
-zh-Hant = "{count} 位元組"
+en.one = "{count}\u00a0byte"
+en.other = "{count}\u00a0bytes"
+zh-Hant = "{count}\u00a0位元組"
 
 [admin.copy_was_dropped_30_days]
 en = "The copy was dropped, 30 days after the report was dealt with."
@@ -3526,9 +3539,9 @@ en.other = "{agent} was refused <code>{operation}</code> with <code>{reason}</co
 zh-Hant = "{agent} 在一小時內執行 <code>{operation}</code>，因 <code>{reason}</code> 被拒絕 {count} 次。"
 
 [overview.it_repeats_what_fails]
-# {time} is a date with its time.
-en = "It repeats what does not work. The hour began at {time}."
-zh-Hant = "它一直重複行不通的操作。該小時始於 {time}。"
+# Under overview.agent_repeats, about the same agent. {time} is a date with its time.
+en = "The agent repeats a call that keeps being refused. The hour began at {time}."
+zh-Hant = "該代理程式一直重複不斷遭拒的呼叫。該小時始於 {time}。"
 
 [overview.nearly_full]
 # {workspace} is a link.
@@ -3582,9 +3595,9 @@ en = "Today"
 zh-Hant = "今天"
 
 [overview.in_seven_days]
-# Heading of a column.
-en = "In 7 days"
-zh-Hant = "7 天內"
+# Heading of a column. The 7 days up to now.
+en = "Last 7 days"
+zh-Hant = "最近 7 天"
 
 [overview.new_in_period]
 # Heading of a column.
@@ -3977,8 +3990,8 @@ zh-Hant = "預寫式日誌（WAL）沒有縮小。"
 
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
-en = "It has {size}, where 4 MB is usual: something has been reading for very long."
-zh-Hant = "它有 {size}，通常是 4 MB：有讀取作業持續了很久。"
+en = "It has {size}, where 4\u00a0MB is usual: something has been reading for very long."
+zh-Hant = "它有 {size}，通常是 4\u00a0MB：有讀取作業持續了很久。"
 
 [database.became_slow]
 # A problem. A statement is one of SQL.
@@ -4155,8 +4168,13 @@ en = "The largest tables and indexes"
 zh-Hant = "最大的資料表與索引"
 
 [database.tables_not_sized]
-en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
-zh-Hant = "伺服器啟動十分鐘後計算大小，之後每天一次，上限 2 GB。"
+en = "They are sized ten minutes after the server starts and then once a day, up to 2\u00a0GB."
+zh-Hant = "伺服器啟動十分鐘後計算大小，之後每天一次，上限 2\u00a0GB。"
+
+[database.tables_never_sized]
+# Counting is off. {command} is a command of the server, that somebody types in a terminal.
+en = "They are not sized while counting is off. {command} sizes them now."
+zh-Hant = "計數關閉時不計算大小。{command} 可立即計算。"
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.

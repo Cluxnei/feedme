@@ -430,13 +430,13 @@ en = "ended the suspension of {subject}"
 ar = "رفع الإيقاف عن {subject}"
 
 [activity.read_report_from]
-# {report} is a code.
-en = "read the report {report} from {subject}"
-ar = "قراءة البلاغ {report} الوارد من {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "read the report {report} about {subject}"
+ar = "قراءة البلاغ {report} المتعلق بـ {subject}"
 
 [activity.dealt_with_report_from]
-# {report} is a code, {subject} who sent the report or is the subject of it.
-en = "dealt with the report {report} from {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "dealt with the report {report} about {subject}"
 ar = "معالجة البلاغ {report} المتعلق بـ {subject}"
 
 [activity.command_line]
@@ -1145,8 +1145,21 @@ ar = "الصور: اخترها أو الصقها أو اسحبها إلى هنا
 
 [comment.each_image_can_have_up]
 # {mb} and {all} are numbers.
-en = "Each image can have up to {mb} MB, and all of them {all} MB."
-ar = "الحد الأقصى للصورة الواحدة {mb} م.ب، ولجميع الصور {all} م.ب."
+en = "Each image can have up to {mb}\u00a0MB, and all of them {all}\u00a0MB."
+ar = "الحد الأقصى للصورة الواحدة {mb}\u00a0م.ب، ولجميع الصور {all}\u00a0م.ب."
+
+[comment.image_empty]
+en = "An image is empty: its file has 0\u00a0bytes."
+ar = "إحدى الصور فارغة: حجم ملفها 0\u00a0بايت."
+
+[comment.up_to_images]
+# {most} is a number, always more than one.
+en = "A comment can have up to {most} images."
+ar = "الحد الأقصى لعدد الصور في التعليق الواحد: {most}."
+
+[comment.image_too_many_pixels]
+en = "An image is too large: it can have up to 50\u00a0megapixels, and 30,000\u00a0pixels on a side."
+ar = "إحدى الصور كبيرة جدًا: الحد الأقصى 50\u00a0ميغابكسل، و30,000\u00a0بكسل لكل ضلع."
 
 [comment.write_something_or_choose_image]
 en = "Write something, or choose an image."
@@ -3272,14 +3285,14 @@ ar = "الحجم"
 
 [admin.exact_size]
 # Of a file, after the same size rounded: 340 KB (347123 bytes).
-en.one = "{count} byte"
-en.other = "{count} bytes"
-ar.zero = "{count} بايت"
+en.one = "{count}\u00a0byte"
+en.other = "{count}\u00a0bytes"
+ar.zero = "{count}\u00a0بايت"
 ar.one = "بايت واحد"
 ar.two = "بايتان"
-ar.few = "{count} بايتات"
-ar.many = "{count} بايتًا"
-ar.other = "{count} بايت"
+ar.few = "{count}\u00a0بايتات"
+ar.many = "{count}\u00a0بايتًا"
+ar.other = "{count}\u00a0بايت"
 
 [admin.copy_was_dropped_30_days]
 en = "The copy was dropped, 30 days after the report was dealt with."
@@ -3669,9 +3682,9 @@ ar.many = "رُفض <code>{operation}</code> للوكيل {agent} بالرمز <
 ar.other = "رُفض <code>{operation}</code> للوكيل {agent} بالرمز <code>{reason}</code> {count} مرة خلال ساعة."
 
 [overview.it_repeats_what_fails]
-# {time} is a date with its time.
-en = "It repeats what does not work. The hour began at {time}."
-ar = "يكرّر ما لا ينجح. بدأت تلك الساعة في {time}."
+# Under overview.agent_repeats, about the same agent. {time} is a date with its time.
+en = "The agent repeats a call that keeps being refused. The hour began at {time}."
+ar = "يكرّر الوكيل استدعاءً يستمر رفضه. بدأت تلك الساعة في {time}."
 
 [overview.nearly_full]
 # {workspace} is a link.
@@ -3730,9 +3743,9 @@ en = "Today"
 ar = "اليوم"
 
 [overview.in_seven_days]
-# Heading of a column.
-en = "In 7 days"
-ar = "خلال 7 أيام"
+# Heading of a column. The 7 days up to now.
+en = "Last 7 days"
+ar = "آخر 7 أيام"
 
 [overview.new_in_period]
 # Heading of a column.
@@ -4145,7 +4158,7 @@ ar = "سجل الكتابة المسبقة لا يتقلص."
 
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
-en = "It has {size}, where 4 MB is usual: something has been reading for very long."
+en = "It has {size}, where 4\u00a0MB is usual: something has been reading for very long."
 ar = "حجمه {size}، والمعتاد 4\u00a0م.ب: هناك عملية تقرأ منذ وقت طويل جدًا."
 
 [database.became_slow]
@@ -4328,8 +4341,13 @@ en = "The largest tables and indexes"
 ar = "أكبر الجداول والفهارس"
 
 [database.tables_not_sized]
-en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
+en = "They are sized ten minutes after the server starts and then once a day, up to 2\u00a0GB."
 ar = "تُقاس أحجامها بعد عشر دقائق من بدء تشغيل الخادم ثم مرة في اليوم، إذا لم تتجاوز القاعدة 2\u00a0ج.ب."
+
+[database.tables_never_sized]
+# Counting is off. {command} is a command of the server, that somebody types in a terminal.
+en = "They are not sized while counting is off. {command} sizes them now."
+ar = "لا تُقاس أحجامها ما دام العدّ متوقفًا. {command} يقيسها الآن."
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.

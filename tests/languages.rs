@@ -525,7 +525,7 @@ fn may_be_shared(text: &str) -> bool {
         return true;
     }
     // A size in a report, which is the same unless it has a point.
-    if text.ends_with(" bytes)") {
+    if text.ends_with("\u{a0}bytes)") {
         return true;
     }
     // The end of a sentence with a version, and the durations.

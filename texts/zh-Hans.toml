@@ -410,13 +410,13 @@ en = "ended the suspension of {subject}"
 zh-Hans = "解除了对 {subject} 的冻结"
 
 [activity.read_report_from]
-# {report} is a code.
-en = "read the report {report} from {subject}"
-zh-Hans = "查看了来自 {subject} 的举报 {report}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "read the report {report} about {subject}"
+zh-Hans = "查看了与 {subject} 相关的举报 {report}"
 
 [activity.dealt_with_report_from]
-# {report} is a code, {subject} who sent the report or is the subject of it.
-en = "dealt with the report {report} from {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "dealt with the report {report} about {subject}"
 zh-Hans = "处理了与 {subject} 相关的举报 {report}"
 
 [activity.command_line]
@@ -1087,8 +1087,21 @@ zh-Hans = "图片：选择、粘贴或拖放"
 
 [comment.each_image_can_have_up]
 # {mb} and {all} are numbers.
-en = "Each image can have up to {mb} MB, and all of them {all} MB."
-zh-Hans = "每张图片不超过 {mb} MB，所有图片合计不超过 {all} MB。"
+en = "Each image can have up to {mb}\u00a0MB, and all of them {all}\u00a0MB."
+zh-Hans = "每张图片不超过 {mb}\u00a0MB，所有图片合计不超过 {all}\u00a0MB。"
+
+[comment.image_empty]
+en = "An image is empty: its file has 0\u00a0bytes."
+zh-Hans = "有一张图片是空的：文件大小为 0\u00a0字节。"
+
+[comment.up_to_images]
+# {most} is a number, always more than one.
+en = "A comment can have up to {most} images."
+zh-Hans = "每条评论最多 {most} 张图片。"
+
+[comment.image_too_many_pixels]
+en = "An image is too large: it can have up to 50\u00a0megapixels, and 30,000\u00a0pixels on a side."
+zh-Hans = "有一张图片过大：最多 5000\u00a0万像素，每边最多 30,000\u00a0像素。"
 
 [comment.write_something_or_choose_image]
 en = "Write something, or choose an image."
@@ -3195,9 +3208,9 @@ zh-Hans = "大小"
 
 [admin.exact_size]
 # Of a file, after the same size rounded: 340 KB (347123 bytes).
-en.one = "{count} byte"
-en.other = "{count} bytes"
-zh-Hans = "{count} 字节"
+en.one = "{count}\u00a0byte"
+en.other = "{count}\u00a0bytes"
+zh-Hans = "{count}\u00a0字节"
 
 [admin.copy_was_dropped_30_days]
 en = "The copy was dropped, 30 days after the report was dealt with."
@@ -3532,9 +3545,9 @@ en.other = "{agent} was refused <code>{operation}</code> with <code>{reason}</co
 zh-Hans = "{agent} 在一小时内调用 <code>{operation}</code> 时，因 <code>{reason}</code> 被拒绝 {count} 次。"
 
 [overview.it_repeats_what_fails]
-# {time} is a date with its time.
-en = "It repeats what does not work. The hour began at {time}."
-zh-Hans = "它在重复无效的操作。该小时始于 {time}。"
+# Under overview.agent_repeats, about the same agent. {time} is a date with its time.
+en = "The agent repeats a call that keeps being refused. The hour began at {time}."
+zh-Hans = "该智能体在反复发起一直被拒绝的调用。该小时始于 {time}。"
 
 [overview.nearly_full]
 # {workspace} is a link.
@@ -3588,9 +3601,9 @@ en = "Today"
 zh-Hans = "今天"
 
 [overview.in_seven_days]
-# Heading of a column.
-en = "In 7 days"
-zh-Hans = "7 天内"
+# Heading of a column. The 7 days up to now.
+en = "Last 7 days"
+zh-Hans = "最近 7 天"
 
 [overview.new_in_period]
 # Heading of a column.
@@ -3983,8 +3996,8 @@ zh-Hans = "预写日志（WAL）一直没有缩小。"
 
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
-en = "It has {size}, where 4 MB is usual: something has been reading for very long."
-zh-Hans = "它目前有 {size}，而通常是 4 MB：有读取操作持续了很久。"
+en = "It has {size}, where 4\u00a0MB is usual: something has been reading for very long."
+zh-Hans = "它目前有 {size}，而通常是 4\u00a0MB：有读取操作持续了很久。"
 
 [database.became_slow]
 # A problem. A statement is one of SQL.
@@ -4161,8 +4174,13 @@ en = "The largest tables and indexes"
 zh-Hans = "最大的表和索引"
 
 [database.tables_not_sized]
-en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
-zh-Hans = "服务器启动十分钟后统计大小，之后每天一次，上限 2 GB。"
+en = "They are sized ten minutes after the server starts and then once a day, up to 2\u00a0GB."
+zh-Hans = "服务器启动十分钟后统计大小，之后每天一次，上限 2\u00a0GB。"
+
+[database.tables_never_sized]
+# Counting is off. {command} is a command of the server, that somebody types in a terminal.
+en = "They are not sized while counting is off. {command} sizes them now."
+zh-Hans = "计数关闭时不统计大小。{command} 可立即统计。"
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.

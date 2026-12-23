@@ -280,12 +280,12 @@ en = "ended the suspension of {subject}"
 pt-BR = "encerrou a suspensão de {subject}"
 
 [activity.read_report_from]
-en = "read the report {report} from {subject}"
-pt-BR = "leu a denúncia {report} de {subject}"
+en = "read the report {report} about {subject}"
+pt-BR = "leu a denúncia {report} sobre {subject}"
 
 [activity.dealt_with_report_from]
-en = "dealt with the report {report} from {subject}"
-pt-BR = "resolveu a denúncia {report} de {subject}"
+en = "dealt with the report {report} about {subject}"
+pt-BR = "resolveu a denúncia {report} sobre {subject}"
 
 [activity.command_line]
 en = "command line"
@@ -858,20 +858,20 @@ en = "Images: choose, paste or drop them"
 pt-BR = "Imagens: escolha, cole ou arraste para cá"
 
 [comment.each_image_can_have_up]
-en = "Each image can have up to {mb} MB, and all of them {all} MB."
-pt-BR = "Cada imagem pode ter até {mb} MB, e todas juntas {all} MB."
+en = "Each image can have up to {mb}\u00a0MB, and all of them {all}\u00a0MB."
+pt-BR = "Cada imagem pode ter até {mb}\u00a0MB, e todas juntas {all}\u00a0MB."
 
 [comment.image_empty]
-en = "An image is empty: its file has 0 bytes."
-pt-BR = "Uma imagem está vazia: o arquivo dela tem 0 bytes."
+en = "An image is empty: its file has 0\u00a0bytes."
+pt-BR = "Uma imagem está vazia: o arquivo dela tem 0\u00a0bytes."
 
 [comment.up_to_images]
 en = "A comment can have up to {most} images."
 pt-BR = "Um comentário pode ter até {most} imagens."
 
 [comment.image_too_many_pixels]
-en = "An image is too large: it can have up to 50 megapixels, and 30,000 pixels on a side."
-pt-BR = "Uma imagem é grande demais: ela pode ter até 50 megapixels, e 30.000 pixels de cada lado."
+en = "An image is too large: it can have up to 50\u00a0megapixels, and 30,000\u00a0pixels on a side."
+pt-BR = "Uma imagem é grande demais: ela pode ter até 50\u00a0megapixels, e 30.000\u00a0pixels de cada lado."
 
 [comment.write_something_or_choose_image]
 en = "Write something, or choose an image."
@@ -2642,10 +2642,10 @@ en = "Size"
 pt-BR = "Tamanho"
 
 [admin.exact_size]
-en.one = "{count} byte"
-en.other = "{count} bytes"
-pt-BR.one = "{count} byte"
-pt-BR.other = "{count} bytes"
+en.one = "{count}\u00a0byte"
+en.other = "{count}\u00a0bytes"
+pt-BR.one = "{count}\u00a0byte"
+pt-BR.other = "{count}\u00a0bytes"
 
 [admin.copy_was_dropped_30_days]
 en = "The copy was dropped, 30 days after the report was dealt with."
@@ -2937,8 +2937,8 @@ pt-BR.one = "{agent} teve <code>{operation}</code> recusado com <code>{reason}</
 pt-BR.other = "{agent} teve <code>{operation}</code> recusado com <code>{reason}</code> {count} vezes em uma hora."
 
 [overview.it_repeats_what_fails]
-en = "It repeats what does not work. The hour began at {time}."
-pt-BR = "Ele repete o que não funciona. A hora começou em {time}."
+en = "The agent repeats a call that keeps being refused. The hour began at {time}."
+pt-BR = "O agente repete uma chamada que continua sendo recusada. A hora começou em {time}."
 
 [overview.nearly_full]
 en = "{workspace} uses {percent}% of its room for files."
@@ -2983,8 +2983,8 @@ en = "Today"
 pt-BR = "Hoje"
 
 [overview.in_seven_days]
-en = "In 7 days"
-pt-BR = "Em 7 dias"
+en = "Last 7 days"
+pt-BR = "Últimos 7 dias"
 
 [overview.new_in_period]
 en = "New in the period"
@@ -3703,8 +3703,8 @@ en = "The write-ahead log does not shrink."
 pt-BR = "O log de escrita não diminui."
 
 [database.log_has]
-en = "It has {size}, where 4 MB is usual: something has been reading for very long."
-pt-BR = "Está com {size}, e o normal são 4 MB: alguma leitura não termina."
+en = "It has {size}, where 4\u00a0MB is usual: something has been reading for very long."
+pt-BR = "Está com {size}, e o normal são 4\u00a0MB: alguma leitura não termina."
 
 [database.became_slow]
 en = "A statement became slow."
@@ -3849,8 +3849,8 @@ en = "The largest tables and indexes"
 pt-BR = "As maiores tabelas e índices"
 
 [database.tables_not_sized]
-en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
-pt-BR = "São medidos dez minutos depois que o servidor inicia e então uma vez por dia, até 2 GB."
+en = "They are sized ten minutes after the server starts and then once a day, up to 2\u00a0GB."
+pt-BR = "São medidos dez minutos depois que o servidor inicia e então uma vez por dia, até 2\u00a0GB."
 
 [database.tables_never_sized]
 en = "They are not sized while counting is off. {command} sizes them now."

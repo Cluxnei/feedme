@@ -297,12 +297,12 @@ note = "{subject} is a person, an agent or a workspace."
 en = "ended the suspension of {subject}"
 
 [activity.read_report_from]
-note = "{report} is a code."
-en = "read the report {report} from {subject}"
+note = "{report} is a code. {subject} is the workspace that holds what was reported, not who sent the report."
+en = "read the report {report} about {subject}"
 
 [activity.dealt_with_report_from]
-note = "{report} is a code, {subject} who sent the report or is the subject of it."
-en = "dealt with the report {report} from {subject}"
+note = "{report} is a code. {subject} is the workspace that holds what was reported, not who sent the report."
+en = "dealt with the report {report} about {subject}"
 
 [activity.command_line]
 note = "A tag: it was done with the command line, not in the browser."
@@ -820,17 +820,17 @@ en = "Images: choose, paste or drop them"
 
 [comment.each_image_can_have_up]
 note = "{mb} and {all} are numbers."
-en = "Each image can have up to {mb} MB, and all of them {all} MB."
+en = "Each image can have up to {mb}\u00a0MB, and all of them {all}\u00a0MB."
 
 [comment.image_empty]
-en = "An image is empty: its file has 0 bytes."
+en = "An image is empty: its file has 0\u00a0bytes."
 
 [comment.up_to_images]
 note = "{most} is a number, always more than one."
 en = "A comment can have up to {most} images."
 
 [comment.image_too_many_pixels]
-en = "An image is too large: it can have up to 50 megapixels, and 30,000 pixels on a side."
+en = "An image is too large: it can have up to 50\u00a0megapixels, and 30,000\u00a0pixels on a side."
 
 [comment.write_something_or_choose_image]
 en = "Write something, or choose an image."
@@ -2493,8 +2493,8 @@ en = "Size"
 
 [admin.exact_size]
 note = "Of a file, after the same size rounded: 340 KB (347123 bytes)."
-en.one = "{count} byte"
-en.other = "{count} bytes"
+en.one = "{count}\u00a0byte"
+en.other = "{count}\u00a0bytes"
 
 [admin.copy_was_dropped_30_days]
 en = "The copy was dropped, 30 days after the report was dealt with."
@@ -2762,8 +2762,8 @@ en.one = "{agent} was refused <code>{operation}</code> with <code>{reason}</code
 en.other = "{agent} was refused <code>{operation}</code> with <code>{reason}</code> {count} times in an hour."
 
 [overview.it_repeats_what_fails]
-note = "{time} is a date with its time."
-en = "It repeats what does not work. The hour began at {time}."
+note = "Under overview.agent_repeats, about the same agent. {time} is a date with its time."
+en = "The agent repeats a call that keeps being refused. The hour began at {time}."
 
 [overview.nearly_full]
 note = "{workspace} is a link."
@@ -2807,8 +2807,8 @@ note = "Heading of a column."
 en = "Today"
 
 [overview.in_seven_days]
-note = "Heading of a column."
-en = "In 7 days"
+note = "Heading of a column. The 7 days up to now."
+en = "Last 7 days"
 
 [overview.new_in_period]
 note = "Heading of a column."
@@ -3430,7 +3430,7 @@ en = "The write-ahead log does not shrink."
 
 [database.log_has]
 note = "About the write-ahead log. {size} is how large it is."
-en = "It has {size}, where 4 MB is usual: something has been reading for very long."
+en = "It has {size}, where 4\u00a0MB is usual: something has been reading for very long."
 
 [database.became_slow]
 note = "A problem. A statement is one of SQL."
@@ -3572,7 +3572,7 @@ note = "Heading. Tables and indexes of SQL."
 en = "The largest tables and indexes"
 
 [database.tables_not_sized]
-en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
+en = "They are sized ten minutes after the server starts and then once a day, up to 2\u00a0GB."
 
 [database.tables_never_sized]
 note = "Counting is off. {command} is a command of the server, that somebody types in a terminal."

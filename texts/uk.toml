@@ -413,13 +413,13 @@ en = "ended the suspension of {subject}"
 uk = "знято призупинення: {subject}"
 
 [activity.read_report_from]
-# {report} is a code.
-en = "read the report {report} from {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "read the report {report} about {subject}"
 uk = "переглянуто скаргу {report} (стосується: {subject})"
 
 [activity.dealt_with_report_from]
-# {report} is a code, {subject} who sent the report or is the subject of it.
-en = "dealt with the report {report} from {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "dealt with the report {report} about {subject}"
 uk = "опрацьовано скаргу {report} (стосується: {subject})"
 
 [activity.command_line]
@@ -1104,8 +1104,21 @@ uk = "Зображення: виберіть, вставте або перетя
 
 [comment.each_image_can_have_up]
 # {mb} and {all} are numbers.
-en = "Each image can have up to {mb} MB, and all of them {all} MB."
-uk = "Кожне зображення — до {mb} МБ, усі разом — до {all} МБ."
+en = "Each image can have up to {mb}\u00a0MB, and all of them {all}\u00a0MB."
+uk = "Кожне зображення — до {mb}\u00a0МБ, усі разом — до {all}\u00a0МБ."
+
+[comment.image_empty]
+en = "An image is empty: its file has 0\u00a0bytes."
+uk = "Зображення порожнє: у його файлі 0\u00a0байтів."
+
+[comment.up_to_images]
+# {most} is a number, always more than one.
+en = "A comment can have up to {most} images."
+uk = "Максимум зображень у коментарі: {most}."
+
+[comment.image_too_many_pixels]
+en = "An image is too large: it can have up to 50\u00a0megapixels, and 30,000\u00a0pixels on a side."
+uk = "Зображення завелике: допускається до 50\u00a0мегапікселів і до 30\u00a0000\u00a0пікселів по стороні."
 
 [comment.write_something_or_choose_image]
 en = "Write something, or choose an image."
@@ -1117,7 +1130,7 @@ uk = "Напишіть щось."
 
 [comment.comment_too_long_can_have]
 en = "The comment is too long: it can have up to 20,000 characters."
-uk = "Коментар задовгий: максимальна довжина — 20 000 символів."
+uk = "Коментар задовгий: максимальна довжина — 20\u00a0000 символів."
 
 [comment.only_png_jpeg_webp_and]
 en = "Only PNG, JPEG, WebP and GIF images can be added. Choose the images again."
@@ -3219,11 +3232,11 @@ uk = "Розмір"
 
 [admin.exact_size]
 # Of a file, after the same size rounded: 340 KB (347123 bytes).
-en.one = "{count} byte"
-en.other = "{count} bytes"
-uk.one = "{count} байт"
-uk.few = "{count} байти"
-uk.many = "{count} байтів"
+en.one = "{count}\u00a0byte"
+en.other = "{count}\u00a0bytes"
+uk.one = "{count}\u00a0байт"
+uk.few = "{count}\u00a0байти"
+uk.many = "{count}\u00a0байтів"
 
 [admin.copy_was_dropped_30_days]
 en = "The copy was dropped, 30 days after the report was dealt with."
@@ -3580,9 +3593,9 @@ uk.few = "{agent}: {count} відмови за годину на <code>{operatio
 uk.many = "{agent}: {count} відмов за годину на <code>{operation}</code> з <code>{reason}</code>."
 
 [overview.it_repeats_what_fails]
-# {time} is a date with its time.
-en = "It repeats what does not work. The hour began at {time}."
-uk = "Агент повторює те, що не працює. Ця година почалася {time}."
+# Under overview.agent_repeats, about the same agent. {time} is a date with its time.
+en = "The agent repeats a call that keeps being refused. The hour began at {time}."
+uk = "Агент повторює виклик, який щоразу відхиляється. Ця година почалася {time}."
 
 [overview.nearly_full]
 # {workspace} is a link.
@@ -3638,8 +3651,8 @@ en = "Today"
 uk = "Сьогодні"
 
 [overview.in_seven_days]
-# Heading of a column.
-en = "In 7 days"
+# Heading of a column. The 7 days up to now.
+en = "Last 7 days"
 uk = "За 7 днів"
 
 [overview.new_in_period]
@@ -4041,8 +4054,8 @@ uk = "Журнал WAL не зменшується."
 
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
-en = "It has {size}, where 4 MB is usual: something has been reading for very long."
-uk = "Він займає {size} замість звичних 4 МБ: якесь читання триває дуже довго."
+en = "It has {size}, where 4\u00a0MB is usual: something has been reading for very long."
+uk = "Він займає {size} замість звичних 4\u00a0МБ: якесь читання триває дуже довго."
 
 [database.became_slow]
 # A problem. A statement is one of SQL.
@@ -4221,8 +4234,13 @@ en = "The largest tables and indexes"
 uk = "Найбільші таблиці та індекси"
 
 [database.tables_not_sized]
-en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
-uk = "Їхні розміри вимірюються через десять хвилин після запуску сервера, а потім раз на добу, якщо база не більша за 2 ГБ."
+en = "They are sized ten minutes after the server starts and then once a day, up to 2\u00a0GB."
+uk = "Їхні розміри вимірюються через десять хвилин після запуску сервера, а потім раз на добу, якщо база не більша за 2\u00a0ГБ."
+
+[database.tables_never_sized]
+# Counting is off. {command} is a command of the server, that somebody types in a terminal.
+en = "They are not sized while counting is off. {command} sizes them now."
+uk = "Коли підрахунок вимкнено, їхні розміри не вимірюються. {command} вимірює їх зараз."
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.

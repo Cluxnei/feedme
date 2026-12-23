@@ -407,13 +407,13 @@ en = "ended the suspension of {subject}"
 tr = "askıyı kaldırdı: {subject}"
 
 [activity.read_report_from]
-# {report} is a code.
-en = "read the report {report} from {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "read the report {report} about {subject}"
 tr = "{report} kodlu şikâyeti okudu (ilgili: {subject})"
 
 [activity.dealt_with_report_from]
-# {report} is a code, {subject} who sent the report or is the subject of it.
-en = "dealt with the report {report} from {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "dealt with the report {report} about {subject}"
 tr = "{report} kodlu şikâyeti sonuçlandırdı (ilgili: {subject})"
 
 [activity.command_line]
@@ -1091,8 +1091,21 @@ tr = "Görseller: seçin, yapıştırın veya sürükleyip bırakın"
 
 [comment.each_image_can_have_up]
 # {mb} and {all} are numbers.
-en = "Each image can have up to {mb} MB, and all of them {all} MB."
-tr = "Her görsel en fazla {mb} MB, tümü birlikte en fazla {all} MB olabilir."
+en = "Each image can have up to {mb}\u00a0MB, and all of them {all}\u00a0MB."
+tr = "Her görsel en fazla {mb}\u00a0MB, tümü birlikte en fazla {all}\u00a0MB olabilir."
+
+[comment.image_empty]
+en = "An image is empty: its file has 0\u00a0bytes."
+tr = "Bir görsel boş: dosyası 0\u00a0bayt."
+
+[comment.up_to_images]
+# {most} is a number, always more than one.
+en = "A comment can have up to {most} images."
+tr = "Bir yorumda en fazla {most} görsel olabilir."
+
+[comment.image_too_many_pixels]
+en = "An image is too large: it can have up to 50\u00a0megapixels, and 30,000\u00a0pixels on a side."
+tr = "Bir görsel çok büyük: en fazla 50\u00a0megapiksel ve bir kenarda 30.000\u00a0piksel olabilir."
 
 [comment.write_something_or_choose_image]
 en = "Write something, or choose an image."
@@ -3202,10 +3215,10 @@ tr = "Boyut"
 
 [admin.exact_size]
 # Of a file, after the same size rounded: 340 KB (347123 bytes).
-en.one = "{count} byte"
-en.other = "{count} bytes"
-tr.one = "{count} bayt"
-tr.other = "{count} bayt"
+en.one = "{count}\u00a0byte"
+en.other = "{count}\u00a0bytes"
+tr.one = "{count}\u00a0bayt"
+tr.other = "{count}\u00a0bayt"
 
 [admin.copy_was_dropped_30_days]
 en = "The copy was dropped, 30 days after the report was dealt with."
@@ -3551,9 +3564,9 @@ tr.one = "{agent}: <code>{operation}</code> bir saat içinde <code>{reason}</cod
 tr.other = "{agent}: <code>{operation}</code> bir saat içinde <code>{reason}</code> koduyla {count} kez reddedildi."
 
 [overview.it_repeats_what_fails]
-# {time} is a date with its time.
-en = "It repeats what does not work. The hour began at {time}."
-tr = "Başarısız olan çağrıyı tekrarlıyor. Söz konusu saatin başlangıcı: {time}."
+# Under overview.agent_repeats, about the same agent. {time} is a date with its time.
+en = "The agent repeats a call that keeps being refused. The hour began at {time}."
+tr = "Ajan, sürekli reddedilen bir çağrıyı tekrarlıyor. Söz konusu saatin başlangıcı: {time}."
 
 [overview.nearly_full]
 # {workspace} is a link.
@@ -3608,8 +3621,8 @@ en = "Today"
 tr = "Bugün"
 
 [overview.in_seven_days]
-# Heading of a column.
-en = "In 7 days"
+# Heading of a column. The 7 days up to now.
+en = "Last 7 days"
 tr = "Son 7 gün"
 
 [overview.new_in_period]
@@ -4007,8 +4020,8 @@ tr = "Write-ahead log küçülmüyor."
 
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
-en = "It has {size}, where 4 MB is usual: something has been reading for very long."
-tr = "Boyutu {size}; normali 4 MB: bir şey çok uzun süredir okuyor."
+en = "It has {size}, where 4\u00a0MB is usual: something has been reading for very long."
+tr = "Boyutu {size}; normali 4\u00a0MB: bir şey çok uzun süredir okuyor."
 
 [database.became_slow]
 # A problem. A statement is one of SQL.
@@ -4186,8 +4199,8 @@ en = "The largest tables and indexes"
 tr = "En büyük tablolar ve indeksler"
 
 [database.tables_not_sized]
-en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
-tr = "Sunucu başladıktan on dakika sonra, ardından günde bir ölçülürler; yalnızca 2 GB'a kadar."
+en = "They are sized ten minutes after the server starts and then once a day, up to 2\u00a0GB."
+tr = "Sunucu başladıktan on dakika sonra, ardından günde bir ölçülürler; yalnızca 2\u00a0GB'a kadar."
 
 [database.tables_never_sized]
 # Counting is off. {command} is a command of the server, that somebody types in a terminal.

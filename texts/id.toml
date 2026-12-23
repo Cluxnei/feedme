@@ -404,14 +404,14 @@ en = "ended the suspension of {subject}"
 id = "mengakhiri penangguhan {subject}"
 
 [activity.read_report_from]
-# {report} is a code.
-en = "read the report {report} from {subject}"
-id = "membaca laporan {report} dari {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "read the report {report} about {subject}"
+id = "membaca laporan {report} tentang {subject}"
 
 [activity.dealt_with_report_from]
-# {report} is a code, {subject} who sent the report or is the subject of it.
-en = "dealt with the report {report} from {subject}"
-id = "menangani laporan {report} dari {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "dealt with the report {report} about {subject}"
+id = "menangani laporan {report} tentang {subject}"
 
 [activity.command_line]
 # A tag: it was done with the command line, not in the browser.
@@ -1082,8 +1082,21 @@ id = "Gambar: pilih, tempel, atau seret ke sini"
 
 [comment.each_image_can_have_up]
 # {mb} and {all} are numbers.
-en = "Each image can have up to {mb} MB, and all of them {all} MB."
-id = "Ukuran tiap gambar maksimal {mb} MB, dan totalnya {all} MB."
+en = "Each image can have up to {mb}\u00a0MB, and all of them {all}\u00a0MB."
+id = "Ukuran tiap gambar maksimal {mb}\u00a0MB, dan totalnya {all}\u00a0MB."
+
+[comment.image_empty]
+en = "An image is empty: its file has 0\u00a0bytes."
+id = "Ada gambar yang kosong: berkasnya 0\u00a0byte."
+
+[comment.up_to_images]
+# {most} is a number, always more than one.
+en = "A comment can have up to {most} images."
+id = "Satu komentar bisa memuat hingga {most} gambar."
+
+[comment.image_too_many_pixels]
+en = "An image is too large: it can have up to 50\u00a0megapixels, and 30,000\u00a0pixels on a side."
+id = "Ada gambar yang terlalu besar: maksimalnya 50\u00a0megapiksel, dan 30.000\u00a0piksel per sisi."
 
 [comment.write_something_or_choose_image]
 en = "Write something, or choose an image."
@@ -3190,9 +3203,9 @@ id = "Ukuran"
 
 [admin.exact_size]
 # Of a file, after the same size rounded: 340 KB (347123 bytes).
-en.one = "{count} byte"
-en.other = "{count} bytes"
-id = "{count} byte"
+en.one = "{count}\u00a0byte"
+en.other = "{count}\u00a0bytes"
+id = "{count}\u00a0byte"
 
 [admin.copy_was_dropped_30_days]
 en = "The copy was dropped, 30 days after the report was dealt with."
@@ -3527,9 +3540,9 @@ en.other = "{agent} was refused <code>{operation}</code> with <code>{reason}</co
 id = "{agent} mendapat penolakan untuk <code>{operation}</code> dengan <code>{reason}</code> {count} kali dalam satu jam."
 
 [overview.it_repeats_what_fails]
-# {time} is a date with its time.
-en = "It repeats what does not work. The hour began at {time}."
-id = "Mengulang hal yang tidak berhasil. Jam itu dimulai pada {time}."
+# Under overview.agent_repeats, about the same agent. {time} is a date with its time.
+en = "The agent repeats a call that keeps being refused. The hour began at {time}."
+id = "Agen mengulang panggilan yang terus ditolak. Jam itu dimulai pada {time}."
 
 [overview.nearly_full]
 # {workspace} is a link.
@@ -3583,8 +3596,8 @@ en = "Today"
 id = "Hari ini"
 
 [overview.in_seven_days]
-# Heading of a column.
-en = "In 7 days"
+# Heading of a column. The 7 days up to now.
+en = "Last 7 days"
 id = "7 hari terakhir"
 
 [overview.new_in_period]
@@ -3978,7 +3991,7 @@ id = "Write-ahead log tidak mengecil."
 
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
-en = "It has {size}, where 4 MB is usual: something has been reading for very long."
+en = "It has {size}, where 4\u00a0MB is usual: something has been reading for very long."
 id = "Ukurannya {size}, padahal biasanya 4\u00a0MB: ada yang sudah sangat lama membaca."
 
 [database.became_slow]
@@ -4156,8 +4169,13 @@ en = "The largest tables and indexes"
 id = "Tabel dan indeks terbesar"
 
 [database.tables_not_sized]
-en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
+en = "They are sized ten minutes after the server starts and then once a day, up to 2\u00a0GB."
 id = "Diukur sepuluh menit setelah server dijalankan, lalu sekali sehari, hingga 2\u00a0GB."
+
+[database.tables_never_sized]
+# Counting is off. {command} is a command of the server, that somebody types in a terminal.
+en = "They are not sized while counting is off. {command} sizes them now."
+id = "Ukurannya tidak diukur selama penghitungan dimatikan. {command} mengukurnya sekarang."
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.

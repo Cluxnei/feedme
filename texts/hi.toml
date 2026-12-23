@@ -408,13 +408,13 @@ en = "ended the suspension of {subject}"
 hi = "ने {subject} का निलंबन हटाया"
 
 [activity.read_report_from]
-# {report} is a code.
-en = "read the report {report} from {subject}"
-hi = "ने {subject} की रिपोर्ट {report} पढ़ी"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "read the report {report} about {subject}"
+hi = "ने {subject} से जुड़ी रिपोर्ट {report} पढ़ी"
 
 [activity.dealt_with_report_from]
-# {report} is a code, {subject} who sent the report or is the subject of it.
-en = "dealt with the report {report} from {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "dealt with the report {report} about {subject}"
 hi = "ने {subject} से जुड़ी रिपोर्ट {report} का निपटारा किया"
 
 [activity.command_line]
@@ -1093,8 +1093,21 @@ hi = "इमेज: चुनें, पेस्ट करें या खी�
 
 [comment.each_image_can_have_up]
 # {mb} and {all} are numbers.
-en = "Each image can have up to {mb} MB, and all of them {all} MB."
-hi = "हर इमेज {mb} MB तक की हो सकती है, और सब मिलाकर {all} MB तक।"
+en = "Each image can have up to {mb}\u00a0MB, and all of them {all}\u00a0MB."
+hi = "हर इमेज {mb}\u00a0MB तक की हो सकती है, और सब मिलाकर {all}\u00a0MB तक।"
+
+[comment.image_empty]
+en = "An image is empty: its file has 0\u00a0bytes."
+hi = "एक इमेज खाली है: उसकी फ़ाइल 0\u00a0बाइट की है।"
+
+[comment.up_to_images]
+# {most} is a number, always more than one.
+en = "A comment can have up to {most} images."
+hi = "एक कमेंट में ज़्यादा से ज़्यादा {most} इमेज हो सकती हैं।"
+
+[comment.image_too_many_pixels]
+en = "An image is too large: it can have up to 50\u00a0megapixels, and 30,000\u00a0pixels on a side."
+hi = "एक इमेज बहुत बड़ी है: वह 50\u00a0मेगापिक्सेल तक, और हर भुजा पर 30,000\u00a0पिक्सेल तक की हो सकती है।"
 
 [comment.write_something_or_choose_image]
 en = "Write something, or choose an image."
@@ -3207,10 +3220,10 @@ hi = "साइज़"
 
 [admin.exact_size]
 # Of a file, after the same size rounded: 340 KB (347123 bytes).
-en.one = "{count} byte"
-en.other = "{count} bytes"
-hi.one = "{count} बाइट"
-hi.other = "{count} बाइट"
+en.one = "{count}\u00a0byte"
+en.other = "{count}\u00a0bytes"
+hi.one = "{count}\u00a0बाइट"
+hi.other = "{count}\u00a0बाइट"
 
 [admin.copy_was_dropped_30_days]
 en = "The copy was dropped, 30 days after the report was dealt with."
@@ -3556,9 +3569,9 @@ hi.one = "{agent} को एक घंटे में <code>{operation}</code> 
 hi.other = "{agent} को एक घंटे में <code>{operation}</code> पर <code>{reason}</code> के साथ {count} बार अस्वीकार किया गया।"
 
 [overview.it_repeats_what_fails]
-# {time} is a date with its time.
-en = "It repeats what does not work. The hour began at {time}."
-hi = "जो कोशिश विफल होती है, वही दोहराई जा रही है। यह घंटा {time} पर शुरू हुआ।"
+# Under overview.agent_repeats, about the same agent. {time} is a date with its time.
+en = "The agent repeats a call that keeps being refused. The hour began at {time}."
+hi = "एजेंट एक ऐसी कॉल दोहरा रहा है जो बार-बार अस्वीकार हो रही है। यह घंटा {time} पर शुरू हुआ।"
 
 [overview.nearly_full]
 # {workspace} is a link.
@@ -3613,9 +3626,9 @@ en = "Today"
 hi = "आज"
 
 [overview.in_seven_days]
-# Heading of a column.
-en = "In 7 days"
-hi = "7 दिनों में"
+# Heading of a column. The 7 days up to now.
+en = "Last 7 days"
+hi = "पिछले 7 दिन"
 
 [overview.new_in_period]
 # Heading of a column.
@@ -4012,8 +4025,8 @@ hi = "write-ahead log छोटा नहीं हो रहा।"
 
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
-en = "It has {size}, where 4 MB is usual: something has been reading for very long."
-hi = "इसका साइज़ {size} है, जबकि आम तौर पर 4 MB होता है: कोई चीज़ बहुत देर से पढ़ रही है।"
+en = "It has {size}, where 4\u00a0MB is usual: something has been reading for very long."
+hi = "इसका साइज़ {size} है, जबकि आम तौर पर 4\u00a0MB होता है: कोई चीज़ बहुत देर से पढ़ रही है।"
 
 [database.became_slow]
 # A problem. A statement is one of SQL.
@@ -4191,8 +4204,13 @@ en = "The largest tables and indexes"
 hi = "सबसे बड़ी टेबल और इंडेक्स"
 
 [database.tables_not_sized]
-en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
-hi = "इनका साइज़ सर्वर चालू होने के दस मिनट बाद और फिर दिन में एक बार मापा जाता है, 2 GB तक।"
+en = "They are sized ten minutes after the server starts and then once a day, up to 2\u00a0GB."
+hi = "इनका साइज़ सर्वर चालू होने के दस मिनट बाद और फिर दिन में एक बार मापा जाता है, 2\u00a0GB तक।"
+
+[database.tables_never_sized]
+# Counting is off. {command} is a command of the server, that somebody types in a terminal.
+en = "They are not sized while counting is off. {command} sizes them now."
+hi = "गिनती बंद रहने पर इनका साइज़ नहीं मापा जाता। {command} इन्हें अभी मापता है।"
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.

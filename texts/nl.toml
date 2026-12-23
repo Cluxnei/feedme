@@ -407,14 +407,14 @@ en = "ended the suspension of {subject}"
 nl = "hief de schorsing van {subject} op"
 
 [activity.read_report_from]
-# {report} is a code.
-en = "read the report {report} from {subject}"
-nl = "las de melding {report} van {subject}"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "read the report {report} about {subject}"
+nl = "las de melding {report} over {subject}"
 
 [activity.dealt_with_report_from]
-# {report} is a code, {subject} who sent the report or is the subject of it.
-en = "dealt with the report {report} from {subject}"
-nl = "handelde de melding {report} van {subject} af"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "dealt with the report {report} about {subject}"
+nl = "handelde de melding {report} over {subject} af"
 
 [activity.command_line]
 # A tag: it was done with the command line, not in the browser.
@@ -1091,8 +1091,21 @@ nl = "Afbeeldingen: kiezen, plakken of hierheen slepen"
 
 [comment.each_image_can_have_up]
 # {mb} and {all} are numbers.
-en = "Each image can have up to {mb} MB, and all of them {all} MB."
-nl = "Elke afbeelding mag maximaal {mb} MB zijn, en alle afbeeldingen samen maximaal {all} MB."
+en = "Each image can have up to {mb}\u00a0MB, and all of them {all}\u00a0MB."
+nl = "Elke afbeelding mag maximaal {mb}\u00a0MB zijn, en alle afbeeldingen samen maximaal {all}\u00a0MB."
+
+[comment.image_empty]
+en = "An image is empty: its file has 0\u00a0bytes."
+nl = "Een afbeelding is leeg: het bestand is 0\u00a0bytes."
+
+[comment.up_to_images]
+# {most} is a number, always more than one.
+en = "A comment can have up to {most} images."
+nl = "Een reactie kan maximaal {most} afbeeldingen hebben."
+
+[comment.image_too_many_pixels]
+en = "An image is too large: it can have up to 50\u00a0megapixels, and 30,000\u00a0pixels on a side."
+nl = "Een afbeelding is te groot: ze mag maximaal 50\u00a0megapixels zijn, en 30.000\u00a0pixels per zijde."
 
 [comment.write_something_or_choose_image]
 en = "Write something, or choose an image."
@@ -3202,10 +3215,10 @@ nl = "Grootte"
 
 [admin.exact_size]
 # Of a file, after the same size rounded: 340 KB (347123 bytes).
-en.one = "{count} byte"
-en.other = "{count} bytes"
-nl.one = "{count} byte"
-nl.other = "{count} bytes"
+en.one = "{count}\u00a0byte"
+en.other = "{count}\u00a0bytes"
+nl.one = "{count}\u00a0byte"
+nl.other = "{count}\u00a0bytes"
 
 [admin.copy_was_dropped_30_days]
 en = "The copy was dropped, 30 days after the report was dealt with."
@@ -3551,9 +3564,9 @@ nl.one = "{agent}: <code>{operation}</code> is in een uur {count} keer geweigerd
 nl.other = "{agent}: <code>{operation}</code> is in een uur {count} keer geweigerd met <code>{reason}</code>."
 
 [overview.it_repeats_what_fails]
-# {time} is a date with its time.
-en = "It repeats what does not work. The hour began at {time}."
-nl = "Wat niet werkt, wordt steeds herhaald. Het uur begon om {time}."
+# Under overview.agent_repeats, about the same agent. {time} is a date with its time.
+en = "The agent repeats a call that keeps being refused. The hour began at {time}."
+nl = "De agent herhaalt een aanroep die steeds wordt geweigerd. Het uur begon om {time}."
 
 [overview.nearly_full]
 # {workspace} is a link.
@@ -3608,8 +3621,8 @@ en = "Today"
 nl = "Vandaag"
 
 [overview.in_seven_days]
-# Heading of a column.
-en = "In 7 days"
+# Heading of a column. The 7 days up to now.
+en = "Last 7 days"
 nl = "Laatste 7 dagen"
 
 [overview.new_in_period]
@@ -4007,8 +4020,8 @@ nl = "Het write-ahead log krimpt niet."
 
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
-en = "It has {size}, where 4 MB is usual: something has been reading for very long."
-nl = "Grootte: {size}, terwijl 4 MB normaal is: iets leest al heel lang."
+en = "It has {size}, where 4\u00a0MB is usual: something has been reading for very long."
+nl = "Grootte: {size}, terwijl 4\u00a0MB normaal is: iets leest al heel lang."
 
 [database.became_slow]
 # A problem. A statement is one of SQL.
@@ -4186,8 +4199,8 @@ en = "The largest tables and indexes"
 nl = "De grootste tabellen en indexen"
 
 [database.tables_not_sized]
-en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
-nl = "Ze worden gemeten tien minuten na de start van de server en daarna eens per dag, tot 2 GB."
+en = "They are sized ten minutes after the server starts and then once a day, up to 2\u00a0GB."
+nl = "Ze worden gemeten tien minuten na de start van de server en daarna eens per dag, tot 2\u00a0GB."
 
 [database.tables_never_sized]
 # Counting is off. {command} is a command of the server, that somebody types in a terminal.

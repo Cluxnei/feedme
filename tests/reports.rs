@@ -427,7 +427,7 @@ async fn a_person_reports_on_the_web_and_an_admin_deals_with_it() {
     for part in [
         "bad &lt;i&gt;.txt",
         "text/plain",
-        "8 bytes",
+        "8\u{a0}bytes",
         &on_card.sha256,
     ] {
         assert!(page.contains(part), "{part} in {page}");

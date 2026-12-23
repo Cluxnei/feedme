@@ -410,14 +410,14 @@ en = "ended the suspension of {subject}"
 ja = "{subject}の停止を解除しました"
 
 [activity.read_report_from]
-# {report} is a code.
-en = "read the report {report} from {subject}"
-ja = "{subject}の報告{report}を閲覧しました"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "read the report {report} about {subject}"
+ja = "{subject}に関する報告{report}を閲覧しました"
 
 [activity.dealt_with_report_from]
-# {report} is a code, {subject} who sent the report or is the subject of it.
-en = "dealt with the report {report} from {subject}"
-ja = "{subject}の報告{report}に対応しました"
+# {report} is a code. {subject} is the workspace that holds what was reported, not who sent the report.
+en = "dealt with the report {report} about {subject}"
+ja = "{subject}に関する報告{report}に対応しました"
 
 [activity.command_line]
 # A tag: it was done with the command line, not in the browser.
@@ -1087,8 +1087,21 @@ ja = "画像：選択、貼り付け、またはドラッグ＆ドロップ"
 
 [comment.each_image_can_have_up]
 # {mb} and {all} are numbers.
-en = "Each image can have up to {mb} MB, and all of them {all} MB."
+en = "Each image can have up to {mb}\u00a0MB, and all of them {all}\u00a0MB."
 ja = "画像は1枚あたり{mb}MB、合計{all}MBまでです。"
+
+[comment.image_empty]
+en = "An image is empty: its file has 0\u00a0bytes."
+ja = "画像が空です。ファイルは0バイトです。"
+
+[comment.up_to_images]
+# {most} is a number, always more than one.
+en = "A comment can have up to {most} images."
+ja = "コメントに付けられる画像は{most}枚までです。"
+
+[comment.image_too_many_pixels]
+en = "An image is too large: it can have up to 50\u00a0megapixels, and 30,000\u00a0pixels on a side."
+ja = "画像が大きすぎます。50メガピクセルまで、1辺は30,000ピクセルまでです。"
 
 [comment.write_something_or_choose_image]
 en = "Write something, or choose an image."
@@ -3195,8 +3208,8 @@ ja = "サイズ"
 
 [admin.exact_size]
 # Of a file, after the same size rounded: 340 KB (347123 bytes).
-en.one = "{count} byte"
-en.other = "{count} bytes"
+en.one = "{count}\u00a0byte"
+en.other = "{count}\u00a0bytes"
 ja = "{count}バイト"
 
 [admin.copy_was_dropped_30_days]
@@ -3532,9 +3545,9 @@ en.other = "{agent} was refused <code>{operation}</code> with <code>{reason}</co
 ja = "{agent}は1時間に{count}回、<code>{operation}</code>を<code>{reason}</code>で拒否されました。"
 
 [overview.it_repeats_what_fails]
-# {time} is a date with its time.
-en = "It repeats what does not work. The hour began at {time}."
-ja = "うまくいかない操作を繰り返しています。この1時間の開始時刻：{time}"
+# Under overview.agent_repeats, about the same agent. {time} is a date with its time.
+en = "The agent repeats a call that keeps being refused. The hour began at {time}."
+ja = "エージェントが、拒否され続ける呼び出しを繰り返しています。この1時間の開始時刻：{time}"
 
 [overview.nearly_full]
 # {workspace} is a link.
@@ -3588,8 +3601,8 @@ en = "Today"
 ja = "今日"
 
 [overview.in_seven_days]
-# Heading of a column.
-en = "In 7 days"
+# Heading of a column. The 7 days up to now.
+en = "Last 7 days"
 ja = "過去7日"
 
 [overview.new_in_period]
@@ -3983,7 +3996,7 @@ ja = "WALが縮小しません。"
 
 [database.log_has]
 # About the write-ahead log. {size} is how large it is.
-en = "It has {size}, where 4 MB is usual: something has been reading for very long."
+en = "It has {size}, where 4\u00a0MB is usual: something has been reading for very long."
 ja = "サイズは{size}です（通常は4MB）。非常に長い時間、読み取りが続いています。"
 
 [database.became_slow]
@@ -4161,8 +4174,13 @@ en = "The largest tables and indexes"
 ja = "サイズの大きいテーブルとインデックス"
 
 [database.tables_not_sized]
-en = "They are sized ten minutes after the server starts and then once a day, up to 2 GB."
+en = "They are sized ten minutes after the server starts and then once a day, up to 2\u00a0GB."
 ja = "サイズは、サーバー起動の10分後に計測し、以降は1日1回計測します（2GBまで）。"
+
+[database.tables_never_sized]
+# Counting is off. {command} is a command of the server, that somebody types in a terminal.
+en = "They are not sized while counting is off. {command} sizes them now."
+ja = "集計がオフの間、サイズは計測されません。{command}で今すぐ計測できます。"
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.
