@@ -61,7 +61,7 @@ fn plan_of(sql: &str) -> String {
 #[cfg(test)]
 fn plan_in(
     sql: &str,
-    ask: impl FnOnce(&mut rusqlite::Statement) -> rusqlite::Result<rusqlite::Rows<'_>>,
+    ask: impl for<'s> FnOnce(&'s mut rusqlite::Statement<'_>) -> rusqlite::Result<rusqlite::Rows<'s>>,
 ) -> String {
     let folder = tempfile::tempdir().unwrap();
     let app = crate::App::open(crate::Config::new(folder.path().join("a.db"))).unwrap();

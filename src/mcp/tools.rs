@@ -575,6 +575,7 @@ fn list_cards(call: &Call, args: ListCards) -> Result<String> {
         assignee: args.assignee,
         ready: args.ready,
         claimed: args.claimed,
+        holder: None,
         q: None,
         archived: args.archived.unwrap_or(false),
     };
