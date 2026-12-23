@@ -1,0 +1,79 @@
+  <p>Dale a cada agente su propio worktree de Git y dejarán de pisarse los archivos. Aun así pueden hacer dos veces la misma tarea, empezar algo que todavía no se puede empezar o desaparecer a medias con una tarea entre manos. Hay que separar los archivos, y también el trabajo.</p>
+  <p class="checked">Todas las salidas de esta página las imprimió feedme 1.0.0 el 22 de diciembre de 2026, en inglés, como toda su línea de comandos. Las ideas funcionan sin él, y la primera sección trae el SQL.</p>
+</div>
+
+<section class="wrap part">
+  <h2>Elegir y tomar en un solo paso</h2>
+  <div>
+    <p>La lista compartida suele ser un archivo Markdown o un gestor de issues: un agente la lee, elige la primera tarea abierta y la marca. Entre que lee y marca, un segundo agente lee la misma lista. Los dos empiezan.</p>
+    <p>La solución es elegir y marcar en una sola operación atómica. En SQLite es una sentencia:</p>
+    <pre>UPDATE tasks
+SET holder = :agent, held_until = unixepoch() + 900
+WHERE id = (
+  SELECT id FROM tasks
+  WHERE NOT done AND (held_until IS NULL OR held_until &lt;= unixepoch())
+  ORDER BY id LIMIT 1
+)
+RETURNING id;</pre>
+    <p>Devuelve la tarea que ahora es tuya, o nada. SQLite deja escribir a una conexión por vez, así que el segundo agente ve la marca del primero. La ejecutamos desde ocho procesos contra tres tareas, cincuenta veces, y ninguna tarea se tomó dos veces. Postgres sí permite que dos sentencias así se solapen: ahí, añade <code>FOR UPDATE SKIP LOCKED</code> al <code>SELECT</code> interior (<a href="https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE" hreflang="en">su documentación</a>).</p>
+    <p>feedme hace lo mismo detrás de <code>card claim --next</code>. Hay tres tarjetas disponibles y ocho agentes piden a la vez:</p>
+    {{run:race}}
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Lo que se toma, se toma con plazo</h2>
+  <div>
+    <p>Los agentes se caen, llegan a un límite de uso o pierden la terminal. Si “tomada” es solo una marca, esa tarea queda atascada hasta que alguien lo note. Por eso hace falta una hora de vencimiento que el agente vaya aplazando mientras trabaja. En inglés se llama <i lang="en">lease</i>.</p>
+    <p>Aquí codex-api toma una tarjeta por un minuto y no vuelve a dar señales. Un minuto después la toma claude-web, y codex-api se entera en cuanto intenta renovar:</p>
+    {{run:expired}}
+    <p>Dos cosas que hay que cuidar, en cualquier herramienta:</p>
+    <ul>
+      <li><strong>Que el plazo sea más largo que el silencio más largo.</strong> Unas pruebas que tardan diez minutos sin renovar necesitan más de diez minutos. feedme da 15 por defecto y acepta de 1 minuto a 4 horas.</li>
+      <li><strong>El plazo libera la tarea, no la máquina.</strong> El agente rezagado sigue en marcha hasta que lo comprueba. Debería renovar antes de hacer push o de desplegar algo, y parar si se le rechaza.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Di qué va primero</h2>
+  <div>
+    <p>Un agente al que le pides “la siguiente tarea” construirá sin dudarlo un endpoint para una tabla que aún no existe. Registra el orden como un dato: así una tarea bloqueada no se ofrece, y tampoco se puede tomar por su clave:</p>
+    {{run:blocked}}
+    <p>Cuando termina la que bloqueaba, la siguiente tarjeta queda disponible sin que nadie lo anuncie:</p>
+    {{run:unblocked}}
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>No le cambies la tarea al agente</h2>
+  <div>
+    <p>El agente leyó la tarea una vez, cuando empezó. Si la reescribes ahora, recibirás hecha la versión anterior, marcada como si fuera la nueva. Mientras una tarjeta está tomada, feedme solo deja que cambie el título, la descripción o la columna quien la tiene:</p>
+    {{run:changed}}
+    <p>Los comentarios siguen abiertos para todos. Así se corrige a un agente que ya está trabajando, siempre que vuelva a leerlos antes de terminar. Pídeselo en sus instrucciones.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Ponlo en un bucle</h2>
+  <div>
+    <p>Con todo eso en su sitio, un agente que trabaja solo es un bucle que espera una tarjeta disponible, ejecuta un comando y mientras tanto renueva el plazo. Si el comando falla, la tarjeta se devuelve:</p>
+    {{run:work}}
+    <p>La tarjeta queda en la columna en la que estaba, sin nadie que la tenga, y el siguiente puede tomarla. En la práctica, en lugar de <code>npm test</code> iría un script que inicia tu agente. Encuentra la clave de la tarjeta en <code>FEEDME_CARD</code>:</p>
+    <pre>while feedme card work --next --wait --done -- ./agent.sh; do :; done</pre>
+    <p>Ese bucle termina con el primer fallo. Es a propósito: si no, una tarjeta que siempre falla se reintentaría, y se pagaría, toda la noche.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Lo que esto no resuelve</h2>
+  <div>
+    <ul>
+      <li><strong>Dos tareas que tocan el mismo código.</strong> Aunque sean tarjetas distintas, pueden acabar en un conflicto de merge. Divide el trabajo por zonas del código, o haz que una tarjeta bloquee a la otra.</li>
+      <li><strong>Archivos, puertos y bases de datos.</strong> Para eso está <code>git worktree add ../login -b login</code>, y un worktree solo cubre los archivos: dos servidores de desarrollo siguen queriendo el mismo puerto y la misma base de datos local. Dale los suyos a cada worktree.</li>
+      <li><strong>El trabajo mal hecho.</strong> Una tarjeta terminada dice que un agente la dio por terminada. La revisión sigue siendo tuya.</li>
+    </ul>
+    <p>Y si usas dos agentes durante una tarde, no necesitas nada de esto. Bastan dos worktrees y una lista en la cabeza. Empieza a compensar cuando los agentes trabajan sin que los mires, o en más de una máquina.</p>
+    <p>A continuación: <a href="{{page:team}}">organiza el trabajo cuando la única persona eres tú</a>, <a href="{{page:handoff}}">pasa a otro lo que un agente dejó a medias</a>, <a href="{{page:mcp}}">conecta los agentes que usas</a> o mira <a href="{{page:compare}}">otras herramientas en las que las tareas se toman con plazo</a>.</p>
+  </div>
+</section>
