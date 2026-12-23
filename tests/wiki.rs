@@ -290,7 +290,7 @@ fn slugs_come_from_the_title_and_old_ones_still_work() {
     let page = t.page("Versões e Árvore", "");
     assert_eq!(page.slug, "versoes-e-arvore");
     assert_eq!(t.page("Versões e árvore", "").slug, "versoes-e-arvore-2");
-    assert_eq!(t.page("日本", "").slug, "page");
+    assert_eq!(t.page("日本", "").slug, "日本");
 
     let rename = |page: &str, to: &str| wiki::rename(&t.w.app, &t.w.ana, "casa", page, to);
     assert_eq!(rename(&page.id, "historia").unwrap().slug, "historia");
@@ -326,6 +326,76 @@ fn slugs_come_from_the_title_and_old_ones_still_work() {
     let count = t.events().len();
     rename("historia", "historia").unwrap();
     assert_eq!(t.events().len(), count);
+}
+
+#[test]
+fn a_title_in_any_script_makes_an_address() {
+    let wiki = Wiki::new();
+    let app = &wiki.w.app;
+    let slug = |title: &str| wiki.page(title, "").slug;
+    assert_eq!(slug("設計メモ"), "設計メモ");
+    assert_eq!(slug("設計メモ"), "設計メモ-2");
+    assert_eq!(slug(&"語".repeat(80)), "語".repeat(64));
+    assert_eq!(slug(&"語".repeat(80)), format!("{}-2", "語".repeat(62)));
+    assert_eq!(slug("🚀"), "page");
+    // However it is typed, as long as it is the same to who reads it.
+    let kana = wiki.page("ガイド", "").id;
+    let typed = |name: &str| wiki::get(app, &wiki.w.rui, "casa", name, View::Full);
+    assert_eq!(typed("カ\u{3099}イト\u{3099}").unwrap().info.id, kana);
+    assert_eq!(
+        code(wiki::rename(app, &wiki.w.ana, "casa", "ガイド", "手引き")),
+        "ok"
+    );
+    assert_eq!(typed("ガイド").unwrap().info.slug, "手引き");
+    for bad in ["Отчёт", "a b", "é", "設計-", "❤\u{fe0f}"] {
+        let renamed = wiki::rename(app, &wiki.w.ana, "casa", "手引き", bad);
+        assert_eq!(code(renamed), "invalid", "{bad}");
+    }
+
+    // Pages from before have the address that only Latin letters made. Links to their titles still open them,
+    // until a page with the whole name comes.
+    let old = NewPage {
+        title: "Tiếng Việt".into(),
+        slug: Some("ti-ng-vi-t".into()),
+        ..NewPage::default()
+    };
+    let old = wiki.new_page(old).id;
+    let from = wiki.page("From", "[[Tiếng Việt]]").id;
+    let opens = || {
+        let found = wiki::linked_pages(app, &wiki.w.rui, "casa", "[[Tiếng Việt]]").unwrap();
+        let mut names = feedme::service::wiki::text::link_names("Tiếng Việt");
+        names
+            .find_map(|name| found.get(&name).map(|page| page.id.clone()))
+            .unwrap()
+    };
+    assert_eq!(opens(), old);
+    let backlinks = wiki::backlinks(app, &wiki.w.rui, "casa", &old, &all()).unwrap();
+    assert_eq!(backlinks.items[0].id, from);
+    assert_eq!(opens(), old);
+    let new = wiki.page("Tiếng Việt", "").id;
+    assert_eq!(opens(), new);
+}
+
+#[tokio::test]
+async fn an_address_in_another_script_opens_in_the_browser() {
+    let wiki = Wiki::new();
+    let page = wiki.page("設計メモ", "");
+    wiki.page("From", "[[設計メモ]]");
+    let session = log_in(&wiki.w.app, "ana", PASSWORD, "test").unwrap();
+    let get = async |path: &str| {
+        let request = Request::get(path)
+            .header(header::COOKIE, format!("feedme_session={session}"))
+            .body(Body::empty());
+        wiki.w.send(request.unwrap()).await
+    };
+    let address = "/w/casa/pages/%E8%A8%AD%E8%A8%88%E3%83%A1%E3%83%A2";
+    assert_eq!(get(address).await.status(), StatusCode::OK);
+    // From its id, as an event or a search gives it. A header takes only ASCII.
+    let moved = get(&format!("/w/casa/pages/{}", page.id)).await;
+    assert!(moved.status().is_redirection());
+    assert_eq!(moved.headers()[header::LOCATION], address);
+    let from = text(get("/w/casa/pages/from").await).await;
+    assert!(from.contains(&format!("href=\"{address}\"")), "{from}");
 }
 
 #[test]

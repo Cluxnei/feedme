@@ -100,15 +100,23 @@ fn line(file: &Value) -> String {
     )
 }
 
-/// The files of a card or a page, each on a line of its own, for what `show` prints.
-pub fn lines(owner: &Value) -> String {
-    let files = owner["attachments"].as_array().into_iter().flatten();
-    let lines: String = files.map(|file| format!("  {}\n", line(file))).collect();
-    if lines.is_empty() {
-        lines
-    } else {
-        format!("files:\n{lines}")
+/// The first files of a card or a page, each on a line of its own, for what `show` prints before the text:
+/// agents see only the beginning of a long output. `all` is the option that lists the rest.
+pub fn lines(owner: &Value, all: &str) -> String {
+    const SHOWN: usize = 10;
+    let files = owner["attachments"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    if files.is_empty() {
+        return String::new();
     }
+    let first = files.iter().take(SHOWN);
+    let mut lines: String = first.map(|file| format!("  {}\n", line(file))).collect();
+    if files.len() > SHOWN {
+        let more = files.len() - SHOWN;
+        lines += &format!("  and {more} more: feedme attachment list {all}\n");
+    }
+    format!("files:\n{lines}")
 }
 
 /// Attaches to `cards/KEY` or `pages/SLUG`. If one of several is refused, those before it stay, and

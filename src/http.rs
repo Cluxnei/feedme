@@ -253,6 +253,20 @@ pub async fn event_stream(
     }))
 }
 
+/// `text` as one segment of an address, or as a value in its query: everything but what RFC 3986 leaves
+/// unreserved is encoded. An address in a header, as of a redirect, can only have ASCII.
+pub fn segment(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            out.push(byte.into());
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::logged;

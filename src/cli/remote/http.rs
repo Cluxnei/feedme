@@ -14,7 +14,7 @@ use ureq::{Agent, Body, SendBody};
 
 use super::failure::{Failure, OTHER, Result, USAGE};
 use super::output::Output;
-use crate::http::is_loopback;
+use crate::http::{is_loopback, segment as encoded};
 use crate::operation::COMMAND_HEADER;
 
 const CONNECT: Duration = Duration::from_secs(10);
@@ -183,13 +183,13 @@ impl Client {
         let mut url = format!("{}/api/v1", self.base);
         for segment in path {
             url.push('/');
-            encode(segment, &mut url);
+            url += &encoded(segment);
         }
         for (index, (name, value)) in query.iter().enumerate() {
             url.push(if index == 0 { '?' } else { '&' });
             url.push_str(name);
             url.push('=');
-            encode(value, &mut url);
+            url += &encoded(value);
         }
         url
     }
@@ -403,17 +403,6 @@ fn read(base: &str, answer: Response<Body>) -> Result<Value> {
     Err(Failure::from_api(status.as_u16(), error))
 }
 
-/// Everything but what RFC 3986 leaves unreserved.
-fn encode(text: &str, into: &mut String) {
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
-            into.push(byte.into());
-        } else {
-            into.push_str(&format!("%{byte:02X}"));
-        }
-    }
-}
-
 #[derive(clap::Args, Default)]
 pub struct Paging {
     /// How many to list at most, up to 100 [default: 50]
@@ -540,7 +529,7 @@ mod tests {
     #[test]
     fn names_are_encoded_as_one_segment() {
         let mut url = String::new();
-        encode("Em andamento/ç?", &mut url);
+        url += &encoded("Em andamento/ç?");
         assert_eq!(url, "Em%20andamento%2F%C3%A7%3F");
     }
 }

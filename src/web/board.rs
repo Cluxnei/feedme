@@ -528,7 +528,7 @@ async fn history(app: &App, cx: &Cx, card: &Card) -> WebResult<Html> {
         ..Filter::default()
     };
     let list = app
-        .call(move |app| events::list(app, &actor, &slug, &filter, &PageRequest::default()))
+        .call(move |app| events::list_joined(app, &actor, &slug, &filter, &PageRequest::default()))
         .await?;
     let pending = card
         .expired_claim
@@ -543,7 +543,7 @@ async fn history(app: &App, cx: &Cx, card: &Card) -> WebResult<Html> {
             }
             @for event in &list.items {
                 @let what = describe_card(lang, cx.slug(), event, &this);
-                (activity_item(lang, event.id, &activity::by(cx.slug(), event), what.unwrap_or_default(), None, event.created_at))
+                (activity_item(lang, event.id, &activity::by(cx.slug(), event), what.unwrap_or_default(), activity::files_joined(event).as_deref(), event.created_at))
             }
         }))
         @if list.next_cursor.is_some() {
@@ -752,6 +752,19 @@ fn describe_card(lang: Language, ws: &str, event: &Event, card: &Named) -> Optio
             html! { "claimed " (card.the) },
             html! { "começou a trabalhar " (card.em) },
         ),
+        "released" if payload["to"].is_string() => {
+            let others = event.actor.id.as_deref() != payload["agent_id"].as_str();
+            lang.pick(
+                html! {
+                    "released " (card.the) @if others { ", which was claimed by " (agent) }
+                    " and moved it back from " (from) " to " (to)
+                },
+                html! {
+                    "liberou " (card.o) @if others { ", que estava com " (agent) }
+                    ", de volta de " (from) " para " (to)
+                },
+            )
+        }
         "released" if event.actor.id.as_deref() != payload["agent_id"].as_str() => lang.pick(
             html! { "released " (card.the) ", which was claimed by " (agent) },
             html! { "liberou " (card.o) ", que estava com " (agent) },
@@ -810,6 +823,10 @@ fn describe_card(lang: Language, ws: &str, event: &Event, card: &Named) -> Optio
                 )
             }
         }
+        "file_attached" if let Some(count) = activity::file_count(event) => lang.pick(
+            html! { "attached " (count) " files to " (card.the) },
+            html! { "anexou " (count) " arquivos " (card.a) },
+        ),
         "file_attached" => lang.pick(
             html! { "attached " (em("file")) " to " (card.the) },
             html! { "anexou " (em("file")) " " (card.a) },

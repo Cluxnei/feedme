@@ -10,12 +10,13 @@ use serde::Deserialize;
 
 use super::activity::{author, back_to_latest};
 use super::{Cx, WebResult, activity, board, files};
+use crate::http::segment;
 use crate::page::{Page, PageRequest};
 use crate::service::Actor;
 use crate::service::attachments;
 use crate::service::board::cards::Link;
 use crate::service::events::Event;
-use crate::service::wiki::text::slugify;
+use crate::service::wiki::text::link_names;
 use crate::service::wiki::{
     self, Content, Filter, PageInfo, PageRef, PageView, Place, TreeNode, VersionInfo, View,
 };
@@ -44,7 +45,7 @@ pub fn router() -> Router<App> {
 
 /// The address of a page, by its slug, a former slug or its id.
 pub(super) fn page_url(ws: &str, page: &str) -> String {
-    format!("/w/{ws}/pages/{page}")
+    format!("/w/{ws}/pages/{}", segment(page))
 }
 
 /// Runs a service call as the person looking.
@@ -301,10 +302,12 @@ pub(super) fn render_body(
     let pages = wiki::linked_pages(app, actor, ws, body)?;
     let mentioned = attachments::mentioned(app, actor, ws, body)?;
     let page = |name: &str| {
-        pages.get(&slugify(name)).map(|page| PageLink {
-            href: page_url(ws, &page.slug),
-            title: page.title.clone(),
-        })
+        link_names(name)
+            .find_map(|name| pages.get(&name))
+            .map(|page| PageLink {
+                href: page_url(ws, &page.slug),
+                title: page.title.clone(),
+            })
     };
     let base = files::files_url(ws);
     let file = |id: &str| {
@@ -791,6 +794,10 @@ pub fn describe(lang: Language, ws: &str, event: &Event) -> Option<Html> {
         "unarchived" => lang.pick(
             html! { "unarchived " (page) (below) },
             html! { "desarquivou " (page) (below) },
+        ),
+        "file_attached" if let Some(count) = activity::file_count(event) => lang.pick(
+            html! { "attached " (count) " files to the page " (page) },
+            html! { "anexou " (count) " arquivos à página " (page) },
         ),
         "file_attached" => lang.pick(
             html! { "attached " (em("file")) " to the page " (page) },

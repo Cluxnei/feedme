@@ -3,10 +3,11 @@
 //! Writes go through one immediate transaction at a time, in this process and in any other, so what
 //! `claim` reads cannot change before it writes: two agents never get the same card.
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use super::boards::Column;
 use super::cards::{self, Card, Named};
 use super::{Kind, boards, open};
 use crate::db::WriteTx;
@@ -128,6 +129,10 @@ pub fn claim(app: &App, actor: &Actor, slug: &str, request: ClaimRequest) -> Res
             cards::move_to(tx, &access, &card, &column, None)?;
             more["from"] = card.column.name.clone().into();
             more["to"] = column.name.into();
+            // For `put_back`.
+            more["from_id"] = card.column.id.clone().into();
+            more["to_id"] = column.id.into();
+            more["from_position"] = card.position.into();
         }
         card.record(tx, &access, "claimed", more)?;
         cards::touch(tx, &card.id, moves)?;
@@ -213,8 +218,8 @@ pub fn heartbeat(
     })
 }
 
-/// Ends a claim and leaves the card where it is, for anyone to take: the caller's own, or, for an
-/// admin, anybody's.
+/// Ends a claim, for anyone to take the card: the caller's own, or, for an admin, anybody's. The card goes
+/// back to where it was claimed from, if the claim is what moved it (see `put_back`).
 pub fn release(app: &App, actor: &Actor, slug: &str, card: &str) -> Result<Card> {
     app.write(|tx| {
         let access = open(tx, actor, slug)?;
@@ -224,10 +229,60 @@ pub fn release(app: &App, actor: &Actor, slug: &str, card: &str) -> Result<Card>
         } else if card.claim.is_none() {
             return Err(Error::Conflict(format!("{} is not claimed", card.key)));
         }
-        end(tx, &access, &card, true)?;
-        cards::touch(tx, &card.id, false)?;
+        let_go(tx, &access, &card)?;
         cards::find(tx, &access, &card.id)
     })
+}
+
+/// Releases the active claim of a card that is found, and puts the card back.
+fn let_go(tx: &WriteTx, access: &Access, card: &Card) -> Result<()> {
+    let Some(claim) = &card.claim else {
+        return Ok(());
+    };
+    let back = put_back(tx, access, card, claim)?;
+    end(tx, access, card, false)?;
+    let mut more = json!({ "agent": claim.agent.name, "agent_id": claim.agent.id });
+    if let Some(column) = &back {
+        more["from"] = card.column.name.clone().into();
+        more["to"] = column.name.clone().into();
+    }
+    card.record(tx, access, "released", more)?;
+    cards::touch(tx, &card.id, back.is_some())
+}
+
+/// Moves a card to the column and the place that its claim took it from, and says which. Not if it was in a
+/// `doing` column already, nor if it was moved since, nor if that column is gone or no longer a `todo` one.
+/// What the claim did is in its event, by id: a column may have another name by now.
+fn put_back(tx: &WriteTx, access: &Access, card: &Card, claim: &Claim) -> Result<Option<Column>> {
+    let last = tx
+        .prepare_cached(
+            "SELECT actor_id, payload ->> 'from_id', payload ->> 'to_id', payload ->> 'from_position'
+             FROM events
+             WHERE workspace_id = ?1 AND subject_id = ?2 AND verb IN ('claimed', 'moved', 'completed')
+             ORDER BY id DESC LIMIT 1",
+        )?
+        .query_row((&access.workspace.id, &card.id), |row| {
+            Ok((
+                row.get::<_, Option<String>>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, Option<String>>(2)?,
+                row.get::<_, Option<i64>>(3)?,
+            ))
+        })
+        .optional()?;
+    let Some((Some(by), Some(from), Some(to), Some(position))) = last else {
+        return Ok(None);
+    };
+    if by != claim.agent.id || to != card.column.id {
+        return Ok(None);
+    }
+    let column = match boards::find_column(tx, access, &card.board.id, &from) {
+        Ok(column) if column.id == from && column.kind == Kind::Todo => column,
+        Ok(_) | Err(Error::NotFound(_) | Error::Invalid { .. }) => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    cards::put_at(tx, card, &column, position)?;
+    Ok(Some(column))
 }
 
 /// Ends the caller's claim and moves the card to the board's first `done` column.
@@ -299,8 +354,7 @@ pub(in crate::service) fn release_all(
     let held = keys_held(tx, access, agent_id)?;
     for key in &held {
         let card = cards::find(tx, access, key)?;
-        end(tx, access, &card, true)?;
-        cards::touch(tx, &card.id, false)?;
+        let_go(tx, access, &card)?;
     }
     Ok(held)
 }

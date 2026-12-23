@@ -1559,3 +1559,62 @@ async fn correcting_a_comment_keeps_its_images() {
     assert_eq!(w.count("SELECT count(*) FROM attachments"), 1);
     assert_eq!(objects(&w.app, "casa").len(), 1);
 }
+
+#[test]
+fn files_attached_in_a_row_are_one_line_of_the_activity() {
+    let w = World::new();
+    let app = &w.app;
+    let (card, page) = (card(&w, "casa"), page(&w, "casa"));
+    let give = |actor: &Actor, owner: &Owner, n: usize| {
+        attach(
+            app,
+            actor,
+            owner,
+            &format!("{n}.txt"),
+            format!("{n}").as_bytes(),
+        )
+        .unwrap();
+    };
+    let lines = |limit: usize, cursor: Option<String>| {
+        let request = PageRequest {
+            limit: Some(limit),
+            cursor,
+        };
+        events::list_joined(app, &w.rui, "casa", &Filter::default(), &request).unwrap()
+    };
+    let counts = |page: &feedme::page::Page<events::Event>| {
+        let count = |event: &events::Event| event.payload["count"].as_u64();
+        page.items.iter().map(count).collect::<Vec<_>>()
+    };
+    let before = lines(100, None).items.len();
+    (0..98).for_each(|n| give(&w.ana, &card, n));
+    let oldest = lines(1, None).items[0].id;
+    give(&w.ana, &card, 98);
+    // One line however many, more than a page of events has by default. It is the same one as it grows.
+    let first = lines(1, None);
+    assert_eq!(
+        (counts(&first), first.items[0].id),
+        (vec![Some(99)], oldest)
+    );
+    assert_eq!(
+        first.items[0].payload["files"],
+        json!(["98.txt", "97.txt", "96.txt"])
+    );
+    assert!(first.items[0].payload["file"].is_null());
+    // The next page begins after all of them.
+    let rest = lines(100, first.next_cursor);
+    assert_eq!((rest.items.len(), rest.next_cursor), (before, None));
+
+    // Someone else's, those of another thing and those of another time are lines of their own.
+    give(&w.root, &card, 200);
+    give(&w.root, &page, 201);
+    give(&w.root, &page, 202);
+    assert_eq!(counts(&lines(3, None)), [Some(2), None, Some(99)]);
+    let raw = w.raw();
+    raw.execute_batch(
+        "DROP TRIGGER events_no_update;
+         UPDATE events SET created_at = created_at - 7200000 WHERE id < (SELECT max(id) FROM events)",
+    )
+    .unwrap();
+    assert_eq!(counts(&lines(4, None)), [None, None, None, Some(99)]);
+}

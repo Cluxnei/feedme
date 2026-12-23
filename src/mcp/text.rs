@@ -278,6 +278,16 @@ pub fn files(out: &mut String, files: &[FileRef]) {
     }
 }
 
+/// The first files of a page, and how to see the rest: they come before its text, which they must not hide.
+pub fn first_files(out: &mut String, files: &[FileRef]) {
+    const SHOWN: usize = 10;
+    self::files(out, &files[..files.len().min(SHOWN)]);
+    if files.len() > SHOWN {
+        let more = files.len() - SHOWN;
+        writeln!(out, "  and {more} more: outline=true lists them all").unwrap();
+    }
+}
+
 /// A file that was just attached, and how to put it in a text.
 pub fn attached(file: &FileRef) -> String {
     let mark = if file.is_image() { "!" } else { "" };
@@ -288,7 +298,15 @@ pub fn attached(file: &FileRef) -> String {
     )
 }
 
-/// Everything about a card, its description last.
+/// What people wrote, its lines indented, so that none of them passes for the frame around it.
+fn quoted(out: &mut String, text: &str) {
+    for line in text.lines() {
+        writeln!(out, "  {line}").unwrap();
+    }
+}
+
+/// Everything about a card: first what it is and its description, then what can be long without anyone
+/// meaning it to. An answer is cut at the end, so nothing of that hides the task.
 pub fn card(card: &Card, me: &str, comments: &Page<Comment>) -> String {
     let mut out = String::new();
     card_line(card, &mut out);
@@ -306,6 +324,33 @@ pub fn card(card: &Card, me: &str, comments: &Page<Comment>) -> String {
         let at = time(claim.expires_at);
         writeln!(out, "claim: none, {}'s expired {at}", claim.agent.name).unwrap();
     }
+    let below: Vec<String> = [
+        (card.blocked_by.len(), "blocked by"),
+        (card.blocks.len(), "blocks"),
+        (card.pages.len(), "pages"),
+        (card.attachments.len(), "files"),
+        (card.comments as usize, "comments"),
+    ]
+    .into_iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, what)| format!("{what} {count}"))
+    .collect();
+    if !below.is_empty() {
+        writeln!(out, "after the description: {}", below.join(", ")).unwrap();
+    }
+    if card.description.is_empty() {
+        out.push_str("no description\n");
+    } else {
+        out.push_str("description");
+        if let Some(by) = &card.description_by {
+            write!(out, ", by {} ({})", by.name, by.kind).unwrap();
+        }
+        if let Some(at) = card.description_at {
+            write!(out, " {}", time(at)).unwrap();
+        }
+        out.push_str(", each line indented by two spaces here:\n");
+        quoted(&mut out, &card.description);
+    }
     links(&mut out, "blocked by", &card.blocked_by);
     links(&mut out, "blocks", &card.blocks);
     if !card.pages.is_empty() {
@@ -320,18 +365,7 @@ pub fn card(card: &Card, me: &str, comments: &Page<Comment>) -> String {
         writeln!(out, "comments ({}, newest first):", card.comments).unwrap();
         out.push_str(&self::comments(comments));
     }
-    if card.description.is_empty() {
-        out.push_str("no description");
-    } else {
-        out.push_str("description");
-        if let Some(by) = &card.description_by {
-            write!(out, ", by {} ({})", by.name, by.kind).unwrap();
-        }
-        if let Some(at) = card.description_at {
-            write!(out, " {}", time(at)).unwrap();
-        }
-        write!(out, ":\n{}", card.description).unwrap();
-    }
+    out.truncate(out.trim_end().len());
     out
 }
 
@@ -346,9 +380,7 @@ pub fn comments(page: &Page<Comment>) -> String {
         };
         let at = time(comment.created_at);
         writeln!(out, "- {} ({}) {at}{edited}:", author.name, author.kind).unwrap();
-        for line in comment.body.lines() {
-            writeln!(out, "  {line}").unwrap();
-        }
+        quoted(&mut out, &comment.body);
     }
     if let Some(cursor) = &page.next_cursor {
         writeln!(out, "older comments: comments_cursor={cursor}").unwrap();
@@ -464,6 +496,7 @@ pub fn event(event: &Event, out: &mut String) {
                 "name",
                 "lease_seconds",
                 "expires_at",
+                "from_position",
             ];
             !told.contains(&key.as_str()) && !key.ends_with("_id") && !is_empty(value)
         })

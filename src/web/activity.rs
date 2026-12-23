@@ -85,7 +85,7 @@ async fn load(app: &App, cx: &Cx, filter: &Filter, page: PageRequest) -> WebResu
     let filter = filter.clone();
     Ok(app
         .call(move |app| -> Result<_> {
-            let events = events::list(app, &actor, &slug, &filter, &page)?;
+            let events = events::list_joined(app, &actor, &slug, &filter, &page)?;
             let ids: Vec<&str> = events.items.iter().filter_map(comment_id).collect();
             let quotes = comments::openings(app, &actor, &slug, &ids)?;
             Ok(Loaded { events, quotes })
@@ -96,6 +96,22 @@ async fn load(app: &App, cx: &Cx, filter: &Filter, page: PageRequest) -> WebResu
 /// The comment that an event is about, if it is about one.
 fn comment_id(event: &Event) -> Option<&str> {
     event.payload["comment_id"].as_str()
+}
+
+/// How many files an event tells of, if they are several: see `events::list_joined`.
+pub(super) fn file_count(event: &Event) -> Option<u64> {
+    event.payload["count"].as_u64()
+}
+
+/// The first of their names.
+pub(super) fn files_joined(event: &Event) -> Option<String> {
+    let count = file_count(event)?;
+    let names = event.payload["files"].as_array()?;
+    let mut said: Vec<&str> = names.iter().filter_map(|name| name.as_str()).collect();
+    if count > said.len() as u64 {
+        said.push("…");
+    }
+    Some(said.join(", "))
 }
 
 fn feed_url(cx: &Cx, path: &str, filter: &Filter, cursor: Option<&str>) -> String {
@@ -130,7 +146,8 @@ fn render(cx: &Cx, filter: &Filter, loaded: &Loaded) -> Html {
     html! {
         (activity_list(html! {
             @for event in &list.items {
-                @let quote = comment_id(event).and_then(|id| loaded.quotes.get(id));
+                @let names = files_joined(event);
+                @let quote = comment_id(event).and_then(|id| loaded.quotes.get(id)).or(names.as_ref());
                 @let what = describe(lang, cx.slug(), event);
                 (activity_item(lang, event.id, &by(cx.slug(), event), what, quote.map(String::as_str), event.created_at))
             }

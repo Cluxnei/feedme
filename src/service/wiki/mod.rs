@@ -13,6 +13,7 @@ use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, Value
 use rusqlite::{Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use unicode_normalization::UnicodeNormalization;
 
 use super::access::{Access, Actor, Role};
 use super::attachments::{self, FileRef};
@@ -289,7 +290,7 @@ fn find(connection: &Connection, access: &Access, reference: &str) -> Result<Cur
              JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
              WHERE n.workspace_id = ?1 AND n.name = ?2",
         )?
-        .query_row((&access.workspace.id, reference), |row| {
+        .query_row((&access.workspace.id, reference.nfc().to_string()), |row| {
             Ok(Current {
                 id: row.get(0)?,
                 slug: row.get(1)?,
@@ -452,7 +453,8 @@ fn check_slug(slug: &str) -> Result<()> {
     }
     Err(Error::invalid(
         "slug",
-        "use 1 to 64 lowercase letters and digits, with single hyphens between words",
+        "use 1 to 64 lowercase letters of any script, without accents on Latin ones, and digits, with \
+         single hyphens between words",
     ))
 }
 
@@ -486,8 +488,8 @@ fn slug_from(tx: &WriteTx, access: &Access, title: &str) -> Result<String> {
     let mut n = 2;
     while name_owner(tx, access, &slug)?.is_some() {
         let suffix = format!("-{n}");
-        let room = base.len().min(64 - suffix.len());
-        slug = format!("{}{suffix}", base[..room].trim_end_matches('-'));
+        let start: String = base.chars().take(64 - suffix.len()).collect();
+        slug = format!("{}{suffix}", start.trim_end_matches('-'));
         n += 1;
     }
     Ok(slug)
@@ -734,7 +736,7 @@ pub fn backlinks(
     })
 }
 
-/// The pages that a text's `[[links]]` open, by the name each link uses (see `text::slugify`).
+/// The pages that a text's `[[links]]` open, by the names each link goes by (see `text::link_names`).
 /// A name without a page is not there.
 pub fn linked_pages(
     app: &App,

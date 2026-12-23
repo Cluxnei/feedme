@@ -470,7 +470,7 @@ fn an_archived_board_keeps_its_cards_out_of_the_way() {
     };
     assert_eq!(keys(&w, on("Outro")), [there.as_str()]);
     let in_column = CardFilter {
-        column: Some(other.columns[1].id.clone()),
+        column: Some(other.columns[0].id.clone()),
         ..CardFilter::default()
     };
     assert_eq!(keys(&w, in_column), [there.as_str()]);
@@ -1235,6 +1235,77 @@ fn a_claimed_card_is_its_holders_to_change() {
         .into_iter()
         .find(|event| event.verb == "released");
     assert_eq!(released.unwrap().payload["agent"], "holder");
+}
+
+#[test]
+fn a_released_card_goes_back_to_where_the_claim_took_it_from() {
+    let w = World::new();
+    let bot = w.agent("casa", "bot", Role::Member);
+    let (app, bot_id, bot) = (&w.app, bot.id, bot.actor);
+    let release = |by: &Actor| claims::release(app, by, "casa", "CAS-2").unwrap();
+    let column = || get(&w, "CAS-2").column.name;
+    let [_, card, _] = ["um", "dois", "três"].map(|title| add(&w, title));
+    let last = || history(&w, &card).pop().unwrap();
+
+    // To its place, too, and the event says so.
+    claim(&w, &bot, this("CAS-2")).unwrap();
+    assert_eq!(column(), "Em andamento");
+    release(&bot);
+    assert_eq!(keys(&w, CardFilter::default()), ["CAS-1", "CAS-2", "CAS-3"]);
+    let event = last();
+    assert_eq!(event.verb, "released");
+    let payload = &event.payload;
+    assert_eq!(
+        (&payload["from"], &payload["to"]),
+        (&json!("Em andamento"), &json!("A fazer"))
+    );
+
+    // An admin's release and a deactivated agent's do the same. The column may have another name by then.
+    claim(&w, &bot, this("CAS-2")).unwrap();
+    let renamed = ColumnPatch {
+        name: Some("Fila".into()),
+        ..ColumnPatch::default()
+    };
+    boards::update_column(app, &w.root, "casa", "Board", "A fazer", renamed).unwrap();
+    release(&w.root);
+    assert_eq!(column(), "Fila");
+
+    // Moved since, even if back again: it stays where somebody put it.
+    claim(&w, &bot, this("CAS-2")).unwrap();
+    let review = NewColumn {
+        name: "Revisão".into(),
+        kind: Kind::Doing,
+        place: None,
+    };
+    boards::create_column(app, &w.root, "casa", "Board", review).unwrap();
+    for to in ["Revisão", "Em andamento"] {
+        update(&w, &bot, "CAS-2", move_to(to)).unwrap();
+    }
+    release(&bot);
+    assert_eq!(
+        (column(), last().payload["to"].is_null()),
+        ("Em andamento".into(), true)
+    );
+
+    // Claimed where it was: the claim did not move it.
+    claim(&w, &bot, this("CAS-2")).unwrap();
+    release(&bot);
+    assert_eq!(column(), "Em andamento");
+
+    // An expired claim leaves it, and so does the release of the next one.
+    update(&w, &w.ana, "CAS-2", move_to("Fila")).unwrap();
+    claim(&w, &bot, this("CAS-2")).unwrap();
+    run_out(&w);
+    claims::log_expired(app).unwrap();
+    assert_eq!(column(), "Em andamento");
+    claim(&w, &bot, this("CAS-2")).unwrap();
+    release(&bot);
+    assert_eq!(column(), "Em andamento");
+
+    update(&w, &w.ana, "CAS-2", move_to("Fila")).unwrap();
+    claim(&w, &bot, this("CAS-2")).unwrap();
+    agents::deactivate(app, &w.root, "casa", &bot_id).unwrap();
+    assert_eq!((column(), last().verb), ("Fila".into(), "released".into()));
 }
 
 #[test]

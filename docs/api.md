@@ -261,12 +261,13 @@ answer is `{"card": …}`, `null` if there is none. No card is ever given to two
 
 - **Lease**: 15 minutes, or `lease_seconds` from 60 to 14400. `heartbeat` renews it for as long again, or
   for the `lease_seconds` in its optional body. Claiming a card you hold does the same.
-- **`complete`** moves the card to the first `done` column. **`release`** leaves it where it is, for
-  anyone. An admin may release anybody's.
+- **`complete`** moves the card to the first `done` column. **`release`** gives it up, for
+  anyone, and the card goes back to the column and place that the claim took it from. It stays where it is if it
+  was claimed there, if somebody moved it since, or if that column is gone. An admin may release anybody's.
 - Moving the card to a `done` column with `PATCH` also completes the claim; to a `todo` one, or archiving
   it, releases it.
 - **When the lease runs out** the claim is over at once: `claim` becomes `null`, `expired_claim` says
-  whose it was, the card can be claimed, and the late agent gets `409`.
+  whose it was, the card can be claimed where it is, and the late agent gets `409`.
 
 While a claim is active, everyone but its holder, admins included, gets `409` on changing the card's
 title, description, assignee, column, blockers or archiving. Anyone may still comment, link pages, attach and remove files, and
@@ -279,7 +280,7 @@ Each payload has the card's `key` and `title`. The history of a card is
 
 | Subject | Verbs |
 |---|---|
-| `card` | `created`, `updated` (`changes`: field → `from`, `to`; no texts for `description`), `moved` (`from`, `to`), `reordered`, `archived`, `restored`, `blocked` and `unblocked` (`blocker`), `page_linked` and `page_unlinked` (`page`), `file_attached` and `file_removed` (`file`, `attachment_id`), `commented` and `comment_edited` (`comment_id`), `claimed` (`expires_at`, and `from`, `to` if it moved), `released` (`agent`), `completed` (`from`, `to`), `claim_expired` (`expired_at`) |
+| `card` | `created`, `updated` (`changes`: field → `from`, `to`; no texts for `description`), `moved` (`from`, `to`), `reordered`, `archived`, `restored`, `blocked` and `unblocked` (`blocker`), `page_linked` and `page_unlinked` (`page`), `file_attached` and `file_removed` (`file`, `attachment_id`), `commented` and `comment_edited` (`comment_id`), `claimed` (`expires_at`, and `from`, `to` if it moved), `released` (`agent`, and `from`, `to` if it went back), `completed` (`from`, `to`), `claim_expired` (`expired_at`) |
 | `board` | `created`, `renamed`, `archived`, `restored` |
 | `column` | `created`, `renamed`, `reordered`, `deleted` |
 | `workspace` | `card_prefix_changed` (`from`, `prefix`) |
@@ -312,8 +313,10 @@ history:
 A target that is missing or ambiguous answers `422`. Each edit saves a version, unless it changes
 nothing. Writes answer with the page's metadata, not its text. A body holds up to 512 KB.
 
-**Slugs** are up to 64 lowercase letters, digits and hyphens, made from the title when you give none. A
-new title does not change the slug. A slug that a page has had is never given to another.
+**Slugs** are up to 64 lowercase letters of any script, digits and hyphens, made from the title when you give
+none: `versoes-e-arvore`, `設計メモ`. Latin letters lose their accents. In an address they are percent-encoded
+UTF-8. A title with nothing to keep, as `🚀`, gives `page`. A new title does not change the slug. A slug that a
+page has had is never given to another.
 
 **Links.** `[[slug]]` shows the page's title and `[[slug|text]]` your text. A link may come before its
 page: it is marked as missing until the page exists. Inside code, it is only text.

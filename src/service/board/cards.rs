@@ -927,6 +927,20 @@ pub(super) fn move_to(
     Ok(())
 }
 
+/// Puts the card in a column where it was once, without recording it: before the one that is there now.
+pub(super) fn put_at(tx: &WriteTx, card: &Card, column: &Column, position: i64) -> Result<()> {
+    tx.execute(
+        "UPDATE cards SET position = position + 1 WHERE column_id = ?1 AND position >= ?2
+             AND EXISTS (SELECT 1 FROM cards WHERE column_id = ?1 AND position = ?2)",
+        (&column.id, position),
+    )?;
+    tx.execute(
+        "UPDATE cards SET column_id = ?1, position = ?2 WHERE id = ?3",
+        (&column.id, position, &card.id),
+    )?;
+    Ok(())
+}
+
 pub(super) fn from_to(card: &Card, column: &Column) -> Value {
     json!({ "from": card.column.name, "to": column.name })
 }
