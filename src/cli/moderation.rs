@@ -3,7 +3,7 @@
 use clap::Subcommand;
 
 use crate::page::PageRequest;
-use crate::service::audit::{self, Via};
+use crate::service::audit::{self, Entry, Via};
 use crate::service::reports::{self, Summary};
 use crate::service::suspensions::{self, Kind, NewSuspension, Suspension};
 use crate::service::usage::{self, Flag, Window};
@@ -56,6 +56,15 @@ pub enum Command {
         /// The instance admin who does it, for the audit log
         #[arg(long = "as", value_name = "USERNAME")]
         acting: String,
+    },
+    /// Print who a person, an agent or a workspace is, whether they are suspended, and what was done
+    /// about them
+    ///
+    /// Names, roles and dates, and never what they wrote.
+    Show {
+        kind: Kind,
+        /// A username, `workspace/agent`, or a workspace's slug
+        name: String,
     },
     /// List who is suspended, and the workspaces that have no active admin
     Suspensions,
@@ -240,6 +249,7 @@ pub fn run(app: &App, command: Command) -> Result<()> {
             println!("closed report {}", report.reference);
             Ok(())
         }
+        Command::Show { kind, name } => show(app, kind, &name),
         Command::AuditLog { limit, cursor } => {
             let page = PageRequest {
                 limit: Some(limit.into()),
@@ -247,20 +257,7 @@ pub fn run(app: &App, command: Command) -> Result<()> {
             };
             let list = audit::list(app, &Actor::System, None, &page)?;
             for entry in &list.items {
-                let until = entry.details["until"].as_str();
-                let report = entry.details["report"].as_str();
-                println!(
-                    "{} {} ({}) {} {} {}{}{}: {}",
-                    entry.created_at.rfc3339(),
-                    entry.actor,
-                    entry.via,
-                    entry.action,
-                    entry.subject.kind.as_str(),
-                    entry.subject.name,
-                    until.map_or(String::new(), |until| format!(" until {until}")),
-                    report.map_or(String::new(), |report| format!(" (report {report})")),
-                    plain(&entry.reason),
-                );
+                println!("{}", entry_line(entry));
             }
             if let Some(cursor) = list.next_cursor {
                 eprintln!("more with --cursor {cursor}");
@@ -281,6 +278,79 @@ fn suspend(app: &App, actor: &Actor, kind: Kind, name: &str, new: NewSuspension)
             "workspace {slug} is left without an active admin. It goes on for its members: name \
              another with set-member, or suspend it too"
         );
+    }
+    Ok(())
+}
+
+fn entry_line(entry: &Entry) -> String {
+    let until = entry.details["until"].as_str();
+    let report = entry.details["report"].as_str();
+    format!(
+        "{} {} ({}) {} {} {}{}{}: {}",
+        entry.created_at.rfc3339(),
+        entry.actor,
+        entry.via,
+        entry.action,
+        entry.subject.kind.as_str(),
+        entry.subject.name,
+        until.map_or(String::new(), |until| format!(" until {until}")),
+        report.map_or(String::new(), |report| format!(" (report {report})")),
+        plain(&entry.reason),
+    )
+}
+
+fn show(app: &App, kind: Kind, name: &str) -> Result<()> {
+    let about = suspensions::about(app, &Actor::System, kind, name)?;
+    let subject = &about.subject;
+    let gone = about.deactivated_at.map(|at| at.rfc3339());
+    println!(
+        "{} {} ({}){}, since {}{}",
+        kind.as_str(),
+        subject.name,
+        plain(&about.name),
+        if about.is_admin {
+            ", instance admin"
+        } else {
+            ""
+        },
+        about.created_at.rfc3339(),
+        gone.map_or(String::new(), |at| format!(", deactivated {at}")),
+    );
+    if let Some(suspension) = &about.suspension {
+        println!("{}", line(suspension));
+        if let Some(note) = &suspension.note {
+            println!("note for admins: {}", plain(note));
+        }
+    }
+    for other in &about.stopped_by {
+        println!("stopped as long as this lasts: {}", line(other));
+    }
+    let people = match kind {
+        Kind::Agent => "answers to",
+        _ => "people",
+    };
+    for (title, list) in [
+        (people, &about.people),
+        ("workspaces", &about.workspaces),
+        ("agents", &about.agents),
+    ] {
+        if !list.is_empty() {
+            println!("{title}:");
+        }
+        for other in list {
+            println!("  {} ({})", other.subject.name, other.role.as_str());
+        }
+    }
+    let of = Some((kind, subject.id.as_str()));
+    let history = audit::list(app, &Actor::System, of, &PageRequest::default())?;
+    if !history.items.is_empty() {
+        println!("history, newest first:");
+    }
+    for entry in &history.items {
+        println!("  {}", entry_line(entry));
+    }
+    if history.next_cursor.is_some() {
+        println!("  and older: audit-log has it all");
     }
     Ok(())
 }

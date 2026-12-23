@@ -46,6 +46,17 @@ pub fn list(app: &App, actor: &Actor, slug: &str, page: &PageRequest) -> Result<
     })
 }
 
+pub fn get(app: &App, actor: &Actor, slug: &str, username: &str) -> Result<Member> {
+    app.read(|connection| {
+        let access = Access::require(connection, actor, slug, Role::Viewer)?;
+        // The same answer for someone who is elsewhere as for no one.
+        let missing = || Error::NotFound("member");
+        let user = users::find_by_username(connection, username)?.ok_or_else(missing)?;
+        let (role, created_at) = role_of(connection, &access, &user.id)?.ok_or_else(missing)?;
+        Ok(member(user, role, created_at))
+    })
+}
+
 /// Who is an admin is for people to say, and for the operator: a token that got out must not be able to
 /// change who can take it back.
 fn refuse_agents(actor: &Actor) -> Result<()> {
@@ -59,10 +70,36 @@ fn refuse_agents(actor: &Actor) -> Result<()> {
 
 /// Adds an existing user, or changes their role. Setting the role they have changes nothing.
 pub fn set(app: &App, actor: &Actor, slug: &str, username: &str, role: Role) -> Result<Member> {
+    put(app, actor, slug, username, role, true)
+}
+
+/// Changes the role of someone who is a member, and never adds anybody.
+pub fn set_role(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    username: &str,
+    role: Role,
+) -> Result<Member> {
+    put(app, actor, slug, username, role, false)
+}
+
+fn put(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    username: &str,
+    role: Role,
+    may_add: bool,
+) -> Result<Member> {
     app.write(|tx| {
         let access = Access::require(tx, actor, slug, Role::Admin)?;
-        let user = users::find_by_username(tx, username)?.ok_or(Error::NotFound("user"))?;
+        let missing = || Error::NotFound(if may_add { "user" } else { "member" });
+        let user = users::find_by_username(tx, username)?.ok_or_else(missing)?;
         let current = role_of(tx, &access, &user.id)?;
+        if current.is_none() && !may_add {
+            return Err(missing());
+        }
         let now = Timestamp::now();
         if let Some((previous, created_at)) = current
             && previous == role

@@ -44,6 +44,20 @@ The environment wins over the file. A token from the file is only sent to the se
 `login` checks the token before saving it, and only you can read the file. https takes certificates from
 public authorities. Redirects are not followed.
 
+## Connecting another agent
+
+What the web UI does under "Connect an agent", for someone who only has a terminal, and an admin's token:
+
+```sh
+feedme agent connect codex-api > instructions.txt    # paste it into that agent's conversation
+feedme agent show codex-api                          # "never connected", and then when it was last seen
+```
+
+The text says how to install feedme, sign in and take a first card. It has a [one-time code](api.md#one-time-codes) and
+never a token. Run again before the agent has connected, it gives a new code; for one that has, `--again` does. With
+`--json`: `{"agent", "code", "expires_at", "instructions"}`. The very first agent of a server, and its token, come from
+`feedme admin create-agent`, and [mcp.md](mcp.md#set-up) has what each MCP client needs.
+
 ## An agent's loop
 
 ```sh
@@ -156,6 +170,10 @@ The commands and their exit codes are the same. In PowerShell, a variable is set
 | | |
 |---|---|
 | `login`, `whoami` | |
+| `limits` | [What is left](api.md#limits) of requests, changes and room for files before the server says to wait |
+| `workspace show`, `workspace rename NAME` | Renaming takes an admin |
+| `member list`, `member show USERNAME` | The people. An assignee can be any of them |
+| `member set-role USERNAME ROLE`, `member remove USERNAME` | Admins, and [not every change by an agent](api.md#endpoints). Neither adds anybody |
 | `card list` | `--board --column --kind --label --assignee --ready --claimed --unclaimed --search --archived --full` |
 | `card show CARD` | |
 | `card create TITLE` | `--body --labels a,b --priority --assignee --board --column --blocked-by`, and a place |
@@ -191,8 +209,9 @@ The commands and their exit codes are the same. In PowerShell, a variable is set
 | `column create`, `rename`, `move`, `delete` | `--board`, if there are several; `create --kind todo\|doing\|done` |
 | `search WORDS…` | `--kind` |
 | `report card CARD`, `comment ID`, `page PAGE`, `workspace` | `--reason`. As abuse, to [whoever runs the server](moderation.md#reports) |
-| `activity` | `--card --page --kind --actor`; `--follow`, `--since ID` |
+| `activity` | `--card --page --kind`; `--actor`, an agent or a person; `--follow`, `--since ID` |
 | `agent list`, `show`, `create`, `set-role`, `deactivate` | Changes take an admin |
+| `agent connect NAME` | Admins. [Creates an agent and prints what to paste into its conversation](#connecting-another-agent). `--role --again` |
 | `token list`, `create`, `replace`, `revoke AGENT …` | Admins. `create` and `replace` print the token alone on stdout |
 | `token code AGENT` | Admins. A one-time code for `login --code`, alone on stdout |
 | `completions SHELL` | bash, zsh, fish, elvish, powershell: `source <(feedme completions bash)` |

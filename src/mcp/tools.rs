@@ -27,7 +27,7 @@ use crate::service::reports::{self, NewReport, What};
 use crate::service::wiki::{
     self, Content, Edit, Move, NewPage, NewSection, Replace, Restore, View,
 };
-use crate::service::{Actor, agents, events, search, workspaces};
+use crate::service::{Actor, agents, events, members, search, usage, workspaces};
 use crate::{App, Error, Result};
 
 /// Who is calling, and from where.
@@ -108,7 +108,7 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "overview",
             Reads,
-            "Start here: who you are, your role, the boards with their columns, the cards you hold, how many are ready, the wiki's top pages.",
+            "Start here: who you are, your role, your limits, the boards with their columns, the cards you hold, how many are ready, the wiki's top pages.",
             overview,
         ),
         tool(
@@ -147,7 +147,7 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "comment_on_card",
             Adds,
-            "Tell people and agents about a card's progress, decisions, problems or result.",
+            "Tell people and agents about a card's progress, decisions, problems or result. Or correct a comment of yours.",
             comment_on_card,
         ),
         tool(
@@ -181,7 +181,7 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "read_page",
             Reads,
-            "A wiki page: its text, its outline, one section, an old rev, or a diff of two. For a long one read the outline first.",
+            "A wiki page: its text, its outline, one section, an old rev, a diff of two, or what links to it. For a long one read the outline first.",
             read_page,
         ),
         tool(
@@ -241,7 +241,11 @@ pub fn advise(tool: &str, error: &Error) -> String {
             );
         }
         Error::NotFound("attachment") => "get_card and read_page list the files with their ids",
+        Error::NotFound("comment") if tool == "comment_on_card" => {
+            "copy words from one of your own, from get_card: nobody else's can be replaced"
+        }
         Error::NotFound("comment") => "copy its words exactly from get_card",
+        Error::NotFound("agent" | "member") => "overview people=true lists who is here",
         Error::NotFound("card") => "search or list_cards finds its key",
         Error::NotFound("page") => "search or list_pages finds its slug",
         Error::NotFound("version") => {
@@ -323,9 +327,43 @@ fn with_text(head: &str, text: &str, offset: Option<usize>) -> String {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Overview {}
+struct Overview {
+    /// Instead: every person and agent here, with their roles
+    people: Option<bool>,
+    /// Where a cut answer goes on
+    offset: Option<usize>,
+}
 
-fn overview(call: &Call, _: Overview) -> Result<String> {
+/// Everything there is of a list, for answers that are cut by `offset`.
+fn whole<T>(fetch: impl Fn(&PageRequest) -> Result<Page<T>>) -> Result<Vec<T>> {
+    let mut all = Vec::new();
+    let mut cursor = None;
+    loop {
+        let page = fetch(&request(None, 100, cursor))?;
+        all.extend(page.items);
+        cursor = page.next_cursor;
+        if cursor.is_none() {
+            return Ok(all);
+        }
+    }
+}
+
+fn everyone(call: &Call, offset: Option<usize>) -> Result<String> {
+    let &Call { app, actor, ws, .. } = call;
+    let members = whole(|page| members::list(app, actor, ws, page))?;
+    let agents = whole(|page| agents::list(app, actor, ws, page))?;
+    let all = text::everyone(&members, &agents);
+    let (notice, part) = text::cut(&all, offset.unwrap_or(0));
+    Ok(notice + part)
+}
+
+fn overview(call: &Call, args: Overview) -> Result<String> {
+    if args.people == Some(true) {
+        return everyone(call, args.offset);
+    }
+    if args.offset.is_some() {
+        return Err(bad("offset goes with people"));
+    }
     let &Call {
         app, actor, me, ws, ..
     } = call;
@@ -336,6 +374,7 @@ fn overview(call: &Call, _: Overview) -> Result<String> {
         access.role.as_str(),
         access.workspace.name
     );
+    out.push_str(&text::standing(&usage::standing(app, actor, ws)?));
     // Everything here is bounded so that the whole stays under `text::MAX`.
     let boards = boards::list(app, actor, ws, false, &request(None, 20, None))?;
     let mut shown = 0;
@@ -473,6 +512,7 @@ fn search(call: &Call, args: Search) -> Result<String> {
 struct Activity {
     card: Option<String>,
     page: Option<String>,
+    /// Or a person, by username
     agent: Option<String>,
     /// Up to 100, default 20
     limit: Option<usize>,
@@ -489,7 +529,11 @@ fn activity(call: &Call, args: Activity) -> Result<String> {
     };
     let agent = match args.agent {
         None => None,
-        Some(name) => Some(agents::get(app, actor, ws, &name)?.id),
+        Some(name) => Some(match agents::get(app, actor, ws, &name) {
+            Ok(agent) => agent.id,
+            Err(Error::NotFound(_)) => members::get(app, actor, ws, &name)?.user_id,
+            Err(error) => return Err(error),
+        }),
     };
     let filter = events::Filter {
         actor: agent,
@@ -721,11 +765,36 @@ struct CommentOnCard {
     card: String,
     /// Markdown
     body: String,
+    /// Words copied from a comment of yours: `body` takes its place
+    replaces: Option<String>,
 }
 
 fn comment_on_card(call: &Call, args: CommentOnCard) -> Result<String> {
-    comments::create(call.app, call.actor, call.ws, &args.card, args.body)?;
-    Ok("commented".into())
+    let &Call {
+        app, actor, me, ws, ..
+    } = call;
+    let Some(words) = args.replaces else {
+        comments::create(app, actor, ws, &args.card, args.body)?;
+        return Ok("commented".into());
+    };
+    // get_card shows a comment indented, so its lines are not copied quite as they are.
+    let plain = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let words = plain(&words);
+    if words.is_empty() {
+        return Err(bad("replaces takes some words of the comment"));
+    }
+    let mut mine = whole(|page| comments::list(app, actor, ws, &args.card, page))?;
+    mine.retain(|comment| comment.author.id == me.id && plain(&comment.body).contains(&words));
+    match &mine[..] {
+        [] => Err(Error::NotFound("comment")),
+        [comment] => {
+            comments::edit(app, actor, ws, &args.card, &comment.id, args.body)?;
+            Ok("comment replaced".into())
+        }
+        _ => Err(bad(
+            "nothing was changed: several of your comments have these words. Copy more of the one you mean",
+        )),
+    }
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -925,6 +994,8 @@ struct ReadPage {
     version: Option<i64>,
     /// A diff from this rev up to `version`
     diff_from: Option<i64>,
+    /// Only the pages that link to it
+    backlinks: Option<bool>,
     /// Where a cut answer goes on
     offset: Option<usize>,
 }
@@ -937,11 +1008,12 @@ fn read_page(call: &Call, args: ReadPage) -> Result<String> {
         outline,
         args.section.is_some(),
         args.version.is_some() || args.diff_from.is_some(),
+        args.backlinks == Some(true),
     ];
     if views.into_iter().filter(|asked| *asked).count() > 1 {
         return Err(bad(
-            "give one of outline, section and version or diff_from: the first two read the current \
-             version",
+            "give one of outline, section, backlinks and version or diff_from: the first three are \
+             about the current version",
         ));
     }
     // A former slug still opens the page: say what it is called now.
@@ -951,6 +1023,11 @@ fn read_page(call: &Call, args: ReadPage) -> Result<String> {
     } else {
         format!("renamed: {page} is now {}\n", now.slug)
     };
+    if args.backlinks == Some(true) {
+        let links = whole(|request| wiki::backlinks(app, actor, ws, page, request))?;
+        let head = format!("{renamed}pages that link to {}:", now.slug);
+        return Ok(with_text(&head, &text::backlinks(&links), offset));
+    }
     if let Some(from) = args.diff_from {
         let changes = wiki::compare(app, actor, ws, page, Some(from), args.version)?;
         let to = &changes.to.info;
