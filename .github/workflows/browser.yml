@@ -1,0 +1,40 @@
+name: Browser
+
+# assets/live.js in the Chrome that is on GitHub's runners: tests/browser.rs. Apart from CI, so that nothing waits for it.
+on:
+  pull_request:
+    paths:
+      - assets/**
+      - src/**
+      - tests/browser.rs
+      - tests/common/**
+      - Cargo.*
+      - .github/workflows/browser.yml
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # What CI built. Never saved from here: the repository's caches have a limit together.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: cargo-deps-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: cargo-deps-${{ runner.os }}-
+      - run: rustup toolchain install
+      - run: cargo test --locked --test browser -- --ignored --test-threads 3
