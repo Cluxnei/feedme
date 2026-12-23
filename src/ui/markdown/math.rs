@@ -12,8 +12,10 @@ const MAX: usize = 4_000;
 const MAX_DEPTH: usize = 60;
 
 static CONVERTER: LazyLock<LatexToMathML> = LazyLock::new(|| {
-    let mut config = MathCoreConfig::default();
-    config.max_expansions = MaxExpansions(500);
+    let config = MathCoreConfig {
+        max_expansions: MaxExpansions(500),
+        ..MathCoreConfig::default()
+    };
     LatexToMathML::new(config, Vec::new()).expect("no macros of our own")
 });
 

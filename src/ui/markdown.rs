@@ -18,16 +18,13 @@ use crate::texts::say;
 /// text learn who reads it. Only an attached file is shown in place, by `markdown_of_workspace`. The
 /// result is sanitized all the same.
 pub fn markdown(lang: Language, source: &str) -> Html {
-    render(
+    let text = Source {
         lang,
         source,
-        OPTIONS - Options::ENABLE_WIKILINKS,
-        "",
-        "",
-        |_| None,
-        |_| None,
-        None,
-    )
+        options: OPTIONS - Options::ENABLE_WIKILINKS,
+        ids: "",
+    };
+    render(text, "", |_| None, |_| None, None)
 }
 
 /// Where a `[[name]]` leads.
@@ -50,7 +47,7 @@ pub fn markdown_with_pages(
     page: impl Fn(&str) -> Option<PageLink>,
 ) -> Html {
     let missing = &missing_link(lang);
-    render(lang, source, OPTIONS, "", missing, page, |_| None, None)
+    render(Source::new(lang, source, ""), missing, page, |_| None, None)
 }
 
 /// Where an `attachment:ID` leads.
@@ -91,10 +88,7 @@ pub fn markdown_of_workspace(
         find: &file,
     };
     render(
-        lang,
-        source,
-        OPTIONS,
-        ids,
+        Source::new(lang, source, ids),
         missing_page,
         page,
         card,
@@ -131,6 +125,26 @@ impl Files<'_> {
                 @if in_link { (text) } @else { a href=(file.href) { (text) } }
                 " (" @if text != file.name { (file.name) ", " } (file.size) ")"
             },
+        }
+    }
+}
+
+/// What `render` starts from.
+struct Source<'a> {
+    lang: Language,
+    source: &'a str,
+    options: Options,
+    /// Goes before the addresses in it.
+    ids: &'a str,
+}
+
+impl<'a> Source<'a> {
+    fn new(lang: Language, source: &'a str, ids: &'a str) -> Self {
+        Self {
+            lang,
+            source,
+            options: OPTIONS,
+            ids,
         }
     }
 }
@@ -195,10 +209,7 @@ const MATH_ATTRIBUTES: [&str; 25] = [
 
 /// `missing` opens what marks a link to a page that does not exist.
 fn render(
-    lang: Language,
-    source: &str,
-    options: Options,
-    ids: &str,
+    text: Source,
     missing: &str,
     page: impl Fn(&str) -> Option<PageLink>,
     card: impl Fn(&str) -> Option<CitedCard>,
@@ -208,7 +219,8 @@ fn render(
     // The open links and images.
     let mut open: Vec<Open> = Vec::new();
     // Whole pieces of text, or a key could be in two.
-    let mut parser = TextMergeStream::new(rich::events(lang, source, options, ids));
+    let mut parser =
+        TextMergeStream::new(rich::events(text.lang, text.source, text.options, text.ids));
     while let Some(event) = parser.next() {
         if let Some(files) = &files
             && let Event::Start(tag @ (Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. })) =
