@@ -1703,6 +1703,52 @@ async fn members_comment_on_the_page() {
     }
 }
 
+/// A card shows 50 comments at a time.
+#[tokio::test]
+async fn a_corrected_comment_is_on_the_page_that_follows() {
+    let w = World::new();
+    add(&w, "Card");
+    let ids: Vec<String> = (0..120)
+        .map(|n| {
+            comments::create(&w.app, &w.ana, "casa", "CAS-1", format!("n{n}"))
+                .unwrap()
+                .id
+        })
+        .collect();
+    let ana = Browser::new(&w, "ana");
+    let path = "/w/casa/cards/CAS-1";
+    for (n, latest) in [
+        (0, false),
+        (19, false),
+        (20, false),
+        (69, false),
+        (70, true),
+        (119, true),
+    ] {
+        let id = &ids[n];
+        let edit = format!("{path}/comments/{id}/edit");
+        let form = ana.get(&edit).await;
+        let (_, rest) = form.split_once("class=\"comment-form\"").unwrap();
+        let (_, csrf) = rest.split_once("name=\"csrf\" value=\"").unwrap();
+        let csrf = csrf.split_once('"').unwrap().0;
+        let body = serde_urlencoded::to_string([("csrf", csrf), ("body", "better")]).unwrap();
+        let (status, location, _) = ana.send("POST", &edit, body).await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        // Giving up leads there as well.
+        assert!(
+            form.contains(&format!("href=\"{location}\"")),
+            "{n}: {location}"
+        );
+        let (page, at) = location.split_once('#').unwrap();
+        assert_eq!(at, format!("comment-{id}"));
+        assert_eq!(page == path, latest, "{n}: {page}");
+        assert!(
+            ana.get(page).await.contains(&format!("id=\"{at}\"")),
+            "{n}: {page}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn every_event_of_the_board_is_described() {
     let w = World::new();

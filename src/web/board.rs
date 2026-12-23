@@ -250,6 +250,35 @@ fn board_card(lang: Language, ws: &str, card: &Card) -> Html {
 
 // ---- A card ----
 
+/// How many comments a card shows at a time.
+const COMMENTS: usize = 50;
+
+/// The address of a comment, on whichever page of its card's comments has it now.
+pub(super) async fn comment_path(
+    app: &App,
+    cx: &Cx,
+    card: &str,
+    comment: &str,
+) -> WebResult<String> {
+    let cursor = {
+        let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
+        let (card, comment) = (card.to_owned(), comment.to_owned());
+        app.call(move |app| comments::cursor_to(app, &actor, &slug, &card, &comment, COMMENTS))
+            .await?
+    };
+    let path = match &cursor {
+        Some(cursor) => older_path(cx.slug(), card, cursor),
+        None => card_path(cx.slug(), card),
+    };
+    Ok(format!("{path}#comment-{comment}"))
+}
+
+/// A card with the page of comments at this cursor.
+fn older_path(ws: &str, card: &str, cursor: &str) -> String {
+    let query = serde_urlencoded::to_string([("comments", cursor)]).unwrap_or_default();
+    format!("{}?{query}", card_path(ws, card))
+}
+
 #[derive(Deserialize)]
 struct Older {
     /// Where an older page of comments starts.
@@ -346,7 +375,7 @@ async fn load_card(
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
     let reference = reference.to_owned();
     let page = PageRequest {
-        limit: Some(50),
+        limit: Some(COMMENTS),
         cursor: older,
     };
     let loaded = app.call(move |app| {
@@ -467,8 +496,7 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
         section.card-section aria-label=(title) {
             h2 { (title) span.count { (card.comments) } }
             @if let Some(cursor) = &comments.next_cursor {
-                @let query = serde_urlencoded::to_string([("comments", cursor)]).unwrap_or_default();
-                p { a href={ (card_path(cx.slug(), &card.key)) "?" (query) } { (lang.pick("Earlier comments", "Comentários anteriores")) } }
+                p { a href=(older_path(cx.slug(), &card.key, cursor)) { (lang.pick("Earlier comments", "Comentários anteriores")) } }
             }
             @for (item, body) in comments.items.iter().zip(bodies).rev() {
                 @let own = item.author.kind == "user" && item.author.id == cx.session.user.id;
