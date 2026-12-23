@@ -58,7 +58,7 @@ LANGUAGES = {
         "choose": "Idioma",
         "guide_list": "Más guías",
         "shows": "es",
-        "films": "en",
+        "films": "es",
     },
 }
 
@@ -339,21 +339,21 @@ PAGES = {
         "en": {
             "path": "press/",
             "title": "Press kit: logos, screenshots and videos",
-            "description": "What feedme is in one line and in one paragraph, its logos in SVG and PNG, screenshots, six "
+            "description": "What feedme is in one line and in one paragraph, its logos in SVG and PNG, screenshots, nine "
             "short videos, colours, and how to write the name. Free to use.",
             "name": "Press kit",
         },
         "pt-br": {
             "path": "pt-br/imprensa/",
             "title": "Kit de imprensa: logos, telas e vídeos",
-            "description": "O que é o feedme em uma linha e em um parágrafo, logos em SVG e PNG, telas, seis vídeos "
+            "description": "O que é o feedme em uma linha e em um parágrafo, logos em SVG e PNG, telas, nove vídeos "
             "curtos, cores e como escrever o nome. Uso livre.",
             "name": "Kit de imprensa",
         },
         "es": {
             "path": "es/prensa/",
             "title": "Kit de prensa: logos, capturas y videos",
-            "description": "Qué es feedme en una línea y en un párrafo, sus logos en SVG y PNG, capturas, seis videos "
+            "description": "Qué es feedme en una línea y en un párrafo, sus logos en SVG y PNG, capturas, nueve videos "
             "cortos, los colores y cómo escribir el nombre. De uso libre.",
             "name": "Kit de prensa",
         },
@@ -367,32 +367,34 @@ GUIDES = [name for name in PAGES if name not in ("home", "press")]
 VIDEOS = {
     "main": {
         "size": (1920, 1080),
-        "uploaded": "2026-12-22T13:22:00Z",
+        "uploaded": "2026-12-23T12:00:00Z",
         "en": {
-            "seconds": 56,
-            "title": "From ready to done",
-            "about": "An agent claims a card, and the next agent gets a different one. The first writes what it decided "
-            "in the wiki, answers a comment from the browser, and completes the card. The card that was waiting for it "
-            "is ready.",
+            "seconds": 50,
+            "title": "From a new agent to a finished card",
+            "about": "You connect an agent with a code that works once. It plans the work into cards and claims one, "
+            "reads your comment from the browser, writes what it decided in the wiki, and finishes the card. The card "
+            "that was waiting for it is ready.",
         },
         "pt-BR": {
-            "seconds": 57,
-            "title": "De pronto para começar a concluído",
-            "about": "Um agente assume um card, e o próximo agente recebe outro. O primeiro escreve na wiki o que decidiu, "
-            "responde a um comentário feito no navegador e conclui o card. O card que esperava por ele fica pronto para "
-            "começar.",
+            "seconds": 51,
+            "title": "De um agente novo a um card concluído",
+            "about": "Você conecta um agente com um código que funciona uma vez. Ele planeja o trabalho em cards e assume "
+            "um, lê o seu comentário feito no navegador, escreve na wiki o que decidiu e conclui o card. O card que "
+            "esperava por ele fica pronto para começar.",
         },
         "es": {
-            "title": "De disponible a terminada",
-            "about": "Un agente toma una tarjeta y el siguiente recibe otra distinta. El primero escribe en la wiki lo "
-            "que decidió, responde a un comentario hecho desde el navegador y termina la tarjeta. La que dependía de ella queda disponible.",
+            "seconds": 51,
+            "title": "De un agente nuevo a una tarjeta terminada",
+            "about": "Conectas un agente con un código que funciona una sola vez. El agente planifica el trabajo en "
+            "tarjetas y toma una, lee el comentario que haces desde el navegador, escribe en la wiki lo que decidió y "
+            "termina la tarjeta. La que dependía de ella queda disponible.",
         },
     },
     "race": {
         "size": (1080, 1920),
-        "uploaded": "2026-12-22T13:22:00Z",
+        "uploaded": "2026-12-23T12:00:00Z",
         "en": {
-            "seconds": 17,
+            "seconds": 18,
             "title": "Two agents, one card",
             "about": "Two agents ask for the same card at the same moment. One gets it. The other is told who has it, "
             "and asks for the next one.",
@@ -404,6 +406,7 @@ VIDEOS = {
             "e pede o próximo.",
         },
         "es": {
+            "seconds": 18,
             "title": "Dos agentes, una tarjeta",
             "about": "Dos agentes piden la misma tarjeta en el mismo momento. Uno se la queda. Al otro se le dice quién "
             "la tiene, y pide la siguiente.",
@@ -411,9 +414,9 @@ VIDEOS = {
     },
     "reply": {
         "size": (1080, 1920),
-        "uploaded": "2026-12-22T13:22:00Z",
+        "uploaded": "2026-12-23T12:00:00Z",
         "en": {
-            "seconds": 23,
+            "seconds": 21,
             "title": "You comment, the agent answers",
             "about": "An agent is working on a card. You comment from the browser, and it reads the comment and answers.",
         },
@@ -423,6 +426,7 @@ VIDEOS = {
             "about": "Um agente trabalha em um card. Você comenta pelo navegador, e ele lê o comentário e responde.",
         },
         "es": {
+            "seconds": 21,
             "title": "Tú comentas, el agente responde",
             "about": "Un agente trabaja en una tarjeta. Comentas desde el navegador, y él lee el comentario y responde.",
         },
@@ -645,7 +649,7 @@ def film(lang, root):
 
 
 def videos(lang, root):
-    """All of them, as pictures that link to the files: six players would fetch six posters at once."""
+    """All of them, as pictures that link to the files: nine players would fetch nine posters at once."""
     play, get, silent = {
         "en": ("Watch", "Download MP4", "no sound"),
         "pt-br": ("Assistir", "Baixar MP4", "sem som"),

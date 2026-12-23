@@ -30,9 +30,8 @@ change on the server as well.
 
 **The languages** are `LANGUAGES` in `build.py`, and every page is in all of them: the build stops at one that lacks its
 words, its text, a heading or its image. `shows` is the language of the product in a page's pictures and terminals, and
-`films` that of its videos. They are apart because the videos are on the server: the Spanish pages have the English ones,
-and say so, until the server has the Spanish ones. Then `films` becomes `es`, and those sentences go. The words that
-Spanish uses are in [brand.md](../docs/brand.md#spanish).
+`films` that of its videos. They are apart because the videos are on the server: a new language's pages have the English
+ones, and say so, until the server has its own. The words that Spanish uses are in [brand.md](../docs/brand.md#spanish).
 
 When the product's look or the CLI's output changes, take the interface again:
 

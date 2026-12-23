@@ -562,7 +562,7 @@ sudo install -d -m 755 -o "$USER" -g "$(id -gn)" /var/www/feedme /var/www/feedme
 
 *Undo*, which deletes the videos and the site: `sudo rm -r /var/www/feedme`, after undoing S5.
 
-**S3. The videos.** From the computer that has them, in their folder. Eighteen files, about 29 MB:
+**S3. The videos.** From the computer that has them, in their folder. Eighteen files, about 28 MB:
 
 ```sh
 scp feedme-{main,race,reply}-{en,pt-BR,es}{.mp4,-poster.png} <user>@<server>:/var/www/feedme/media/
