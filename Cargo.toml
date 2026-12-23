@@ -63,6 +63,8 @@ windows-sys = { version = "0.61", features = [
 [dev-dependencies]
 http-body-util = "0.1"
 rmcp = { version = "3.16", default-features = false, features = ["client", "transport-child-process", "transport-streamable-http-client-reqwest"] }
+# Reads the handlers, for tests/isolation. The derive macros build it already.
+syn = { version = "3", features = ["full", "visit"] }
 tempfile = "3"
 tokio = { version = "1", features = ["test-util"] }
 tower = { version = "0.5", features = ["util"] }
@@ -81,6 +83,9 @@ debug = "line-tables-only"
 [profile.dev.package.argon2]
 opt-level = 3
 [profile.dev.package.blake2]
+opt-level = 3
+# The tests open and read some thousand databases.
+[profile.dev.package.libsqlite3-sys]
 opt-level = 3
 
 [profile.release]

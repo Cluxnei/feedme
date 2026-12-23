@@ -73,4 +73,31 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   job object.
 - **Agents are square, people are round.** Everywhere. An agent's square is filled only under an active claim.
 
+## Isolation
+
+A workspace never sees or changes what is another's. `tests/isolation/` checks that on every route, tool and
+command, with every parameter of each:
+
+- **The list is not kept by hand.** Routes come from the router, what a handler reads from its signature in
+  `src/`, tools from `tools/list`, commands from clap (`inventory.rs`). A form or tool with several actions is
+  checked once for each.
+- **Two sides hold the same things** (`sides.rs`): cards, claims, comments, pages, versions, links, files,
+  reports, agents, archived things. People and agents ask in each role; so do a member of both, somebody
+  removed and the agent they left behind, an instance admin from outside, who is suspended, and credentials that
+  are revoked or expired.
+- **What is the other's is what does not exist.** Every id, key, slug, name and cursor of the other side is
+  sent in the place of one's own, one at a time and then the required ones together, and again as something
+  that exists nowhere. The two answers are compared, headers and all, and nothing of the other side may be in
+  them (`oracle.rs`).
+- **The same requests are repeated after more has happened on the other side**, and the answers compared.
+- **No row of the other side changes**, in any table of any database file, nor any stored file, and a refused
+  request changes none at all.
+- **`/admin` goes across workspaces**, so it is checked the other way round: to whoever is not an admin of the
+  instance it is a page that does not exist.
+- **Each parameter must also work** with one's own value. Otherwise its being refused would prove nothing.
+
+`meaning.rs` is the one part to maintain: what a parameter's name means, and what an operation needs to work.
+A parameter that is not there fails the test, which says where to add it. A side is a workspace today; for
+something with a border inside one, seed two sides on it and run the same checks.
+
 [CLAUDE.md](../CLAUDE.md) has the layout of the code and how to add a module; [api.md](api.md) is the API.
