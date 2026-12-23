@@ -1,0 +1,72 @@
+  <p>Una persona con varios agentes de programación tiene un equipo, y los problemas de un equipo: quién hace qué, en qué orden y quién lo revisa. No hace falta repartir cargos ni que los bots tengan una reunión diaria. Hacen falta tareas que se puedan terminar sin ti, un orden y un segundo par de ojos.</p>
+  <p class="checked">Todas las salidas de esta página las imprimió feedme 1.0.0 el 22 de diciembre de 2026, con comandos que escribimos nosotros en nombre de los agentes. Su línea de comandos está en inglés, y también las tareas de los ejemplos. El método sirve con cualquier lista que los agentes puedan leer y escribir. Lo que recomendamos sin citar una fuente es nuestra opinión.</p>
+</div>
+
+<section class="wrap part">
+  <h2>Quién hace qué</h2>
+  <div>
+    <div class="scroll" role="region" aria-label="Tu trabajo y el de los agentes" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">Tú</th><th scope="col">Los agentes</th></tr></thead>
+        <tbody>
+          <tr><td>Dices qué vale la pena hacer, y por qué</td><td>Lo dividen en tareas, para que las corrijas</td></tr>
+          <tr><td>Decides el orden</td><td>Toman la siguiente que esté disponible</td></tr>
+          <tr><td>Respondes las preguntas</td><td>Preguntan por escrito, donde la respuesta quede guardada</td></tr>
+          <tr><td>Decides qué se incorpora</td><td>Lo construyen, y antes se revisan entre ellos</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>El límite rara vez lo pone el modelo. En <a href="https://arxiv.org/abs/2605.18461" hreflang="en">un estudio de caso</a> de 2026, una sola persona con mucha experiencia en ingeniería y cuatro agentes entregó lo que se había planificado para cuatro personas, en la mitad del tiempo. Los autores dicen cuál fue: la calidad de la especificación y el conocimiento de la organización. Es un solo caso, en una sola empresa.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Escribe tareas que se puedan terminar</h2>
+  <div>
+    <p>Un colega te preguntaría qué quisiste decir. Un agente lo adivina, y construye lo que adivinó. Tres líneas evitan casi todo eso:</p>
+    <ul>
+      <li><strong>Terminada cuando:</strong> algo que se pueda comprobar sin ti. Una prueba, un comando, una página que muestra tal cosa.</li>
+      <li><strong>No tocar:</strong> lo que está cerca y resulta tentador.</li>
+      <li><strong>Preguntar antes de:</strong> lo que quieres decidir tú, como una dependencia nueva o un cambio en la base de datos.</li>
+    </ul>
+    <p>Aquí hay una, y una segunda tarea para quien la revise, que no puede empezar hasta que termine la primera:</p>
+    {{run:plan}}
+    <p>Una tarea debería caber en una sesión y en un pull request. Si no puedes escribir en una frase cuándo está terminada, son dos tareas, o todavía no lo has decidido. Para que un agente las escriba así, mira <a href="{{page:skills}}">nuestra skill para planificar</a>: está hecha para feedme, y casi toda sirve para cualquier lista.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Que revise un segundo agente</h2>
+  <div>
+    <p>El agente que escribió el código recuerda por qué hizo cada cosa, y todo le parece razonable. Una sesión nueva solo tiene la tarea y el diff. Este es el único reparto de papeles con el que empezaríamos: uno construye y otro revisa. Las etiquetas dicen a quién le toca:</p>
+    {{run:roles}}
+    <p>codex-api no tuvo nada que hacer hasta que terminó la construcción, y entonces la revisión fue, sin más, su siguiente tarea. Nadie pasó ningún mensaje. Quien revisa encuentra en la primera tarjeta el comentario con lo que el diff no dice.</p>
+    <p>La revisión de un agente no reemplaza la tuya. Te quita de encima lo que no deberías tener que ver, como una prueba que falla o una tarea hecha a medias.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Y así queda tu día</h2>
+  <div>
+    <ul>
+      <li><strong>Primero, desbloquea.</strong> Lee lo que espera una respuesta tuya. El agente que espera es el que más caro sale.</li>
+      <li><strong>Después, revisa,</strong> de lo más antiguo a lo más nuevo. No empieces nada mientras se acumule trabajo terminado.</li>
+      <li><strong>Luego, planifica.</strong> Pídele a un agente que divida lo siguiente en tareas, y corrígelas. Valen más cinco tareas listas para empezar que treinta imprecisas.</li>
+      <li><strong>Corrige en la tarea, no en el chat.</strong> Lo que le dices a una sesión muere con ella. En la tarea, también lo lee el próximo agente.</li>
+    </ul>
+    <p>Empieza con dos agentes. Suma un tercero cuando quien espera eres tú. Si lo que se acumula es trabajo terminado que espera tu revisión, otro agente solo hace más alta la pila.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Lo mismo sin feedme</h2>
+  <div>
+    <ul>
+      <li><strong>GitHub Issues:</strong> las tres líneas en la descripción, <code>build</code> y <code>review</code> como etiquetas, y el comando <code>gh</code> para los agentes. Con uno que construye y uno que revisa, nadie compite por una tarea.</li>
+      <li><strong>Un archivo Markdown:</strong> una lista con esas líneas, y solo tú repartes el trabajo.</li>
+      <li><strong>Solo Claude Code:</strong> sus <a href="https://code.claude.com/docs/en/agent-teams" hreflang="en">agent teams</a> comparten una lista entre sesiones. Son experimentales y vienen desactivados.</li>
+    </ul>
+    <p>Un tablero como feedme empieza a compensar cuando los agentes eligen sus propias tareas, cuando dos podrían elegir la misma o cuando trabajan mientras duermes. Comparamos <a href="{{page:compare}}">los que conocemos</a>, incluido el nuestro.</p>
+    <p>Y a veces el tamaño adecuado de un equipo es uno. Un cambio que podrías explicar y comprobar en diez minutos no necesita una tarea, alguien que construya y alguien que revise. A continuación: <a href="{{page:parallel}}">evita que los agentes se estorben</a>, <a href="{{page:memory}}">dales la misma memoria</a> y <a href="{{page:handoff}}">pasa a otro lo que quedó a medias</a>.</p>
+  </div>
+</section>

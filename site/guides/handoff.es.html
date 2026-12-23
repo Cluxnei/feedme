@@ -1,0 +1,65 @@
+  <p>Claude Code llega a su límite, se cierra de golpe o llena su contexto, y el trabajo queda a medias. Codex puede seguir desde ahí, pero ve los archivos y no la conversación. Lo que tiene que pasar de uno a otro es poco: en qué punto está el trabajo y qué se decidió hablando.</p>
+  <p class="checked">Comprobado el 22 de diciembre de 2026 con Claude Code 2.1.356 y Codex CLI 0.179.0. Las salidas las imprimieron git, el script de esta página y feedme 1.0.0, y están en inglés. No hicimos un traspaso completo entre dos cuentas de pago.</p>
+</div>
+
+<section class="wrap part">
+  <h2>Lo que pasa por sí solo</h2>
+  <div>
+    <div class="scroll" role="region" aria-label="Lo que encuentra el siguiente agente" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">En la misma carpeta</th><th scope="col">¿Le llega a Codex?</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Los archivos editados, con commit o sin él</th><td>Sí, están en el disco</td></tr>
+          <tr><th scope="row"><code>AGENTS.md</code></th><td>Sí, al principio de cada sesión</td></tr>
+          <tr><th scope="row"><code>CLAUDE.md</code></th><td>Por defecto, no. <a href="{{page:memory}}">Se arregla con una línea</a></td></tr>
+          <tr><th scope="row">La conversación, y lo que dijiste en ella</th><td>No. Claude Code la guarda en <a href="https://code.claude.com/docs/en/sessions" hreflang="en">archivos propios</a>, en <code>~/.claude/projects/</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Si vas a seguir con Claude Code, quizá no necesites nada de esto: <code>claude --continue</code> vuelve a abrir la última conversación de esa carpeta.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Que un script anote los hechos</h2>
+  <div>
+    <p>Un agente que resume su propio trabajo puede decir que las pruebas pasan cuando no pasan. Git y las pruebas no pueden. Así que deja que un script recoja los hechos, y que el agente aporte solo lo que nadie más sabe:</p>
+    {{file:handoff/en.sh}}
+    <p>Aquí está en un repositorio pequeño donde un agente se detuvo a medias. Los títulos son los del script que ejecutamos, en inglés; escríbelos en el idioma en que trabajen tus agentes:</p>
+    {{run:facts}}
+    <p>También funciona después de una caída, porque no le pide nada al agente que se fue. Si ese agente todavía responde, pídele que complete la última parte. Si no, complétala tú: dos líneas tuyas valen más que una transcripción larga.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Escribe lo que el código no puede decir</h2>
+  <div>
+    <p>“Siguiente paso” ahorra unos minutos. “Decidido, y por qué” salva el trabajo. Imagina que la exportación debe dejar fuera las facturas canceladas, y que lo dijiste en el chat. Ninguna prueba lo cubre. El siguiente agente lee el código, termina el bucle, ve que las pruebas pasan y las exporta todas.</p>
+    <ul>
+      <li><strong>Lo que se decidió en la conversación</strong>, con el motivo. Sin él, el siguiente agente puede deshacerlo creyendo que está poniendo orden.</li>
+      <li><strong>Lo que se probó y se descartó.</strong> Un diff muestra lo que quedó, nunca lo que falló.</li>
+      <li><strong>Cómo saber que está terminado.</strong> Un comando que pasa es mejor que una descripción.</li>
+    </ul>
+    <p>Después, inicia el siguiente agente en la misma carpeta y dile dónde mirar, porque ninguno de los dos clientes lee <code>HANDOFF.md</code> por su cuenta:</p>
+    <pre>codex "Lee HANDOFF.md, compáralo con git diff, ejecuta las pruebas y sigue desde el siguiente paso."</pre>
+    <p>Lo de “compáralo” importa. Una nota es cierta en el momento en que se escribió, y alguien puede haber tocado el código desde entonces. Borra el archivo cuando el trabajo esté terminado, o la próxima sesión se lo creerá.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Asegúrate de que el primero siga detenido</h2>
+  <div>
+    <p>Después de un límite de uso, una sesión abierta de Claude Code <a href="https://code.claude.com/docs/en/interactive-mode#wait-for-a-usage-limit-to-reset" hreflang="en">espera y continúa sola</a> cuando el límite se restablece. Viene activado para quienes inician sesión con una suscripción. Si mientras tanto Codex tomó el relevo, ahora tienes dos agentes editando los mismos archivos.</p>
+    <p>Antes de pasar el trabajo, pulsa <kbd>Esc</kbd> con el prompt vacío para cancelar la espera, o cierra la sesión. Para desactivarlo del todo, pon <code>autoContinueAtUsageLimit</code> en <code>false</code> en la configuración de Claude Code.</p>
+  </div>
+</section>
+
+<section class="wrap part">
+  <h2>Cuando no hay nadie para hacer el traspaso</h2>
+  <div>
+    <p>Todo esto supone que te das cuenta. Con agentes que trabajan mientras no estás, la propia tarea tiene que llevar la nota, y el plazo para tenerla debe vencer solo. Para eso hicimos feedme. claude-web toma una tarjeta por un minuto, deja un comentario y no vuelve a dar señales. codex-api la retoma:</p>
+    {{run:handoff}}
+    <p>La última línea es lo que un archivo no puede hacer: cuando el primer agente despierta e intenta renovar, se le rechaza, y sabe que tiene que parar. Solo funciona si los agentes comentan sobre la marcha y no al final, porque una caída no avisa. Díselo en sus instrucciones, o instala <a href="{{page:skills}}">la skill que se lo dice</a>.</p>
+    <p>La tarjeta lleva palabras, no archivos. Los dos agentes siguen necesitando la misma rama, así que haz commit y push del trabajo en curso. Hay más sobre esto en <a href="{{page:parallel}}">agentes en paralelo</a>.</p>
+  </div>
+</section>

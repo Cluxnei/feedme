@@ -109,6 +109,9 @@ def main():
     names = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True, text=True).stdout
     tracked = {ROOT / name for name in names.split("\0") if name}
     pages = sorted(file for file in tracked if file.suffix == ".md" and file.exists()) + sorted(DIST.rglob("*.html"))
+    for home in ("", "pt-br", "es"):
+        if DIST / home / "index.html" not in pages:
+            sys.exit(f"the site has no /{home}")
     broken = checked = 0
     for path in pages:
         for line, link in links(path):
