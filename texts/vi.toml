@@ -2706,6 +2706,15 @@ vi = "Yêu cầu không hợp lệ"
 en = "Check the address, or go back and try again."
 vi = "Hãy kiểm tra địa chỉ, hoặc quay lại và thử lại."
 
+[error.workspace_not_available]
+# Title of a page: this one workspace does not open now. The others do.
+en = "This workspace is not available now"
+vi = "Không gian làm việc này hiện không khả dụng"
+
+[error.what_is_in_it_is_not_lost]
+en = "What is in it is not lost. Try again in a minute. If it goes on, tell whoever runs this server."
+vi = "Nội dung trong đó không bị mất. Hãy thử lại sau một phút. Nếu vẫn vậy, hãy báo cho người vận hành máy chủ này."
+
 [error.go_to_start_page]
 en = "Go to the start page"
 vi = "Đến trang bắt đầu"
@@ -4018,7 +4027,8 @@ vi = "trên 7\u00a0ngày"
 # What the database is doing: for whoever runs the server, who may know SQL. Few people see it.
 
 [database.database]
-# The page “Database” of the administration, and the tab that leads to it. The database is SQLite: one file.
+# The page “Database” of the administration, and the tab that leads to it. The database is SQLite: a file for the
+# instance and one for each workspace.
 en = "Database"
 vi = "Cơ sở dữ liệu"
 
@@ -4114,9 +4124,9 @@ en = "{size} are kept for what comes next. A VACUUM gives them back to the disk.
 vi = "{size} được giữ lại cho dữ liệu sau này. VACUUM sẽ trả phần này lại cho đĩa."
 
 [database.the_file]
-# Heading: the file of the database.
-en = "The file"
-vi = "Tệp"
+# Heading: the files of the database. One is of the whole instance, and each workspace has its own.
+en = "The files"
+vi = "Các tệp"
 
 [database.size]
 # Of the file.

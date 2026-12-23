@@ -2722,6 +2722,15 @@ it = "Richiesta non valida"
 en = "Check the address, or go back and try again."
 it = "Controlla l'indirizzo, oppure torna indietro e riprova."
 
+[error.workspace_not_available]
+# Title of a page: this one workspace does not open now. The others do.
+en = "This workspace is not available now"
+it = "Questo spazio di lavoro non è disponibile al momento"
+
+[error.what_is_in_it_is_not_lost]
+en = "What is in it is not lost. Try again in a minute. If it goes on, tell whoever runs this server."
+it = "Il suo contenuto non è andato perso. Riprova tra un minuto. Se il problema continua, avvisa chi gestisce questo server."
+
 [error.go_to_start_page]
 en = "Go to the start page"
 it = "Vai alla pagina iniziale"
@@ -4051,7 +4060,8 @@ it = "più di 7\u00a0giorni"
 # What the database is doing: for whoever runs the server, who may know SQL. Few people see it.
 
 [database.database]
-# The page “Database” of the administration, and the tab that leads to it. The database is SQLite: one file.
+# The page “Database” of the administration, and the tab that leads to it. The database is SQLite: a file for the
+# instance and one for each workspace.
 en = "Database"
 it = "Database"
 
@@ -4148,9 +4158,9 @@ en = "{size} are kept for what comes next. A VACUUM gives them back to the disk.
 it = "{size} sono tenuti per quello che verrà. Un VACUUM li restituisce al disco."
 
 [database.the_file]
-# Heading: the file of the database.
-en = "The file"
-it = "Il file"
+# Heading: the files of the database. One is of the whole instance, and each workspace has its own.
+en = "The files"
+it = "I file"
 
 [database.size]
 # Of the file.

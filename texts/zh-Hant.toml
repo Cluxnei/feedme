@@ -2707,6 +2707,15 @@ zh-Hant = "無效的請求"
 en = "Check the address, or go back and try again."
 zh-Hant = "請確認網址，或返回上一頁再試一次。"
 
+[error.workspace_not_available]
+# Title of a page: this one workspace does not open now. The others do.
+en = "This workspace is not available now"
+zh-Hant = "此工作區目前無法使用"
+
+[error.what_is_in_it_is_not_lost]
+en = "What is in it is not lost. Try again in a minute. If it goes on, tell whoever runs this server."
+zh-Hant = "其中的內容沒有遺失。請在一分鐘後再試一次。如果問題持續，請告知本伺服器的管理者。"
+
 [error.go_to_start_page]
 en = "Go to the start page"
 zh-Hant = "前往首頁"
@@ -4019,7 +4028,8 @@ zh-Hant = "超過 7\u00a0天"
 # What the database is doing: for whoever runs the server, who may know SQL. Few people see it.
 
 [database.database]
-# The page “Database” of the administration, and the tab that leads to it. The database is SQLite: one file.
+# The page “Database” of the administration, and the tab that leads to it. The database is SQLite: a file for the
+# instance and one for each workspace.
 en = "Database"
 zh-Hant = "資料庫"
 
@@ -4115,8 +4125,8 @@ en = "{size} are kept for what comes next. A VACUUM gives them back to the disk.
 zh-Hant = "有 {size} 保留給之後寫入使用。執行 VACUUM 可將空間還給磁碟。"
 
 [database.the_file]
-# Heading: the file of the database.
-en = "The file"
+# Heading: the files of the database. One is of the whole instance, and each workspace has its own.
+en = "The files"
 zh-Hant = "資料庫檔案"
 
 [database.size]

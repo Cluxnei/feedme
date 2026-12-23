@@ -2721,6 +2721,15 @@ es = "Solicitud no válida"
 en = "Check the address, or go back and try again."
 es = "Revisa la dirección, o vuelve atrás e inténtalo de nuevo."
 
+[error.workspace_not_available]
+# Title of a page: this one workspace does not open now. The others do.
+en = "This workspace is not available now"
+es = "Este espacio de trabajo no está disponible ahora"
+
+[error.what_is_in_it_is_not_lost]
+en = "What is in it is not lost. Try again in a minute. If it goes on, tell whoever runs this server."
+es = "Su contenido no se ha perdido. Vuelve a intentarlo en un minuto. Si el problema continúa, avisa a la administración del servidor."
+
 [error.go_to_start_page]
 en = "Go to the start page"
 es = "Ir a la página de inicio"
@@ -4049,7 +4058,8 @@ es = "más de 7\u00a0días"
 # What the database is doing: for whoever runs the server, who may know SQL. Few people see it.
 
 [database.database]
-# The page “Database” of the administration, and the tab that leads to it. The database is SQLite: one file.
+# The page “Database” of the administration, and the tab that leads to it. The database is SQLite: a file for the
+# instance and one for each workspace.
 en = "Database"
 es = "Base de datos"
 
@@ -4146,9 +4156,9 @@ en = "{size} are kept for what comes next. A VACUUM gives them back to the disk.
 es = "{size} quedan reservados para lo que venga. Un VACUUM los devuelve al disco."
 
 [database.the_file]
-# Heading: the file of the database.
-en = "The file"
-es = "El archivo"
+# Heading: the files of the database. One is of the whole instance, and each workspace has its own.
+en = "The files"
+es = "Los archivos"
 
 [database.size]
 # Of the file.
