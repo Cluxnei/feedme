@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::plain;
 use crate::{Error, Result, os};
@@ -59,11 +59,30 @@ pub(crate) fn check_place(folder: &Path) -> Result<()> {
     )))
 }
 
+/// What is in a folder, our mark last: whoever is stopped while deleting it finds one that is still ours, or empty.
+fn inside(folder: &Path) -> Result<Vec<PathBuf>> {
+    let files = match fs::read_dir(folder) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        files => files.map_err(Error::internal)?,
+    };
+    let paths = files.map(|file| Ok(file?.path()));
+    let mut paths: Vec<PathBuf> = paths
+        .collect::<std::io::Result<_>>()
+        .map_err(Error::internal)?;
+    paths.sort_by_key(|path| path.file_name().is_some_and(|name| name == MARK));
+    Ok(paths)
+}
+
 /// Takes away what `check_place` allows: a folder of ours with all in it, or an empty one.
 pub(crate) fn clear_place(folder: &Path) -> Result<()> {
     check_place(folder)?;
-    if is_ours(folder) {
-        return fs::remove_dir_all(folder).map_err(Error::internal);
+    for path in inside(folder)? {
+        let is_folder = fs::symlink_metadata(&path).is_ok_and(|about| about.is_dir());
+        let deleted = match is_folder {
+            true => fs::remove_dir_all(&path),
+            false => fs::remove_file(&path),
+        };
+        deleted.map_err(Error::internal)?;
     }
     match fs::remove_dir(folder) {
         Err(error) if error.kind() != ErrorKind::NotFound => Err(Error::internal(error)),
@@ -148,6 +167,24 @@ pub(crate) fn check_name(first: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_that_is_half_deleted_is_still_ours() {
+        let parent = tempfile::tempdir().unwrap();
+        let folder = parent.path().join("work");
+        make(&folder).unwrap();
+        for name in ["-", ".a", "copy.db", "z"] {
+            fs::write(folder.join(name), "x").unwrap();
+        }
+        let files = inside(&folder).unwrap();
+        assert_eq!(files.len(), 5);
+        for file in files {
+            check_place(&folder).unwrap();
+            fs::remove_file(file).unwrap();
+        }
+        make(&folder).unwrap();
+        assert!(is_ours(&folder));
+    }
 
     #[test]
     fn only_what_our_own_file_says_is_ours_is_deleted() {

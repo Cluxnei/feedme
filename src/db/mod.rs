@@ -337,6 +337,17 @@ impl Db {
         result
     }
 
+    /// Is the only writer for a moment, once whoever writes now has ended, here or in another process, and writes nothing.
+    fn wait_for_writers(&self, until: Instant) -> Result<()> {
+        let left = || until.saturating_duration_since(Instant::now());
+        let lent = self.lend(true, Some(left()))?;
+        let writer = lent.connection.as_ref().expect("lent with a connection");
+        writer.busy_timeout(left())?;
+        let waited = writer.execute_batch("BEGIN IMMEDIATE; ROLLBACK");
+        writer.busy_timeout(PATIENCE)?;
+        Ok(waited?)
+    }
+
     /// How many pages of the write-ahead log are not in the file yet. Asks, and does nothing about it. SQLite
     /// answers only outside of transactions and on a connection that can write, which is not waited for: None if
     /// something is being written.
@@ -459,8 +470,11 @@ pub(crate) struct Decided {
     pub changes: Vec<(Actor, String)>,
 }
 
+/// How long a connection waits for another process that is writing.
+const PATIENCE: Duration = Duration::from_secs(5);
+
 fn configure(connection: &Connection) -> Result<()> {
-    connection.busy_timeout(Duration::from_secs(5))?;
+    connection.busy_timeout(PATIENCE)?;
     connection.pragma_update(None, "foreign_keys", true)?;
     connection.set_prepared_statement_cache_capacity(64);
     Ok(())

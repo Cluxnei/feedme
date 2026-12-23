@@ -163,6 +163,28 @@ def main():
         shutil.rmtree(f"{data}/undo.db/workspaces")
         refused(tool(data, "swap", UNDO), "not whole")
         assert says(data) == "live"
+    # What was there comes back as it was, also if it was broken already.
+    def lost(place):
+        os.remove(f"{place}/workspaces/{IDS[1]}.db")
+
+    def damaged(place):
+        with open(f"{place}/platform.db", "w") as platform:
+            platform.write("damaged")
+
+    for broken in (lost, damaged):
+        with tempfile.TemporaryDirectory() as data:
+            make(data, "old")
+            broken(data)
+            before = {file: open(f"{data}/{file}", "rb").read() for file in
+                      ["platform.db"] + [f"workspaces/{name}" for name in os.listdir(f"{data}/workspaces")]}
+            make(f"{data}/{INCOMING}", "backup")
+            for args in (["swap", INCOMING], ["unswap"]):
+                done = tool(data, *args)
+                assert done.returncode == 0, done.stderr.decode()
+                assert args == ["unswap"] or says(data) == "backup"
+            assert {file: open(f"{data}/{file}", "rb").read() for file in before} == before
+            assert len(os.listdir(f"{data}/workspaces")) == len(before) - 1 and not os.path.exists(f"{data}/{REPLACED}")
+    print("ok: a restore that is undone brings back what was there, broken or not")
     # What is in the folder and not in the list is no part of it, and one that is damaged is there as it is.
     with tempfile.TemporaryDirectory() as data:
         make(data, "live")

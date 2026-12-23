@@ -277,9 +277,7 @@ fn check_kept_as(name: &str) -> Result<()> {
     let given = name
         .strip_suffix(".db")
         .and_then(|name| name.rsplit_once(".v1"));
-    let plain = |stem: &str| {
-        !stem.is_empty() && !stem.starts_with('.') && !stem.contains(['/', '\\', '\0'])
-    };
+    let plain = |stem: &str| !stem.is_empty() && !stem.contains(['/', '\\', '\0']);
     if given.is_some_and(|(stem, rest)| plain(stem) && number(rest)) && os::is_file_name(name) {
         return Ok(());
     }
@@ -985,6 +983,24 @@ mod tests {
         assert!(home.join("undone/project/thesis.txt").exists());
         assert!(home.join("undone-2/platform.db").exists());
         assert!(home.join("undone-2/workspaces").exists());
+    }
+
+    #[test]
+    fn every_name_that_is_given_is_known_again() {
+        let folder = tempfile::tempdir().unwrap();
+        for name in [
+            "feedme.db",
+            ".feedme.db",
+            "a.v1.db",
+            "no suffix",
+            "a.b-c.sqlite",
+        ] {
+            for _ in 0..3 {
+                let given = free_name(&folder.path().join(name));
+                check_kept_as(&given).unwrap();
+                fs::write(folder.path().join(given), "").unwrap();
+            }
+        }
     }
 
     #[test]

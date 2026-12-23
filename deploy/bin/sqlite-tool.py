@@ -471,7 +471,7 @@ def main(command, *names):
         # Restoring is also for when the database is gone.
         move(*[(LIVE, "replaced.db")] * exists(LIVE), (names[0], LIVE))
     elif command == "unswap":
-        check_whole("replaced.db")
+        # Whole or not: it is what was here, and what took its place is worse.
         move(("replaced.db", LIVE))
     elif command == "finish":
         if not finished:

@@ -13,5 +13,5 @@ fn the_tool_loses_no_database_wherever_it_is_killed() {
     let said = String::from_utf8_lossy(&ran.stdout).into_owned();
     let why = String::from_utf8_lossy(&ran.stderr);
     assert!(ran.status.success(), "{said}{why}");
-    assert_eq!(said.matches("ok: ").count(), 7, "{said}");
+    assert_eq!(said.matches("ok: ").count(), 8, "{said}");
 }

@@ -18,7 +18,8 @@ use feedme::service::board::cards::{self, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
 use feedme::service::suspensions::{self, Kind, NewSuspension};
 use feedme::service::{
-    Actor, Role, agents, events, members, reports, search, tasks, tokens, upkeep, usage, workspaces,
+    Actor, Role, agents, events, members, reports, search, tasks, tokens, upkeep, usage, users,
+    workspaces,
 };
 use feedme::{App, Config, Error, Language, backup};
 
@@ -95,6 +96,67 @@ fn a_revocation_holds_at_once_when_the_workspace_s_file_is_stuck() {
         log.ends_with(&["card released".into(), "member removed".into()]),
         "{log:?}"
     );
+}
+
+/// What was begun before a decision is over when it is answered, whichever process began it and wherever it was decided.
+#[test]
+fn a_decision_waits_for_who_writes_in_another_process() {
+    let w = World::new();
+    members::set(&w.app, &w.root, "casa", "ana", Role::Admin).unwrap();
+    let config = w.app.config().clone();
+    let decide = |app: &App, which: usize| {
+        let new = NewSuspension {
+            reason: "spam".into(),
+            ..NewSuspension::default()
+        };
+        match which {
+            0 => {
+                users::reset_password(app, &Actor::System, "ana", "another long password").unwrap()
+            }
+            1 => drop(members::remove(app, &w.root, "casa", "rui").unwrap()),
+            _ => {
+                drop(suspensions::suspend(app, &w.root, Via::Cli, Kind::User, "ana", new).unwrap())
+            }
+        }
+    };
+    for which in 0..3 {
+        // As in a command, which has no workspace open, and then as in a server.
+        for open in [false, true] {
+            if which > 0 && open {
+                continue;
+            }
+            let app = App::open(config.clone()).unwrap();
+            if open {
+                cards::create(&app, &w.root, "casa", card("here")).unwrap();
+            }
+            let over = AtomicBool::new(false);
+            let (began, wait) = mpsc::channel();
+            std::thread::scope(|scope| {
+                let (over, w) = (&over, &w);
+                scope.spawn(move || {
+                    let other = w.raw_of("casa");
+                    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+                    began.send(()).unwrap();
+                    std::thread::sleep(Duration::from_millis(500));
+                    over.store(true, Ordering::SeqCst);
+                    other.execute_batch("COMMIT").unwrap();
+                });
+                wait.recv().unwrap();
+                decide(&app, which);
+                assert!(
+                    over.load(Ordering::SeqCst),
+                    "{which}, {open}: it did not wait"
+                );
+            });
+        }
+    }
+    // Not for ever.
+    let stuck = w.raw_of("loja");
+    stuck.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let start = Instant::now();
+    users::reset_password(&w.app, &w.root, "rui", "another long password").unwrap();
+    users::reset_password(&w.app, &w.root, "root", "another long password").unwrap();
+    assert!(start.elapsed() < Duration::from_secs(20));
 }
 
 /// Damaged for good, until somebody puts a backup in its place.

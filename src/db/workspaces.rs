@@ -191,17 +191,24 @@ impl Workspaces {
         result
     }
 
-    /// Waits until nobody is writing who began before this. For who has just ended somebody's right to: with what
-    /// `write` checks, nothing that was allowed before is saved after. A file that is not open has no such writer,
-    /// and is not opened for this; one that is stuck is not waited for long.
+    /// Waits until nobody is writing who began before this, in this process or another. For who has just ended somebody's
+    /// right to: with what `write` checks, nothing that was allowed before is saved after. A file that is not open here is
+    /// opened for this alone, and as it is. One that is stuck is not waited for long, and one that does not open has no writer.
     pub(crate) fn wait_for_writers(&self, id: &str) {
+        let until = Instant::now() + SETTLING;
         let db = {
             let open = lock(&self.open);
             open.get(id).map(|slot| slot.db.clone())
         };
         let db = db.and_then(|db| db.try_lock().ok().and_then(|db| db.clone()));
-        if let Some(db) = db {
-            let _ = db.lend(true, Some(SETTLING));
+        let waited = match db {
+            Some(db) => db.wait_for_writers(until),
+            None => self
+                .path(id)
+                .and_then(|path| Db::new(&path, TUNING).wait_for_writers(until)),
+        };
+        if let Err(error) = waited {
+            tracing::debug!("who writes to workspace {id} was not waited for: {error}");
         }
     }
 
