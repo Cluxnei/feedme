@@ -920,7 +920,7 @@ async fn report_page(
                 @if let Some(file) = &report.file {
                     div.facts {
                         span.muted { (say!(lang, admin::file_type)) } span { (file.kind) }
-                        span.muted { (say!(lang, admin::file_size)) } span { (file_size(lang, file.size)) " (" (say!(lang, common::bytes, number = lang.number(file.size))) ")" }
+                        span.muted { (say!(lang, admin::file_size)) } span { (file_size(lang, file.size)) " (" (say!(lang, admin::exact_size, count = file.size)) ")" }
                         span.muted { "SHA-256" } code { (file.sha256) }
                     }
                 } @else if !report.body.is_empty() {

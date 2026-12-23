@@ -109,7 +109,7 @@ jobs:
           mkdir dist
           docker cp "$(docker create feedme)":/feedme feedme
           file feedme
-          if readelf --program-headers feedme | grep -q INTERP; then
+          if grep -q INTERP <<<"$(readelf --program-headers feedme)"; then
             echo "::error::The binary is not static."
             exit 1
           fi
@@ -254,7 +254,7 @@ jobs:
             # The oldest macOS it runs on. This Mac's is newer, and would not notice.
             oldest=11.0
             if [ "$target" = x86_64-apple-darwin ]; then oldest=10.12; fi
-            if ! otool -l "$target/feedme" | grep -qE "^ +(minos|version) ${oldest/./\\.}$"; then
+            if ! grep -qE "^ +(minos|version) ${oldest/./\\.}$" <<<"$(otool -l "$target/feedme")"; then
               echo "::error::The binary is not for macOS $oldest and later."
               exit 1
             fi

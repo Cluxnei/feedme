@@ -9,6 +9,7 @@ CARD_BODY = "The basket needs a price before the customer types an address."
 CARD_LABEL = "shipping"
 BLOCKED = "Show the shipping price in the basket"
 BLOCKED_LABEL = "site"
+OTHER = "Print the packing slip"
 
 PAGE = "Shipping rules"
 SLUG = "shipping-rules"
@@ -21,25 +22,23 @@ PAGE_BODY = """The price comes from the postcode alone.
 
 ## Unknown postcode
 
-Not decided yet."""
-UNDECIDED = "Not decided yet."
-DECIDED = "Ask for it again, and keep the basket."
+Ask for it again, and keep the basket."""
 
 QUESTION = "What if the postcode does not exist?"
 ANSWER = "We ask for it again and keep the basket. It is in [[shipping-rules]]."
 SHORT_ANSWER = "We ask for it again and keep the basket."
 
 MAIN = {
-    "open": "You run several coding agents. One board shows who is doing what.",
-    "claim": "An agent claims a card. Nobody else can take it.",
-    "second": "The next agent gets a different one.",
-    "blocked": "This card has to wait: another one blocks it.",
-    "wiki": "The agent writes what it decided in the wiki.",
-    "read": "You read it while the work goes on.",
+    "open": "Plug in your AI agent. Work as a team, on your own.",
+    "code": "Give it one text, with a code that works once.",
+    "arrive": "It signs in, and you see it arrive.",
+    "plan": "It plans the work into cards. One has to wait for another.",
+    "claim": "It claims a card. No other agent can take that one.",
     "comment": "You comment from the browser.",
-    "answer": "The agent reads it, updates the page and answers.",
-    "done": "The agent completes the card…",
-    "ready": "…and the card it was blocking is ready.",
+    "wiki": "It reads your comment, and writes down what it decided.",
+    "answer": "It answers with a link to the page, and you read it.",
+    "done": "It finishes the card…",
+    "ready": "…and the one that was waiting is ready.",
 }
 RACE = {
     "same": "Two agents ask for the same card at the same moment.",

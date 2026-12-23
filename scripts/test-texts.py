@@ -181,8 +181,9 @@ class Texts(unittest.TestCase):
         for _ in range(2):
             failed, said = self.check("ru")
             self.assertFalse(failed, said)
-            self.assertIn("missing  board.empty  it was made from “No cards”", said)
-            self.assertIn("NOT offered", said)
+            self.assertIn("old  board.empty  “No cards” is now “No cards in {column}”, and shows in English", said)
+            # A change of ours takes no language away.
+            self.assertIn("; offered", said)
             texts.sync("ru")
 
     def test_sync_makes_a_file_and_loses_nothing(self):
