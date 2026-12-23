@@ -66,10 +66,11 @@ fn find(connection: &Connection, card_id: &str, id: &str) -> Result<Comment> {
 }
 
 fn check_body(body: String) -> Result<String> {
+    let body = cards::check_markdown("body", body, BODY_MAX)?;
     if body.trim().is_empty() {
         return Err(Error::invalid("body", "must not be empty"));
     }
-    cards::check_markdown("body", body, BODY_MAX)
+    Ok(body)
 }
 
 /// Puts the comment in the search index, where it finds its card. By itself, so that a comment costs the

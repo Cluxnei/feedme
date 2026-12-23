@@ -656,6 +656,9 @@ async fn what_is_pasted_has_no_token_and_nothing_anybody_wrote() {
         assert!(block.contains("--url http://feedme.example.com --allow-http --code CODE"));
         // The agent picks the line of its system.
         assert!(block.contains("/install.sh | sh") && block.contains("/install.ps1 | iex"));
+        // A card that is claimed and let go stays in "In progress", with nobody on it.
+        let (before, after) = block.split_once("Only if I say yes").expect(&block);
+        assert!(!before.contains("card c") && after.contains("card claim"));
         blocks.push(block);
     }
     assert_eq!(blocks[0], blocks[1]);

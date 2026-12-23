@@ -127,8 +127,8 @@ fn render(
     files: Option<Files>,
 ) -> Html {
     let mut events = Vec::new();
-    // What closes each open link. A `[[name]]` may close as something else.
-    let mut open = Vec::new();
+    // The open links and images.
+    let mut open: Vec<Open> = Vec::new();
     let mut in_code = false;
     // Whole pieces of text, or a key could be in two.
     let mut parser = TextMergeStream::new(Parser::new_ext(source, options));
@@ -175,7 +175,11 @@ fn render(
                     while !matches!(parser.next(), None | Some(Event::End(_))) {}
                     events.extend([Event::Text(title), end]);
                 } else {
-                    open.push(end);
+                    open.push(Open {
+                        end: Some(end),
+                        content: events.len(),
+                        address: "".into(),
+                    });
                 }
             }
             Event::Start(
@@ -186,10 +190,32 @@ fn render(
                     dest_url, title, ..
                 },
             ) => {
-                events.push(Event::Start(link(dest_url, title)));
-                open.push(Event::End(TagEnd::Link));
+                // An image in a link is its description, and leads where the link does.
+                let end = open.is_empty().then_some(Event::End(TagEnd::Link));
+                if end.is_some() {
+                    events.push(Event::Start(link(dest_url.clone(), title)));
+                }
+                open.push(Open {
+                    end,
+                    content: events.len(),
+                    address: dest_url,
+                });
             }
-            Event::End(TagEnd::Link | TagEnd::Image) => events.extend(open.pop()),
+            Event::End(TagEnd::Link | TagEnd::Image) => {
+                let Some(Open {
+                    end: Some(end),
+                    content,
+                    address,
+                }) = open.pop()
+                else {
+                    continue;
+                };
+                // One that says nothing could not be seen.
+                if !events[content..].iter().any(shows) {
+                    events.push(Event::Text(address));
+                }
+                events.push(end);
+            }
             // The same texts as in `mentions::cited`.
             Event::Text(text) if open.is_empty() && !in_code => cite(text, &card, &mut events),
             Event::Start(Tag::CodeBlock(_)) | Event::End(TagEnd::CodeBlock) => {
@@ -200,7 +226,18 @@ fn render(
         }
     }
     let mut html = String::new();
-    pulldown_cmark::html::push_html(&mut html, events.into_iter());
+    pulldown_cmark::html::push_html(&mut html, with_addresses(events).into_iter());
+    // The policy forbids `style`. What people wrote is escaped, so these are the writer's own.
+    for side in ["left", "center", "right"] {
+        html = html.replace(
+            &format!(r#" style="text-align: {side}">"#),
+            &format!(r#" align="{side}">"#),
+        );
+    }
+    // The marks of a list, the line of a quote and the order of columns are on the side of their language.
+    for tag in ["ul", "ol", "blockquote", "table"] {
+        html = html.replace(&format!("<{tag}"), &format!(r#"<{tag} dir="auto""#));
+    }
     let base = files.map(|files| files.base.to_owned());
     let clean = ammonia::Builder::default()
         .add_tags(["input"])
@@ -210,6 +247,10 @@ fn render(
         .add_tag_attributes("img", ["loading"])
         .add_tag_attributes("a", ["data-image", "aria-label"])
         .add_allowed_classes("a", ["cited", "done"])
+        .add_tag_attributes("ul", ["dir"])
+        .add_tag_attributes("ol", ["dir"])
+        .add_tag_attributes("blockquote", ["dir"])
+        .add_tag_attributes("table", ["dir"])
         .attribute_filter(move |tag, name, value| {
             // Whatever got here in whatever way, an image only comes from the workspace's own files.
             let ours = || base.as_ref().is_some_and(|base| value.starts_with(base));
@@ -243,6 +284,95 @@ fn cite<'a>(
         0 => Event::Text(text),
         told => Event::Text(text[told..].to_owned().into()),
     });
+}
+
+/// A link or an image that was opened.
+struct Open<'a> {
+    /// What closes it: a `[[name]]` may close as something else, and an image in a link has nothing.
+    end: Option<Event<'a>>,
+    /// Where its content starts among the events.
+    content: usize,
+    address: CowStr<'a>,
+}
+
+/// Whether there is something to see of it.
+fn shows(event: &Event) -> bool {
+    match event {
+        Event::Text(text) | Event::Code(text) | Event::InlineHtml(text) => !text.trim().is_empty(),
+        _ => false,
+    }
+}
+
+/// Makes links of the addresses that people paste as they are, outside of links and code.
+fn with_addresses(events: Vec<Event>) -> Vec<Event> {
+    let mut out = Vec::with_capacity(events.len());
+    let mut inside = 0;
+    let mut events = events.into_iter().peekable();
+    while let Some(event) = events.next() {
+        match &event {
+            Event::Start(Tag::Link { .. } | Tag::CodeBlock(_)) => inside += 1,
+            Event::End(TagEnd::Link | TagEnd::CodeBlock) => inside -= 1,
+            Event::Text(first) if inside == 0 => {
+                // The parser cuts a text wherever a mark could have been, as at each `_`.
+                let mut text = first.to_string();
+                while let Some(Event::Text(more)) = events.next_if(|e| matches!(e, Event::Text(_)))
+                {
+                    text += &more;
+                }
+                let mut rest = text.as_str();
+                while let Some((at, address)) = first_address(rest) {
+                    out.push(Event::Text(rest[..at].to_owned().into()));
+                    let to: CowStr = address.to_owned().into();
+                    out.push(Event::Start(link(to.clone(), "".into())));
+                    out.extend([Event::Text(to), Event::End(TagEnd::Link)]);
+                    rest = &rest[at + address.len()..];
+                }
+                out.push(Event::Text(rest.to_owned().into()));
+                continue;
+            }
+            _ => {}
+        }
+        out.push(event);
+    }
+    out
+}
+
+/// The first `https://…` or `http://…`, and where it is. What ends a sentence is not part of it, nor is a
+/// parenthesis that it did not open.
+fn first_address(text: &str) -> Option<(usize, &str)> {
+    let ends = |c: char| {
+        c.is_whitespace()
+            || c.is_control()
+            || matches!(c, '<' | '>' | '"' | '`' | '|' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+                         | '\u{2060}'..='\u{206f}' | '\u{feff}'
+                         // Chinese and Japanese punctuation, which has no space before it.
+                         | '\u{3000}'..='\u{303f}' | '\u{ff01}'..='\u{ff0f}' | '\u{ff1a}'..='\u{ff20}')
+    };
+    text.match_indices("http").find_map(|(at, _)| {
+        let rest = &text[at..];
+        let scheme = ["https://", "http://"]
+            .into_iter()
+            .find(|scheme| rest.starts_with(scheme))?;
+        // Before looking for its end, or a text of nothing but beginnings would be read once for each.
+        if text[..at].ends_with(|c: char| c.is_ascii_alphanumeric())
+            || !rest[scheme.len()..].starts_with(char::is_alphanumeric)
+        {
+            return None;
+        }
+        let mut address = &rest[..rest.find(ends).unwrap_or(rest.len())];
+        let (mut opened, mut closed) = (address.matches('(').count(), address.matches(')').count());
+        while let Some(last) = address.chars().next_back() {
+            match last {
+                ')' if closed > opened => closed -= 1,
+                '(' => opened -= 1,
+                '.' | ',' | ':' | ';' | '!' | '?' | '\'' | '*' | '_' | '~' | '[' | ']' | '{'
+                | '}' => {}
+                _ => break,
+            }
+            address = &address[..address.len() - last.len_utf8()];
+        }
+        Some((at, address))
+    })
 }
 
 /// The plain text of a link or an image that was just opened, up to its end.
@@ -374,6 +504,106 @@ mod tests {
         assert!(html.contains("&lt;script&gt;"));
         assert!(html.contains("checkbox"));
         assert!(html.contains("href=\"https://evil.example/x.png\""));
+    }
+
+    #[test]
+    fn an_address_is_a_link_without_marks() {
+        for (source, address, after) in [
+            (
+                "https://a.example/x?q=1#y",
+                "https://a.example/x?q=1#y",
+                "</p>",
+            ),
+            ("See https://a.example/x.", "https://a.example/x", ".</p>"),
+            ("(http://a.example/x), b", "http://a.example/x", "), b</p>"),
+            (
+                "https://a.example/Rust_(it)!",
+                "https://a.example/Rust_(it)",
+                "!</p>",
+            ),
+            (
+                "https://a.example/a_b_c?!",
+                "https://a.example/a_b_c",
+                "?!</p>",
+            ),
+            (
+                "**https://a.example**",
+                "https://a.example",
+                "</strong></p>",
+            ),
+            (
+                "见https://a.example/x。然后",
+                "https://a.example/x",
+                "。然后</p>",
+            ),
+        ] {
+            let html = markdown(source).into_string();
+            let link = format!(
+                r#"<a href="{address}" rel="noopener noreferrer nofollow">{address}</a>{after}"#
+            );
+            assert!(html.contains(&link), "{source}: {html}");
+        }
+        for source in [
+            "`https://a.example`",
+            "```\nhttps://a.example\n```",
+            "xhttps://a.example",
+            "https://",
+            "https://.",
+            "http and https",
+        ] {
+            let html = markdown(source).into_string();
+            assert!(!html.contains("<a"), "{source}: {html}");
+        }
+        // Not twice.
+        let html = markdown("[https://a.example](https://b.example)").into_string();
+        assert_eq!(html.matches("<a").count(), 1, "{html}");
+    }
+
+    #[test]
+    fn a_link_can_be_seen_and_leads_where_it_says() {
+        for (source, address, text) in [
+            (
+                "![](https://a.example/x.png)",
+                "https://a.example/x.png",
+                "https://a.example/x.png",
+            ),
+            (
+                "[ ](https://a.example)",
+                "https://a.example",
+                " https://a.example",
+            ),
+            (
+                "[![badge](https://a.example/x.svg)](https://b.example)",
+                "https://b.example",
+                "badge",
+            ),
+            (
+                "[![](https://a.example/x.svg)](https://b.example)",
+                "https://b.example",
+                "https://b.example",
+            ),
+        ] {
+            let html = markdown(source).into_string();
+            let link = format!(
+                r#"<p><a href="{address}" rel="noopener noreferrer nofollow">{text}</a></p>"#
+            );
+            assert!(html.contains(&link), "{source}: {html}");
+        }
+    }
+
+    #[test]
+    fn a_table_keeps_its_alignment() {
+        let html = markdown("| a | b | c |\n|:--|:-:|--:|\n| 1 | 2 | 3 |").into_string();
+        for cell in [
+            r#"<th align="center">b"#,
+            r#"<td align="left">1"#,
+            r#"<td align="right">3"#,
+        ] {
+            assert!(html.contains(cell), "{cell} in {html}");
+        }
+        assert!(!html.contains("style"), "{html}");
+        let html = markdown("` style=\"text-align: left\">`").into_string();
+        assert!(html.contains("text-align"), "{html}");
     }
 
     fn with_pages(source: &str) -> String {

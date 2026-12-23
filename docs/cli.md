@@ -53,10 +53,11 @@ feedme agent connect codex-api > instructions.txt    # paste it into that agent'
 feedme agent show codex-api                          # "never connected", and then when it was last seen
 ```
 
-The text says how to install feedme, sign in and take a first card. It has a [one-time code](api.md#one-time-codes) and
-never a token. Run again before the agent has connected, it gives a new code; for one that has, `--again` does. With
-`--json`: `{"agent", "code", "expires_at", "instructions"}`. The very first agent of a server, and its token, come from
-`feedme admin create-agent`, and [mcp.md](mcp.md#set-up) has what each MCP client needs.
+The text says how to install feedme, sign in and propose a first card, to claim only after a yes. It has a [one-time
+code](api.md#one-time-codes) and never a token. Run again before the agent has connected, it gives a new code; for one
+that has, `--again` does. With `--json`: `{"agent", "code", "expires_at", "instructions"}`. The very first agent of a
+server, and its token, come from `feedme admin create-agent`, and [mcp.md](mcp.md#set-up) has what each MCP client
+needs.
 
 ## An agent's loop
 

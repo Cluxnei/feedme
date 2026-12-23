@@ -16,7 +16,7 @@ use crate::service::events::{EventActor, NewEvent};
 use crate::service::search::{Entry, to_fts};
 use crate::service::suspensions::{Kind as Stopped, not_suspended};
 use crate::service::wiki::PageRef;
-use crate::service::{check_labels, check_text, new_id, query_all};
+use crate::service::{check_labels, check_text, clean_text, new_id, query_all};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 
@@ -526,10 +526,10 @@ fn fold_label(label: &str) -> String {
     label.trim().to_lowercase()
 }
 
-/// A markdown text: at most `max` characters, and no control characters but tabs and line breaks.
+/// A markdown text as it is kept, of at most `max` characters.
 pub(super) fn check_markdown(field: &'static str, value: String, max: usize) -> Result<String> {
-    let bad = |c: char| c.is_control() && !matches!(c, '\n' | '\r' | '\t');
-    if value.chars().count() > max || value.chars().any(bad) {
+    let value = clean_text(&value);
+    if value.chars().count() > max {
         let message = format!("must be text of at most {max} characters");
         return Err(Error::invalid(field, message));
     }
