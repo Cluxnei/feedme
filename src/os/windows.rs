@@ -2,8 +2,9 @@ use std::ffi::{OsStr, c_void};
 use std::fs::File;
 use std::future::poll_fn;
 use std::io::{Error, ErrorKind, Result};
+use std::net::TcpStream;
 use std::os::windows::ffi::OsStrExt;
-use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::os::windows::io::{AsRawHandle, AsRawSocket, FromRawHandle, OwnedHandle};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus};
@@ -20,6 +21,9 @@ use tokio::signal::windows::{
 use windows_sys::Win32::Foundation::{
     ERROR_ALREADY_EXISTS, GENERIC_WRITE, GetLastError, HANDLE, INVALID_HANDLE_VALUE, LocalFree,
     STATUS_CONTROL_C_EXIT, SetLastError,
+};
+use windows_sys::Win32::Networking::WinSock::{
+    POLLRDNORM, POLLWRNORM, SOCKET, SOCKET_ERROR, WSAGetLastError, WSAPOLLFD, WSAPoll,
 };
 use windows_sys::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
@@ -527,4 +531,26 @@ mod tests {
             assert!(!is_file_name(name), "{name}");
         }
     }
+}
+
+/// Waits until a connection may go on that way, or it ended, or `limit` is over. It may also end before.
+pub fn wait_for(stream: &TcpStream, way: super::Way, limit: Option<Duration>) -> Result<()> {
+    let mut asked = WSAPOLLFD {
+        fd: stream.as_raw_socket() as SOCKET,
+        events: match way {
+            super::Way::In => POLLRDNORM,
+            super::Way::Out => POLLWRNORM,
+        },
+        revents: 0,
+    };
+    // In whole milliseconds, rounded up: with none it would not wait at all.
+    let limit = limit.map_or(-1, |limit| {
+        i32::try_from(limit.as_nanos().div_ceil(1_000_000)).unwrap_or(i32::MAX)
+    });
+    // SAFETY: one entry, which outlives the call, of a socket that `stream` keeps open.
+    if unsafe { WSAPoll(&mut asked, 1, limit) } == SOCKET_ERROR {
+        // SAFETY: it only reads the error of this thread.
+        return Err(Error::from_raw_os_error(unsafe { WSAGetLastError() }));
+    }
+    Ok(())
 }

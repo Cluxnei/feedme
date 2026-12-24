@@ -10,6 +10,7 @@
 
 mod directory;
 mod s3;
+mod tcp;
 
 use std::path::PathBuf;
 

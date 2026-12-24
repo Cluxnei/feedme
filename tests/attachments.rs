@@ -6,6 +6,7 @@ use std::io::{BufRead, BufReader, Cursor, Read, Write};
 use std::net::{TcpListener, TcpStream};
 #[cfg(unix)]
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -446,74 +447,105 @@ fn listening(answer: impl Fn(&str, &mut BufReader<TcpStream>) + Clone + Send + '
     format!("http://{address}")
 }
 
-/// As a service whose container is paused does: it is there, and never says a word.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_store_that_hangs_fails_once_and_soon() {
-    const SILENCE: Duration = Duration::from_secs(2);
+/// As a service whose container is paused does: it is there, and never says a word. Its address, the methods that it was
+/// asked with, and what makes it close its connections when set.
+fn hanging() -> (String, Arc<Mutex<Vec<String>>>, Arc<AtomicBool>) {
+    let (asked, gone) = (Arc::default(), Arc::<AtomicBool>::default());
+    let (seen, end) = (Arc::<Mutex<Vec<String>>>::clone(&asked), gone.clone());
+    let address = listening(move |head, _| {
+        let (method, _) = head.split_once(' ').unwrap();
+        seen.lock().unwrap().push(method.to_owned());
+        while !end.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    });
+    (address, asked, gone)
+}
+
+/// A world, the id of a file in it, and the app once the files are at `endpoint`.
+fn with_files_at(endpoint: String, silence: Duration) -> (World, String, App) {
     let w = World::new();
     let owner = card(&w, "casa");
     let photo = picture(900, 600, ImageFormat::Png);
-    let file = attach(&w.app, &w.ana, &owner, "a.png", &photo)
-        .unwrap()
-        .file;
-    let asked = Arc::new(Mutex::new(Vec::new()));
-    let seen = asked.clone();
-    let endpoint = listening(move |head, _| {
-        let (method, _) = head.split_once(' ').unwrap();
-        seen.lock()
-            .unwrap()
-            .push((method.to_owned(), Instant::now()));
-        std::thread::sleep(Duration::from_secs(60));
-    });
+    let file = attach(&w.app, &w.ana, &owner, "a.png", &photo).unwrap();
     let app = App::open(Config {
-        storage: service(endpoint, SILENCE),
+        storage: service(endpoint, silence),
         ..common::config(&w.dir)
     })
     .unwrap();
-    let http = Http::new(&w, &app);
-    let ana = session(&w, "ana");
+    (w, file.file.id, app)
+}
+
+/// Asks at once for all that needs the store: to keep a file, for a file, and for a picture made of it. What came of each,
+/// and after how long.
+async fn all_that_needs_the_store(
+    w: &World,
+    http: &Http<'_>,
+    file: &str,
+) -> [(StatusCode, Duration); 3] {
+    let (ana, photo) = (session(w, "ana"), picture(900, 601, ImageFormat::Png));
     let start = Instant::now();
-    let get = async |path: String| {
-        let status = http.send("GET", &path, &[], Body::empty()).await.status();
-        (status, start.elapsed())
-    };
-    let photo = picture(900, 601, ImageFormat::Png);
-    let answers = tokio::join!(
+    tokio::join!(
         async { (http.attach("b.png", &photo).await.0, start.elapsed()) },
-        get(format!("/attachments/{}/content", file.id)),
         async {
-            let thumbnail = format!("/w/casa/files/{}/thumbnail", file.id);
-            let request = Request::get(thumbnail).header("cookie", &ana);
-            let request = request.body(Body::empty()).unwrap();
-            let answer = tower::ServiceExt::oneshot(http.router.clone(), request)
-                .await
-                .unwrap();
+            let path = format!("/attachments/{}/content", file);
+            let answer = http.send("GET", &path, &[], Body::empty()).await;
             (answer.status(), start.elapsed())
         },
         async {
-            tokio::time::sleep(SILENCE / 4).await;
-            get("/cards/CAS-1".into()).await
+            let thumbnail = format!("/w/casa/files/{}/thumbnail", file);
+            let request = Request::get(thumbnail).header("cookie", &ana);
+            let request = request.body(Body::empty()).unwrap();
+            let answer = tower::ServiceExt::oneshot(http.router.clone(), request);
+            (answer.await.unwrap().status(), start.elapsed())
         },
-    );
-    let mut asked = asked.lock().unwrap().clone();
-    asked.sort();
-    let methods: Vec<&str> = asked.iter().map(|(method, _)| method.as_str()).collect();
-    assert_eq!(methods, ["GET", "GET", "PUT"]);
-    // One silence, and not another one to take back what was never stored. It counts from when the store was asked: what
-    // the server does before that, such as reading a picture, takes seconds on a slow machine.
-    let (get, put) = (asked[0].1, asked[2].1);
-    for ((status, after), asked) in [(answers.0, put), (answers.1, get), (answers.2, get)] {
+    )
+    .into()
+}
+
+/// That it waits for one silence and no more is in the tests of `store/tcp.rs`, which have a clock of their own: here, how
+/// long it took says as much about the machine.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_store_that_hangs_fails_once() {
+    const SILENCE: Duration = Duration::from_secs(2);
+    let (endpoint, asked, _) = hanging();
+    let (w, file, app) = with_files_at(endpoint, SILENCE);
+    let http = Http::new(&w, &app);
+    for (status, after) in all_that_needs_the_store(&w, &http, &file).await {
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
         assert!(after >= SILENCE, "{after:?}");
-        let waited = (start + after).duration_since(asked);
-        assert!(waited < SILENCE * 2, "{waited:?}");
-        // Everything else answers meanwhile.
-        assert!(answers.3.1 < after, "{:?}, {after:?}", answers.3.1);
     }
-    assert_eq!(answers.3.0, StatusCode::OK);
+    // Nothing is asked again, nor is the store asked to take back what it never had.
+    let mut asked = asked.lock().unwrap().clone();
+    asked.sort();
+    assert_eq!(asked, ["GET", "GET", "PUT"]);
     // It goes with the next cleaning, once the store is back.
     assert_eq!(w.count("SELECT count(*) FROM unattached_files"), 1);
     assert_eq!(cleaning::delete_due(&w.app, false).unwrap(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn everything_else_answers_while_a_store_hangs() {
+    let (endpoint, asked, gone) = hanging();
+    // Longer than any test takes: they end when the service goes, and not before.
+    let (w, file, app) = with_files_at(endpoint, Duration::from_secs(3600));
+    let http = Http::new(&w, &app);
+    let waiting = all_that_needs_the_store(&w, &http, &file);
+    let meanwhile = async {
+        while asked.lock().unwrap().len() < 3 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let answer = http.send("GET", "/cards/CAS-1", &[], Body::empty()).await;
+        assert_eq!(answer.status(), StatusCode::OK);
+    };
+    tokio::pin!(waiting);
+    tokio::select! {
+        answers = &mut waiting => panic!("they did not wait: {answers:?}"),
+        () = meanwhile => gone.store(true, Ordering::Relaxed),
+    }
+    for (status, _) in waiting.await {
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    }
 }
 
 #[test]
