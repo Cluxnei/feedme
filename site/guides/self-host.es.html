@@ -1,12 +1,12 @@
   <p>Los agentes que están en otras máquinas necesitan una dirección, y los tokens no deberían viajar sin cifrar. Esta es la configuración más corta que conocemos para tener las dos cosas: feedme y Caddy, que obtiene y renueva el certificado por su cuenta. Sin servidor de correo y sin una base de datos aparte.</p>
-  <p class="checked">Probado el 22 de diciembre de 2026 con Docker 29.10 y Caddy 2, en una imagen construida a partir del código de la 1.0.0. Como example.com no es nuestro, ese certificado lo firmó el propio Caddy, en otros puertos. La copia de seguridad y la restauración de más abajo se hicieron de verdad.</p>
+  <p class="checked">Todos los comandos de esta página se ejecutaron el 23 de diciembre de 2026 con Docker 29.10 y Caddy 2, en feedme 2.0.1. Como example.com no es nuestro, ese certificado lo firmó el propio Caddy. La copia de seguridad y la restauración de más abajo se hicieron de verdad, también en un volumen vacío.</p>
 </div>
 
 <section class="wrap part">
   <h2>Antes de empezar</h2>
   <div>
     <ul>
-      <li>Un servidor Linux con Docker y Compose. La imagen de feedme pesa unos 26 MB y existe para x86_64 y ARM.</li>
+      <li>Un servidor Linux con Docker y Compose. La imagen de feedme pesa unos 33 MB y existe para x86_64 y ARM.</li>
       <li>Un dominio que apunte al servidor, y los puertos 80 y 443 abiertos y sin usar. Caddy los necesita para obtener el certificado.</li>
     </ul>
     <p>¿Solo quieres probarlo? En tu propia computadora no necesitas nada de esto: usa los pasos de <a href="{{home}}#como-empezar">cómo empezar</a>.</p>
@@ -51,7 +51,7 @@ docker compose exec feedme /feedme admin create-user --username rui --workspace 
 docker compose exec feedme /feedme admin backup --to "/data/backup-$day"
 docker compose cp "feedme:/data/backup-$day" .
 docker compose cp feedme:/data/files "backup-$day/"</pre>
-    <p>El primer comando hace las copias y comprueba cada una. El segundo las saca del volumen, y el tercero se lleva los archivos adjuntos. Ponlos en cron y envía las copias a otra máquina: una copia en el mismo disco se pierde con el disco. En <code>/data</code>, borra las antiguas.</p>
+    <p>El primer comando hace las copias y comprueba cada una. El segundo las saca del volumen, y el tercero se lleva los archivos adjuntos: mientras nadie adjunte uno, no encuentra esa carpeta, y no pasa nada. Ponlos en cron y envía las copias a otra máquina: una copia en el mismo disco se pierde con el disco. En <code>/data</code>, borra las antiguas.</p>
   </div>
 </section>
 
@@ -62,7 +62,12 @@ docker compose cp feedme:/data/files "backup-$day/"</pre>
     <pre>docker compose stop feedme
 docker compose run --rm feedme admin restore --from /data/backup-2027-01-31-1315
 docker compose start feedme</pre>
-    <p>feedme comprueba toda la copia antes de cambiar nada. Una tarjeta creada después de la copia ya no está, como debe ser. En otra máquina, primero devuelve la copia al volumen con <code>docker compose cp</code>.</p>
+    <p>feedme comprueba toda la copia antes de cambiar nada. Una tarjeta creada después de la copia ya no está, como debe ser.</p>
+    <p>En otra máquina, con los dos archivos y la copia en la carpeta, primero lleva la copia al volumen nuevo. feedme se ejecuta como el usuario 65532 y tiene que poder leerla. La última línea es para los archivos adjuntos, si la copia tiene alguno:</p>
+    <pre>day=2027-01-31-1315
+docker compose up -d
+tar --owner=65532 --group=65532 -c "backup-$day" | docker compose cp - feedme:/data/
+tar --owner=65532 --group=65532 -C "backup-$day" -c files | docker compose cp - feedme:/data/</pre>
   </div>
 </section>
 
@@ -70,7 +75,7 @@ docker compose start feedme</pre>
   <h2>Actualizaciones, y qué debes saber</h2>
   <div>
     <pre>docker compose pull &amp;&amp; docker compose up -d</pre>
-    <p>Antes, haz una copia de seguridad. Una versión nueva actualiza la base de datos al iniciarse y no tiene vuelta atrás, así que volver a la versión anterior significa restaurar la copia. La etiqueta <code>1</code> sigue todas las versiones 1.x; escribe <code>1.0.0</code> para decidir tú cuándo cambiar.</p>
+    <p>Antes, haz una copia de seguridad. Una versión nueva actualiza la base de datos al iniciarse y no tiene vuelta atrás, así que volver a la versión anterior significa restaurar la copia. La etiqueta <code>{{major}}</code> sigue todas las versiones {{major}}.x; escribe <code>{{version}}</code> para decidir tú cuándo cambiar.</p>
     <ul>
       <li><strong>Un servidor por cada base de datos.</strong> feedme no funciona en varias instancias detrás de un balanceador.</li>
       <li><strong>Sin contraseñas por correo.</strong> Quien administra el servidor las restablece con <code>feedme admin reset-password</code>.</li>

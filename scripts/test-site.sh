@@ -1,6 +1,7 @@
 #!/bin/bash
 # Tests `feedme-ctl site` on releases made here: what the deploy key can ask for, a good installation, refusals,
-# going back, and that the videos are never touched. Needs no Docker and no root.
+# going back, and that the videos are never touched. Then, that `site/build.py --check` refuses the major of another
+# release. Needs no Docker and no root.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
@@ -113,3 +114,34 @@ touch "$work/stop"
 wait "$reader"
 [ "$(sort -u "$work/seen" | grep -cvE '^home of 1\.[12]\.0$')" = 0 ] || fail "seen meanwhile: $(sort "$work/seen" | uniq -c)"
 passed "the change is atomic"
+
+# The site that is built names today's major: the commands on it are not all in the image of another one.
+copy=$work/copy
+mkdir "$copy"
+cp -r site deploy assets skills LICENSE Cargo.toml README*.md "$copy/"
+build() { python3 "$copy/site/build.py" --check; }
+at() { sed -i -E "0,/^version = .*/s//version = \"$1\"/" "$copy/Cargo.toml"; }
+now=$(sed -nE '0,/^version = "([0-9]+)\..*/s//\1/p' Cargo.toml)
+next=$((now + 1))
+succeeds "" build
+grep -q "ghcr.io/cluxnei/feedme:$now\$" "$copy/site/dist/self-host/index.html" || fail "the guide names another image"
+# One in each place, in each way to name it. Alone, so that no other one is what fails.
+while IFS='|' read -r file text; do
+    cp "$copy/$file" "$work/before"
+    printf '%s\n' "$text" >>"$copy/$file"
+    refuses "$file" build
+    cp "$work/before" "$copy/$file"
+done <<END
+site/self-host/compose.yaml|image: ghcr.io/cluxnei/feedme:$next
+site/guides/team.es.html|La etiqueta <code>$next</code>
+site/guides/team.en.html|Every $next.x release
+deploy/env.example|# ghcr.io/cluxnei/feedme:$next.0.1
+README.pt-BR.md|\`$next\` e \`latest\` avançam
+END
+# The READMEs name a major once it is released: until then, they stay on the one before.
+at "$next.0.0"
+succeeds "" build
+grep -q "ghcr.io/cluxnei/feedme:$next\$" "$copy/site/dist/self-host/index.html" || fail "the guide stayed behind"
+at "$next.0.1"
+refuses "README.md" build
+passed "nothing names another major than today's"

@@ -979,6 +979,45 @@ fn the_administration_fits_a_phone() {
     }
 }
 
+/// On a phone the tables of the administration are wider than the screen: that shows, what they are about fits beside
+/// the names of the rows, and each row keeps its line under the column that stays.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_wide_table_of_the_administration_is_read_on_a_phone() {
+    let site = Site::new();
+    let browser = Browser::signed_in(&site, "root");
+    browser.width(390);
+    let table = "document.querySelector('.usage')";
+    for path in ["/admin/usage", "/admin/overview", "/admin/database"] {
+        browser.open(&site.url(path));
+        assert!(
+            browser.holds(&format!("{table}.scrollWidth > {table}.clientWidth")),
+            "{path} has nothing to scroll: this tests nothing"
+        );
+        // The background of what scrolls is the shade, and what covers it at the end.
+        let shade = format!("getComputedStyle({table}).backgroundAttachment");
+        assert_eq!(browser.see(&shade), "local, scroll", "{path}");
+        // A line that cells share is drawn by the table, under a cell that has a background and stays.
+        let lines = format!(
+            "getComputedStyle({table}.querySelector('table')).borderCollapse === 'separate' &&
+             [...{table}.querySelectorAll('tbody th')].every((name) => getComputedStyle(name).borderBottomWidth === '1px')"
+        );
+        assert!(
+            browser.holds(&lines),
+            "{path}: a row has no line of its own"
+        );
+    }
+    // Of the files' table, still open: the whole of the first one's column, and the start of the second's.
+    let left = format!("{table}.getBoundingClientRect().left + {table}.clientWidth");
+    let files = "document.querySelectorAll('.usage')[0].querySelectorAll('thead th.number')";
+    assert!(
+        browser.holds(&format!(
+            "{files}[1].getBoundingClientRect().right <= {left}"
+        )),
+        "two files do not fit beside the names of the rows"
+    );
+}
+
 #[test]
 #[ignore = "needs ChromeDriver"]
 fn spaces_are_no_draft() {

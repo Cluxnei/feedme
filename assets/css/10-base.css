@@ -55,8 +55,8 @@ pre { text-align: left; }
 .who, .tag { unicode-bidi: isolate; }
 h1, h2, h3, blockquote, .card-title, .quote, .tree a, .crumbs a, .items a { unicode-bidi: plaintext; text-align: var(--start); }
 /* The side that lines begin on, for what may be in another direction than the page. In a text it is the text's own. */
-:root { --start: left; }
-:root[dir="rtl"] { --start: right; }
+:root { --start: left; --end: right; }
+:root[dir="rtl"] { --start: right; --end: left; }
 .markdown { --start: start; }
 
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

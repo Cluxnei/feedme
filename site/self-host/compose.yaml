@@ -1,6 +1,6 @@
 services:
   feedme:
-    image: ghcr.io/cluxnei/feedme:1
+    image: ghcr.io/cluxnei/feedme:{{major}}
     restart: unless-stopped
     environment:
       FEEDME_SECURE_COOKIES: "true"
