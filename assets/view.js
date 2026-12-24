@@ -78,7 +78,8 @@ function prepare(made) {
   stage = made.querySelector('.stage');
   image = stage.querySelector('img');
   level = made.querySelector('output');
-  const full = () => (document.fullscreenElement ? document.exitFullscreen() : made.requestFullscreen());
+  // What is in the dialog: the standard refuses a dialog itself. Escape leaves the full screen first.
+  const full = () => (document.fullscreenElement ? document.exitFullscreen() : made.firstElementChild.requestFullscreen());
   const actions = { out: () => zoom(scale / 1.25), in: () => zoom(scale * 1.25), fit: whole, actual: () => zoom(1), full };
   if (!document.fullscreenEnabled) made.querySelector('[data-do="full"]').hidden = true;
   made.addEventListener('click', ({ target }) => actions[target.closest('[data-do]')?.dataset.do]?.());

@@ -87,12 +87,12 @@ async fn mcp(w: &World, token: &str, tool: &str, arguments: Value) -> (u16, Valu
 }
 
 /// Opens a stream and reads its first keep-alive, so that it is under way.
-async fn stream(w: &World, request: axum::http::request::Builder) -> Body {
+async fn stream(w: &World, request: axum::http::request::Builder, alive: &str) -> Body {
     let response = w.send(request.body(Body::empty()).unwrap()).await;
     assert_eq!(response.status(), StatusCode::OK);
     let mut body = response.into_body();
     let first = body.frame().await.unwrap().unwrap().into_data().unwrap();
-    assert!(first.starts_with(b":"));
+    assert!(first.starts_with(alive.as_bytes()), "{first:?}");
     body
 }
 
@@ -100,14 +100,14 @@ async fn agent_stream(w: &World, workspace: &str, token: &str) -> Body {
     let request = Request::builder()
         .uri(format!("/api/v1/workspaces/{workspace}/events/stream"))
         .header(header::AUTHORIZATION, format!("Bearer {token}"));
-    stream(w, request).await
+    stream(w, request, ":").await
 }
 
 async fn person_stream(w: &World, cookie: &str) -> Body {
     let request = Request::builder()
         .uri("/w/casa/events")
         .header(header::COOKIE, cookie);
-    stream(w, request).await
+    stream(w, request, "event: ping").await
 }
 
 /// The stream is over, well before its next heartbeat, and says nothing more.

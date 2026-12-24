@@ -19,27 +19,46 @@ pub fn panel(title: &str, hint: Option<&str>, content: Html) -> Html {
     }
 }
 
+/// Why what was sent was refused, and what to do.
+#[derive(Clone, Copy)]
+pub struct Refused<'a> {
+    pub message: &'a str,
+    /// The name of the field that it is about, if it is about one. The controls below that are handed the refusal
+    /// know themselves in it, so that whoever is on the field hears what is wrong with it.
+    pub field: Option<&'a str>,
+}
+
+const REFUSAL: &str = "refusal";
+
+impl Refused<'_> {
+    /// For `aria-describedby`: the id of the refusal, if it is about the field `name`. That field is `aria-invalid` too.
+    pub fn about(refused: Option<Self>, name: &str) -> Option<&'static str> {
+        let field = refused.and_then(|refused| refused.field);
+        (field == Some(name)).then_some(REFUSAL)
+    }
+}
+
 pub struct Form<'a> {
     /// Where it posts to. The page there also answers a GET, for who reloads after a refusal.
     pub to: &'a str,
     pub csrf: &'a str,
-    /// Why what was sent was refused, and what to do. The page opens on it.
-    pub error: Option<&'a str>,
+    /// The page opens on it. The control that it is about has to be handed it too.
+    pub error: Option<Refused<'a>>,
 }
 
 pub fn form(form: &Form, content: Html) -> Html {
     html! {
         form.form method="post" action=(form.to) {
             (csrf_field(form.csrf))
-            @if let Some(message) = form.error { (refusal(message)) }
+            @if let Some(refused) = form.error { (refusal(refused.message)) }
             (content)
         }
     }
 }
 
-/// Takes the focus, so that it is read out, and in sight however long the page is.
+/// Takes the focus, so that it is read out, and in sight however long the page is. One for a page.
 pub fn refusal(message: &str) -> Html {
-    html! { p.error role="alert" tabindex="-1" autofocus { (message) } }
+    html! { p.error #(REFUSAL) role="alert" tabindex="-1" autofocus { (message) } }
 }
 
 /// Says what was just done, or what is about to be, where the person was: it takes the focus, so it is read
@@ -60,22 +79,37 @@ pub fn field(label: &str, hint: Option<&str>, control: Html) -> Html {
 }
 
 /// A line for a name. `label` says it when there is no `field` around it.
-pub fn name_input(label: Option<&str>, value: &str, max: usize) -> Html {
-    name_input_with(label, value, max, false)
+pub fn name_input(label: Option<&str>, value: &str, max: usize, refused: Option<Refused>) -> Html {
+    name_input_with(label, value, max, refused, false)
 }
 
 /// `name_input`, which takes the focus when the name in it was just saved: that says so, and keeps the place.
-pub fn name_input_with(label: Option<&str>, value: &str, max: usize, focus: bool) -> Html {
+pub fn name_input_with(
+    label: Option<&str>,
+    value: &str,
+    max: usize,
+    refused: Option<Refused>,
+    focus: bool,
+) -> Html {
+    let wrong = Refused::about(refused, "name");
     html! {
         input name="name" value=(value) required maxlength=(max) autocomplete="off" aria-label=[label]
-            autofocus[focus];
+            aria-invalid=[wrong.map(|_| "true")] aria-describedby=[wrong] autofocus[focus];
     }
 }
 
 /// A line of text that is not a name.
-pub fn text_input(name: &str, value: &str, max: usize, required: bool) -> Html {
+pub fn text_input(
+    name: &str,
+    value: &str,
+    max: usize,
+    required: bool,
+    refused: Option<Refused>,
+) -> Html {
+    let wrong = Refused::about(refused, name);
     html! {
-        input name=(name) value=(value) required[required] maxlength=(max) autocomplete="off";
+        input name=(name) value=(value) required[required] maxlength=(max) autocomplete="off"
+            aria-invalid=[wrong.map(|_| "true")] aria-describedby=[wrong];
     }
 }
 
@@ -115,11 +149,11 @@ pub fn move_button(button: &Move) -> Html {
 }
 
 pub fn samples(lang: Language) -> Vec<Sample> {
-    let sample = |error: Option<&str>, content: Html| {
+    let sample = |content: Html| {
         let to = Form {
             to: "#",
             csrf: "",
-            error,
+            error: None,
         };
         // Without the focus that a refusal takes on a real page.
         html! { fieldset.bare disabled { (form(&to, content)) } }
@@ -141,8 +175,8 @@ pub fn samples(lang: Language) -> Vec<Sample> {
             (panel(
                 say!(lang, design::new_column),
                 Some(say!(lang, design::can_moved_later)),
-                sample(None, html! {
-                    (field(name, None, name_input(None, review, 60)))
+                sample(html! {
+                    (field(name, None, name_input(None, review, 60, None)))
                     (field(
                         say!(lang, design::kind),
                         Some(say!(lang, design::never_changes)),
@@ -157,9 +191,9 @@ pub fn samples(lang: Language) -> Vec<Sample> {
             (panel(say!(lang, design::list_with_actions), None, html! {
                 ul.items {
                     li {
-                        (sample(None, html! {
+                        (sample(html! {
                             div.row {
-                                (name_input(Some(name), review, 60))
+                                (name_input(Some(name), review, 60, None))
                                 (submit("", say!(lang, design::rename), false))
                                 div.row.end {
                                     (tag(say!(lang, design::in_progress_3)))

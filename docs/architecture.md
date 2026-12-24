@@ -60,12 +60,20 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
 - **The UI is server-rendered** with Maud and its own CSS. `assets/live.js` listens to the workspace's
   events and has the parts of the page that they concern fetch their HTML again. A heartbeat is not an event,
   so what shows a working agent is also fetched every half a minute. No framework, no Node.
+- **A page knows when its connection died**, even if nobody closed it: a firewall forgot it, or the network changed. The
+  pages' stream says `ping` every 15 seconds, as an event, since a browser tells a page nothing of a comment. After 40 to 50
+  seconds in which it was listening and heard nothing, the page says that it is reconnecting, connects again and fetches its
+  regions. The API's stream has a comment instead, as always: its clients may take every event for one of the workspace.
+- **One element of a page is announced to screen readers**, `#said`: it is there from the start, and only its words
+  change. In a region that an update makes again, an announced element would be read out again.
 - **A comment being written is never lost.** One that is posted after the session ended goes through the login
   page, inside its form, and comes back in its box, with no script needed (`src/web/comments.rs`). Its images do
   not: they are held only with a session and its token, and the box says to choose them again. For what was
   not posted yet, `live.js` keeps a draft in the browser's `localStorage`, by person and address. The answer to
   one that was posted names it in a cookie of a few minutes, and only that clears it, unless more was written
-  since; cancelling does too, so does a newer version of the comment it corrects, and logging out clears all of them. The text of
+  since; cancelling does too, and so does a newer version of the comment it corrects. Logging out clears all of them, on
+  purpose: the next person at a shared computer finds nothing. What another tab has in its box stays there, on the screen,
+  and posting it asks to log in and takes it along. The text of
   neither is ever in a URL, a cookie or a log. Over plain HTTP
   browsers do not say which site a form is from, so there only the draft brings the text back.
 - **Live updates do not get in the way of who reads or writes.** A region with a selection, a field in use or an open

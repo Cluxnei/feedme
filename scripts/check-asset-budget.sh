@@ -18,6 +18,8 @@ check css 10240 assets/css/*.css
 check rich.css 2048 assets/rich.css
 # Only once somebody opens an image or a diagram.
 check view.js 3072 assets/view.js
+# Only on a page where one can comment.
+check images.js 1024 assets/images.js
 # Only on a page with a diagram, and mermaid itself in a frame.
 check diagram 5120 assets/diagram/*.js
 check view.css 1024 assets/view.css

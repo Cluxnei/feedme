@@ -356,7 +356,6 @@ fn render(
         .add_tag_attributes("input", ["checked", "disabled"])
         .add_tag_attribute_values("input", "type", ["checkbox"])
         .add_tag_attribute_values("button", "type", ["button"])
-        .add_tag_attribute_values("button", "aria-live", ["polite"])
         .add_tag_attributes("button", ["data-done"])
         .add_tag_attribute_values("pre", "tabindex", ["0"])
         .add_tag_attribute_values("span", "tabindex", ["0"])

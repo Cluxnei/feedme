@@ -597,6 +597,21 @@ def other_majors():
     return found
 
 
+def boards_in_english():
+    """Where a text in another language has people make a workspace without `--language`, which gives its board's columns
+    English names. Each language's commands are copied from the English ones, and look right without it."""
+    found = []
+    for lang, words in LANGUAGES.items():
+        if lang == "en":
+            continue
+        texts = [HERE / f"{lang}.html", *HERE.glob(f"guides/*.{lang}.html"), HERE.parent / f"README.{words['code']}.md"]
+        for path in texts:
+            commands = re.findall(r"admin init\b.*", path.read_text(encoding="utf-8").replace("\\\n", ""))
+            if any(not re.search(rf"--language {words['code']}(?![\w-])", command) for command in commands):
+                found.append(f"{path.relative_to(HERE.parent)}: `admin init` without `--language {words['code']}`")
+    return found
+
+
 def alternates(name):
     page = PAGES[name]
     found = [(words["code"], BASE_URL + page[lang]["path"]) for lang, words in LANGUAGES.items()]
@@ -1018,6 +1033,8 @@ def main():
         sys.exit("every page is in every language, and these are missing:\n  " + "\n  ".join(lacks))
     if "--check" in sys.argv and (others := other_majors()):
         sys.exit(f"feedme is at {major()}, and not everywhere:\n  " + "\n  ".join(others))
+    if "--check" in sys.argv and (english := boards_in_english()):
+        sys.exit("a board with columns in English, for who reads another language:\n  " + "\n  ".join(english))
     script = (HERE / "replay.js").read_bytes()
     font = (HERE / "fonts/heading.woff2").read_bytes()
     (DIST / "replay.js").write_bytes(script)

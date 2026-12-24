@@ -9,10 +9,12 @@
 
 mod common;
 
-use std::io::{BufRead, BufReader};
-use std::net::SocketAddr;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use common::{PASSWORD, World};
@@ -199,8 +201,13 @@ impl Browser {
     }
 
     fn signed_in(site: &Site, username: &str) -> Self {
+        Self::signed_in_at(site, username, &site.url("/healthz"))
+    }
+
+    /// At an address that may have another name for the same server.
+    fn signed_in_at(site: &Site, username: &str, healthz: &str) -> Self {
         let browser = Self::new();
-        browser.open(&site.url("/healthz"));
+        browser.open(healthz);
         let session = auth::log_in(&site.w.app, username, PASSWORD, "test").unwrap();
         let cookie =
             json!({"name": "feedme_session", "value": session, "path": "/", "httpOnly": true});
@@ -266,9 +273,14 @@ impl Browser {
 
     #[track_caller]
     fn wait(&self, what: &str, expression: &str) {
+        self.wait_for(PATIENCE, what, expression);
+    }
+
+    #[track_caller]
+    fn wait_for(&self, patience: Duration, what: &str, expression: &str) {
         let start = Instant::now();
         while !self.holds(expression) {
-            if start.elapsed() > PATIENCE {
+            if start.elapsed() > patience {
                 let page = self.see("document.body.innerText");
                 panic!(
                     "{what} never came: {expression}\n{}",
@@ -676,6 +688,261 @@ fn a_page_whose_session_ended_says_so() {
     browser.wait("the login page", "location.pathname === '/login'");
 }
 
+/// What stands between a browser and feedme, and can go silent: connections that are open then stay open, and
+/// nothing comes through them any more. New ones work. So do a firewall that forgets, and a network that was changed.
+struct Between {
+    address: SocketAddr,
+    /// How often it went silent. A connection from before the last time is dead.
+    silences: Arc<AtomicUsize>,
+}
+
+impl Between {
+    fn new(site: &Site) -> Self {
+        let (listener, to) = (TcpListener::bind("127.0.0.1:0").unwrap(), site.address);
+        let address = listener.local_addr().unwrap();
+        let silences = Arc::new(AtomicUsize::new(0));
+        let now = Arc::clone(&silences);
+        std::thread::spawn(move || {
+            for browser in listener.incoming() {
+                let (browser, server) = (browser.unwrap(), TcpStream::connect(to).unwrap());
+                let born = now.load(Ordering::SeqCst);
+                for (mut from, mut to) in [
+                    (browser.try_clone().unwrap(), server.try_clone().unwrap()),
+                    (server, browser),
+                ] {
+                    let now = Arc::clone(&now);
+                    std::thread::spawn(move || {
+                        let mut bytes = [0; 8192];
+                        while let Ok(count @ 1..) = from.read(&mut bytes) {
+                            let dead = now.load(Ordering::SeqCst) != born;
+                            if !dead && to.write_all(&bytes[..count]).is_err() {
+                                break;
+                            }
+                        }
+                        // Of a dead one, nobody hears that it ended either.
+                        if now.load(Ordering::SeqCst) == born {
+                            let _ = to.shutdown(Shutdown::Write);
+                        } else {
+                            std::mem::forget(to);
+                        }
+                    });
+                }
+            }
+        });
+        Self { address, silences }
+    }
+
+    fn go_silent(&self) {
+        self.silences.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// The stream's connection dies without a word. The page notices, says so, and shows what it missed.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_page_notices_that_its_connection_went_silent() {
+    let site = Site::new();
+    let (key, _) = site.card("The old title");
+    let between = Between::new(&site);
+    let browser = Browser::of(&site);
+    // The page's own steps of 10 s are taken by hand, and what it hears is counted.
+    let source = "const every = window.setInterval;
+        window.setInterval = (what, time, ...more) => {
+            if (time === 10000) window.step = what;
+            else return every(what, time, ...more);
+        };
+        window.heard = 0;
+        const listen = EventSource.prototype.addEventListener;
+        EventSource.prototype.addEventListener = function (type, what) {
+            listen.call(this, type, (event) => { if (type === 'ping') window.heard += 1; what(event); });
+        };";
+    browser.chrome(
+        "Page.addScriptToEvaluateOnNewDocument",
+        json!({ "source": source }),
+    );
+    browser.follow(&format!("http://{}/w/casa/cards/{key}", between.address));
+    browser.mark();
+    browser.run(
+        "window.said = document.getElementById('said');
+        window.states = [];
+        new MutationObserver(() => states.push(document.documentElement.dataset.stream))
+            .observe(document.documentElement, { attributeFilter: ['data-stream'] });",
+    );
+    // Quiet is not silent, for as long as the server says that it is there: it does so every 15 s.
+    for _ in 0..2 {
+        browser.run("window.before = heard; for (let n = 0; n < 4; n += 1) step()");
+        browser.wait_for(Duration::from_secs(40), "a ping", "heard > before");
+    }
+    assert_eq!(browser.see("states"), json!([]));
+    assert_eq!(browser.see("said.textContent"), "");
+
+    between.go_silent();
+    let path = format!("/cards/{key}");
+    site.agent("PATCH", &path, json!({ "title": "The new title" }));
+    assert!(browser.holds("document.querySelector('main').innerText.includes('The old title')"));
+    browser.run("for (let n = 0; n < 5; n += 1) step(); window.first = said.textContent");
+    assert_eq!(browser.see("states[0]"), "off");
+    assert!(browser.holds("first && first === document.querySelector('.live .off').textContent"));
+    // What the browser kept open for its next requests died as well, and each of them is given up in its turn.
+    let start = Instant::now();
+    while !browser.holds(
+        "document.documentElement.dataset.stream === 'on'
+            && document.querySelector('main').innerText.includes('The new title')",
+    ) {
+        assert!(start.elapsed() < Duration::from_secs(90), "no way back");
+        browser.run("step()");
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    assert!(browser.holds(
+        "said.isConnected && said.textContent === document.querySelector('.live .on').textContent"
+    ));
+    assert!(browser.is_marked(), "the page was loaded again");
+}
+
+/// What a screen reader announces is one element, there from the start, which no update makes again.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn an_update_announces_nothing_again() {
+    let site = Site::new();
+    let (key, _) = site.card("Code");
+    site.comment(&key, "```sh\nls\n```");
+    let browser = Browser::of(&site);
+    browser.follow(&site.url(&format!("/w/casa/cards/{key}")));
+    browser.run(
+        "window.said = document.querySelector('#said[role=status]');
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } });",
+    );
+    browser.click(".markdown .copy button");
+    browser.wait(
+        "the word",
+        "said.textContent && said.textContent === document.querySelector('.markdown .copy button').dataset.done",
+    );
+    browser.wait("the end of it", "!said.textContent");
+    site.comment(&key, "```sh\npwd\n```");
+    browser.wait(
+        "the update",
+        "document.querySelectorAll('.markdown .copy button').length === 2",
+    );
+    assert!(browser.holds("said.isConnected && !said.textContent"));
+    assert_eq!(
+        browser.see("document.querySelectorAll('[data-live] :is([role=status], [role=alert], [aria-live])').length"),
+        0
+    );
+}
+
+/// Drafts go away on logging out, for who comes to the computer next. What is on the screen of another tab stays.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn logging_out_in_another_tab_leaves_what_is_being_written() {
+    let site = Site::new();
+    let (key, _) = site.card("Discuss");
+    let browser = Browser::of(&site);
+    browser.follow(&site.url(&format!("/w/casa/cards/{key}")));
+    browser.type_in(".comment-form textarea", "Half a thought");
+    browser.mark();
+    // Told apart from the page that would be loaded instead.
+    browser.run(
+        "const ask = window.fetch;
+        window.fetch = async (...what) => {
+            const answer = await ask(...what);
+            if (answer.redirected) window.refused = true;
+            return answer;
+        };",
+    );
+    let writing = browser.request("GET", format!("{}/window", browser.session), &json!({}));
+    let other = browser.post("window/new", &json!({ "type": "tab" }));
+    browser.post("window", &json!({ "handle": other["handle"] }));
+    browser.open(&site.url("/w/casa/board"));
+    browser.run("document.querySelector('form[action=\"/logout\"]').requestSubmit()");
+    browser.wait("the login page", "location.pathname === '/login'");
+    assert_eq!(
+        browser.see("Object.keys(localStorage).filter((key) => key.startsWith('draft:')).length"),
+        0
+    );
+
+    browser.post("window", &json!({ "handle": writing }));
+    site.comment(&key, "Not for who is logged out");
+    browser.wait("the refusal", "window.refused");
+    // Loading the page again would have begun by now.
+    browser.run("setTimeout(() => { window.later = true; }, 500)");
+    browser.wait("a moment", "window.later");
+    assert!(browser.is_marked());
+    let value = "document.querySelector('.comment-form textarea').value";
+    assert_eq!(browser.see(value), "Half a thought");
+    // Posting it asks who it is from, and takes the text along.
+    browser.click(".comment-form button.primary");
+    browser.wait(
+        "the login page",
+        "document.querySelector('input[type=password]')",
+    );
+    assert!(browser.holds("[...document.querySelectorAll('form input, form textarea')].some((one) => one.value === 'Half a thought')"));
+}
+
+/// Of an image and of a diagram. Leaving it is not leaving the viewer, and leaving that is to be where one was.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_viewer_fills_the_screen_and_comes_back() {
+    let site = Site::new();
+    let (key, _) = site.card("Larger");
+    site.comment(&key, "```mermaid\nflowchart LR\n  A --> B\n```");
+    let browser = Browser::of(&site);
+    browser.follow(&site.url(&format!("/w/casa/cards/{key}")));
+    browser.run(
+        "const link = document.createElement('a');
+        Object.assign(link, { href: '/assets/favicon.svg', textContent: 'an image', id: 'image' });
+        link.dataset.image = 'made.png';
+        document.querySelector('main').prepend(link);",
+    );
+    browser.wait(
+        "the drawing",
+        "document.querySelector('.drawing iframe')?.offsetHeight > 20",
+    );
+    for (opener, shown) in [("#image", "img"), (".diagram .larger", "iframe")] {
+        browser.click(opener);
+        browser.wait(
+            "the viewer",
+            &format!("document.querySelector('.viewer[open] .stage {shown}')?.offsetWidth"),
+        );
+        let full = ".viewer[open] [data-do=full]";
+        browser.click(full);
+        browser.wait(
+            "the full screen",
+            "document.fullscreenElement?.closest('.viewer')",
+        );
+        assert!(browser.holds(&format!(
+            "document.fullscreenElement.contains(document.querySelector('.viewer .stage {shown}'))
+                && document.fullscreenElement.contains(document.activeElement)
+                && document.querySelector('.viewer .stage').clientHeight > innerHeight / 2"
+        )));
+        browser.click(full);
+        browser.wait("the way back", "!document.fullscreenElement");
+        assert!(
+            browser
+                .holds("document.querySelector('.viewer[open]').contains(document.activeElement)")
+        );
+        browser.press(ESCAPE);
+        browser.wait("the end", "!document.querySelector('.viewer[open]')");
+        browser.wait(
+            "the focus",
+            &format!("document.activeElement.matches('{opener}')"),
+        );
+    }
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_server_may_have_live_in_its_name() {
+    let site = Site::new();
+    let (key, _) = site.card("Pictures");
+    let at = format!("http://live.localhost:{}", site.address.port());
+    let browser = Browser::signed_in_at(&site, "ana", &format!("{at}/healthz"));
+    browser.follow(&format!("{at}/w/casa/cards/{key}"));
+    browser.wait(
+        "what takes images",
+        "performance.getEntriesByType('resource').some(({ name }) => name.includes('/assets/images.js'))",
+    );
+}
+
 // ---- Writing ----
 
 #[test]
@@ -1044,6 +1311,10 @@ fn images_are_pasted_dropped_and_looked_at() {
     let (key, _) = site.card("Pictures");
     let browser = Browser::of(&site);
     browser.follow(&site.url(&format!("/w/casa/cards/{key}")));
+    browser.wait(
+        "what takes images",
+        "performance.getEntriesByType('resource').some(({ name }) => name.includes('/assets/images.js'))",
+    );
     browser.run(&format!(
         "window.png = (name, more = 0) => new File([Uint8Array.from(atob('{PNG}'), (c) => c.charCodeAt()),
             new Uint8Array(more)], name, {{ type: 'image/png' }});

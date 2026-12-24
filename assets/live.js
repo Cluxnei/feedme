@@ -1,7 +1,10 @@
 // Keeps pages current: at an event over SSE, the live regions it concerns fetch their HTML again (ui::live_region).
 (() => {
   const { body, documentElement: root } = document;
-  let source, retry, last;
+  let source, retry, last, silent;
+
+  // The one element of the page that is announced: there from the start, only its text changes.
+  const tell = (text = '') => { document.getElementById('said').textContent = text; };
 
   // ---- Swapping ----
 
@@ -27,10 +30,14 @@
     state.loading = true;
     state.stale = false;
     try {
-      const response = await fetch(region.dataset.live, { headers: { 'X-Page-Language': root.lang } });
-      // Signed out, or gone: a full load says so.
+      // Given up after a while: its connection may have died without a word.
+      const response = await fetch(region.dataset.live, { headers: { 'X-Page-Language': root.lang }, signal: AbortSignal.timeout(20000) });
+      // Signed out, or gone: a full load says so. Not over a comment being written: posting it asks to log in.
       const gone = response.status >= 400 && response.status < 500 && response.status !== 429;
-      if (response.redirected || gone) return location.reload();
+      if (response.redirected || gone) {
+        const text = document.querySelector('.comment-form textarea');
+        return text && text.value !== text.defaultValue || location.reload();
+      }
       if (!response.ok) throw new Error(response.status);
       const html = await response.text();
       if (inUse(region)) state.stale = true;
@@ -91,11 +98,12 @@
     if (line) (region.querySelector(line) ?? region.querySelector(link))?.focus({ preventScroll: true });
   }
 
-  // Only for a page with a diagram.
+  // What few pages need. With the slash, as the server's own name may have "live" in it.
   const { src } = document.currentScript;
+  const bring = (name) => import(src.replace('s/live', `s/${name}`));
   let drawing;
   const draw = async () => {
-    if (!drawing && document.querySelector('.diagram')) (drawing = await import(src.replace('live', 'draw'))).default();
+    if (!drawing && document.querySelector('.diagram')) (drawing = await bring('draw')).default();
   };
   draw();
 
@@ -109,14 +117,22 @@
 
   // ---- Listening ----
 
+  function status(now) {
+    const { stream } = root.dataset;
+    root.dataset.stream = now;
+    if (stream && stream !== now) tell(document.querySelector(`.live .${now}`)?.textContent);
+  }
+
   function connect() {
     clearTimeout(retry);
+    silent = 0;
     const url = new URL(body.dataset.events, location);
     if (last) url.searchParams.set('since', last);
     source = new EventSource(url);
-    source.onopen = () => { root.dataset.stream = 'on'; retry = 0; };
+    source.onopen = () => { status('on'); retry = 0; };
+    source.addEventListener('ping', () => { silent = 0; });
     source.onerror = () => {
-      root.dataset.stream = 'off';
+      status('off');
       // The browser reconnects by itself unless it was refused.
       if (source.readyState !== EventSource.CLOSED) return;
       // Asking once says why, if the session ended.
@@ -124,6 +140,7 @@
       retry = setTimeout(connect, 5000);
     };
     source.onmessage = ({ data, lastEventId }) => {
+      silent = 0;
       last = lastEventId;
       const { type } = JSON.parse(data).subject;
       for (const region of regions()) {
@@ -146,6 +163,15 @@
     addEventListener('pageshow', (event) => { if (event.persisted) { disconnect(); follow(); } });
     addEventListener('pagehide', disconnect);
     follow();
+    // The server says something every 15 s (http.rs). A connection may die without a word: this long without one, make another.
+    // Counted in steps, and not by the clock, as a computer that slept has not been listening.
+    setInterval(() => {
+      if (document.hidden || ++silent < (root.dataset.stream === 'on' ? 5 : 3)) return;
+      status('off');
+      disconnect();
+      connect();
+      regions().forEach(refresh);
+    }, 10000);
   }
 
   // ---- Images ----
@@ -156,48 +182,14 @@
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
     try {
-      await (await import(src.replace('live', 'view'))).default(link);
+      await (await bring('view')).default(link);
     } catch {
       location = link.href;
     }
   });
 
-  // Images pasted or dropped on the comment form join the ones chosen in its field.
-  const field = document.querySelector('.comment-form [type="file"]');
-  if (field) {
-    const { form } = field;
-    const check = () => {
-      const sizes = [...field.files].map((file) => file.size);
-      const max = Number(field.dataset.max);
-      const fits = sizes.every((size) => size <= max) && sizes.reduce((a, b) => a + b, 0) <= 4 * max;
-      field.setCustomValidity(fits ? '' : field.dataset.tooLarge);
-      form.elements.body.required = !sizes.length;
-    };
-    const take = (event, data) => {
-      const images = [...data.files].filter((file) => file.type && field.accept.includes(file.type));
-      if (!images.length) return;
-      event.preventDefault();
-      const all = new DataTransfer();
-      for (const file of [...field.files, ...images]) all.items.add(file);
-      field.files = all.files;
-      check();
-    };
-    // Text from an office program brings a picture of itself.
-    form.addEventListener('paste', (event) => {
-      if (!event.clipboardData.types.includes('text/plain')) take(event, event.clipboardData);
-    });
-    // Beside the form, the browser would open the file.
-    document.addEventListener('dragover', (event) => {
-      if (event.dataTransfer.types.includes('Files')) event.preventDefault();
-    });
-    document.addEventListener('drop', (event) => {
-      if (!event.dataTransfer.files.length) return;
-      event.preventDefault();
-      if (form.contains(event.target)) take(event, event.dataTransfer);
-    });
-    field.addEventListener('change', check);
-    check(); // The browser may have kept the files of a page that was left and come back to.
-  }
+  // Those pasted or dropped on a comment.
+  if (document.querySelector('.comment-form [type="file"]')) bring('images');
 
   // ---- Forms ----
 
@@ -234,8 +226,8 @@
       if (!document.execCommand('copy')) return;
     }
     const words = button.dataset.words ??= button.textContent;
-    button.textContent = button.dataset.done;
-    setTimeout(() => { button.textContent = words; }, 2000);
+    tell(button.textContent = button.dataset.done);
+    setTimeout(() => { button.textContent = words; tell(); }, 2000);
   });
 
   for (const input of document.querySelectorAll('.choice input')) {

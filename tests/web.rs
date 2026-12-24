@@ -258,6 +258,7 @@ async fn design_and_assets_need_no_login() {
         "/design?theme=dark",
         "/assets/app.css",
         "/assets/live.js",
+        "/assets/images.js",
         "/assets/rich.css",
         "/assets/view.css",
         "/assets/view.js",
