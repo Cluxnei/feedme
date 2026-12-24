@@ -353,6 +353,9 @@ struct Plain {
     shown: String,
     /// Where code and formulas are in it, in order: what is typed is read from left to right in every language.
     typed: Vec<Range<usize>>,
+    /// Which of its line ends are inside of a paragraph, in order: its author wrapped the text there, and it is shown
+    /// as a space.
+    wrapped: Vec<usize>,
     /// Where links lead, their titles, and the languages of code. An id is no word: it would match by accident.
     unseen: String,
 }
@@ -388,9 +391,10 @@ impl Plain {
                     plain.shown += &text;
                 }
                 // As it was written.
-                Event::InlineMath(latex) => plain.type_in(&format!("${latex}$")),
-                Event::DisplayMath(latex) => plain.type_in(&format!("$${latex}$$")),
-                Event::SoftBreak | Event::HardBreak | Event::Rule => plain.line(),
+                Event::InlineMath(latex) => plain.within(|p| p.type_in(&format!("${latex}$"))),
+                Event::DisplayMath(latex) => plain.within(|p| p.type_in(&format!("$${latex}$$"))),
+                Event::SoftBreak => plain.within(Self::line),
+                Event::HardBreak | Event::Rule => plain.line(),
                 Event::Start(tag) => {
                     in_code = matches!(tag, Tag::CodeBlock(_));
                     plain.start(&tag);
@@ -417,6 +421,14 @@ impl Plain {
         let start = self.shown.len();
         self.shown += text;
         self.typed.push(start..self.shown.len());
+    }
+
+    /// Writes what ends no paragraph, whatever lines it has.
+    fn within(&mut self, write: impl FnOnce(&mut Self)) {
+        let start = self.shown.len();
+        write(self);
+        let lines = self.shown[start..].match_indices('\n');
+        self.wrapped.extend(lines.map(|(at, _)| start + at));
     }
 
     fn start(&mut self, tag: &Tag) {
@@ -471,7 +483,9 @@ impl Plain {
     /// Of the paragraph around a place, or else of the first after it that has one. Code decides nothing, as in the
     /// text itself.
     fn direction_at(&self, at: usize) -> Option<Direction> {
-        let start = self.shown[..at].rfind('\n').map_or(0, |line| line + 1);
+        let mut ends = self.shown[..at].rmatch_indices('\n');
+        let end = ends.find(|(line, _)| self.wrapped.binary_search(line).is_err());
+        let start = end.map_or(0, |(line, _)| line + 1);
         let mut typed = self.typed.iter().skip_while(|code| code.end <= start);
         let mut code = typed.next();
         for (place, c) in self.shown[start..].char_indices() {
@@ -1216,5 +1230,11 @@ mod tests {
         assert_eq!(of("feedme هدف", "feedme"), left);
         assert_eq!(of("```\nrun\n```\n\nهدف", "run"), right);
         assert_eq!(of("`run` 12", "run"), None);
+        // A line that its author wrapped goes on in the same paragraph, and one that was broken off does not.
+        let words = "word ".repeat(40);
+        assert_eq!(of(&format!("{arabic}\n{words}goal"), "goal"), right);
+        assert_eq!(of(&format!("{arabic}\\\n{words}goal"), "goal"), left);
+        assert_eq!(of(&format!("- {arabic}\n- {words}goal"), "goal"), left);
+        assert_eq!(of(&format!("{arabic} $$a\nb$$ {words}goal"), "goal"), right);
     }
 }
