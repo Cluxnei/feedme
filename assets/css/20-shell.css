@@ -70,7 +70,8 @@
 .shell nav svg, .find svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 /* The field of the bar does it, where there is room for it. */
 .shell nav a.finds:not([aria-current]) { display: none; }
-.find { position: relative; flex: 0 9 300px; min-width: 120px; }
+/* It gives way before the name of the workspace does. */
+.find { position: relative; flex: 0 9999 300px; min-width: 120px; }
 .find svg { position: absolute; inset-block-start: 10px; inset-inline-start: 11px; color: #675c51; }
 .shell .find input { height: 36px; padding-inline: 34px 10px; border-color: transparent; background: var(--cream); color: var(--on-brand); }
 .find input::placeholder { color: #675c51; }

@@ -126,7 +126,7 @@
 .admin h1 { margin-inline-end: auto; overflow-wrap: anywhere; }
 .admin .items p, .panel > p, .panel > .row strong { overflow-wrap: anywhere; }
 /* All of them in sight on a phone, the open one too. */
-.admin .tabs { flex-wrap: wrap; }
+:is(.admin, .analytics) .tabs { flex-wrap: wrap; }
 /* Wider than the rest of its page, and scrolls by itself on a narrow screen. */
 .usage {
   overflow-x: auto;
@@ -250,6 +250,7 @@
 /* Who did what in a workspace: web/analytics.rs */
 .analytics .usage th:first-child { min-width: 124px; }
 .analytics .usage th .row { align-items: center; }
+.analytics .usage td { vertical-align: middle; }
 .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: var(--gap-m) var(--gap-l); margin: 0; }
 .totals dt { color: var(--muted); font-size: var(--small); }
 .totals dd { margin: 0; font-size: var(--title); font-weight: 600; }

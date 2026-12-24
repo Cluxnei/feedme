@@ -363,7 +363,7 @@ async fn the_page_has_its_periods_and_orders_in_its_address() {
     let (status, empty) = get("/w/casa/analytics").await;
     assert_eq!(status, StatusCode::OK);
     assert!(empty.contains("Nothing in this period") && !empty.contains("<figure"));
-    assert!(empty.contains("<a href=\"/w/casa/analytics\" aria-current=\"page\">"));
+    assert!(empty.contains(" href=\"/w/casa/analytics\" aria-current=\"page\">"));
 
     let bot = w.agent("casa", "bot", Role::Member);
     add(&w, &bot.actor, "a");
