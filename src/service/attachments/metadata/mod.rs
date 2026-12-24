@@ -5,10 +5,57 @@
 //! Each function walks its format's blocks, keeps those it knows to be needed and drops the rest,
 //! along with whatever follows the image: phones put second photos and videos there. None if the
 //! blocks do not hold together, which is then not an image to feedme.
+//!
+//! HEIC, AVIF and TIFF say where their parts are by the place in the file. There what goes is overwritten, and
+//! nothing moves (`boxes`, `tiff`, `ranges`).
+
+mod boxes;
+mod ranges;
+mod tiff;
 
 use image::ImageFormat;
 
-pub fn strip(format: ImageFormat, bytes: &[u8]) -> Option<Vec<u8>> {
+/// What happens to the metadata of the images that `kinds` knows, each of which has its line here: a test looks.
+/// docs/api.md says the same.
+pub const IMAGES: [(&str, Metadata); 13] = [
+    ("image/png", Metadata::Removed),
+    ("image/jpeg", Metadata::Removed),
+    ("image/webp", Metadata::Removed),
+    ("image/gif", Metadata::Removed),
+    ("image/heic", Metadata::Removed),
+    ("image/avif", Metadata::Removed),
+    ("image/tiff", Metadata::Removed),
+    // Text, which comes back byte for byte.
+    ("image/svg+xml", Metadata::Kept),
+    ("image/vnd.microsoft.icon", Metadata::Kept),
+    ("image/bmp", Metadata::Kept),
+    ("image/vnd.adobe.photoshop", Metadata::Kept),
+    ("image/jxl", Metadata::Kept),
+    ("image/jp2", Metadata::Kept),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Metadata {
+    Removed,
+    Kept,
+}
+
+/// Whether `clean` is for this type of file. The images that are shown go through `strip`.
+pub fn is_cleaned(kind: &str) -> bool {
+    matches!(kind, "image/heic" | "image/avif" | "image/tiff")
+}
+
+/// A file of one of these types without its metadata, or none if that cannot be done without a doubt about the
+/// image.
+pub fn clean(kind: &str, bytes: &[u8]) -> Option<Vec<u8>> {
+    match kind {
+        "image/heic" | "image/avif" => boxes::clean(bytes),
+        "image/tiff" => tiff::clean(bytes),
+        _ => None,
+    }
+}
+
+pub(super) fn strip(format: ImageFormat, bytes: &[u8]) -> Option<Vec<u8>> {
     match format {
         ImageFormat::Jpeg => jpeg(bytes),
         ImageFormat::Png => png(bytes),

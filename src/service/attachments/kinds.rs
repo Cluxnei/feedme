@@ -6,11 +6,11 @@ use serde::de::IgnoredAny;
 
 use super::archives::{self, HEAD, Look, Stop};
 use super::rules::{self, Concern, Finding};
-use super::{compound, pdf};
+use super::{compound, metadata, pdf};
 
 /// The version of what is looked for. One more, and the files that are here are looked at again, little by
 /// little (`checking`).
-pub const VERSION: i64 = 2;
+pub const VERSION: i64 = 3;
 
 pub const TEXT: &str = "text/plain";
 pub const UNKNOWN: &str = "application/octet-stream";
@@ -300,7 +300,8 @@ pub(super) fn recognise(head: &[u8], tail: &[u8]) -> Option<(&'static str, Optio
             b"heic" | b"heix" | b"hevc" | b"heim" | b"heis" | b"mif1" | b"msf1" => "image/heic",
             b"M4A " | b"M4B " | b"F4A " => "audio/mp4",
             b"qt  " => "video/quicktime",
-            _ => "video/mp4",
+            // Newer ones than those say which older ones they can be read as.
+            _ => still_image(head).unwrap_or("video/mp4"),
         });
     }
     if at(0, b"RIFF") {
@@ -365,6 +366,29 @@ pub(super) fn recognise(head: &[u8], tail: &[u8]) -> Option<(&'static str, Optio
         return plain("audio/mpeg");
     }
     None
+}
+
+/// The type of an image whose first brand is none of the known ones, by the others that it lists.
+fn still_image(head: &[u8]) -> Option<&'static str> {
+    let size = u32::from_be_bytes(head.get(..4)?.try_into().ok()?) as usize;
+    let (brands, _) = head.get(16..size.min(head.len()))?.as_chunks::<4>();
+    let has = |brand: &[u8; 4]| brands.contains(brand);
+    if has(b"avif") || has(b"avis") {
+        return Some("image/avif");
+    }
+    let heic = [b"heic", b"heix", b"hevc", b"mif1", b"msf1"];
+    heic.into_iter().any(has).then_some("image/heic")
+}
+
+/// The type of an image whose metadata is taken out in its place (`metadata::clean`). It is not one that is shown.
+pub(super) fn cleaned(bytes: &[u8]) -> Option<&'static str> {
+    let head = &bytes[..bytes.len().min(HEAD)];
+    let tail = &bytes[bytes.len().saturating_sub(512)..];
+    if container(head).is_some() {
+        return None;
+    }
+    let (kind, _) = recognise(head, tail)?;
+    metadata::is_cleaned(kind).then_some(kind)
 }
 
 fn starts_with(text: &str, words: &[&str]) -> bool {
@@ -543,7 +567,10 @@ pub fn examine(name: &str, bytes: &[u8], shown: Option<&'static str>) -> Examine
             Container::Pdf => "application/pdf",
             Container::Rtf => "application/rtf",
         })
-    } else if let Some((kind, finding)) = recognise(head, tail) {
+    } else if let Some((kind, finding)) = recognise(head, tail)
+        // As one of the images that are shown, it is none if it cannot be read to the end.
+        && (!metadata::is_cleaned(kind) || metadata::clean(kind, bytes).is_some())
+    {
         look.found.extend(finding);
         kind
     } else if let Some(text) = decode(bytes) {

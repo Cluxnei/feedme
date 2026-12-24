@@ -274,3 +274,311 @@ pub fn iso() -> Vec<u8> {
     bytes[0x8001..0x8006].copy_from_slice(b"CD001");
     bytes
 }
+
+// ---- Images ----
+
+/// What nobody may find in a photo that was attached.
+pub const PLACE: &[u8] = b"GPS 23.5505S 46.6333W";
+
+/// Metadata of a camera as TIFF has it: where, who, with what, and how the image is turned.
+pub fn exif() -> Vec<u8> {
+    Tiff::new(false)
+        .directory(vec![
+            (271, 2, PLACE.to_vec()),
+            (274, 3, vec![0, 6]),
+            (315, 2, PLACE.to_vec()),
+        ])
+        .bytes
+}
+
+pub fn atom(kind: &[u8; 4], content: &[&[u8]]) -> Vec<u8> {
+    let content = content.concat();
+    let size = (content.len() as u32 + 8).to_be_bytes();
+    [&size[..], kind, &content].concat()
+}
+
+fn ftyp(brand: &[u8; 4]) -> Vec<u8> {
+    atom(b"ftyp", &[brand, &[0; 4], b"miaf", brand])
+}
+
+/// The bytes that the images of `heic` are made of: one, its thumbnail and its depth.
+pub const PARTS: [&[u8]; 3] = [b"<the image>", b"<its thumbnail>", b"<its depth>"];
+
+/// The name of what says from where an eye sees a spatial photo.
+pub const LEFT_EYE: &[u8] = b"\x43\x63\xe9\x14\x5b\x7d\x4a\xab\x97\xae\xbe\xa6\x98\x03\xb4\x34";
+
+/// A photo of a phone, but for what a decoder would make of it.
+pub fn heic(brand: &[u8; 4], coded: &[u8; 4]) -> Vec<u8> {
+    let [image, small, depth] = PARTS;
+    let exif = [b"\0\0\0\x06Exif\0\0", &exif()[..]].concat();
+    let xmp = [
+        b"<x:xmpmeta xmlns:x='adobe:ns:meta/'>",
+        PLACE,
+        b"</x:xmpmeta>",
+    ]
+    .concat();
+    let data = [image, &exif, small, &xmp, PLACE, depth];
+    let item = |id: u8, kind: &[u8; 4], rest: &[u8]| {
+        atom(b"infe", &[&[2, 0, 0, 0, 0, id, 0, 0], kind, rest])
+    };
+    let name = [PLACE, b"\0"].concat();
+    let items = atom(
+        b"iinf",
+        &[
+            &[0, 0, 0, 0, 0, 5],
+            &item(1, coded, &name),
+            &item(2, coded, b"\0"),
+            &item(3, coded, b"\0"),
+            &item(4, b"Exif", b"\0"),
+            &item(5, b"mime", &[&name[..], b"application/rdf+xml\0"].concat()),
+        ],
+    );
+    let refers = |kind: &[u8; 4], from: u8| atom(kind, &[&[0, from, 0, 1, 0, 1]]);
+    let references = atom(
+        b"iref",
+        &[
+            &[0; 4],
+            &refers(b"thmb", 2),
+            &refers(b"auxl", 3),
+            &refers(b"cdsc", 4),
+            &refers(b"cdsc", 5),
+        ],
+    );
+    let list = atom(
+        b"ipco",
+        &[
+            &atom(b"ispe", &[&[0, 0, 0, 0, 0, 0, 0, 64, 0, 0, 0, 64]]),
+            &atom(b"udes", &[&[0; 4], &name]),
+            &atom(b"irot", &[&[1]]),
+            &atom(b"imir", &[&[1]]),
+            &atom(b"colr", &[b"nclx\0\x01\0\x0d\0\x06\x80"]),
+            &atom(b"auxC", &[&[0; 4], b"urn:mpeg:hevc:2015:auxid:2\0"]),
+            &atom(b"uuid", &[LEFT_EYE, b"where"]),
+        ],
+    );
+    let uses: &[u8] = &[
+        0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 5, 0x81, 2, 0x83, 0x84, 5, 0, 2, 1, 0x81, 0, 3, 2, 0x81, 0x86,
+    ];
+    let properties = atom(b"iprp", &[&list, &atom(b"ipma", &[uses])]);
+    let meta = |start: usize| {
+        let mut places = vec![1, 0, 0, 0, 0x44, 0, 0, 5];
+        for (id, part) in [(1, 0), (2, 2), (3, 5), (4, 1), (5, 3)] {
+            let at = start + data[..part].concat().len();
+            places.extend([0, id, 0, 0, 0, 0, 0, 1]);
+            places.extend((at as u32).to_be_bytes());
+            places.extend((data[part].len() as u32).to_be_bytes());
+        }
+        let handler = [&[0; 8], &b"pict"[..], &[0; 12], &name].concat();
+        atom(
+            b"meta",
+            &[
+                &[0; 4],
+                &atom(b"hdlr", &[&handler]),
+                &atom(b"pitm", &[&[0, 0, 0, 0, 0, 1]]),
+                &items,
+                &references,
+                &properties,
+                &atom(b"iloc", &[&places]),
+                &atom(b"xml ", &[&[0; 4], PLACE]),
+            ],
+        )
+    };
+    let head = ftyp(brand);
+    let start = head.len() + meta(0).len() + 8;
+    [
+        &head[..],
+        &meta(start),
+        &atom(b"mdat", &data),
+        &atom(b"uuid", &[&[7; 16], PLACE]),
+        &atom(b"mpvd", &[PLACE]),
+        b"\xff\xff\xff\xffSEFT",
+        PLACE,
+    ]
+    .concat()
+}
+
+/// Images one after the other, as a film, with where the camera went as a track of its own.
+pub fn sequence() -> Vec<u8> {
+    let head = ftyp(b"avis");
+    let data = [PARTS[0], PARTS[1], PLACE, PARTS[2]];
+    let full = |numbers: &[u32]| {
+        let numbers = numbers.iter().flat_map(|n| n.to_be_bytes());
+        [vec![0; 4], numbers.collect()].concat()
+    };
+    let time = [&[0; 4][..], b"when", b"when", &[0; 72]].concat();
+    let user = atom(b"udta", &[PLACE]);
+    let movie = |start: usize| {
+        let at = |part: usize| (start + data[..part].concat().len()) as u32;
+        let len = |part: usize| data[part].len() as u32;
+        let track = |handler: &[u8; 4], sizes: &[u32], chunks: &[u32]| {
+            let sizes = [&[0, sizes.len() as u32], sizes].concat();
+            let first = if chunks.len() == 2 { 2 } else { 1 };
+            let runs: &[u32] = &[2, 1, first, 1, 2, 1, 1];
+            let runs = if chunks.len() == 2 {
+                runs
+            } else {
+                &[1, 1, 1, 1]
+            };
+            let chunks = [&[chunks.len() as u32], chunks].concat();
+            let table = atom(
+                b"stbl",
+                &[
+                    &atom(b"stsd", &[&full(&[0])]),
+                    &atom(b"stsz", &[&full(&sizes)]),
+                    &atom(b"stsc", &[&full(runs)]),
+                    &atom(b"stco", &[&full(&chunks)]),
+                ],
+            );
+            let here = atom(b"url ", &[&[0, 0, 0, 1]]);
+            let here = atom(b"dref", &[&full(&[1]), &here]);
+            let info = atom(b"minf", &[&atom(b"dinf", &[&here]), &table]);
+            let name = [&[0; 8], &handler[..], &[0; 12], PLACE].concat();
+            let media = [atom(b"mdhd", &[&time]), atom(b"hdlr", &[&name]), info].concat();
+            atom(
+                b"trak",
+                &[&atom(b"tkhd", &[&time]), &atom(b"mdia", &[&media]), &user],
+            )
+        };
+        atom(
+            b"moov",
+            &[
+                &atom(b"mvhd", &[&time]),
+                // Two samples in the first chunk, and one in the second.
+                &track(b"pict", &[len(0), len(1), len(3)], &[at(0), at(3)]),
+                &track(b"meta", &[len(2)], &[at(2)]),
+                &user,
+            ],
+        )
+    };
+    let start = head.len() + movie(0).len() + 8;
+    [head, movie(start), atom(b"mdat", &data)].concat()
+}
+
+/// Puts a TIFF together, one directory after the other.
+pub struct Tiff {
+    little: bool,
+    pub bytes: Vec<u8>,
+    /// Where the place of the next directory is written.
+    next: usize,
+}
+
+impl Tiff {
+    pub fn new(little: bool) -> Self {
+        let head = if little {
+            b"II*\0\0\0\0\0"
+        } else {
+            b"MM\0*\0\0\0\0"
+        };
+        Self {
+            little,
+            bytes: head.to_vec(),
+            next: 4,
+        }
+    }
+
+    pub fn long(&self, n: usize) -> Vec<u8> {
+        let n = n as u32;
+        (if self.little {
+            n.to_le_bytes()
+        } else {
+            n.to_be_bytes()
+        })
+        .to_vec()
+    }
+
+    pub fn short(&self, n: u16) -> Vec<u8> {
+        (if self.little {
+            n.to_le_bytes()
+        } else {
+            n.to_be_bytes()
+        })
+        .to_vec()
+    }
+
+    /// Where these bytes are, as the value of a tag.
+    pub fn put(&mut self, bytes: &[u8]) -> Vec<u8> {
+        self.bytes.extend(bytes);
+        self.long(self.bytes.len() - bytes.len())
+    }
+
+    /// A directory that is not in the row of the others, and where it is.
+    pub fn aside(&mut self, entries: Vec<(u16, u16, Vec<u8>)>) -> Vec<u8> {
+        let mut found = self.short(entries.len() as u16);
+        for (tag, kind, mut value) in entries {
+            let size = [1, 1, 2, 4, 8, 1, 1][usize::from(kind) - 1];
+            let count = value.len() / size;
+            if value.len() > 4 {
+                value = self.put(&value);
+            }
+            value.resize(4, 0);
+            let parts = [self.short(tag), self.short(kind), self.long(count), value];
+            found.extend(parts.concat());
+        }
+        found.extend([0; 4]);
+        self.put(&found)
+    }
+
+    pub fn directory(mut self, entries: Vec<(u16, u16, Vec<u8>)>) -> Self {
+        let at = self.aside(entries);
+        let next = self.next;
+        self.bytes[next..next + 4].copy_from_slice(&at);
+        self.next = self.bytes.len() - 4;
+        self
+    }
+}
+
+/// A scan with its thumbnail, and what a camera and a program say about it before, between and after.
+pub fn tiff(little: bool) -> Vec<u8> {
+    let mut tiff = Tiff::new(little);
+    let first = tiff.put(&[1; 32]);
+    let xmp = [b"<x>", PLACE, b"</x>"].concat();
+    tiff.put(PLACE);
+    let second = tiff.put(&[2; 32]);
+    let place = tiff.aside(vec![(29, 2, PLACE.to_vec())]);
+    let camera = vec![(37500, 7, PLACE.to_vec()), (42032, 2, PLACE.to_vec())];
+    let camera = tiff.aside(camera);
+    let length = [tiff.long(32), tiff.long(32)].concat();
+    let short = |n| tiff.short(n);
+    let entries = vec![
+        (256, 3, short(8)),
+        (257, 3, short(8)),
+        (258, 3, short(8)),
+        (259, 3, short(1)),
+        (262, 3, short(1)),
+        (270, 2, PLACE.to_vec()),
+        (273, 4, [first, second].concat()),
+        (274, 3, short(6)),
+        (278, 3, short(4)),
+        (279, 4, length),
+        (315, 2, PLACE.to_vec()),
+        (700, 1, xmp),
+        (33723, 7, PLACE.to_vec()),
+        (34665, 4, camera),
+        (34675, 7, b"<colours>".to_vec()),
+        (34853, 4, place),
+    ];
+    let mut tiff = tiff.directory(entries);
+    let small = jpeg_with_place();
+    let at = tiff.put(&small);
+    let length = tiff.long(small.len());
+    let compression = tiff.short(6);
+    tiff.directory(vec![
+        (259, 3, compression),
+        (305, 2, PLACE.to_vec()),
+        (513, 4, at),
+        (514, 4, length),
+    ])
+    .bytes
+}
+
+pub fn image_as(format: image::ImageFormat) -> Vec<u8> {
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    let image = image::DynamicImage::new_rgb8(4, 2);
+    image.write_to(&mut bytes, format).unwrap();
+    bytes.into_inner()
+}
+
+pub fn jpeg_with_place() -> Vec<u8> {
+    let plain = image_as(image::ImageFormat::Jpeg);
+    [b"\xff\xd8\xff\xfe\0\x17", PLACE, &plain[2..]].concat()
+}

@@ -99,7 +99,8 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   leaves nothing that is not known of, and a daily sweep finds what a restored database does not know.
   Nobody gets an address in the store: bytes pass through feedme, which checks the access each time.
 - **What a file is comes from its bytes**: PNG, JPEG, WebP and GIF are decoded once, stripped of metadata and shown,
-  and anything else is only a download, sandboxed all the same.
+  and anything else is only a download, sandboxed all the same. HEIC, AVIF and TIFF lose their metadata without being
+  decoded: what is not known to be of the image is overwritten in its place, so that nothing moves.
 - **Unix and Windows differ in one place**, `src/os/`: private files, being told to stop, and ending a command with all
   that it started. Files are private by mode on one and by access list on the other; a command is a process group or a
   job object.

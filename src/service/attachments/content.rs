@@ -65,7 +65,11 @@ impl Upload {
                 let changed = clean != bytes;
                 (Some(format.to_mime_type()), clean, Some(image), changed)
             }
-            None => (None, bytes, None, false),
+            None => {
+                let clean = kinds::cleaned(&bytes).and_then(|kind| metadata::clean(kind, &bytes));
+                let changed = clean.as_ref().is_some_and(|clean| *clean != bytes);
+                (None, clean.unwrap_or(bytes), None, changed)
+            }
         };
         let Examined { kind, found } = examine(&name, &bytes, shown);
         Ok(Self {
@@ -86,9 +90,9 @@ pub(super) fn hash(bytes: &[u8]) -> String {
     hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Whether it begins as one of the images that are shown, which are changed before they are kept.
+/// Whether it begins as one of the images that are changed before they are kept.
 pub(super) fn is_image(bytes: &[u8]) -> bool {
-    image_format(bytes).is_some()
+    image_format(bytes).is_some() || kinds::cleaned(bytes).is_some()
 }
 
 /// What a file is, one at a time: it may have to be unpacked in memory.
