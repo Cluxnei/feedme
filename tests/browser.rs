@@ -257,6 +257,11 @@ impl Browser {
         );
     }
 
+    /// Once the script has answered: if the page leaves before that, ChromeDriver runs it again, and goes back twice.
+    fn back(&self) {
+        self.run("setTimeout(() => history.back())");
+    }
+
     /// The value of an expression in the page.
     fn see(&self, expression: &str) -> Value {
         let script = format!("return ({expression})");
@@ -1116,7 +1121,7 @@ const POSTED: &str = "document.readyState === 'complete' && location.hash.starts
 /// Back to a form's answer that never came, and loads it again, which sends the form. Chrome may send it by
 /// itself on the way back, now that the server answers: then the comment is there already.
 fn send_again(browser: &Browser) {
-    browser.run("history.back()");
+    browser.back();
     let failed = "location.protocol === 'chrome-error:'";
     let settled = format!("{failed} || {POSTED}");
     browser.wait("the failure, or the comment", &settled);
@@ -1256,7 +1261,7 @@ fn a_form_on_its_way_is_not_sent_again() {
 
     // Back on the page, it can be sent once more.
     browser.slow(0);
-    browser.run("history.back()");
+    browser.back();
     browser.wait(
         "the form",
         &format!("location.pathname.endsWith('{board}') && document.readyState === 'complete'"),
