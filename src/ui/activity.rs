@@ -1,7 +1,9 @@
 use maud::{Html, html};
 
+use super::search::excerpt;
 use super::{Author, Sample, Who, relative_time};
 use crate::Language;
+use crate::service::search::Snippet;
 use crate::texts::{say, say_html};
 use crate::time::Timestamp;
 
@@ -12,7 +14,7 @@ pub fn activity_item(
     event_id: i64,
     by: &Author,
     what: Html,
-    quote: Option<&str>,
+    quote: Option<&Snippet>,
     at: Timestamp,
 ) -> Html {
     html! {
@@ -20,7 +22,7 @@ pub fn activity_item(
             (by.avatar(lang))
             div {
                 p { strong { (by.name()) } " " (what) }
-                @if let Some(quote) = quote { p.quote { (quote) } }
+                @if let Some(quote) = quote { p.quote { (excerpt(quote)) } }
             }
             (relative_time(lang, at))
         }
@@ -52,7 +54,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
             (activity_item(lang, 2, &by(Who::Human("Ana Lima")), say_html!(
                 lang, design::commented_on,
                 card = html! { a href="#" { (say!(lang, design::publish_image)) } },
-            ), Some(say!(lang, design::can_signed_too_release_checklist)), ago(42)))
+            ), Some(&Snippet::sample(say!(lang, design::can_signed_too_release_checklist))), ago(42)))
             (activity_item(lang, 1, &system, say_html!(lang, design::added_rui_costa_as_viewer), None, ago(1500)))
         }),
     )]

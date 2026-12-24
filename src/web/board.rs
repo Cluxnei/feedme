@@ -570,7 +570,7 @@ async fn history(app: &App, cx: &Cx, card: &Card) -> WebResult<Html> {
             }
             @for event in &list.items {
                 @let what = describe_card(lang, cx.slug(), event, None);
-                (activity_item(lang, event.id, &activity::by(cx.slug(), event), what.unwrap_or_default(), activity::files_joined(event).as_deref(), event.created_at))
+                (activity_item(lang, event.id, &activity::by(cx.slug(), event), what.unwrap_or_default(), activity::files_joined(event).as_ref(), event.created_at))
             }
         }))
         @if list.next_cursor.is_some() {

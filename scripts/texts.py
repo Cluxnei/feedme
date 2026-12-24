@@ -38,6 +38,10 @@ HIDDEN = re.compile("[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff\x00-\x0
 LINE = re.compile(r'(?:\[[\w.-]+\]|[\w.-]+ = "(?:[^"\\]|\\["\\n]|\\u[0-9a-fA-F]{4})*")')
 
 
+# How sizes are counted, and the text that has each in `common`.
+UNITS = {"KB": "kilobytes", "MB": "megabytes", "GB": "gigabytes"}
+
+
 class Wrong(Exception):
     pass
 
@@ -258,6 +262,25 @@ def sync(code, keep=()):
         print(f"{code}: no longer in the English, and taken out: {', '.join(gone)}")
 
 
+def other_units(code, own, english):
+    """Sizes written in a text with another unit than the language has for those that are counted, in `common`."""
+    wrong = []
+    for unit, name in UNITS.items():
+        said = forms(own.get(f"common.{name}", {}), code).get("other")
+        if not said:
+            continue
+        theirs = said.replace("{number}", "").strip()
+        for key, entry in english.items():
+            text = forms(own.get(key, {}), code)
+            if text and re.search(rf"[\d}}]\s{unit}\b", forms(entry, "en")["other"]):
+                wrong += [
+                    (key, f"{unit} is “{theirs}” in this language, as in common.{name}")
+                    for form in text.values()
+                    if theirs not in form
+                ]
+    return wrong
+
+
 def check(code, about, english):
     """What is wrong, missing and old, as lists of (key, why). None if the language has no file."""
     path = TEXTS / f"{code}.toml"
@@ -299,6 +322,7 @@ def check(code, about, english):
         except Wrong as error:
             found = [f"its English: {error}"]
         wrong += [(key, why) for why in found]
+    wrong += other_units(code, own, english)
     if code in WRITTEN:
         wrong += [(key, "missing: English and Portuguese have every text") for key, _ in missing]
         wrong += [(key, f"the English changed, {what}: see to the Portuguese, then `keep {code} {key}`") for key, what in old]

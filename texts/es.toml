@@ -3100,7 +3100,7 @@ es = "Se aplica desde su próxima solicitud, y el agente libera sus tarjetas. Se
 
 [admin.holds_from_next_request_members]
 en = "It holds from the next request: its members see why in the place of its pages, and its agents stop."
-es = "Se aplica desde la próxima solicitud: sus miembros ven el motivo en lugar de sus páginas, y sus agentes se detienen."
+es = "Se aplica desde la próxima solicitud: los miembros del espacio de trabajo ven el motivo en lugar de sus páginas, y sus agentes se detienen."
 
 [admin.change_suspension]
 en = "Change the suspension"
@@ -4321,7 +4321,7 @@ es = "Se miden diez minutos después de iniciar el servidor y luego una vez al d
 [database.tables_never_sized]
 # Counting is off. {command} is a command of the server, that somebody types in a terminal.
 en = "They are not sized while counting is off. {command} sizes them now."
-es = "No se miden mientras el recuento está desactivado. {command} las mide ahora."
+es = "No se miden mientras el recuento está desactivado. {command} los mide ahora."
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.

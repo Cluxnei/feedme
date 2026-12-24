@@ -3174,7 +3174,7 @@ ar = "يسري بدءًا من الطلب التالي للوكيل، ويُلغ
 
 [admin.holds_from_next_request_members]
 en = "It holds from the next request: its members see why in the place of its pages, and its agents stop."
-ar = "يسري بدءًا من الطلب التالي: يرى الأعضاء السبب مكان صفحاتها، ويتوقف وكلاؤها."
+ar = "يسري بدءًا من الطلب التالي: يرى أعضاء مساحة العمل السبب مكان صفحاتها، ويتوقف وكلاؤها."
 
 [admin.change_suspension]
 en = "Change the suspension"
@@ -4328,7 +4328,7 @@ ar = "النمو اليومي"
 [database.empty_pages]
 # “It” is the file. Pages are how SQLite divides a file, not those of the wiki.
 en = "Empty pages in it"
-ar = "الصفحات الفارغة فيه"
+ar = "الصفحات الفارغة في الملف"
 
 [database.left_on_disk]
 en = "Left on the disk"
@@ -4462,12 +4462,12 @@ ar = "أكبر الجداول والفهارس"
 
 [database.tables_not_sized]
 en = "They are sized ten minutes after the server starts and then once a day, up to 2\u00a0GB."
-ar = "تُقاس أحجامها بعد عشر دقائق من بدء تشغيل الخادم ثم مرة في اليوم، إذا لم تتجاوز القاعدة 2\u00a0ج.ب."
+ar = "تُقاس أحجامها بعد عشر دقائق من بدء تشغيل الخادم ثم مرة في اليوم، إذا لم تتجاوز القاعدة 2\u00a0غ.ب."
 
 [database.tables_never_sized]
 # Counting is off. {command} is a command of the server, that somebody types in a terminal.
 en = "They are not sized while counting is off. {command} sizes them now."
-ar = "لا تُقاس أحجامها ما دام العدّ متوقفًا. {command} يقيسها الآن."
+ar = "لا تُقاس أحجامها ما دام الإحصاء متوقفًا. {command} يقيسها الآن."
 
 [database.tables_sized]
 # {time} is when, as “3 h ago”. Tables and indexes of SQL.

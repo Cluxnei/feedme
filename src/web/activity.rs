@@ -9,6 +9,7 @@ use super::{Cx, WebResult, board, wiki};
 use crate::page::{MAX_LIMIT, Page, PageRequest};
 use crate::service::board::comments;
 use crate::service::events::{self, Event, EventActor, Filter};
+use crate::service::search::Snippet;
 use crate::texts::{say, say_html};
 use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::shell::{Nav, page_header_with};
@@ -98,7 +99,7 @@ async fn feed(
 /// A page of events, and how the comments they tell of begin.
 struct Loaded {
     events: Page<Event>,
-    quotes: HashMap<String, String>,
+    quotes: HashMap<String, Snippet>,
 }
 
 async fn load(app: &App, cx: &Cx, filter: &Filter, page: PageRequest) -> WebResult<Loaded> {
@@ -125,14 +126,14 @@ pub(super) fn file_count(event: &Event) -> Option<u64> {
 }
 
 /// The first of their names.
-pub(super) fn files_joined(event: &Event) -> Option<String> {
+pub(super) fn files_joined(event: &Event) -> Option<Snippet> {
     let count = file_count(event)?;
     let names = event.payload["files"].as_array()?;
     let mut said: Vec<&str> = names.iter().filter_map(|name| name.as_str()).collect();
     if count > said.len() as u64 {
         said.push("…");
     }
-    Some(said.join(", "))
+    Some(Snippet::beginning(&said.join(", "), &[]))
 }
 
 /// Without a cursor.
@@ -171,7 +172,7 @@ fn render(cx: &Cx, filter: &Filter, loaded: &Loaded) -> Html {
                 @let names = files_joined(event);
                 @let quote = comment_id(event).and_then(|id| loaded.quotes.get(id)).or(names.as_ref());
                 @let what = describe(lang, cx.slug(), event);
-                (activity_item(lang, event.id, &by(cx.slug(), event), what, quote.map(String::as_str), event.created_at))
+                (activity_item(lang, event.id, &by(cx.slug(), event), what, quote, event.created_at))
             }
         }))
         @if let Some(cursor) = &list.next_cursor {

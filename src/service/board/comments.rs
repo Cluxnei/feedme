@@ -1,8 +1,9 @@
 //! Comments on cards, in markdown. A comment is edited by its author only, and never deleted.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
-use pulldown_cmark::{Event, Parser, TagEnd};
+use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use rusqlite::{Connection, OptionalExtension, Row};
 use serde::Serialize;
 use serde_json::json;
@@ -14,7 +15,7 @@ use crate::db::WriteTx;
 use crate::page::{self, Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
 use crate::service::attachments::{self, FileRef, Owner, SCHEME, Upload};
-use crate::service::search::Entry;
+use crate::service::search::{Entry, Snippet};
 use crate::service::wiki::formulas::escaped;
 use crate::service::wiki::text::OPTIONS;
 use crate::service::{new_id, query_all};
@@ -167,7 +168,7 @@ pub fn openings(
     actor: &Actor,
     slug: &str,
     ids: &[&str],
-) -> Result<HashMap<String, String>> {
+) -> Result<HashMap<String, Snippet>> {
     app.read(actor, slug, Role::Viewer, |connection, access| {
         if ids.is_empty() {
             return Ok(HashMap::new());
@@ -183,23 +184,34 @@ pub fn openings(
         let openings = rows
             .into_iter()
             .map(|(id, body)| (id, opening(&body)))
-            .filter(|(_, line)| !line.is_empty());
+            .filter(|(_, line)| !line.pieces().is_empty());
         Ok(openings.collect())
     })
 }
 
 /// The first line of a markdown text that says something, without its marks, cut near `OPENING_MAX`.
-fn opening(body: &str) -> String {
+fn opening(body: &str) -> Snippet {
     let mut line = String::new();
+    // Where its code is.
+    let mut typed = Vec::new();
+    let mut in_block = false;
     for event in Parser::new_ext(&escaped(body, OPTIONS).text, OPTIONS) {
         match event {
-            Event::Text(text) | Event::Code(text) => {
+            Event::Start(Tag::CodeBlock(_)) => {
+                in_block = true;
+                continue;
+            }
+            Event::Text(ref text) | Event::Code(ref text) => {
                 let ends = text.trim_start().contains('\n');
+                let start = line.len();
                 line.push_str(if ends {
                     text.trim_start().lines().next().unwrap_or("")
                 } else {
-                    &text
+                    text
                 });
+                if in_block || matches!(event, Event::Code(_)) {
+                    typed.push(start..line.len());
+                }
                 if !ends {
                     continue;
                 }
@@ -212,24 +224,34 @@ fn opening(body: &str) -> String {
                 | TagEnd::Link
                 | TagEnd::Image,
             ) => continue,
-            Event::End(_) => {}
+            Event::End(_) => in_block = false,
             _ => continue,
         }
         if !line.trim().is_empty() {
             break;
         }
     }
+    let start = line.len() - line.trim_start().len();
     let line = line.trim();
-    let Some((end, _)) = line.char_indices().nth(OPENING_MAX) else {
-        return line.to_owned();
-    };
-    // Between words, unless the last one is so long that little would be left.
-    let cut = &line[..end];
-    let cut = match cut.rfind(' ') {
-        Some(space) if space > end / 2 => &cut[..space],
-        _ => cut,
-    };
-    format!("{}…", cut.trim_end_matches([' ', ',', '.', ':', ';']))
+    let mut shown = line.to_owned();
+    if let Some((end, _)) = line.char_indices().nth(OPENING_MAX) {
+        // Between words, unless the last one is so long that little would be left.
+        let cut = &line[..end];
+        let cut = match cut.rfind(' ') {
+            Some(space) if space > end / 2 => &cut[..space],
+            _ => cut,
+        };
+        shown.truncate(cut.trim_end_matches([' ', ',', '.', ':', ';']).len());
+    }
+    let cut = shown.len();
+    let typed = typed.into_iter().map(|code: Range<usize>| {
+        code.start.saturating_sub(start).min(cut)..code.end.saturating_sub(start).min(cut)
+    });
+    let typed: Vec<_> = typed.filter(|code| !code.is_empty()).collect();
+    if cut < line.len() {
+        shown.push('…');
+    }
+    Snippet::beginning(&shown, &typed)
 }
 
 pub fn create(app: &App, actor: &Actor, slug: &str, card: &str, body: String) -> Result<Comment> {
@@ -392,7 +414,32 @@ pub fn edit(
 
 #[cfg(test)]
 mod tests {
-    use super::opening;
+    use super::Snippet;
+
+    fn opening(body: &str) -> String {
+        text_of(&super::opening(body))
+    }
+
+    fn text_of(line: &Snippet) -> String {
+        line.pieces().iter().map(|it| it.text.as_str()).collect()
+    }
+
+    /// Code is read from left to right in a line that is not.
+    #[test]
+    fn an_opening_knows_its_code() {
+        let code = |body: &str| -> Vec<String> {
+            let line = super::opening(body);
+            let typed = line.pieces().iter().filter(|it| it.typed);
+            typed.map(|it| it.text.clone()).collect()
+        };
+        assert_eq!(code("  استدعِ `total()` ثم **`b()`**"), ["total()", "b()"]);
+        assert_eq!(code("```sh\ncargo test\ncargo fmt\n```"), ["cargo test"]);
+        assert_eq!(code("- first\n\n`later`"), [""; 0]);
+        // Cut in the middle of it.
+        let long = code(&format!("`{}`", "é".repeat(300)));
+        assert_eq!(long, ["é".repeat(140)]);
+        assert_eq!(code(&format!("{} `late()`", "ação ".repeat(60))), [""; 0]);
+    }
 
     #[test]
     fn the_opening_is_the_first_line_in_plain_text() {

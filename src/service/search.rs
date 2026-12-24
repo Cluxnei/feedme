@@ -351,6 +351,8 @@ fn digit(c: char) -> Option<char> {
 #[derive(Default)]
 struct Plain {
     shown: String,
+    /// Where code and formulas are in it, in order: what is typed is read from left to right in every language.
+    typed: Vec<Range<usize>>,
     /// Where links lead, their titles, and the languages of code. An id is no word: it would match by accident.
     unseen: String,
 }
@@ -376,20 +378,23 @@ impl Plain {
             plain.keep_unseen(&link.dest);
             plain.keep_unseen(link.title.as_deref().unwrap_or_default());
         }
+        let mut in_code = false;
         for event in events {
             match event {
+                Event::Text(text) if in_code => plain.type_in(&text),
+                Event::Code(text) => plain.type_in(&text),
                 // Tags are shown as they were typed, like the UI does.
-                Event::Text(text)
-                | Event::Code(text)
-                | Event::Html(text)
-                | Event::InlineHtml(text) => {
+                Event::Text(text) | Event::Html(text) | Event::InlineHtml(text) => {
                     plain.shown += &text;
                 }
                 // As it was written.
-                Event::InlineMath(latex) => plain.shown += &format!("${latex}$"),
-                Event::DisplayMath(latex) => plain.shown += &format!("$${latex}$$"),
+                Event::InlineMath(latex) => plain.type_in(&format!("${latex}$")),
+                Event::DisplayMath(latex) => plain.type_in(&format!("$${latex}$$")),
                 Event::SoftBreak | Event::HardBreak | Event::Rule => plain.line(),
-                Event::Start(tag) => plain.start(&tag),
+                Event::Start(tag) => {
+                    in_code = matches!(tag, Tag::CodeBlock(_));
+                    plain.start(&tag);
+                }
                 Event::End(
                     TagEnd::Emphasis
                     | TagEnd::Strong
@@ -398,11 +403,20 @@ impl Plain {
                     | TagEnd::Image,
                 ) => {}
                 Event::End(TagEnd::TableCell) => plain.shown.push(' '),
-                Event::End(_) => plain.line(),
+                Event::End(_) => {
+                    in_code = false;
+                    plain.line();
+                }
                 _ => {}
             }
         }
         plain
+    }
+
+    fn type_in(&mut self, text: &str) {
+        let start = self.shown.len();
+        self.shown += text;
+        self.typed.push(start..self.shown.len());
     }
 
     fn start(&mut self, tag: &Tag) {
@@ -454,6 +468,25 @@ impl Plain {
         }
     }
 
+    /// Of the paragraph around a place, or else of the first after it that has one. Code decides nothing, as in the
+    /// text itself.
+    fn direction_at(&self, at: usize) -> Option<Direction> {
+        let start = self.shown[..at].rfind('\n').map_or(0, |line| line + 1);
+        let mut typed = self.typed.iter().skip_while(|code| code.end <= start);
+        let mut code = typed.next();
+        for (place, c) in self.shown[start..].char_indices() {
+            while code.is_some_and(|code| code.end <= start + place) {
+                code = typed.next();
+            }
+            if !code.is_some_and(|code| code.start <= start + place)
+                && let Some(direction) = Direction::of(c)
+            {
+                return Some(direction);
+            }
+        }
+        None
+    }
+
     fn line(&mut self) {
         if !self.shown.is_empty() && !self.shown.ends_with('\n') {
             self.shown.push('\n');
@@ -474,32 +507,113 @@ pub struct Hit {
 
 /// An excerpt with the matched words marked. Plain text in JSON.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct Snippet(Vec<(bool, String)>);
+pub struct Snippet {
+    pieces: Vec<Piece>,
+    direction: Option<Direction>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Piece {
+    pub text: String,
+    /// It is what was searched for.
+    pub found: bool,
+    /// Code or a formula, which is read from left to right in every language.
+    pub typed: bool,
+}
+
+/// Of a paragraph, as its first letter has it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    LeftToRight,
+    RightToLeft,
+}
+
+impl Direction {
+    /// For `dir`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::LeftToRight => "ltr",
+            Self::RightToLeft => "rtl",
+        }
+    }
+
+    fn of(c: char) -> Option<Self> {
+        // Hebrew, Arabic and the scripts beside them. Their digits and signs are no letters, and decide nothing.
+        let from_the_right = matches!(
+            c,
+            '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{feff}' | '\u{10800}'..='\u{10fff}' | '\u{1e800}'..='\u{1efff}'
+        );
+        c.is_alphabetic().then_some(match from_the_right {
+            true => Self::RightToLeft,
+            false => Self::LeftToRight,
+        })
+    }
+}
 
 impl Snippet {
     /// `text` with each match written `[like this]`, for sample data.
     pub fn sample(text: &str) -> Self {
-        let pieces = text.split_inclusive(['[', ']']).map(|part| {
-            let text = part.trim_end_matches(['[', ']']).to_owned();
-            (part.ends_with(']'), text)
-        });
-        Self(pieces.filter(|(_, text)| !text.is_empty()).collect())
-    }
-
-    /// The pieces of the excerpt, and whether each is a match.
-    pub fn parts(&self) -> impl Iterator<Item = (bool, &str)> {
-        self.0.iter().map(|(found, text)| (*found, text.as_str()))
-    }
-
-    fn push(&mut self, found: bool, text: &str) {
-        if !text.is_empty() {
-            self.0.push((found, text.to_owned()));
+        let mut out = Self::default();
+        for part in text.split_inclusive(['[', ']']) {
+            out.push(
+                part.ends_with(']'),
+                false,
+                part.trim_end_matches(['[', ']']),
+            );
         }
+        out
+    }
+
+    /// The beginning of a text, in which nothing was searched for. `typed` is where its code is, in order.
+    pub fn beginning(text: &str, typed: &[Range<usize>]) -> Self {
+        let mut out = Self::default();
+        out.push_from(text, 0..text.len(), false, typed);
+        out
+    }
+
+    pub fn pieces(&self) -> &[Piece] {
+        &self.pieces
+    }
+
+    pub fn text(&self) -> String {
+        self.pieces.iter().map(|piece| &*piece.text).collect()
+    }
+
+    /// Of the paragraph where it begins, which may begin before it. None if there is nothing but code and signs.
+    pub fn direction(&self) -> Option<Direction> {
+        self.direction
+    }
+
+    fn push(&mut self, found: bool, typed: bool, text: &str) {
+        if !text.is_empty() {
+            self.pieces.push(Piece {
+                text: text.to_owned(),
+                found,
+                typed,
+            });
+        }
+    }
+
+    /// A part of a text, in as many pieces as it takes to have the code in ones of its own.
+    fn push_from(&mut self, text: &str, part: Range<usize>, found: bool, typed: &[Range<usize>]) {
+        let mut at = part.start;
+        let first = typed.partition_point(|code| code.end <= at);
+        for code in &typed[first..] {
+            if code.start >= part.end {
+                break;
+            }
+            let (start, end) = (code.start.max(at), code.end.min(part.end));
+            self.push(found, false, &text[at..start]);
+            self.push(found, true, &text[start..end]);
+            at = end;
+        }
+        self.push(found, false, &text[at..part.end]);
     }
 
     /// The part of a text where most of the phrases are, or its beginning if none is in it. It starts and ends with a
     /// whole word, or a whole character where words are not told apart.
-    fn of(text: &str, query: &Query) -> Self {
+    fn of(plain: &Plain, query: &Query) -> Self {
+        let (text, typed) = (plain.shown.as_str(), plain.typed.as_slice());
         let doc = fold(text);
         let found = query.find_in(&doc);
         // What all words before each one take.
@@ -555,8 +669,9 @@ impl Snippet {
         };
         let mut at = from + (text[from..to].len() - text[from..to].trim_start().len());
         let to = at + text[at..to].trim_end().len();
+        out.direction = plain.direction_at(at);
         if !whole.0 {
-            out.push(false, "…");
+            out.push(false, false, "…");
         }
         // Words overlap where nothing is between them, and so do phrases.
         let mut marks = found.into_iter().map(|one| one.source).peekable();
@@ -566,14 +681,14 @@ impl Snippet {
             }
             let (start, end) = (mark.start.max(at), mark.end.min(to));
             if start < end {
-                out.push(false, &text[at..start]);
-                out.push(true, &text[start..end]);
+                out.push_from(text, at..start, false, typed);
+                out.push_from(text, start..end, true, typed);
                 at = end;
             }
         }
-        out.push(false, &text[at..to]);
+        out.push_from(text, at..to, false, typed);
         if !whole.1 {
-            out.push(false, "…");
+            out.push(false, false, "…");
         }
         out
     }
@@ -595,8 +710,7 @@ fn room(word: &Word, text: &str) -> usize {
 
 impl Serialize for Snippet {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let text: String = self.parts().map(|(_, text)| text).collect();
-        serializer.serialize_str(&text)
+        serializer.serialize_str(&self.text())
     }
 }
 
@@ -786,7 +900,7 @@ pub fn search(
                         kind: row.get(0)?,
                         id: row.get(1)?,
                         title: row.get(2)?,
-                        snippet: Snippet::of(&Plain::of(row.get_ref(3)?.as_str()?).shown, &asked),
+                        snippet: Snippet::of(&Plain::of(row.get_ref(3)?.as_str()?), &asked),
                         updated_at: row.get(4)?,
                         slug: row.get(5)?,
                     })
@@ -800,6 +914,20 @@ pub fn search(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Of a text without marks.
+    fn excerpt_of(text: &str, query: &Query) -> Snippet {
+        let plain = Plain {
+            shown: text.to_owned(),
+            ..Plain::default()
+        };
+        Snippet::of(&plain, query)
+    }
+
+    fn parts(snippet: &Snippet) -> impl Iterator<Item = (bool, &str)> {
+        let pieces = snippet.pieces().iter();
+        pieces.map(|piece| (piece.found, piece.text.as_str()))
+    }
     use crate::service::plan_of;
     use crate::service::wiki::MAX_BODY;
 
@@ -915,8 +1043,8 @@ mod tests {
             ("claim", "A[Claim a card]"),
             ("month", "$5-$10 a month"),
         ] {
-            let snippet = Snippet::of(&plain.shown, &Query::new(query).unwrap());
-            let excerpt: String = snippet.parts().map(|(_, text)| text).collect();
+            let snippet = Snippet::of(&plain, &Query::new(query).unwrap());
+            let excerpt: String = parts(&snippet).map(|(_, text)| text).collect();
             assert!(excerpt.contains(around), "{query}: {excerpt}");
         }
     }
@@ -932,8 +1060,8 @@ mod tests {
     #[test]
     fn a_word_longer_than_an_excerpt_is_shown_whole() {
         let excerpt = |text: &str, query: &str| -> String {
-            let snippet = Snippet::of(text, &Query::new(query).unwrap());
-            snippet.parts().map(|(_, text)| text).collect()
+            let snippet = excerpt_of(text, &Query::new(query).unwrap());
+            parts(&snippet).map(|(_, text)| text).collect()
         };
         let long = "a1".repeat(500);
         // Found in it, beside it, and only in the title or where a link leads.
@@ -950,7 +1078,7 @@ mod tests {
     #[test]
     fn an_excerpt_is_where_most_of_the_words_are() {
         let marked = |text: &str, query: &str| -> String {
-            let snippet = Snippet::of(text, &Query::new(query).unwrap());
+            let snippet = excerpt_of(text, &Query::new(query).unwrap());
             let piece = |(found, text): (bool, &str)| {
                 if found {
                     format!("[{text}]")
@@ -958,7 +1086,7 @@ mod tests {
                     text.to_owned()
                 }
             };
-            snippet.parts().map(piece).collect()
+            parts(&snippet).map(piece).collect()
         };
         let far = format!("um {} um dois {}", "x ".repeat(100), "y ".repeat(100));
         let excerpt = marked(&far, "um dois");
@@ -993,7 +1121,7 @@ mod tests {
         let excerpt = |text: &str, query: &str| {
             let query = Query::new(query).unwrap();
             let places = query.find_in(&fold(text)).len();
-            (query.phrases.len(), places, Snippet::of(text, &query))
+            (query.phrases.len(), places, excerpt_of(text, &query))
         };
         // One word typed many times.
         let text = "a ".repeat(MAX_BODY / 2);
@@ -1006,7 +1134,7 @@ mod tests {
             .step_by(2)
             .for_each(|part| *part = (false, " "));
         shown.push((false, "…"));
-        assert_eq!(snippet.parts().collect::<Vec<_>>(), shown);
+        assert_eq!(parts(&snippet).collect::<Vec<_>>(), shown);
 
         // Phrases that are not the same, and are all in the same places.
         let text = "東".repeat(MAX_BODY / "東".len());
@@ -1014,17 +1142,79 @@ mod tests {
         let (phrases, places, snippet) = excerpt(&text, &query.join(" "));
         assert_eq!((phrases, places), (14, MAX_PLACES));
         let shown = "東".repeat(ROOM + 1);
-        let parts: Vec<_> = snippet.parts().collect();
-        assert_eq!(parts, [(true, shown.as_str()), (false, "…")]);
+        let found: Vec<_> = parts(&snippet).collect();
+        assert_eq!(found, [(true, shown.as_str()), (false, "…")]);
     }
 
     #[test]
     fn snippet_parts() {
         let snippet = Snippet::sample("a [b] c [d]");
-        let parts: Vec<_> = snippet.parts().collect();
+        let found: Vec<_> = parts(&snippet).collect();
         assert_eq!(
-            parts,
+            found,
             [(false, "a "), (true, "b"), (false, " c "), (true, "d")]
         );
+    }
+
+    /// A piece of code with a match in it stays one run, and what is beside it is none.
+    #[test]
+    fn an_excerpt_knows_its_code() {
+        let typed = |text: &str, query: &str| -> Vec<(bool, bool, String)> {
+            let snippet = Snippet::of(&Plain::of(text), &Query::new(query).unwrap());
+            let pieces = snippet.pieces().iter();
+            pieces
+                .map(|it| (it.typed, it.found, it.text.clone()))
+                .collect()
+        };
+        let piece = |typed, found, text: &str| (typed, found, text.to_owned());
+        assert_eq!(
+            typed("استدعِ `total()` ثم $x+1$", "total"),
+            [
+                piece(false, false, "استدعِ "),
+                piece(true, true, "total"),
+                piece(true, false, "()"),
+                piece(false, false, " ثم "),
+                piece(true, false, "$x+1$"),
+            ]
+        );
+        assert_eq!(
+            typed("```sh\nrun --all\n```\n\nafter", "after"),
+            [
+                piece(true, false, "run --all\n"),
+                piece(false, true, "after"),
+            ]
+        );
+        // One match over both.
+        assert_eq!(
+            typed("pre`fix` end", "prefix"),
+            [
+                piece(false, true, "pre"),
+                piece(true, true, "fix"),
+                piece(false, false, " end"),
+            ]
+        );
+    }
+
+    /// An excerpt from the middle of a paragraph may begin with a name of another script.
+    #[test]
+    fn an_excerpt_has_the_direction_of_its_paragraph() {
+        let of = |text: &str, query: &str| {
+            Snippet::of(&Plain::of(text), &Query::new(query).unwrap()).direction()
+        };
+        let (left, right) = (Some(Direction::LeftToRight), Some(Direction::RightToLeft));
+        let arabic = "كلمة ".repeat(30);
+        let text = format!("{arabic}Postgres {arabic}هدف");
+        let snippet = Snippet::of(&Plain::of(&text), &Query::new("Postgres").unwrap());
+        assert_eq!(snippet.direction(), right);
+        assert_eq!(of(&format!("English.\n\n{text}"), "Postgres"), right);
+        assert_eq!(
+            of(&format!("{arabic}\n\n{}goal", "word ".repeat(40)), "goal"),
+            left
+        );
+        // As in the text itself: neither code nor digits decide, and a first word does.
+        assert_eq!(of("`total()` 12: هدف", "total"), right);
+        assert_eq!(of("feedme هدف", "feedme"), left);
+        assert_eq!(of("```\nrun\n```\n\nهدف", "run"), right);
+        assert_eq!(of("`run` 12", "run"), None);
     }
 }

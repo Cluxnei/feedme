@@ -2,7 +2,7 @@ use maud::{Html, html};
 
 use super::{Sample, relative_time, tag};
 use crate::Language;
-use crate::service::search::Snippet;
+use crate::service::search::{Direction, Piece, Snippet};
 use crate::texts::say;
 use crate::time::Timestamp;
 
@@ -34,11 +34,25 @@ pub fn search_result(
                 span.spacer {}
                 (relative_time(lang, at))
             }
-            p {
-                @for (matched, text) in snippet.parts() {
-                    @if matched { mark { (text) } } @else { (text) }
-                }
-            }
+            // Its paragraph's, of which it may be the middle: its own first letter does not tell.
+            p dir=(snippet.direction().map_or("auto", Direction::name)) { (excerpt(snippet)) }
+        }
+    }
+}
+
+/// What was searched for is marked. Code keeps its order in a text from right to left, without looking like code.
+pub fn excerpt(snippet: &Snippet) -> Html {
+    html! {
+        @for run in snippet.pieces().chunk_by(|a, b| a.typed == b.typed) {
+            @if run[0].typed { bdi dir="ltr" { (marked(run)) } } @else { (marked(run)) }
+        }
+    }
+}
+
+fn marked(pieces: &[Piece]) -> Html {
+    html! {
+        @for piece in pieces {
+            @if piece.found { mark { (piece.text) } } @else { (piece.text) }
         }
     }
 }
