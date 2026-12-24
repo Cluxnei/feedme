@@ -1312,6 +1312,9 @@ fn the_administration_fits_a_phone() {
     ] {
         browser.open(&site.url(path));
         assert!(browser.holds(fits), "{path} is wider than the screen");
+        // Its box is in 50-wiki.css, with the one of a page.
+        let boxed = "[...document.querySelectorAll('.notice')].every((notice) => getComputedStyle(notice).borderTopWidth === '1px')";
+        assert!(browser.holds(boxed), "a notice of {path}");
         if path == report {
             continue;
         }

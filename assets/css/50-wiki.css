@@ -102,14 +102,15 @@
 .crumbs a { color: var(--muted); text-decoration: none; }
 .crumbs a:hover { text-decoration: underline; }
 .byline { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
-.wiki .notice { max-width: none; padding: 10px 14px; border-radius: var(--radius); background: color-mix(in srgb, var(--yellow) 22%, var(--surface)); color: inherit; }
-.wiki .notice a { color: inherit; }
+.notice { max-width: 72ch; margin-bottom: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.page-text .notice { max-width: none; border: 0; padding: 10px 14px; background: color-mix(in srgb, var(--yellow) 22%, var(--surface)); color: inherit; }
+.page-text .notice a { color: inherit; }
 .retitled { margin-bottom: 12px; overflow-wrap: anywhere; }
-.older { margin-top: 12px; }
+:is(.older, .activity-list + p) { margin-top: 12px; }
 
 .page-list li, .version-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
 .page-list .row, .version-list .row { flex: 1 1 300px; min-width: 0; overflow-wrap: anywhere; }
-.items .row a { flex: none; max-width: 100%; color: inherit; font-weight: 600; }
+:is(.page-list, .version-list) .row a { flex: none; max-width: 100%; color: inherit; font-weight: 600; }
 .version-list .compare { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-inline-start: auto; }
 .version-list .row + .row { flex: 0 1 560px; }
 
