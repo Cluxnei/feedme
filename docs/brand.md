@@ -31,7 +31,7 @@ Do not edit these by hand. Change the constants at the top of [`build.py`](../as
 - In the lockup, the name's ascender is as tall as the symbol, and a fifth of the symbol's width is between them.
 - On a light or a dark ground the body is orange, and the card is ink or cream. On the orange, the body is ink and the card cream. In one colour, all of it takes the same one.
 - Do not fill the eye or the mouth, rotate, mirror or outline the shapes, add effects, or put the symbol on a photo.
-- In the UI, an agent's square is filled with the orange only while the agent holds an active claim. Otherwise, and where that is not known (an old event, a version of a page), it is outlined, with a neutral edge and letters. The symbol stays filled.
+- In the UI, an agent's square is filled only while the agent holds an active claim. Otherwise, and where that is not known (an old event, a version of a page), it is outlined, with a neutral edge and letters. The symbol stays filled.
 - The square always means an agent and the circle always means a human, in illustrations too.
 
 ## States
@@ -70,11 +70,34 @@ Support, for columns, labels and diagrams. They are grounds, not text:
 | --- | --- | --- | --- |
 | `#2f6bff`, white on it, large or bold (4.49:1) | `#7a4dff`, white on it (4.9:1) | `#ffc02e`, ink on it (10.6:1) | `#13a36c`, ink on it (5.4:1) |
 
+### In the web UI
+
+The tokens are in [`assets/css/00-tokens.css`](../assets/css/00-tokens.css), and `/design` shows them.
+
+| Token | Is | Light | Dark |
+| --- | --- | --- | --- |
+| `--bg` | The page: warmer than the brand's background, so that what is white stands on it | `#fdf4ec` | `#171310` |
+| `--surface` | A card, a comment, a box | `#ffffff` | `#292420` |
+| `--ground`, `--ground-end` | Behind the columns of a board, from corner to corner | `#ffc391` to `#ffe9d3` | `#3d2213` to `#1b130e` |
+| `--list` | A column | `#fff6ec` | `#14100d` |
+| `--muted` | Quiet text | `#675c51` (6.0:1) | `#b8ac9f` (8.3:1) |
+| `--blue` | The head of a column of what is to do, white on it | `#2459e8` (5.7:1) | `#3465ea` (5.0:1) |
+| `--violet` | Of what is in progress | `#6f3ff5` (5.7:1) | `#7a4dff` (4.8:1) |
+| `--green` | Of what is done | `#0b7a4f` (5.4:1) | `#0d7f53` (5.0:1) |
+| `--yellow` | Blocked, ink on it | `#ffc02e` | `#ffc02e` |
+
+- The bar at the top is the orange, in both themes, with the lockup for the orange. The place one is in is ink with cream words; the field to search is cream.
+- The column heads are a little darker than the support colours, so that white words of 14 px pass AA on them.
+- On a card, the orange means one thing: an agent is at work on it. It has an edge in the orange of text and, along its end, a strip in the orange with the agent and its last sign of life. There the agent's square is filled with ink, as the symbol is on the orange.
+- A label has one of eight soft colours, by its text: the same label looks the same everywhere, and nobody chooses it. None of them is the orange.
+- Things lie on the ground by a soft shadow, `--shadow`, and are lifted by `--shadow-high`: a menu, a card under the pointer. A line only separates what is in the same box.
+- Corners are of 6, 8 or 12 px, from the smallest things to columns and boxes.
+
 ## Type
 
 [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) (SIL Open Font License, [bundled](../assets/brand/fonts/OFL.txt)). The name is set in its weight 900, with a tracking of −0.03 em, and converted to outlines. The site's headings are the same.
 
-The web UI is set in it too, from 400 to 700, out of a file with the Latin letters alone. What the font lacks comes from the system's fonts: every other script, and all of Vietnamese, of which it has only some letters. Code is in the system's monospaced font.
+The web UI is set in it too, from 400 to 700, out of a file with the Latin letters alone. What the font lacks comes from the system's fonts: every other script, and all of Vietnamese, of which it has only some letters. Code is in the system's monospaced font. Text is of 14 px, and 15 px where one reads, in a card and its comments; what is said on the side is of 12, the heading of a section of 16, the title of a page of 22 and that of a card of 26.
 
 ## Voice
 

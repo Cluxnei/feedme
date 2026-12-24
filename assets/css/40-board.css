@@ -1,49 +1,132 @@
-.board { display: flex; align-items: flex-start; gap: 12px; padding-bottom: 8px; overflow-x: auto; }
+/* The board fills the screen, and a column scrolls by itself, where there is room for that. Otherwise the page scrolls. */
+.app > main:has(.board) { width: 100%; padding-top: var(--gap-l); background: linear-gradient(165deg, var(--ground), var(--ground-end) 60%) fixed; }
+/* Text there is no fainter: it would not stand out. */
+main:has(.board) .live { color: inherit; }
+@media (min-width: 901px) and (min-height: 540px) {
+  .app:has(.board):not(:has(.first)) {
+    height: 100dvh;
+    & > main { display: flex; flex-direction: column; padding-bottom: 0; }
+    & > main > [data-live] { display: contents; }
+    & .board { flex: 1; min-height: 0; }
+    & .column { max-height: 100%; }
+    & .cards { overflow-y: auto; }
+  }
+}
+.board { display: flex; align-items: flex-start; gap: var(--gap-m); padding-block: 2px var(--gap-l); overflow-x: auto; }
 /* To the very edges of the screen, so that a cut column reads as one that goes on. */
 .app .board { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); }
 /* Of a board without a card. */
-.symbol:has(+ .board) { height: 40px; margin-bottom: 14px; }
-.column { flex: 1 0 240px; max-width: 320px; scroll-margin-top: 100px; }
-.column h2 { display: flex; gap: 6px; padding: 0 2px 8px; }
+.symbol:has(+ .board) { flex: none; height: 40px; margin-bottom: 14px; }
+.symbol:has(+ .board) { align-self: flex-start; }
+
+.column { --state: var(--blue); flex: 1 0 264px; max-width: 340px; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius-l); background: var(--list); box-shadow: var(--shadow); scroll-margin-top: 100px; }
+.doing { --state: var(--violet); }
+.done { --state: var(--green); }
+.column h2 { display: flex; align-items: flex-start; gap: var(--gap); padding: 9px 12px; background: var(--state); color: #fff; font-size: var(--size); line-height: 20px; }
+/* One long word is broken, not written over the next column. */
+.column-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .count { color: var(--muted); font-weight: 400; }
-.cards { display: grid; gap: 6px; }
-.card { position: relative; display: grid; gap: 7px; padding: 9px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.card.working { border-color: var(--accent); }
-.card-title { color: inherit; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.column .count { flex: none; min-width: 26px; padding-inline: 7px; border-radius: 10px; background: rgb(0 0 0 / .22); color: #fff; font-size: var(--small); font-weight: 700; text-align: center; }
+.cards { display: grid; align-content: start; gap: var(--gap); min-height: 0; padding: var(--gap); scroll-padding-block: var(--gap); }
+.cards > .muted { padding: 4px; text-align: center; }
+.cards > .none { padding: 14px; border: 1px dashed var(--edge); border-radius: var(--radius); }
+
+.card { position: relative; display: grid; gap: var(--gap); padding: 10px 12px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.card:hover { box-shadow: var(--shadow-high); }
+.card.working { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+.card.working:hover { box-shadow: 0 0 0 2px var(--accent), var(--shadow-high); }
+.card-title { color: inherit; font-weight: 600; line-height: 1.4; text-decoration: none; overflow-wrap: anywhere; }
 .card-title:hover { text-decoration: underline; }
 /* The link covers the card. Above it: links to someone, labels, which can be selected, and what says more on hover. */
 .card-title::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); }
 .card-title:focus-visible { outline: none; }
 /* Not in the accent, which says that a card is being worked on. */
 .card-title:focus-visible::after { outline: 2px solid var(--text); outline-offset: -1px; }
-.card :is(.who, .tag, .card-when) { position: relative; }
-.card .who { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.card .who .status { white-space: normal; overflow-wrap: anywhere; }
-.priority { color: var(--accent); font-size: 11px; font-weight: 600; }
-.card-foot > * { white-space: nowrap; }
-.card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
-@media (max-width: 640px) {
-  .board { scroll-snap-type: x proximity; }
-  /* Leaves a good strip of the next one in sight. */
-  .column { flex-basis: 78%; scroll-snap-align: start; }
-}
-.card-when { display: flex; gap: 6px; margin-inline-start: auto; }
-.card-when svg { width: 11px; height: 11px; margin-inline-end: 3px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 1.5; }
-.key { color: var(--muted); font: 11px var(--mono); }
-.cards > .muted { padding: 0 2px; }
-.cards > .none { padding: 9px 10px; border: 1px dashed var(--line); border-radius: var(--radius); }
+.card :is(.who, .label, time, [title]) { position: relative; }
+.labels { display: flex; flex-wrap: wrap; gap: var(--gap-s); min-width: 0; }
+.card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-s) var(--gap); min-height: 24px; color: var(--muted); font-size: var(--small); white-space: nowrap; }
+.card-when { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; }
+.key { color: var(--muted); font: 600 11px var(--mono); }
+.icon { display: inline-flex; align-items: center; gap: 4px; }
+.icon svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon.bubbles svg { width: 14px; height: 14px; }
+.urgent svg, .high svg { color: var(--accent); }
+.medium svg { color: var(--amber); }
+.low svg { color: var(--sky); }
+.stopped { gap: 3px; padding-inline: 4px 6px; border-radius: var(--radius-s); background: var(--yellow); color: var(--on-brand); font-size: var(--small); font-weight: 600; line-height: 20px; }
+.stopped svg { width: 14px; height: 14px; }
+/* Who holds the card, along its end: in the orange only while the claim is active. */
+.holder { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); margin: 2px -12px -10px; padding: 7px 12px; border-radius: 0 0 var(--radius) var(--radius); background: var(--hover); color: var(--muted); font-size: var(--small); }
+.holder .who { display: flex; align-items: center; gap: var(--gap); min-width: 0; overflow-wrap: anywhere; }
+.working > .holder { background: var(--brand); color: var(--on-brand); font-weight: 700; }
+.working > .holder time { color: inherit; font-weight: 500; }
+/* The orange on the orange would not show. */
+.working > .holder .avatar { border-color: var(--on-brand); background: var(--on-brand); color: var(--cream); }
 
-.tabs { display: flex; gap: 4px; margin-bottom: 12px; overflow-x: auto; }
-.tabs a { flex: none; padding: 4px 8px; border-radius: 4px; color: var(--muted); text-decoration: none; }
+.tabs { flex: none; display: flex; gap: var(--gap-s); margin: 0 -2px var(--gap-m); padding: 2px; overflow-x: auto; scrollbar-width: thin; }
+.tabs a { flex: none; padding: 5px 12px; border-radius: var(--radius); color: inherit; font-weight: 600; text-decoration: none; }
 .tabs a:hover { background: var(--hover); }
-.tabs a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+/* It stays at the edge that it would scroll out of. */
+.tabs a[aria-current] { position: sticky; z-index: 1; inset-inline: 0; background: var(--text); color: var(--bg); }
 
-.card-page { display: grid; gap: 10px; max-width: 760px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.card-page.working { border-color: var(--accent); }
-.card-page > * { min-width: 0; }
-.card-heading { font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
-.claim { flex-wrap: nowrap; align-items: flex-start; }
-.card-section { max-width: 760px; margin-top: 18px; }
-.card-section > h2 { display: flex; gap: 6px; margin-bottom: 6px; }
-.comment-form { display: grid; justify-items: start; gap: 8px; max-width: 760px; margin-top: 8px; }
-.comment-form textarea { resize: vertical; }
+/* A card's page: its text and the talk about it, and beside them what is known of it. In a column of its own each, but in
+   the order they are read in, which is the one of a narrow screen. */
+.sheet { min-width: 0; padding: var(--gap-l); border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow); }
+.card-page > *, .card-page > [data-live] > * { min-width: 0; }
+.card-page .page-header { margin-bottom: var(--gap-m); }
+.card-page .crumbs ol { align-items: baseline; margin: 0; font-size: var(--size); font-weight: 600; }
+.card-page .crumbs .key { font-size: 13px; }
+.card-page .live { margin-inline-start: auto; }
+.card-heading { font-size: var(--title); overflow-wrap: anywhere; }
+.card-facts, .card-text, .card-links { margin-top: var(--gap-m); }
+.card-page .markdown { font-size: 15px; line-height: 1.6; }
+.column-link { max-width: 100%; padding: 5px 12px; border-radius: var(--radius); background: var(--state, var(--blue)); color: #fff; font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
+.column-link:hover { text-decoration: underline; }
+.claim { display: flex; align-items: flex-start; gap: 10px; margin-top: var(--gap-m); padding: 10px 12px; border-radius: var(--radius); background: var(--hover); overflow-wrap: anywhere; }
+.claim > :last-child { min-width: 0; }
+.claim.working { background: var(--claim); box-shadow: inset 0 0 0 2px var(--accent); }
+.card-facts dl { display: grid; grid-template-columns: minmax(84px, auto) minmax(0, 1fr); gap: 10px var(--gap-m); margin: var(--gap-l) 0 0; }
+.card-facts dt { color: var(--muted); }
+.card-facts dd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-s) 6px; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.card-facts dd time { color: inherit; }
+.card-links h2, .card-text h2.of-files { font-size: var(--size); }
+.card-links > * + * { margin-top: var(--gap-l); }
+.card-links h2 { margin-bottom: 6px; }
+.card-links .links a { color: inherit; font-weight: 500; }
+.card-text .files { margin-top: var(--gap); }
+.card-section { margin-top: 28px; }
+.card-section > h2 { display: flex; gap: 6px; margin-bottom: var(--gap-m); }
+.of-files { margin-top: var(--gap-xl); }
+.comment-form { display: grid; justify-items: start; gap: 10px; max-width: 760px; margin-top: var(--gap-l); }
+.comment-form textarea { padding: 10px 12px; border-radius: var(--radius-l); resize: vertical; }
+@media (min-width: 901px) {
+  /* The rows are the title, what is left of the facts beside it, and the text: the one that grows. So neither column
+     leaves a gap in the other. */
+  .card-page { display: grid; grid-template-columns: minmax(0, 1fr) 332px; grid-template-rows: auto auto auto 1fr; column-gap: 20px; }
+  .card-page > [data-live] { display: contents; }
+  .card-page > *, .card-page > [data-live] > * { grid-column: 1; }
+  .card-page .page-header { grid-column: 1 / -1; }
+  .card-page :is(.comment-form, .activity-list) { max-width: none; }
+  /* The title and the text are on one sheet, drawn behind both: two that touch would show a line between them. */
+  .card-page::before { content: ""; grid-area: 2 / 1 / 5 / 2; border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow); }
+  .card-heading { grid-row: 2; padding: 24px 28px 0; font-size: var(--headline); }
+  .card-page .card-text { grid-row: 3 / span 2; margin: 0; padding: 14px 28px 24px; background: none; box-shadow: none; }
+  .card-page .card-facts, .card-page .card-links { grid-column: 2; align-self: start; }
+  .card-page .card-facts { grid-row: 2 / span 2; margin: 0; }
+  .card-page .card-facts:not(:has(~ .card-links)) { grid-row-end: span 7; }
+  .card-page .card-links { grid-row: 4 / span 5; }
+}
+@media (max-width: 900px) {
+  .app > main:has(.board) { min-height: calc(100dvh - var(--bar)); }
+  .board { scroll-snap-type: x proximity; }
+}
+@media (max-width: 640px) {
+  /* Leaves a good strip of the next one in sight. */
+  .column { flex-basis: 80%; scroll-snap-align: start; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card { transition: box-shadow .12s; }
+}
+/* Words that stand by themselves, which the texts have as they are in a sentence. */
+.says { display: inline-block; }
+.says::first-letter { text-transform: uppercase; }

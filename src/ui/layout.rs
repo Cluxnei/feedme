@@ -37,8 +37,13 @@ pub fn document(document: Document, body: Html) -> Html {
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover";
                 title { (document.title) " · " (PRODUCT) }
-                meta name="theme-color" content="#fffaf5" media="(prefers-color-scheme: light)";
-                meta name="theme-color" content="#191613" media="(prefers-color-scheme: dark)";
+                // The bar at the top, on the pages that have it.
+                @if document.events.is_some() {
+                    meta name="theme-color" content="#ff5b1f";
+                } @else {
+                    meta name="theme-color" content="#fdf4ec" media="(prefers-color-scheme: light)";
+                    meta name="theme-color" content="#171310" media="(prefers-color-scheme: dark)";
+                }
                 link rel="icon" href={ "/assets/favicon.svg?v=" (VERSION) } type="image/svg+xml";
                 link rel="preload" href={ "/assets/font.woff2?v=" (VERSION) } as="font" type="font/woff2" crossorigin;
                 link rel="stylesheet" href={ "/assets/app.css?v=" (VERSION) };

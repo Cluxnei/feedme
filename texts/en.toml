@@ -686,6 +686,26 @@ en = "archived board"
 note = "Label before the name of who the card is assigned to: a person or an agent."
 en = "Assignee"
 
+[board.details]
+note = "What a screen reader calls the box with the column, the priority, the labels and so on of a card."
+en = "Details"
+
+[board.labels]
+note = "Before the labels of a card, in its details."
+en = "Labels"
+
+[board.created]
+note = "Before when a card was created: \"Created   3 d ago\"."
+en = "Created"
+
+[board.updated]
+note = "Before when a card last changed."
+en = "Updated"
+
+[board.path]
+note = "What a screen reader calls the way to a card: the name of its board and the key of the card."
+en = "Where this card is"
+
 [board.claimed_by]
 note = "{since} and {sign} are relative times, such as “5 min ago” or “now”. {lease} is a length of time, such as “15 min”. “Without one”: without another sign of life."
 en = "Claimed by {agent}, {since}. Last sign of life {sign}. The claim expires after {lease} without one."
@@ -765,8 +785,16 @@ note = "What kind of thing a result of the search is."
 en = "card"
 
 [board.low_priority]
-note = "A tag on the page of a card."
+note = "Of an icon on a card, on hover and for screen readers."
 en = "low priority"
+
+[board.high_priority]
+note = "As low_priority."
+en = "high priority"
+
+[board.urgent_priority]
+note = "As low_priority."
+en = "urgent priority"
 
 [board.medium_priority]
 note = "As low_priority."
@@ -3188,6 +3216,10 @@ en = "links to what they did"
 [design.tag]
 en = "Tag"
 
+[design.label]
+note = "Of a card, in a colour."
+en = "Label"
+
 [design.status]
 en = "Status"
 
@@ -3226,9 +3258,6 @@ en = "Limit login attempts per address"
 
 [design.security]
 en = "security"
-
-[design.high]
-en = "high"
 
 [design.publish_docker_image_with_each]
 en = "Publish the Docker image with each version"

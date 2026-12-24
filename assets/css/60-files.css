@@ -16,7 +16,7 @@
   .file-tile { height: 100px; }
 }
 
-.markdown img { display: block; max-width: 100%; max-height: 70vh; width: auto; height: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--behind); }
+.markdown img { display: block; max-width: 100%; max-height: 70vh; width: auto; height: auto; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--behind); }
 .comment .markdown img { max-height: 320px; }
 .markdown a[data-image] { display: inline-block; max-width: 100%; }
 

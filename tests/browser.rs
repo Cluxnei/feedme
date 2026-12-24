@@ -411,7 +411,11 @@ fn top_of(browser: &Browser, css: &str) -> f64 {
 /// Scrolls until an element is this far from the top of the screen.
 fn scroll_to(browser: &Browser, css: &str, top: u32) {
     let by = top_of(browser, css) - f64::from(top);
-    browser.run(&format!("scrollBy({{ top: {by}, behavior: 'instant' }})"));
+    // On a wide screen each column of the board scrolls by itself.
+    browser.run(&format!(
+        "const list = document.querySelector('{css}').closest('.cards');
+        (list?.scrollHeight > list?.clientHeight ? list : window).scrollBy({{ top: {by}, behavior: 'instant' }})"
+    ));
     assert!((top_of(browser, css) - f64::from(top)).abs() < 2.0, "{css}");
 }
 
@@ -490,12 +494,12 @@ fn the_card_being_read_stays_where_it_is() {
         assert!((now - 300.0).abs() < 2.0, "{width} wide: at {now}");
     }
 
-    // The columns scroll together: of two that change, the one under the pointer is the one being read.
+    // Where the columns scroll together, of two that change, the one under the pointer is the one being read.
     let mut waiting = Vec::new();
     for n in 0..30 {
         waiting.push(site.card(&format!("Waiting {n}")));
     }
-    browser.width(1280);
+    browser.width(800);
     browser.follow(&site.url("/w/casa/board"));
     let waits = format!("#card-{}", waiting[15].1);
     for (n, read) in [read, waits].iter().enumerate() {
@@ -600,6 +604,86 @@ fn the_keyboard_s_focus_survives_an_update() {
     assert_eq!(browser.see(focused), format!("card-{first}"));
     browser.press(TAB);
     assert_eq!(browser.see(focused), format!("card-{second}"));
+}
+
+/// What has no address, or whose address changes with the card, keeps the focus too.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_button_and_the_link_to_a_moved_card_s_column_keep_the_focus() {
+    let site = Site::new();
+    let card = json!({"title": "Code", "description": "```sh\nls\n```\n\n```sh\npwd\n```"});
+    let card = site.agent("POST", "/cards", card);
+    let key = card["key"].as_str().unwrap();
+    let browser = Browser::of(&site);
+    browser.follow(&site.url(&format!("/w/casa/cards/{key}")));
+    let copy = "document.querySelectorAll('.card-page .copy button')[1]";
+    browser.run(&format!("{copy}.focus(); window.before = {copy}"));
+    site.comment(key, "one");
+    browser.wait("the update", "!before.isConnected");
+    assert!(browser.holds(&format!("document.activeElement === {copy}")));
+
+    let link = "document.querySelector('.column-link')";
+    browser.run(&format!("{link}.focus(); window.before = {link}"));
+    site.agent("POST", "/cards/claim", json!({ "card": key }));
+    browser.wait("the move", &format!("{link}.href !== before.href"));
+    assert!(browser.holds(&format!("document.activeElement === {link}")));
+}
+
+/// With ten boards, the tab of the open one is in sight, and a name of one long word stays in its column.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn many_boards_and_long_names_fit() {
+    let site = Site::new();
+    let mut last = String::new();
+    for n in 0..10 {
+        let board = json!({ "name": format!("A board of the team {n}") });
+        let board = site.agent("POST", "/boards", board);
+        last = board["id"].as_str().unwrap().to_owned();
+    }
+    let column = json!({"name": "Donaudampfschifffahrtselektrizitätenhauptwerk", "kind": "doing"});
+    site.agent("POST", &format!("/boards/{last}/columns"), column);
+    let browser = Browser::of(&site);
+    for width in [1280, 390] {
+        browser.width(width);
+        browser.follow(&site.url(&format!("/w/casa/board?board={last}")));
+        assert!(browser.holds("document.querySelector('.tabs').scrollWidth > innerWidth"));
+        assert!(browser.holds(
+            "(({ left, right }) => left >= 0 && right <= innerWidth)
+             (document.querySelector('.tabs [aria-current]').getBoundingClientRect())"
+        ));
+        assert!(browser.holds(
+            "[...document.querySelectorAll('.column h2')].every((head) => head.scrollWidth <= head.clientWidth)"
+        ));
+        assert!(browser.holds("document.documentElement.scrollWidth <= innerWidth"));
+    }
+}
+
+/// The way in for the keyboard: over the bar, and past it to what the page is about.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_keyboard_skips_the_bar() {
+    let site = Site::new();
+    let (_, card) = site.card("First");
+    let browser = Browser::of(&site);
+    browser.follow(&site.url("/w/casa/board"));
+    browser.press(TAB);
+    assert!(browser.holds(
+        "document.activeElement.matches('.skip') && document.elementFromPoint(20, 20) === document.activeElement"
+    ));
+    browser.run("document.activeElement.click()");
+    let mut before = Vec::new();
+    for _ in 0..4 {
+        browser.press(TAB);
+        if browser.holds(&format!("document.activeElement.closest('#card-{card}')")) {
+            return;
+        }
+        before.push(browser.see("document.activeElement.outerHTML.slice(0, 80)"));
+        assert!(
+            browser.holds("document.activeElement.closest('main')"),
+            "{before:?}"
+        );
+    }
+    panic!("the first card comes after {before:?}");
 }
 
 #[test]
@@ -1518,8 +1602,8 @@ English with عربي in it.
          window.sides = (block) => {
             const range = document.createRange();
             range.selectNodeContents(block);
-            const line = range.getBoundingClientRect(), box = block.getBoundingClientRect();
-            return [line.left - box.left, box.right - line.right];
+            const line = range.getBoundingClientRect(), box = block.getBoundingClientRect(), within = style(block);
+            return [line.left - box.left - parseFloat(within.paddingLeft), box.right - line.right - parseFloat(within.paddingRight)];
          };",
     );
     // A box, and not a bullet beside it.
@@ -1531,7 +1615,7 @@ English with عربي in it.
     assert_eq!(browser.see("style(all('td')[1]).textAlign"), "right");
     // The smaller headings are no smaller than the text, and as close to what follows as the others.
     assert!(browser.holds(
-        "all('h4, h5').every((h) => style(h).fontSize === '13px' && style(h).marginBottom === '0px')"
+        "all('h4, h5').every((h) => style(h).fontSize === '15px' && style(h).marginBottom === '0px')"
     ));
     // Each paragraph starts on the side of its language.
     assert!(browser.holds("(([left, right]) => right < 1 && left > 1)(sides(all('> p')[0]))"));
