@@ -59,7 +59,14 @@
 .markdown .missing { color: var(--muted); border-bottom: 1px dashed currentColor; cursor: help; }
 
 .wiki { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; gap: 24px; }
-/* A popover on a narrow screen; here, an ordinary column. */
+/* One width for all that is beside the tree, so that it lines up. */
+.wiki-main { max-width: 1200px; }
+.wiki-main :is(.markdown, .notice) { max-width: none; }
+/* Scrollbars: faint, until what scrolls is pointed at or has the focus. */
+.wiki { scrollbar-color: color-mix(in srgb, var(--muted) 50%, transparent) transparent; }
+.wiki * { scrollbar-width: thin; }
+.wiki :is(.wiki-side, pre, table, .math, .drawing):is(:hover, :focus-within) { scrollbar-color: var(--muted) transparent; }
+/* A popover on a narrow screen; here, an ordinary column. Its scrollbar has room of its own, in the gap. */
 .wiki-side {
   position: sticky;
   inset: 16px auto auto;
@@ -68,14 +75,19 @@
   height: auto;
   max-height: calc(100dvh - 32px);
   margin: 0;
+  margin-inline-end: -16px;
   padding: 0;
+  padding-inline-end: 5px;
   overflow: auto;
+  scrollbar-gutter: stable;
+  scroll-padding-bottom: 80px;
   border: 0;
   background: none;
   color: inherit;
 }
 .wiki-open { display: none; }
-.wiki-places { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+/* After the tree, and in sight however long that is. */
+.wiki-places { position: sticky; bottom: 0; margin-top: 8px; padding-block: 8px; border-top: 1px solid var(--line); background: var(--bg); }
 .wiki-places a { display: block; padding: 3px 6px; border-radius: 4px; color: var(--muted); text-decoration: none; }
 .wiki-places a:hover { background: var(--hover); }
 .wiki-places a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
@@ -88,15 +100,14 @@
 .crumbs li + li::before { content: "/"; margin-inline-end: 6px; color: var(--muted); }
 .crumbs a { color: var(--muted); text-decoration: none; }
 .crumbs a:hover { text-decoration: underline; }
-.page-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; max-width: 760px; margin-bottom: 14px; color: var(--muted); }
+.page-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 14px; color: var(--muted); }
 .retitled { margin-bottom: 14px; overflow-wrap: anywhere; }
 .byline { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .notice { max-width: 72ch; margin-bottom: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.around { max-width: 72ch; margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); }
+.around { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); }
 .around h2 { margin-bottom: 4px; }
 .around .inline { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 
-.page-list, .version-list { max-width: 760px; }
 .page-list li, .version-list li { display: grid; gap: 4px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
 .page-list .row, .version-list .what { min-width: 0; overflow-wrap: anywhere; }
 .version-list .compare { display: flex; gap: 14px; margin-inline-start: auto; }
@@ -104,7 +115,7 @@
 
 @media (max-width: 900px) {
   .wiki { display: block; }
-  .wiki-side { position: static; max-height: none; margin-bottom: 16px; }
+  .wiki-side { position: static; max-height: none; margin: 0 0 16px; }
   .wiki:not(.home) > .wiki-side:not(:popover-open) { display: none; }
   .wiki-side:popover-open {
     position: fixed;
@@ -112,7 +123,7 @@
     inset-inline: 0 auto;
     width: min(85%, 320px);
     height: 100dvh;
-    padding: 16px 12px;
+    padding: 16px 12px 0;
     border-inline-end: 1px solid var(--line);
     background: var(--bg);
   }

@@ -1053,7 +1053,7 @@ async fn the_pages() {
     }
 
     for (path, part) in [
-        ("wiki", "Mudanças recentes"),
+        ("wiki/changes", "Mudanças recentes"),
         ("pages", "Relatório"),
         ("pages/stream/versions", "/w/casa/pages/stream/diff?to=2"),
         ("pages/stream/versions/1", "Esta é uma versão antiga"),
@@ -1080,6 +1080,47 @@ async fn the_pages() {
     }
     let (status, _, _) = browse(&t.w, "/w/loja/wiki").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn the_wiki_opens_on_the_first_page_of_its_tree() {
+    let t = Wiki::new();
+    let changes = r#"href="/w/casa/wiki/changes""#;
+    // Without a page in the tree, a loose one included, on what changed.
+    for _ in 0..2 {
+        let (status, _, html) = browse(&t.w, "/w/casa/wiki").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            html.contains(r#"data-live="/w/casa/wiki/recent""#),
+            "{html}"
+        );
+        assert!(html.contains(&format!("{changes} aria-current=\"page\"")));
+        t.loose("Relatório");
+    }
+
+    let first = t.page("Primeira", "");
+    t.under("Dentro", &first.id);
+    t.page("Segunda", "");
+    let (status, location, _) = browse(&t.w, "/w/casa/wiki").await;
+    assert_eq!(status, StatusCode::TEMPORARY_REDIRECT);
+    assert_eq!(location, "/w/casa/pages/primeira");
+
+    // What changed is still a click away: every page, in the tree or not, the last one first.
+    let (_, _, html) = browse(&t.w, &location).await;
+    assert!(html.contains(changes));
+    let (_, _, html) = browse(&t.w, "/w/casa/wiki/changes").await;
+    let live = "/w/casa/wiki/changes?list=true";
+    assert!(html.contains(&format!("data-live=\"{live}\"")), "{html}");
+    let (_, _, list) = browse(&t.w, live).await;
+    assert!(html.contains(&list));
+    let at = |slug: &str| list.find(&format!("/pages/{slug}\"")).expect(slug);
+    assert!(at("segunda") < at("dentro") && at("dentro") < at("primeira"));
+    assert!(at("primeira") < at("relatorio"));
+
+    // The next one, once the first is archived.
+    wiki::archive(&t.w.app, &t.w.ana, "casa", "primeira").unwrap();
+    let (_, location, _) = browse(&t.w, "/w/casa/wiki").await;
+    assert_eq!(location, "/w/casa/pages/segunda");
 }
 
 #[tokio::test]
