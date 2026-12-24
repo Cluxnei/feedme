@@ -93,7 +93,7 @@ pub fn delete_due(app: &App, now: bool) -> Result<usize> {
     };
     let mut deleted = 0;
     let mut failed = None;
-    for workspace in workspaces {
+    for workspace in upkeep::round(app, workspaces) {
         // What is wrong with one does not keep the others' files.
         if let Err(error) = delete_due_in(app, &workspace, now, &mut deleted) {
             failed = Some((workspace, error));
@@ -143,6 +143,10 @@ fn delete_due_in(app: &App, workspace: &str, now: bool, deleted: &mut usize) -> 
             break;
         }
         for id in due {
+            // Each may be a call to a store far away.
+            if app.is_stopping() {
+                return failed.map_or(Ok(()), Err);
+            }
             match delete_now(app, workspace, &id) {
                 Ok(()) => *deleted += 1,
                 Err(error) => failed = Some(error),
@@ -187,7 +191,7 @@ pub(super) fn delete_now(app: &App, workspace: &str, id: &str) -> Result<()> {
 pub fn find_orphans(app: &App) -> Result<usize> {
     let mut found = 0;
     let mut failed = None;
-    for workspace in upkeep::active(app)? {
+    for workspace in upkeep::round(app, upkeep::active(app)?) {
         match find_orphans_of(app, &workspace) {
             Ok(count) => found += count,
             // The store is everybody's: there is no use in asking it for the next.

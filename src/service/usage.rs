@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use super::access::{Actor, Role, require_instance_admin};
 use super::attachments::{self, Room};
-use super::{query_all, throttle};
+use super::{query_all, throttle, upkeep};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 
@@ -435,7 +435,7 @@ pub fn measure(app: &App) -> Result<()> {
     let changed: Vec<String> =
         app.platform_read(|connection| query_all(connection, CHANGED, [], |row| row.get(0)))?;
     let mut sizes = Vec::new();
-    for id in changed {
+    for id in upkeep::round(app, changed) {
         let measured = app.upkeep_read(&id, |connection| {
             Ok(connection.query_row(
                 "SELECT

@@ -278,6 +278,34 @@ fn another_process_says_how_old_the_counts_are_and_what_became_slow() {
     assert!(!report.warnings.iter().any(stale), "sizes are of now");
 }
 
+/// It opens no file to write the last report, so that it stops in time with any number of them.
+#[test]
+fn a_server_that_stops_writes_the_last_report_if_it_saw_every_file() {
+    let w = world(Settings::default());
+    let kept = || -> String {
+        let sql = "SELECT report FROM database_status";
+        w.raw().query_row(sql, [], |row| row.get(0)).unwrap()
+    };
+    let next = App::open(config(&w.dir)).unwrap();
+    database::keep(&next).unwrap();
+    let before = kept();
+    work(&w);
+    // It did see them, before that work.
+    w.app.workspaces().close_all();
+    next.workspaces().close_all();
+    next.shut_down();
+    std::thread::sleep(Duration::from_millis(2));
+    database::keep(&next).unwrap();
+    assert_eq!(next.workspaces().open_now(), 0);
+    let last = kept();
+    assert_ne!(last, before);
+
+    let new = App::open(config(&w.dir)).unwrap();
+    new.shut_down();
+    database::keep(&new).unwrap();
+    assert_eq!(kept(), last, "it saw none, so what was known stays");
+}
+
 #[tokio::test]
 async fn only_an_instance_admin_sees_it() {
     let w = world(Settings {
