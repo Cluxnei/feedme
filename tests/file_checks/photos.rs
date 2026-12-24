@@ -196,6 +196,45 @@ fn a_sequence_keeps_its_images_and_not_where_the_camera_went() {
 }
 
 #[test]
+fn a_thumbnail_in_a_tiff_loses_its_metadata_whatever_its_compression() {
+    for little in [true, false] {
+        for compression in [None, Some(1), Some(32773)] {
+            let mut tiff = Tiff::new(little);
+            let strip = tiff.put(&[1; 32]);
+            let length = tiff.long(32);
+            let (width, height, bits) = (tiff.short(8), tiff.short(4), tiff.short(8));
+            let mut tiff = tiff.directory(vec![
+                (256, 3, width),
+                (257, 3, height),
+                (258, 3, bits),
+                (273, 4, strip),
+                (279, 4, length),
+            ]);
+            let small = jpeg_with_place();
+            let at = tiff.put(&small);
+            let length = tiff.long(small.len());
+            let mut entries = vec![(513, 4, at), (514, 4, length)];
+            if let Some(value) = compression {
+                entries.insert(0, (259, 3, tiff.short(value)));
+            }
+            let bytes = tiff.directory(entries).bytes;
+            assert!(has(&bytes, PLACE));
+            let clean = kept(&bytes, "image/tiff");
+            assert!(!has(&clean, PLACE), "{little} {compression:?}");
+            is_in_place(&bytes, &clean, &[1; 32]);
+            // What the thumbnail shows stays.
+            let shown = |bytes: &[u8]| {
+                let start = bytes.windows(2).position(|two| two == b"\xff\xd8").unwrap();
+                image::load_from_memory_with_format(&bytes[start..], ImageFormat::Jpeg)
+                    .unwrap()
+                    .into_bytes()
+            };
+            assert_eq!(shown(&bytes), shown(&clean));
+        }
+    }
+}
+
+#[test]
 fn a_tiff_keeps_its_strips_its_colours_and_how_it_is_turned() {
     for little in [true, false] {
         let bytes = tiff(little);
