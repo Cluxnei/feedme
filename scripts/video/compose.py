@@ -15,8 +15,8 @@ from stage import FPS, ROOT, TERMINAL
 
 BRAND = ROOT / "assets/brand"
 COLOURS = {
-    "light": {"bg": "#faf9f6", "surface": "#ffffff", "text": "#23221e", "line": "#e4e1d8", "accent": "#b8450f", "muted": "#6b685f"},
-    "dark": {"bg": "#161614", "surface": "#1f1f1c", "text": "#eceae3", "line": "#33322d", "accent": "#ff9a5c", "muted": "#a09c90"},
+    "light": {"bg": "#fffaf5", "surface": "#ffffff", "text": "#1d1a16", "line": "#eaded2", "accent": "#c43d07", "brand": "#ff5b1f", "muted": "#6d6358"},
+    "dark": {"bg": "#191613", "surface": "#231f1b", "text": "#fffaf5", "line": "#3b352f", "accent": "#ff8a5c", "brand": "#ff5b1f", "muted": "#a99e92"},
 }
 FADE = 0.3
 
@@ -58,7 +58,7 @@ class Artist:
             x, y, w, h = window.frame
             bar, radius = window.bar, layout.radius
             mark = f"width:{bar * 0.42}px;height:{bar * 0.42}px;" + (
-                "background:var(--accent);border-radius:12%" if window.agent else "background:var(--text);border-radius:50%")
+                "background:var(--brand);border-radius:12%" if window.agent else "background:var(--text);border-radius:50%")
             fill = TERMINAL[self.theme]["background"] if window.agent else "var(--bg)"
             out += (
                 f"<div style='left:{x}px;top:{y}px;width:{w}px;height:{h}px;background:{fill};border-radius:{radius}px;"
@@ -80,7 +80,7 @@ class Artist:
     def end(self, layout, tagline):
         width, height = layout.size
         unit = min(width, height) / 1080
-        symbol = (BRAND / f"symbol-{self.theme}.svg").read_text().replace('width="32" height="32"', f'width="{200 * unit}" height="{200 * unit}"')
+        symbol = (BRAND / f"symbol-{self.theme}.svg").read_text().replace('width="35" height="32"', f'width="{218.75 * unit}" height="{200 * unit}"')
         lines = "".join(f"<div>{html.escape(line)}</div>" for line in tagline)
         return self.draw(
             f"<div style='inset:0;background:var(--bg);display:grid;place-content:center;justify-items:center;text-align:center'>"

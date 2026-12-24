@@ -19,7 +19,7 @@ python3 -m http.server -d site/dist 8080
 | `self-host/`, `handoff/` | The files that the guides on self-hosting and on handing work over show |
 | `press.py`, `press/`, `posters/` | The press kit's PNGs, and light pictures of them and of the videos for the pages |
 | `og.py`, `og/` | The image of each page when its link is shared |
-| `fonts/heading.woff2` | Schibsted Grotesk Bold with only the characters that headings use |
+| `fonts/heading.woff2` | Schibsted Grotesk Black with only the characters that headings use |
 
 The budget is 30 KB for a page's HTML, CSS, JS and font, and 3 KB for JS, gzipped; and 32 KB for the poster of the
 home page's video.
@@ -60,8 +60,8 @@ says of other projects comes from their own documentation: check it again before
 To add characters to the headings' font:
 
 ```sh
-uvx --from 'fonttools[woff]' fonttools varLib.instancer assets/brand/fonts/SchibstedGrotesk.ttf wght=700 -o /tmp/bold.ttf
-uvx --from 'fonttools[woff]' pyftsubset /tmp/bold.ttf --flavor=woff2 --no-hinting --layout-features=kern \
+uvx --from 'fonttools[woff]' fonttools varLib.instancer assets/brand/fonts/SchibstedGrotesk.ttf wght=900 -o /tmp/black.ttf
+uvx --from 'fonttools[woff]' pyftsubset /tmp/black.ttf --flavor=woff2 --no-hinting --layout-features=kern \
   --output-file=site/fonts/heading.woff2 \
   --text="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789áàâãçéêíñóôõúüÀÁÉÊÍÑÓÚ .,:;?!¿¡’'-()"
 ```

@@ -1,23 +1,56 @@
 use maud::{Html, html};
 
-use super::Sample;
+use super::{PRODUCT, Sample};
 use crate::Language;
 use crate::texts::say;
 
-// The outlines of assets/brand/symbol-light.svg: `SYMBOL_AGENT` and `SYMBOL_HUMAN`.
+/// The view box, and each part's class and outline.
+type Drawing = (&'static str, &'static [(&'static str, &'static str)]);
+
+// From the files of assets/brand, each with its name.
 include!(concat!(env!("OUT_DIR"), "/brand.rs"));
 
-/// The brand's symbol, in the page's colours. The name is always beside it, so it says nothing to a
-/// screen reader.
-pub fn symbol() -> Html {
+/// What the symbol, an agent with a card in its mouth, says about the place it is in. docs/brand.md has when to use each.
+#[derive(Clone, Copy)]
+pub enum State {
+    /// No card yet.
+    Hungry,
+    Working,
+    Satisfied,
+    /// There is nothing here.
+    Idle,
+}
+
+/// The symbol and the name, in the page's colours: the name is read out as text would be. Where a style makes it
+/// narrower, the symbol is what stays.
+pub fn lockup() -> Html {
+    let (view_box, parts) = LOCKUP_LIGHT;
     html! {
-        svg.symbol viewBox="0 0 32 32" aria-hidden="true" {
-            path.agent d=(SYMBOL_AGENT) {}
-            path.human d=(SYMBOL_HUMAN) {}
+        svg.lockup viewBox=(view_box) preserveAspectRatio="xMinYMid slice" role="img" aria-label=(PRODUCT) {
+            @for (part, outline) in parts { path class=(part) fill-rule="evenodd" d=(outline) {} }
+        }
+    }
+}
+
+/// The symbol alone. The words beside it say all, so it says nothing to a screen reader.
+pub fn symbol(state: State) -> Html {
+    let (class, (view_box, parts)) = match state {
+        State::Hungry => ("symbol", SYMBOL_HUNGRY_LIGHT),
+        State::Working => ("symbol", SYMBOL_LIGHT),
+        State::Satisfied => ("symbol", SYMBOL_SATISFIED),
+        State::Idle => ("symbol idle", SYMBOL_IDLE),
+    };
+    html! {
+        svg class=(class) viewBox=(view_box) aria-hidden="true" {
+            @for (part, outline) in parts { path class=(part) fill-rule="evenodd" d=(outline) {} }
         }
     }
 }
 
 pub fn samples(lang: Language) -> Vec<Sample> {
-    vec![(say!(lang, design::symbol), symbol())]
+    let states = [State::Hungry, State::Working, State::Satisfied, State::Idle];
+    vec![(
+        say!(lang, design::symbol),
+        html! { div.row.top { (lockup()) @for state in states { (symbol(state)) } } },
+    )]
 }

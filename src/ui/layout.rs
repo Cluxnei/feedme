@@ -37,9 +37,10 @@ pub fn document(document: Document, body: Html) -> Html {
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover";
                 title { (document.title) " · " (PRODUCT) }
-                meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)";
-                meta name="theme-color" content="#161614" media="(prefers-color-scheme: dark)";
+                meta name="theme-color" content="#fffaf5" media="(prefers-color-scheme: light)";
+                meta name="theme-color" content="#191613" media="(prefers-color-scheme: dark)";
                 link rel="icon" href={ "/assets/favicon.svg?v=" (VERSION) } type="image/svg+xml";
+                link rel="preload" href={ "/assets/font.woff2?v=" (VERSION) } as="font" type="font/woff2" crossorigin;
                 link rel="stylesheet" href={ "/assets/app.css?v=" (VERSION) };
                 // A text brings it, but a live update replaces the text, and its styles would blink.
                 @if body.clone().into_string().contains(RICH) { link rel="stylesheet" href=(RICH); }

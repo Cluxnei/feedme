@@ -26,8 +26,8 @@ PASSWORD = "only for this recording"
 FPS = 30
 
 TERMINAL = {
-    "light": {"background": "#ffffff", "foreground": "#23221e", "color3": "#b8450f", "color1": "#b8450f"},
-    "dark": {"background": "#1f1f1c", "foreground": "#eceae3", "color3": "#ff9a5c", "color1": "#ff9a5c"},
+    "light": {"background": "#ffffff", "foreground": "#1d1a16", "color3": "#c43d07", "color1": "#c43d07"},
+    "dark": {"background": "#231f1b", "foreground": "#fffaf5", "color3": "#ff8a5c", "color1": "#ff8a5c"},
 }
 
 

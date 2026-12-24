@@ -443,7 +443,11 @@ VIDEOS = {
     },
 }
 
-LOGOS = [f"{kind}-{theme}" for kind in ("lockup", "wordmark", "symbol") for theme in ("light", "dark")] + ["symbol-mono"]
+LOGOS = [f"{kind}-{theme}" for kind in ("lockup", "wordmark", "symbol") for theme in ("light", "dark")] + [
+    "lockup-orange",
+    "symbol-orange",
+    "symbol-mono",
+]
 
 HERE = Path(__file__).resolve().parent
 BRAND = HERE.parent / "assets/brand"
@@ -761,6 +765,7 @@ def logos(lang, root):
     on = {
         "light": {"en": "for light backgrounds", "pt-br": "para fundo claro", "es": "para fondos claros"},
         "dark": {"en": "for dark backgrounds", "pt-br": "para fundo escuro", "es": "para fondos oscuros"},
+        "orange": {"en": "for the orange", "pt-br": "para o laranja", "es": "para el naranja"},
         "mono": {"en": "in one colour", "pt-br": "em uma cor", "es": "en un color"},
     }
     items = []
@@ -771,7 +776,7 @@ def logos(lang, root):
             f'<a href="{root}press/feedme-{file}.{form}" download aria-label="{form.upper()}: {what}">{form.upper()}</a>'
             for form in ("svg", "png")
         )
-        size = {"lockup": (175, 32), "wordmark": (132, 32), "symbol": (40, 40)}[kind]
+        size = {"lockup": (196, 32), "wordmark": (156, 32), "symbol": (44, 40)}[kind]
         items.append(
             f'<li><span class="on {theme}"><img src="{root}press/feedme-{file}.svg" alt="" width="{size[0]}" '
             f'height="{size[1]}"></span><p>{what}</p><p class="files">{links}</p></li>'
@@ -803,9 +808,10 @@ def swatches(lang):
     source = (BRAND / "build.py").read_text()
     names = {
         "bg": {"en": "Background", "pt-br": "Fundo", "es": "Fondo"},
-        "text": {"en": "Text, and the circle", "pt-br": "Texto e o círculo", "es": "Texto, y el círculo"},
+        "text": {"en": "Text", "pt-br": "Texto", "es": "Texto"},
         "line": {"en": "Lines", "pt-br": "Linhas", "es": "Líneas"},
-        "accent": {"en": "Accent, and the square", "pt-br": "Destaque e o quadrado", "es": "Acento, y el cuadrado"},
+        "brand": {"en": "Orange: the symbol, and grounds", "pt-br": "Laranja: o símbolo e fundos", "es": "Naranja: el símbolo y fondos"},
+        "accent": {"en": "Orange in text and links", "pt-br": "Laranja em textos e links", "es": "Naranja en textos y enlaces"},
     }
     themes = [dict(re.findall(r'"(\w+)": "(#\w{6})"', re.search(rf"^{t} = (.*)", source, re.M)[1])) for t in ("LIGHT", "DARK")]
     cell = '<td><span class="swatch" style="background:{0}"></span><code>{0}</code></td>'

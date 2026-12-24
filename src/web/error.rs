@@ -8,6 +8,7 @@ use maud::{Html, html};
 use crate::service::attachments::Withheld;
 use crate::service::suspensions::{Kind, Notice};
 use crate::texts::say;
+use crate::ui::brand::{State, symbol};
 use crate::ui::files::withheld_words;
 use crate::ui::layout::{Document, document};
 use crate::ui::suspension::{Suspended, suspended};
@@ -170,6 +171,6 @@ fn message_page(lang: Language, title: &str, text: &str) -> Html {
     };
     document(
         Document::new(lang, title),
-        html! { main.single { div.empty { h1 { (title) } p { (text) } } } },
+        html! { main.single { div.empty { (symbol(State::Idle)) h1 { (title) } p { (text) } } } },
     )
 }

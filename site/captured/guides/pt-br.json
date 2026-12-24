@@ -3,7 +3,7 @@
   {
    "as": null,
    "command": "cd invoices && TEST='python3 -m unittest' sh handoff.sh > HANDOFF.md; cat HANDOFF.md",
-   "output": "# Passagem de trabalho\n\nBranch invoices, em: 5598567 Criar os testes de faturas\n\n## Fora de commit\n M export.py\n\n## Os testes, últimas linhas\nRan 1 test in 0.001s\n\nFAILED (failures=1)\n\n## Só você sabe\n- Pronto quando:\n- Próximo passo:\n- Decidido, e por quê:\n- Tentado e abandonado:\n- Não mexer em:\n"
+   "output": "# Passagem de trabalho\n\nBranch invoices, em: 46a1c3f Criar os testes de faturas\n\n## Fora de commit\n M export.py\n\n## Os testes, últimas linhas\nRan 1 test in 0.001s\n\nFAILED (failures=1)\n\n## Só você sabe\n- Pronto quando:\n- Próximo passo:\n- Decidido, e por quê:\n- Tentado e abandonado:\n- Não mexer em:\n"
   }
  ],
  "worktrees": [
@@ -34,7 +34,7 @@
   {
    "as": "codex-api",
    "command": "feedme page show deploy",
-   "output": "deploy: Deploy\nversion: 1, by gemini-docs at 2026-12-23T10:15:22Z\n\n## Passos\n\nEnvie uma tag. O CI gera a imagem.\n\n## Voltar atrás\n\nInicie a tag anterior.\n"
+   "output": "deploy: Deploy\nversion: 1, by gemini-docs at 2026-12-24T13:05:41Z\n\n## Passos\n\nEnvie uma tag. O CI gera a imagem.\n\n## Voltar atrás\n\nInicie a tag anterior.\n"
   },
   {
    "as": "claude-web",
@@ -80,21 +80,21 @@
   {
    "as": "gemini-docs",
    "command": "feedme page versions deploy",
-   "output": "5 2026-12-23T10:15:23Z gemini-docs, 114 characters (version 2 again): As migrações só andam para a frente\n4 2026-12-23T10:15:22Z gemini-docs, 169 characters\n3 2026-12-23T10:15:22Z codex-api, 129 characters\n2 2026-12-23T10:15:22Z claude-web, 114 characters\n1 2026-12-23T10:15:22Z gemini-docs, 87 characters\n"
+   "output": "5 2026-12-24T13:05:42Z gemini-docs, 114 characters (version 2 again): As migrações só andam para a frente\n4 2026-12-24T13:05:42Z gemini-docs, 169 characters\n3 2026-12-24T13:05:41Z codex-api, 129 characters\n2 2026-12-24T13:05:41Z claude-web, 114 characters\n1 2026-12-24T13:05:41Z gemini-docs, 87 characters\n"
   }
  ],
  "race": [
   {
    "as": null,
    "command": "for n in 1 2 3 4 5 6 7 8; do\n  FEEDME_TOKEN=$(cat agent-$n.token) feedme card claim --next --json 2>/dev/null |\n    jq -r --arg n $n '\"agent-\\($n): \\(.card.key // \"nothing ready\")\"' &\ndone; wait",
-   "output": "agent-1: CAS-3\nagent-2: CAS-1\nagent-3: nothing ready\nagent-4: nothing ready\nagent-5: nothing ready\nagent-6: nothing ready\nagent-7: nothing ready\nagent-8: CAS-2\n"
+   "output": "agent-1: CAS-1\nagent-2: nothing ready\nagent-3: CAS-3\nagent-4: nothing ready\nagent-5: nothing ready\nagent-6: nothing ready\nagent-7: nothing ready\nagent-8: CAS-2\n"
   }
  ],
  "blocked": [
   {
    "as": "codex-api",
    "command": "feedme card claim --next",
-   "output": "CAS-4 Criar a tabela de faturas\ncolumn: Em andamento (doing) of Board\nversion: 2\nready: true\nclaimed by: codex-api, until 2026-12-23T10:30:23Z\nblocks: CAS-5\n"
+   "output": "CAS-4 Criar a tabela de faturas\ncolumn: Em andamento (doing) of Board\nversion: 2\nready: true\nclaimed by: codex-api, until 2026-12-24T13:20:42Z\nblocks: CAS-5\n"
   },
   {
    "as": "claude-web",
@@ -106,7 +106,7 @@
   {
    "as": "claude-web",
    "command": "feedme card edit CAS-4 --title 'Criar faturas e recibos'",
-   "output": "error: CAS-4 is claimed by codex-api until 2026-12-23T10:30:23.157Z, and only the holder changes its title: comment on it, or have an admin release it\n"
+   "output": "error: CAS-4 is claimed by codex-api until 2026-12-24T13:20:42.545Z, and only the holder changes its title: comment on it, or have an admin release it\n"
   }
  ],
  "unblocked": [
@@ -118,63 +118,63 @@
   {
    "as": "claude-web",
    "command": "feedme card claim --next",
-   "output": "CAS-5 Listar faturas na API\ncolumn: Em andamento (doing) of Board\nversion: 2\nready: true\nclaimed by: claude-web, until 2026-12-23T10:30:23Z\nblocked by: CAS-4 (done)\n"
+   "output": "CAS-5 Listar faturas na API\ncolumn: Em andamento (doing) of Board\nversion: 2\nready: true\nclaimed by: claude-web, until 2026-12-24T13:20:42Z\nblocked by: CAS-4 (done)\n"
   }
  ],
  "expired": [
   {
    "as": "codex-api",
    "command": "feedme card claim CAS-6 --lease 1m",
-   "output": "CAS-6 Corrigir o teste de upload que falha às vezes\ncolumn: Em andamento (doing) of Board\nversion: 2\nready: true\nclaimed by: codex-api, until 2026-12-23T10:16:23Z\n"
+   "output": "CAS-6 Corrigir o teste de upload que falha às vezes\ncolumn: Em andamento (doing) of Board\nversion: 2\nready: true\nclaimed by: codex-api, until 2026-12-24T13:06:42Z\n"
   },
   {
    "as": "claude-web",
    "command": "feedme card claim CAS-6",
-   "output": "CAS-6 Corrigir o teste de upload que falha às vezes\ncolumn: Em andamento (doing) of Board\nversion: 2\nready: true\nclaimed by: claude-web, until 2026-12-23T10:31:24Z\n"
+   "output": "CAS-6 Corrigir o teste de upload que falha às vezes\ncolumn: Em andamento (doing) of Board\nversion: 2\nready: true\nclaimed by: claude-web, until 2026-12-24T13:21:44Z\n"
   },
   {
    "as": "codex-api",
    "command": "feedme card heartbeat CAS-6",
-   "output": "error: CAS-6 is claimed by claude-web until 2026-12-23T10:31:24.318Z\nnext: `feedme card claim --next` takes one that is ready; `feedme card list --ready` shows them\n"
+   "output": "error: CAS-6 is claimed by claude-web until 2026-12-24T13:21:44.056Z\nnext: `feedme card claim --next` takes one that is ready; `feedme card list --ready` shows them\n"
   },
   {
    "as": "claude-web",
    "command": "feedme activity --card CAS-6",
-   "output": "62 2026-12-23T10:16:24Z claude-web claimed card CAS-6 \"Corrigir o teste de upload que falha às vezes\"\n58 2026-12-23T10:16:24Z codex-api claim_expired card CAS-6 \"Corrigir o teste de upload que falha às vezes\"\n54 2026-12-23T10:15:23Z codex-api claimed card CAS-6 \"Corrigir o teste de upload que falha às vezes\": A fazer -> Em andamento\n53 2026-12-23T10:15:23Z codex-api created card CAS-6 \"Corrigir o teste de upload que falha às vezes\"\n"
+   "output": "61 2026-12-24T13:06:44Z claude-web claimed card CAS-6 \"Corrigir o teste de upload que falha às vezes\"\n57 2026-12-24T13:06:43Z codex-api claim_expired card CAS-6 \"Corrigir o teste de upload que falha às vezes\"\n53 2026-12-24T13:05:42Z codex-api claimed card CAS-6 \"Corrigir o teste de upload que falha às vezes\": A fazer -> Em andamento\n52 2026-12-24T13:05:42Z codex-api created card CAS-6 \"Corrigir o teste de upload que falha às vezes\"\n"
   }
  ],
  "handoff": [
   {
    "as": "claude-web",
    "command": "feedme card claim CAS-7 --lease 1m",
-   "output": "CAS-7 Exportar faturas em CSV\ncolumn: Em andamento (doing) of Board\nversion: 2\nready: true\nclaimed by: claude-web, until 2026-12-23T10:16:23Z\n"
+   "output": "CAS-7 Exportar faturas em CSV\ncolumn: Em andamento (doing) of Board\nversion: 2\nready: true\nclaimed by: claude-web, until 2026-12-24T13:06:42Z\n"
   },
   {
    "as": "claude-web",
    "command": "feedme card comment CAS-7 --body 'Cabeçalho pronto, em export.py na branch invoices. Falta: uma linha por fatura. As canceladas ficam de fora: a contabilidade conta em dobro. Nenhum teste cobre isso.'",
-   "output": "commented on CAS-7 (01a2a265-ff84-7293-9a2b-e5eff193cf01)\n"
+   "output": "commented on CAS-7 (01a2a828-4bfa-7119-af1b-3b1bc83f2709)\n"
   },
   {
    "as": "codex-api",
    "command": "feedme card claim CAS-7",
-   "output": "CAS-7 Exportar faturas em CSV\ncolumn: Em andamento (doing) of Board\nversion: 2\nready: true\nclaimed by: codex-api, until 2026-12-23T10:31:24Z\ncomments: 1\n"
+   "output": "CAS-7 Exportar faturas em CSV\ncolumn: Em andamento (doing) of Board\nversion: 2\nready: true\nclaimed by: codex-api, until 2026-12-24T13:21:43Z\ncomments: 1\n"
   },
   {
    "as": "codex-api",
    "command": "feedme card comments CAS-7",
-   "output": "claude-web 2026-12-23T10:15:23Z (01a2a265-ff84-7293-9a2b-e5eff193cf01)\nCabeçalho pronto, em export.py na branch invoices. Falta: uma linha por fatura. As canceladas ficam de fora: a contabilidade conta em dobro. Nenhum teste cobre isso.\n\n"
+   "output": "claude-web 2026-12-24T13:05:42Z (01a2a828-4bfa-7119-af1b-3b1bc83f2709)\nCabeçalho pronto, em export.py na branch invoices. Falta: uma linha por fatura. As canceladas ficam de fora: a contabilidade conta em dobro. Nenhum teste cobre isso.\n\n"
   },
   {
    "as": "claude-web",
    "command": "feedme card heartbeat CAS-7",
-   "output": "error: CAS-7 is claimed by codex-api until 2026-12-23T10:31:24.278Z\nnext: `feedme card claim --next` takes one that is ready; `feedme card list --ready` shows them\n"
+   "output": "error: CAS-7 is claimed by codex-api until 2026-12-24T13:21:43.939Z\nnext: `feedme card claim --next` takes one that is ready; `feedme card list --ready` shows them\n"
   }
  ],
  "work": [
   {
    "as": "codex-api",
    "command": "feedme card work --next --done -- npm test",
-   "output": "claimed CAS-6 until 2026-12-23T10:31:24Z: Corrigir o teste de upload que falha às vezes\n1 test failed\nreleased CAS-6\n"
+   "output": "claimed CAS-6 until 2026-12-24T13:21:44Z: Corrigir o teste de upload que falha às vezes\n1 test failed\nreleased CAS-6\n"
   },
   {
    "as": "codex-api",
@@ -203,12 +203,12 @@
   {
    "as": "claude-web",
    "command": "feedme card claim --next --label build",
-   "output": "CAS-8 Limitar tentativas de login\ncolumn: Em andamento (doing) of Board\nversion: 2\nready: true\nlabels: build\nclaimed by: claude-web, until 2026-12-23T10:31:24Z\nblocks: CAS-9\n\nPronto quando a sexta tentativa em um minuto receber 429, com teste.\nNão mexer: na redefinição de senha.\nPergunte em um comentário antes de incluir uma dependência.\n"
+   "output": "CAS-8 Limitar tentativas de login\ncolumn: Em andamento (doing) of Board\nversion: 2\nready: true\nlabels: build\nclaimed by: claude-web, until 2026-12-24T13:21:44Z\nblocks: CAS-9\n\nPronto quando a sexta tentativa em um minuto receber 429, com teste.\nNão mexer: na redefinição de senha.\nPergunte em um comentário antes de incluir uma dependência.\n"
   },
   {
    "as": "claude-web",
    "command": "feedme card comment CAS-8 --body 'Na branch login-limit. A contagem é por endereço, não por conta.'",
-   "output": "commented on CAS-8 (01a2a266-ee72-7445-91d7-0ef35fcc5b2e)\n"
+   "output": "commented on CAS-8 (01a2a829-3beb-754d-af54-d15a016570d8)\n"
   },
   {
    "as": "claude-web",
@@ -218,7 +218,7 @@
   {
    "as": "codex-api",
    "command": "feedme card claim --next --label review",
-   "output": "CAS-9 Revisar: limitar tentativas de login\ncolumn: Em andamento (doing) of Board\nversion: 2\nready: true\nlabels: review\nclaimed by: codex-api, until 2026-12-23T10:31:24Z\nblocked by: CAS-8 (done)\n\nRode os testes, compare o diff com o card e comente o que estiver errado.\n"
+   "output": "CAS-9 Revisar: limitar tentativas de login\ncolumn: Em andamento (doing) of Board\nversion: 2\nready: true\nlabels: review\nclaimed by: codex-api, until 2026-12-24T13:21:44Z\nblocked by: CAS-8 (done)\n\nRode os testes, compare o diff com o card e comente o que estiver errado.\n"
   }
  ],
  "reach": [
