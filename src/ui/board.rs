@@ -35,7 +35,7 @@ pub fn card(lang: Language, card: &Card) -> Html {
     let holder = card.by.as_ref().filter(|_| card.working || card.silent);
     html! {
         article id={ "card-" (card.id) } class={ "card" @if card.working { " working" } } {
-            a.card-title href=(card.href) { (card.title) }
+            a.card-title href=(card.href) aria-label={ (card.key) " " (card.title) } { (card.title) }
             @if !card.labels.is_empty() {
                 div.labels { @for text in card.labels { (label(text)) } }
             }

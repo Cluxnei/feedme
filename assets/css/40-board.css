@@ -42,7 +42,7 @@ main:has(.board) .live { color: inherit; }
 .card-title:focus-visible { outline: none; }
 /* Not in the accent, which says that a card is being worked on. */
 .card-title:focus-visible::after { outline: 2px solid var(--text); outline-offset: -1px; }
-.card :is(.who, .label, .key, time, [title]) { position: relative; }
+.card :is(.who, .label, time, [title]) { position: relative; }
 .labels { display: flex; flex-wrap: wrap; gap: var(--gap-s); min-width: 0; }
 .card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-s) var(--gap); min-height: 24px; color: var(--muted); font-size: var(--small); white-space: nowrap; }
 .card-when { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; }
@@ -107,8 +107,10 @@ main:has(.board) .live { color: inherit; }
   .card-page > *, .card-page > [data-live] > * { grid-column: 1; }
   .card-page .page-header { grid-column: 1 / -1; }
   .card-page :is(.comment-form, .activity-list) { max-width: none; }
-  .card-heading { grid-row: 2; padding: 24px 28px 0; border-radius: var(--radius-l) var(--radius-l) 0 0; background: var(--surface); box-shadow: var(--shadow); clip-path: inset(-9px -9px 0); font-size: var(--headline); }
-  .card-page .card-text { grid-row: 3 / span 2; margin-top: -2px; padding: 16px 28px 24px; border-radius: 0 0 var(--radius-l) var(--radius-l); clip-path: inset(1px -9px -9px); }
+  /* The title and the text are on one sheet, drawn behind both: two that touch would show a line between them. */
+  .card-page::before { content: ""; grid-area: 2 / 1 / 5 / 2; border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow); }
+  .card-heading { grid-row: 2; padding: 24px 28px 0; font-size: var(--headline); }
+  .card-page .card-text { grid-row: 3 / span 2; margin: 0; padding: 14px 28px 24px; background: none; box-shadow: none; }
   .card-page .card-facts, .card-page .card-links { grid-column: 2; align-self: start; }
   .card-page .card-facts { grid-row: 2 / span 2; margin: 0; }
   .card-page .card-facts:not(:has(~ .card-links)) { grid-row-end: span 7; }
