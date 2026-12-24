@@ -17,7 +17,9 @@ use crate::service::connect::{self, Progress, Setup, Start};
 use crate::service::suspensions::Refusal;
 use crate::texts::{say, say_html};
 use crate::ui::connect::{Access, connected, waiting, ways};
-use crate::ui::form::{Form, Refused, field, focused_note, form, name_input, panel, submit};
+use crate::ui::form::{
+    Form, Refused, checked, field, focused_note, form, name_input, panel, submit,
+};
 use crate::ui::shell::{Nav, page_header_with};
 use crate::ui::{Who, avatar, live_region, tag};
 use crate::{App, Error, Language};
@@ -197,12 +199,21 @@ fn set_up(cx: &Cx, setup: &Setup, url: &str) -> Html {
                 (panel(say!(lang, connect::step_connect), None, ways(lang, &access)))
             }
             (panel(
-                &format!("3. {}", first_call_title(lang)),
+                &third_step(lang),
                 None,
                 watch(cx, &agent.id, &setup.token.token.id, waiting(lang, &agent.name, url)),
             ))
         },
     )
+}
+
+fn third_step(lang: Language) -> String {
+    format!("3. {}", first_call_title(lang))
+}
+
+/// A step that is still to come: its title alone.
+fn later(title: &str) -> Html {
+    html! { section.panel.later { header { h2 { (title) } } } }
 }
 
 fn first_call_title(lang: Language) -> &'static str {
@@ -263,11 +274,11 @@ async fn page(
         form(
             &to,
             html! {
-                (field(
+                (checked(error, "name", field(
                     say!(lang, connect::name),
                     Some(say!(lang, connect::how_signs_what_does_will)),
                     name_input(None, name, NAME_MAX, error),
-                ))
+                )))
                 (submit("create", say!(lang, connect::create_agent_and_token), true))
             },
         )
@@ -291,6 +302,8 @@ async fn page(
                 None,
                 create(typed.unwrap_or(&suggested), said),
             ))
+            (later(say!(lang, connect::step_connect)))
+            (later(&third_step(lang)))
         },
         Progress::Waiting { agent, token } => html! {
             (panel(

@@ -3703,21 +3703,6 @@ de = "Sehen, wer so viel anfragt"
 en = "Who uses it"
 de = "Wer es nutzt"
 
-[overview.active]
-# Heading of a column whose rows are workspaces, people and agents.
-en = "Active"
-de = "Aktiv"
-
-[overview.workspaces]
-# A row, beside a number.
-en = "Workspaces"
-de = "Workspaces"
-
-[overview.people]
-# A row, beside a number.
-en = "People"
-de = "Personen"
-
 [overview.agents]
 # A row or a heading of a column, beside numbers.
 en = "Agents"

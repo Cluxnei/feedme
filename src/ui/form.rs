@@ -4,17 +4,19 @@
 
 use maud::{Html, html};
 
-use super::{Sample, shell::csrf_field, tag};
+use super::{Sample, shell::csrf_field};
 use crate::Language;
 use crate::texts::say;
 
-/// A titled part of a page of settings.
+/// A titled part of a page of settings: what it is about, and beside it, on a sheet, its form.
 pub fn panel(title: &str, hint: Option<&str>, content: Html) -> Html {
     html! {
         section.panel {
-            h2 { (title) }
-            @if let Some(hint) = hint { p.hint { (hint) } }
-            (content)
+            header {
+                h2 { (title) }
+                @if let Some(hint) = hint { p.hint { (hint) } }
+            }
+            div.sheet { (content) }
         }
     }
 }
@@ -46,14 +48,28 @@ pub struct Form<'a> {
     pub error: Option<Refused<'a>>,
 }
 
+/// The refusal is where the content has it (`checked`), and otherwise before all of it: never nowhere.
 pub fn form(form: &Form, content: Html) -> Html {
+    let mark = format!("id=\"{REFUSAL}\"");
+    let said = form.error.is_some() && content.clone().into_string().contains(&mark);
     html! {
         form.form method="post" action=(form.to) {
             (csrf_field(form.csrf))
-            @if let Some(refused) = form.error { (refusal(refused.message)) }
+            @if let Some(refused) = form.error.filter(|_| !said) { (refusal(refused.message)) }
             (content)
         }
     }
+}
+
+/// The control for the field `name`, and why that was refused, right under it.
+pub fn checked(refused: Option<Refused>, name: &str, control: Html) -> Html {
+    html! { div.checked { (control) (beside(refused, name)) } }
+}
+
+/// Why the field `name` was refused, if it was, to be put by it.
+pub fn beside(refused: Option<Refused>, name: &str) -> Html {
+    let wrong = refused.filter(|refused| refused.field == Some(name));
+    html! { @if let Some(refused) = wrong { (refusal(refused.message)) } }
 }
 
 /// Takes the focus, so that it is read out, and in sight however long the page is. One for a page.
@@ -93,7 +109,7 @@ pub fn name_input_with(
 ) -> Html {
     let wrong = Refused::about(refused, "name");
     html! {
-        input name="name" value=(value) required maxlength=(max) autocomplete="off" aria-label=[label]
+        input name="name" value=(value) required maxlength=(max) autocomplete="off" dir="auto" aria-label=[label]
             aria-invalid=[wrong.map(|_| "true")] aria-describedby=[wrong] autofocus[focus];
     }
 }
@@ -108,7 +124,7 @@ pub fn text_input(
 ) -> Html {
     let wrong = Refused::about(refused, name);
     html! {
-        input name=(name) value=(value) required[required] maxlength=(max) autocomplete="off"
+        input name=(name) value=(value) required[required] maxlength=(max) autocomplete="off" dir="auto"
             aria-invalid=[wrong.map(|_| "true")] aria-describedby=[wrong];
     }
 }
@@ -127,6 +143,16 @@ pub fn select(name: &str, chosen: &str, options: &[(&str, &str)]) -> Html {
 /// Says what the form does, in the field `action`. A form with several does the first one on Enter.
 pub fn submit(action: &str, words: &str, primary: bool) -> Html {
     html! { button.primary[primary] name="action" value=(action) { (words) } }
+}
+
+/// `submit`, for what cuts somebody off or takes something away. `sure` on the page that asked first.
+pub fn danger(action: &str, words: &str, sure: bool) -> Html {
+    html! { button.danger.sure[sure] name="action" value=(action) { (words) } }
+}
+
+/// `submit` for one of a list, whose words alone would not say which: `label` does, and begins with them.
+pub fn submit_one(action: &str, words: &str, label: &str) -> Html {
+    html! { button name="action" value=(action) aria-label=(label) { (words) } }
 }
 
 /// What one can do with one item of a list, beside its name.
@@ -155,7 +181,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
             csrf: "",
             error: None,
         };
-        // Without the focus that a refusal takes on a real page.
+        // It must not submit.
         html! { fieldset.bare disabled { (form(&to, content)) } }
     };
     let name = say!(lang, design::name);
@@ -176,7 +202,11 @@ pub fn samples(lang: Language) -> Vec<Sample> {
                 say!(lang, design::new_column),
                 Some(say!(lang, design::can_moved_later)),
                 sample(html! {
-                    (field(name, None, name_input(None, review, 60, None)))
+                    // As `checked` does it, without the focus that a refusal takes on a real page.
+                    div.checked {
+                        (field(name, None, html! { input value=(review) aria-invalid="true"; }))
+                        p.error { (say!(lang, design::column_has_3_cards_ask)) }
+                    }
                     (field(
                         say!(lang, design::kind),
                         Some(say!(lang, design::never_changes)),
@@ -185,27 +215,31 @@ pub fn samples(lang: Language) -> Vec<Sample> {
                             ("doing", say!(lang, design::in_progress_2)),
                         ]),
                     ))
-                    (submit("", say!(lang, design::create), true))
+                    div.row {
+                        (submit("", say!(lang, design::create), true))
+                        (danger("", say!(lang, design::archive), false))
+                        (danger("", say!(lang, design::revoke_token), true))
+                    }
                 }),
             ))
             (panel(say!(lang, design::list_with_actions), None, html! {
-                ul.items {
-                    li {
+                ul.items.states {
+                    li.doing {
                         (sample(html! {
                             div.row {
+                                span.state { (say!(lang, design::in_progress_3)) }
                                 (name_input(Some(name), review, 60, None))
                                 (submit("", say!(lang, design::rename), false))
                                 div.row.end {
-                                    (tag(say!(lang, design::in_progress_3)))
                                     (arrow("", "↑", say!(lang, design::move_up), false))
                                     (arrow("", "↓", say!(lang, design::move_down), true))
+                                    button.quiet.danger { (say!(lang, design::delete)) }
                                 }
                             }
                         }))
                     }
                 }
             }))
-            p.error { (say!(lang, design::column_has_3_cards_ask)) }
             // `focused_note`, also without the focus.
             p.note { (say!(lang, design::token_was_revoked)) }
         },

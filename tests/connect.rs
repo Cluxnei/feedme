@@ -319,6 +319,57 @@ async fn forms_need_their_csrf_token() {
     assert_eq!(w.count("SELECT count(*) FROM agents"), 0);
 }
 
+/// Who works is apart from who does not, with the cards and nothing of another workspace, and the part that changes by
+/// itself is what the page has.
+#[tokio::test]
+async fn the_agents_page_shows_who_works_and_on_what() {
+    let w = World::new();
+    let (bot, idle) = (
+        w.agent("casa", "bot", Role::Member),
+        w.agent("casa", "idle", Role::Viewer),
+    );
+    let elsewhere = w.agent("loja", "elsewhere", Role::Member);
+    let ana = Person::new(&w, "ana");
+    let (_, page) = ana.get("/w/casa/agents").await;
+    // What gives the page its width is outside of what changes by itself.
+    let (around, _) = page.split_once(" data-live=").unwrap();
+    assert!(around.contains("<div class=\"agents\">"), "{page}");
+    assert!(page.contains("No agent is working") && !page.contains("at-work"));
+
+    for (agent, ws, key) in [(&bot, "casa", "CAS"), (&elsewhere, "loja", "LOJ")] {
+        for n in 1..=2 {
+            let cards = format!("/workspaces/{ws}/cards");
+            let card = json!({ "title": format!("Card {key} {n}") });
+            w.api(&agent.token, "POST", &cards, Some(card)).await;
+            let claim = json!({ "card": format!("{key}-{n}") });
+            let to = format!("{cards}/claim");
+            let (status, _) = w.api(&agent.token, "POST", &to, Some(claim)).await;
+            assert_eq!(status, 200);
+        }
+    }
+    let (_, page) = ana.get("/w/casa/agents").await;
+    let (_, live) = ana.get("/w/casa/agents/now").await;
+    assert!(page.contains(&live), "{page}");
+    assert!(page.contains("data-live=\"/w/casa/agents/now\""));
+    let works = between(&live, &format!("id=\"working-{}\"", bot.id), "</ul><div");
+    for n in 1..=2 {
+        assert!(works.contains(&format!("href=\"/w/casa/cards/CAS-{n}\">Card CAS {n}</a>")));
+    }
+    assert!(
+        works.contains("at-work") && works.contains("claimed <time"),
+        "{works}"
+    );
+    assert!(works.contains(&format!("/w/casa/activity?actor={}", bot.id)));
+    assert_eq!(live.matches("at-work\"").count(), 1, "{live}");
+    assert!(!live.contains(&format!("resting-{}", bot.id)));
+    assert!(live.contains(&format!("id=\"resting-{}\"", idle.id)));
+    assert!(!page.contains("LOJ") && !page.contains("elsewhere"));
+    // Tokens are not for a member, and never in what changes by itself.
+    assert!(!page.contains("agents/token"));
+    let (_, live) = Person::new(&w, "root").get("/w/casa/agents/now").await;
+    assert!(!live.contains("<form"), "{live}");
+}
+
 #[tokio::test]
 async fn the_agents_page_replaces_and_revokes() {
     let w = World::new();

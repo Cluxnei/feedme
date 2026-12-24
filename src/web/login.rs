@@ -18,7 +18,7 @@ use crate::service::auth;
 use crate::texts::say;
 use crate::ui::form::Refused;
 use crate::ui::layout::{Document, document};
-use crate::ui::login::{login_form, wrong_login};
+use crate::ui::login::{entry, login_form, wrong_login};
 use crate::ui::shell::language_switch;
 use crate::{App, Error, Language};
 
@@ -77,12 +77,14 @@ fn page(
     let form = login_form(lang, csrf, username, next, error, unsent);
     let query = serde_urlencoded::to_string([("next", next)]).unwrap_or_default();
     document(
-        Document::new(lang, say!(lang, login::log_in)),
-        html! {
-            main.single {
-                div { (form) (language_switch(lang, csrf, &format!("/login?{query}"))) }
-            }
+        Document {
+            orange: true,
+            ..Document::new(lang, say!(lang, login::log_in))
         },
+        entry(
+            lang,
+            html! { (form) (language_switch(lang, csrf, &format!("/login?{query}"))) },
+        ),
     )
 }
 

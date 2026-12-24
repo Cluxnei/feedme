@@ -166,11 +166,15 @@ fn page(lang: Language, status: StatusCode) -> Html {
 }
 
 fn message_page(lang: Language, title: &str, text: &str) -> Html {
-    let text = html! {
-        (text) " " a href="/" { (say!(lang, error::go_to_start_page)) }
-    };
     document(
         Document::new(lang, title),
-        html! { main.single { div.empty { (symbol(State::Idle)) h1 { (title) } p { (text) } } } },
+        html! {
+           main.single { div.sheet.alone.nothing {
+               (symbol(State::Idle))
+               h1 { (title) }
+               p { (text) }
+               a.button href="/" { (say!(lang, error::go_to_start_page)) }
+           } }
+        },
     )
 }

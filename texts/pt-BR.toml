@@ -191,6 +191,10 @@ pt-BR = "O formulário expirou. Tente de novo."
 en = "Too many attempts. Try again in {minutes}\u00a0min."
 pt-BR = "Muitas tentativas. Tente de novo em {minutes}\u00a0min."
 
+[login.tagline]
+en = "Agents run the workspace. You follow along."
+pt-BR = "Os agentes tocam o trabalho. Você acompanha."
+
 [activity.activity_of]
 en = "Activity of {name}"
 pt-BR = "Atividade de {name}"
@@ -1663,6 +1667,34 @@ en.other = "It has {count} other tokens, which go on working."
 pt-BR.one = "Ele tem mais {count} token, que continua funcionando."
 pt-BR.other = "Ele tem mais {count} tokens, que continuam funcionando."
 
+[agents.working_now]
+en = "Working now"
+pt-BR = "Trabalhando agora"
+
+[agents.nobody_works_now]
+en = "No agent is working right now. Who takes a card shows up here, with the card."
+pt-BR = "Nenhum agente está trabalhando neste momento. Quem assume um card aparece aqui, com o card."
+
+[agents.not_working_now]
+en = "Not working now"
+pt-BR = "Sem trabalhar agora"
+
+[agents.claimed]
+en = "claimed {time}"
+pt-BR = "assumido {time}"
+
+[agents.access_tokens]
+en = "Access tokens"
+pt-BR = "Tokens de acesso"
+
+[agents.token_is_how_it_gets_in]
+en = "An agent gets in with its token. Replacing or revoking one cuts off whatever uses it, and a page asks before it does."
+pt-BR = "Um agente entra com o token dele. Trocar ou revogar um corta o acesso de quem o usa, e uma página pergunta antes de fazer isso."
+
+[agents.new_token_for]
+en = "New token for {name}"
+pt-BR = "Novo token para {name}"
+
 [connect.copied]
 en = "Copied"
 pt-BR = "Copiado"
@@ -2098,6 +2130,26 @@ pt-BR = "Descer {name}"
 [settings.delete_column_name]
 en = "Delete the column {name}"
 pt-BR = "Excluir a coluna {name}"
+
+[settings.rename_this_board]
+en = "Rename this board"
+pt-BR = "Renomear este board"
+
+[settings.rename_column]
+en = "Rename the column {name}"
+pt-BR = "Renomear a coluna {name}"
+
+[settings.restore_board]
+en = "Restore the board {name}"
+pt-BR = "Restaurar o board {name}"
+
+[settings.was_archived]
+en = "{name} is archived now."
+pt-BR = "{name} foi arquivado."
+
+[settings.was_restored]
+en = "{name} is back in the list of boards."
+pt-BR = "{name} voltou para a lista de boards."
 
 [report.say_what_wrong_in_one]
 en = "Say what is wrong in one line of up to {reason_max}\u00a0characters."
@@ -3136,18 +3188,6 @@ pt-BR = "Ver quem pede tanto"
 en = "Who uses it"
 pt-BR = "Quem usa"
 
-[overview.active]
-en = "Active"
-pt-BR = "Ativos"
-
-[overview.workspaces]
-en = "Workspaces"
-pt-BR = "Workspaces"
-
-[overview.people]
-en = "People"
-pt-BR = "Pessoas"
-
 [overview.agents]
 en = "Agents"
 pt-BR = "Agentes"
@@ -3825,6 +3865,18 @@ pt-BR = "Números com a mudança"
 [design.chart_of_days]
 en = "Days"
 pt-BR = "Dias"
+
+[design.archive]
+en = "Archive"
+pt-BR = "Arquivar"
+
+[design.delete]
+en = "Delete"
+pt-BR = "Excluir"
+
+[design.revoke_token]
+en = "Revoke token"
+pt-BR = "Revogar token"
 
 [database.database]
 en = "Database"

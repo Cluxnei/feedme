@@ -712,6 +712,8 @@ fn furnish(w: &World) -> Vec<String> {
     for path in ["boards/", "board?board="] {
         paths.extend([&board, &away].map(|id| format!("/w/zz/{path}{id}")));
     }
+    paths.extend([&board, &away].map(|id| format!("/w/zz/boards/{id}?moved=true")));
+    paths.push("/w/zz/agents/now".into());
     for key in [&main, &base, &lost, &done, &kept] {
         for part in ["", "/content", "/history"] {
             paths.push(format!("/w/zz/cards/{key}{part}"));
@@ -895,6 +897,7 @@ fn furnish(w: &World) -> Vec<String> {
         "pages",
         "activity?actor=nobody",
         "agents",
+        "agents/now",
         "connect",
     ] {
         paths.push(format!("/w/zz-bare/{path}"));
@@ -1112,6 +1115,7 @@ async fn design_shows_either_language() {
         "codex",
         "codex exec",
         "codex-api",
+        "danger",
         "Cursor",
         "default_tools_approval_mode = &quot;approve&quot;",
         "docker",
