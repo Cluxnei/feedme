@@ -3680,21 +3680,6 @@ zh-Hans = "查看谁请求最多"
 en = "Who uses it"
 zh-Hans = "谁在使用"
 
-[overview.active]
-# Heading of a column whose rows are workspaces, people and agents.
-en = "Active"
-zh-Hans = "活跃"
-
-[overview.workspaces]
-# A row, beside a number.
-en = "Workspaces"
-zh-Hans = "工作区"
-
-[overview.people]
-# A row, beside a number.
-en = "People"
-zh-Hans = "用户"
-
 [overview.agents]
 # A row or a heading of a column, beside numbers.
 en = "Agents"

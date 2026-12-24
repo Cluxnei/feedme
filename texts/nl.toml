@@ -3701,21 +3701,6 @@ nl = "Bekijk wie zoveel vraagt"
 en = "Who uses it"
 nl = "Wie het gebruikt"
 
-[overview.active]
-# Heading of a column whose rows are workspaces, people and agents.
-en = "Active"
-nl = "Actief"
-
-[overview.workspaces]
-# A row, beside a number.
-en = "Workspaces"
-nl = "Workspaces"
-
-[overview.people]
-# A row, beside a number.
-en = "People"
-nl = "Personen"
-
 [overview.agents]
 # A row or a heading of a column, beside numbers.
 en = "Agents"

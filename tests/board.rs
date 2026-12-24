@@ -1826,6 +1826,27 @@ async fn admins_manage_boards_and_columns_with_plain_forms() {
     )
     .await;
     assert!(page.contains("value=\"feito\""), "{page}");
+    // Right after the row of the name, and once.
+    assert_eq!(page.matches("id=\"refusal\"").count(), 1, "{page}");
+    let (_, after_it) = page.split_once("value=\"feito\"").unwrap();
+    let form = after_it.split("</form>").next().unwrap();
+    assert!(form.contains("id=\"refusal\""), "{page}");
+    // Each button says which name it changes, beginning with the words on it. A name may be of either direction.
+    for label in [
+        "Renomear este board",
+        "Renomear a coluna QA",
+        "Renomear a coluna Feito",
+    ] {
+        assert_eq!(
+            page.matches(&format!("aria-label=\"{label}\"")).count(),
+            1,
+            "{label}"
+        );
+    }
+    let names = page
+        .split("<input")
+        .filter(|tag| tag.contains(" name=\"name\""));
+    assert!(names.clone().count() > 4 && names.clone().all(|tag| tag.contains(" dir=\"auto\"")));
     let taken = [
         ("action", "create_column"),
         ("name", "QA"),
@@ -1879,9 +1900,24 @@ async fn admins_manage_boards_and_columns_with_plain_forms() {
         "talvez arquivado",
     )
     .await;
-    does(&[("action", "rename_board"), ("name", "Primeiro")]).await;
-    assert_eq!(does(&archive).await, settings);
-    assert!(root.get(&settings).await.contains("está arquivado"));
+    // Whatever is done to the board leaves the focus on what says so: its name, or a note.
+    let focused = |page: &str| {
+        assert_eq!(page.matches(" autofocus").count(), 1, "{page}");
+        let (before, after) = page.split_once(" autofocus").unwrap();
+        let tag = before.rsplit('<').next().unwrap();
+        let words = after.split("</p>").next().unwrap();
+        format!("<{tag}{words}")
+    };
+    let created = focused(&root.get(&second).await);
+    assert!(created.starts_with("<input") && created.contains("value=\"Outro\""));
+    let to = does(&[("action", "rename_board"), ("name", "Primeiro")]).await;
+    let renamed = focused(&root.get(&to).await);
+    assert!(renamed.starts_with("<input") && renamed.contains("value=\"Primeiro\""));
+    let to = does(&archive).await;
+    assert!(to.starts_with(&settings), "{to}");
+    let page = root.get(&to).await;
+    assert!(page.contains("está arquivado"));
+    assert!(focused(&page).contains("Primeiro</strong> foi arquivado"));
     let board = root.get(&format!("/w/casa/board?board={}", first.id)).await;
     assert!(board.contains("está arquivado"));
     let late = [("action", "create_column"), ("name", "x"), ("kind", "todo")];
@@ -1890,7 +1926,8 @@ async fn admins_manage_boards_and_columns_with_plain_forms() {
     assert!(root.get(&second).await.contains(&first.id));
     let restore = body(&[("action", "restore"), ("board", &first.id)]);
     let (_, to, _) = root.send("POST", &second, restore).await;
-    assert_eq!(to, settings);
+    assert!(to.starts_with(&settings), "{to}");
+    assert!(focused(&root.get(&to).await).contains("voltou para a lista"));
     assert_eq!(
         boards::get(app, &w.root, "casa", None).unwrap().name,
         "Primeiro"

@@ -353,6 +353,44 @@ pub fn cards_held(app: &App, actor: &Actor, slug: &str, agent_id: &str) -> Resul
     })
 }
 
+/// A card that an agent is at work on.
+pub struct Working {
+    pub agent: Named,
+    pub key: String,
+    pub title: String,
+    pub claimed_at: Timestamp,
+    /// `Claim::last_sign`
+    pub last_sign: Timestamp,
+}
+
+/// From the claims that may still hold, however many cards there are.
+const WORKING: &str =
+    "SELECT a.id, a.name, c.key, c.title, cl.claimed_at, cl.expires_at - cl.lease_seconds * 1000
+     FROM card_claims cl
+     CROSS JOIN cards c ON c.id = cl.card_id
+     JOIN actors a ON a.id = cl.agent_id
+     WHERE cl.expiry_logged = 0 AND cl.expires_at > ?1 AND c.project_id = ?2
+     ORDER BY cl.claimed_at, c.id LIMIT ?3";
+
+/// What the agents of a workspace are working on now, the longest held first. The first `limit` of it.
+pub fn working(app: &App, actor: &Actor, slug: &str, limit: usize) -> Result<Vec<Working>> {
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        let of = (Timestamp::now(), access.project_id(), limit as i64);
+        query_all(connection, WORKING, of, |row| {
+            Ok(Working {
+                agent: Named {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                },
+                key: row.get(2)?,
+                title: row.get(3)?,
+                claimed_at: row.get(4)?,
+                last_sign: row.get(5)?,
+            })
+        })
+    })
+}
+
 /// Lets go of every card that an agent of the workspace holds, as the actor of `access`, and returns their
 /// keys.
 pub(in crate::service) fn release_all(
@@ -431,7 +469,17 @@ pub fn log_expired(app: &App) -> Result<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::service::plan;
+    use crate::service::{plan, plan_of};
+
+    #[test]
+    fn who_works_is_read_from_the_claims_that_hold() {
+        let plan = plan_of(WORKING);
+        assert!(
+            plan.contains("cl USING INDEX card_claims_to_expire"),
+            "{plan}"
+        );
+        assert!(plan.contains("SEARCH c "), "{plan}");
+    }
 
     #[test]
     fn where_a_card_was_is_read_from_its_own_events() {

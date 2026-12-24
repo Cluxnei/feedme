@@ -3674,21 +3674,6 @@ zh-Hant = "查看誰的要求最多"
 en = "Who uses it"
 zh-Hant = "使用者"
 
-[overview.active]
-# Heading of a column whose rows are workspaces, people and agents.
-en = "Active"
-zh-Hant = "活躍"
-
-[overview.workspaces]
-# A row, beside a number.
-en = "Workspaces"
-zh-Hant = "工作區"
-
-[overview.people]
-# A row, beside a number.
-en = "People"
-zh-Hant = "真人"
-
 [overview.agents]
 # A row or a heading of a column, beside numbers.
 en = "Agents"

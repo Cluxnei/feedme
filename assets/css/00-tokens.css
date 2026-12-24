@@ -24,6 +24,9 @@
   /* As the colour of an icon. */
   --amber: light-dark(#8a5a00, #ffc02e);
   --sky: light-dark(#2459e8, #8fb0ff);
+  /* What cuts off or takes away, and what was refused: as text and edges, and as a ground, with --surface on it. */
+  --danger: light-dark(#b3123f, #ff9aae);
+  --danger-soft: color-mix(in srgb, var(--danger) 8%, transparent);
   /* Accent text goes on it: any stronger, and the light theme falls under 4.5:1. */
   --accent-soft: color-mix(in srgb, var(--accent) 7%, transparent);
   /* Around what is said of an active claim. */

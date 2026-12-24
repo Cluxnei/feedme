@@ -103,6 +103,7 @@ fn main() {
     };
     let brand = [
         outlines("lockup-light", &["agent", "bite", "word"]),
+        outlines("wordmark-light", &["word"]),
         outlines("symbol-light", &["agent", "bite"]),
         outlines("symbol-hungry-light", &["agent", "served"]),
         outlines("symbol-satisfied", &["agent"]),
