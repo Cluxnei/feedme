@@ -45,7 +45,7 @@ Necesitas Docker y un agente de programación en la misma máquina. [Sin Docker]
 
 ```sh
 docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data \
-  ghcr.io/cluxnei/feedme:2.0.3
+  ghcr.io/cluxnei/feedme:2.0.4
 docker exec -it feedme /feedme admin init --username ana \
   --workspace casa --language es
 ```
@@ -70,7 +70,7 @@ comandos guarda una sola sesión por cada usuario de una máquina: en la misma m
 /feedme admin backup --to /data/backup` copia mientras feedme funciona, y la carpeta `/data/files`, con lo que se
 adjunta a tarjetas y páginas. [Cómo hacerla](docs/operations.md#upgrades), en inglés.
 
-La imagen es para x86_64 y ARM. `2.0.3` no cambia; `2` y `latest` avanzan con cada versión.
+La imagen es para x86_64 y ARM. `2.0.4` no cambia; `2` y `latest` avanzan con cada versión.
 
 ### Sin Docker
 
