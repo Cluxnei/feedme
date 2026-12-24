@@ -1,9 +1,11 @@
 use std::io::IsTerminal;
 use std::net::SocketAddr;
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use clap::builder::BoolishValueParser;
+use tokio::sync::oneshot;
 use tracing_subscriber::EnvFilter;
 
 use crate::db::watch::Settings;
@@ -191,10 +193,48 @@ pub fn run(args: Args) -> anyhow::Result<()> {
         ..Config::new(database)
     })
     .map_err(super::explain)?;
-    tokio::runtime::Runtime::new()?.block_on(serve(app, args.listen))
+    let runtime = tokio::runtime::Runtime::new()?;
+    let until = runtime.block_on(serve(app.clone(), args.listen))?;
+    if !finish(app, runtime, until) {
+        tracing::warn!(
+            "stopped with work or files still open: what was answered is saved, and the next start reads it"
+        );
+    }
+    Ok(())
 }
 
-async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
+/// How long the requests that are under way have for their answers, once the server is told to stop. It is as long as
+/// one may wait for a workspace's writer.
+const ANSWERING: Duration = Duration::from_secs(10);
+
+/// How long all of a stop takes at most. Shorter than the `stop_grace_period` of deploy/compose.yaml, after which Docker
+/// kills it.
+const STOPPING: Duration = Duration::from_secs(12);
+
+/// Waits for the server's own work, which ends at the next workspace, and closes the files. What is not done by `until`
+/// is left as it is when the process ends, as if it had been killed: SQLite undoes a change that was not committed, and
+/// finds the others in the `-wal`. Returns whether all was done.
+fn finish(app: App, runtime: tokio::runtime::Runtime, until: Instant) -> bool {
+    let left = || until.saturating_duration_since(Instant::now());
+    runtime.shutdown_timeout(left());
+    // On a thread of its own: closing writes to the disk, and one that is slow is not waited for either.
+    let (tell, closed) = mpsc::channel();
+    std::thread::spawn(move || {
+        // The thread of the older texts is not the runtime's, and may be in one still.
+        while {
+            app.workspaces().close_all();
+            app.workspaces().open_now() > 0
+        } {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        drop(app);
+        let _ = tell.send(());
+    });
+    closed.recv_timeout(left()).is_ok()
+}
+
+/// Until it is told to stop, and has answered. Returns by when all has to be done.
+async fn serve(app: App, address: SocketAddr) -> anyhow::Result<Instant> {
     let listener = tokio::net::TcpListener::bind(address)
         .await
         .with_context(|| format!("cannot listen on {address}"))?;
@@ -221,26 +261,51 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<()> {
     let counted = app.clone();
     let mut stops = Stops::listen()?;
     let service = http::router(app.clone()).into_make_service_with_connect_info::<SocketAddr>();
-    axum::serve(listener, service)
+    let (tell, told) = oneshot::channel();
+    let serving = axum::serve(listener, service)
         .with_graceful_shutdown(async move {
             stops.next().await;
             tracing::info!("shutting down");
             app.shut_down();
+            let _ = tell.send(Instant::now());
         })
-        .await?;
-    if counted.watches().settings().on
-        && let Err(error) = operation::scope(STATUS, counted.call(database::keep)).await
-    {
-        tracing::warn!("cannot keep the state of the database: {error}");
+        .into_future();
+    tokio::pin!(serving);
+    let told = tokio::select! {
+        served = &mut serving => {
+            served?;
+            return Ok(Instant::now() + STOPPING);
+        }
+        Ok(told) = told => told,
+    };
+    match tokio::time::timeout_at((told + ANSWERING).into(), serving).await {
+        Ok(served) => served?,
+        Err(_) => tracing::warn!("some requests are not answered: they take too long"),
     }
-    // What was counted in the last minute.
+    let until = told + STOPPING;
+    if tokio::time::timeout_at(until.into(), keep_counts(&counted))
+        .await
+        .is_err()
+    {
+        tracing::warn!("cannot keep the last counts: it takes too long");
+    }
+    Ok(until)
+}
+
+/// What was counted in the last minute.
+async fn keep_counts(counted: &App) {
     if let Err(error) = operation::scope(COUNTS, counted.call(usage::flush)).await {
         tracing::warn!("cannot keep the usage counts: {error}");
     }
     if let Err(error) = operation::scope(CALLS, counted.call(overview::flush)).await {
         tracing::warn!("cannot keep the counts of calls: {error}");
     }
-    Ok(())
+    // The last one, since it looks at every file.
+    if counted.watches().settings().on
+        && let Err(error) = operation::scope(STATUS, counted.call(database::keep)).await
+    {
+        tracing::warn!("cannot keep the state of the database: {error}");
+    }
 }
 
 /// Whether to count and measure in this minute since the start: every ten, and each of the first hour, when
@@ -427,5 +492,73 @@ async fn clean_files(app: App) {
             tracing::warn!("cannot look for files that nothing refers to: {error}");
         }
         turn += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::service::board::cards::{self, CardFilter, NewCard};
+    use crate::service::{Actor, users, workspaces};
+
+    /// Its work is held until the test ends, so this is the same on any machine: without the deadline it hangs.
+    #[test]
+    fn a_stop_leaves_what_is_not_done_in_time_and_what_was_answered_stays() {
+        let folder = tempfile::tempdir().unwrap();
+        let config = Config::new(folder.path().join("a.db"));
+        let app = App::open(config.clone()).unwrap();
+        let new = users::NewUser {
+            username: "ana".into(),
+            display_name: None,
+            password: "correct horse battery".into(),
+            is_admin: true,
+        };
+        let ana = Actor::user(users::create(&app, &Actor::System, new).unwrap().id);
+        let casa = workspaces::create(&app, &ana, "casa", "Casa", crate::Language::English);
+        let casa = casa.unwrap().id;
+        let card = |title: &str| NewCard {
+            title: title.into(),
+            ..NewCard::default()
+        };
+        cards::create(&app, &ana, "casa", card("answered")).unwrap();
+
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let ((began, wait), (end, ended)) = (mpsc::channel(), mpsc::channel::<()>());
+        let stuck = app.clone();
+        runtime.spawn_blocking(move || {
+            stuck.upkeep_write(&casa, |tx| {
+                tx.execute("UPDATE cards SET title = 'half done'", [])?;
+                began.send(()).unwrap();
+                let _ = ended.recv();
+                Err::<(), _>(crate::Error::WorkspaceBusy)
+            })
+        });
+        wait.recv().unwrap();
+        app.shut_down();
+        assert!(!finish(app, runtime, Instant::now()), "nothing was left");
+
+        let next = App::open(config).unwrap();
+        let found = cards::list(
+            &next,
+            &ana,
+            "casa",
+            &CardFilter::default(),
+            &Default::default(),
+        );
+        let titles: Vec<String> = found.unwrap().items.into_iter().map(|c| c.title).collect();
+        assert_eq!(titles, ["answered"]);
+        drop(end);
+    }
+
+    #[test]
+    fn a_stop_with_nothing_to_wait_for_closes_all() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = App::open(Config::new(folder.path().join("a.db"))).unwrap();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        assert!(finish(
+            app,
+            runtime,
+            Instant::now() + Duration::from_secs(60)
+        ));
     }
 }

@@ -3,6 +3,10 @@
 mod common;
 
 use std::collections::BTreeSet;
+#[cfg(unix)]
+use std::io::{Read, Write};
+#[cfg(unix)]
+use std::net::TcpStream;
 use std::path::Path;
 use std::process::{Child, Command};
 use std::sync::Mutex;
@@ -281,6 +285,63 @@ fn a_killed_server_loses_nothing_that_it_answered() {
         saved.extend(new);
         assert_whole(w.dir.path(), &saved);
     }
+}
+
+/// A request of which only the first half is sent: the server waits for the rest.
+#[cfg(unix)]
+fn half_a_card(address: &str, token: &str, title: &str) -> (TcpStream, Vec<u8>) {
+    let body = json!({ "title": title }).to_string();
+    let (first, rest) = body.as_bytes().split_at(5);
+    let mut request = format!(
+        "POST /api/v1/workspaces/casa/cards HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {token}\r\n\
+         Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    )
+    .into_bytes();
+    request.extend(first);
+    let mut stream = TcpStream::connect(address).unwrap();
+    stream.write_all(&request).unwrap();
+    (stream, rest.to_vec())
+}
+
+/// It is told to stop while agents write and two requests are half sent. One gets its answer. The other never ends, and
+/// is not waited for as long as it takes.
+#[cfg(unix)]
+#[test]
+fn a_stop_answers_what_is_under_way_and_past_its_deadline_loses_nothing() {
+    let w = World::new();
+    let tokens = agents(&w);
+    let (mut server, address) = serve(&w.dir.path().join("test.db"));
+    let (mut slow, rest) = half_a_card(&address, &tokens[0], "slow");
+    let _never = half_a_card(&address, &tokens[1], "never");
+    let (mut saved, ()) = while_writing(&address, &tokens, 0, |_| {
+        let id = server.0.id().to_string();
+        let told = Command::new("kill").args(["-TERM", &id]).status().unwrap();
+        assert!(told.success());
+        // It has heard once it takes nobody else.
+        while TcpStream::connect(&address).is_ok() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    });
+    slow.write_all(&rest).unwrap();
+    let mut answer = String::new();
+    slow.read_to_string(&mut answer).unwrap();
+    assert!(answer.starts_with("HTTP/1.1 201"), "{answer}");
+    let body = answer.split_once("\r\n\r\n").unwrap().1;
+    let card: Value = serde_json::from_str(body).unwrap();
+    saved.push(Saved::Card(card["id"].as_str().unwrap().to_owned()));
+
+    // By itself, and long after the deadline on any machine.
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = server.0.try_wait().unwrap() {
+            break status;
+        }
+        assert!(start.elapsed() < Duration::from_secs(60), "it never stops");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert!(status.success(), "{status}");
+    assert_whole(w.dir.path(), &saved);
 }
 
 #[test]

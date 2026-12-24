@@ -11,15 +11,16 @@ use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
 use common::World;
-use feedme::service::attachments::cleaning;
+use feedme::service::attachments::{checking, cleaning};
 use feedme::service::audit::Via;
 use feedme::service::auth::{self, Credential};
 use feedme::service::board::cards::{self, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
+use feedme::service::board::mentions;
 use feedme::service::suspensions::{self, Kind, NewSuspension};
 use feedme::service::{
-    Actor, Role, agents, events, members, reports, search, tasks, tokens, upkeep, usage, users,
-    workspaces,
+    Actor, Role, agents, database, events, members, overview, reports, search, tasks, tokens,
+    upkeep, usage, users, workspaces,
 };
 use feedme::{App, Config, Error, Language, backup};
 
@@ -851,5 +852,42 @@ fn sources(folder: &std::path::Path, into: &mut Vec<std::path::PathBuf>) {
             true => sources(&path, into),
             false => into.push(path),
         }
+    }
+}
+
+/// With a thousand workspaces, one round of the server's own took longer than Docker waits before it kills.
+#[test]
+fn a_server_that_stops_opens_no_more_files_for_its_own_rounds() {
+    type Round = fn(&App) -> feedme::Result<()>;
+    let rounds: [(&str, Round); 11] = [
+        ("start", upkeep::start),
+        ("claims", |app| claims::log_expired(app).map(drop)),
+        ("sizes", usage::measure),
+        ("report", database::keep),
+        ("tables", database::size_tables),
+        ("overview", |app| overview::tally(app, || true)),
+        ("old counts", overview::tidy),
+        ("mentions", mentions::catch_up),
+        ("removed files", |app| {
+            cleaning::delete_due(app, false).map(drop)
+        }),
+        ("checks", |app| {
+            checking::check_next(app, &mut Default::default()).map(drop)
+        }),
+        ("antivirus", checking::tidy),
+    ];
+    let w = World::new();
+    for (name, round) in rounds {
+        let opened = |stops: bool| {
+            let app = App::open(w.app.config().clone()).unwrap();
+            if stops {
+                app.shut_down();
+            }
+            round(&app).unwrap();
+            app.workspaces().open_now()
+        };
+        // First, since it does nothing: some have less to do the second time.
+        assert_eq!(opened(true), 0, "{name}");
+        assert_eq!(opened(false), 2, "{name}: it is no test of this");
     }
 }

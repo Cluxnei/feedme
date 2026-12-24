@@ -191,6 +191,9 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   `app.write` the platform may be read (`service/directory.rs`), and nothing else: not written to, and no other workspace.
 - `app.upkeep_read` and `upkeep_write` open a file for nobody. They are for the server's own rounds, listed in
   `tests/files.rs`, one workspace at a time and never all open.
+- A loop over the workspaces that the server does by itself goes through `upkeep::round`, which ends when it stops, and gets
+  its line in `tests/files.rs` (`a_server_that_stops_opens_no_more_files_for_its_own_rounds`). It gives fewer than all then:
+  never delete what is not in it, nor answer anybody with it.
 - What `service/overview` counts takes no text: an `Operation`, a `Reason` and numbers. A table there with the id of a
   workspace or an agent goes in `overview::forget`, and a new kind of row gets a bound and a time to be deleted.
 - `Actor::System` is for `cli::admin` and `cli::moderation` only. Never build it from a request. (`suspensions::suspend`

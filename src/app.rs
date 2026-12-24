@@ -389,6 +389,10 @@ impl App {
         self.0.shutdown.send_replace(true);
     }
 
+    pub(crate) fn is_stopping(&self) -> bool {
+        *self.0.shutdown.borrow()
+    }
+
     pub fn shutdown_signal(&self) -> watch::Receiver<bool> {
         self.0.shutdown.subscribe()
     }

@@ -136,6 +136,10 @@ real foreign key: how each was called when they last did something there. It is 
 - **What is wrong with one workspace is its own.** No more than 64 threads are at work or waiting in one, and none waits
   more than 10 seconds for its writer. A busy or damaged file answers `503 workspace_unavailable`, or a page that says so,
   to its people alone.
+- **A stop does not take longer with more workspaces** (`cli/serve.rs`). What the server does by itself goes through them in
+  an `upkeep::round`, which ends at the next one, and requests under way have 10 seconds to be answered. After 12, what
+  is still going on or open is left as a kill would leave it, inside the 15 that Docker waits: what was answered is in SQLite's log,
+  which the next start reads.
 - A stream does not keep its workspace's file open. Every 15 seconds it asks the platform whether it may go on, and looks at
   the file's time and size, which show what another process wrote.
 

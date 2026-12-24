@@ -17,7 +17,7 @@ use super::attachments::records;
 use super::board::claims;
 use super::events::{NewEvent, append};
 use super::search::Entry;
-use super::{new_id, query_all, workspaces};
+use super::{new_id, query_all, upkeep, workspaces};
 use crate::db::{PlatformTx, WriteTx};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
@@ -301,7 +301,7 @@ pub fn run_due(app: &App) -> Result<usize> {
         )
     })?;
     let mut settled = 0;
-    for workspace in due {
+    for workspace in upkeep::round(app, due) {
         match workspaces::finish(app, &workspace).and_then(|()| settle(app, &workspace, None)) {
             Ok(_) => settled += 1,
             Err(error) => postpone(app, &workspace, &error)?,
