@@ -29,7 +29,7 @@ pub mod wiki;
 
 pub use avatar::{Author, Who, avatar};
 pub use basics::{
-    CardLink, Status, card_link, empty_state, label, listed, page_link, relative_time,
+    CardLink, Status, card_link, empty_state, in_column, label, listed, page_link, relative_time,
     sign_of_life, status, tag,
 };
 pub use live::live_region;

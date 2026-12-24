@@ -223,6 +223,14 @@ note = "What somebody did, in the feed. The sentence goes on after a name that i
 note = "Title of the page with all that one person or agent did."
 en = "Activity of {name}"
 
+[activity.today]
+note = "Heading over what happened on this day. The date follows."
+en = "Today"
+
+[activity.yesterday]
+note = "As today."
+en = "Yesterday"
+
 [activity.title]
 en = "Activity"
 
@@ -1331,6 +1339,14 @@ en = "Files"
 note = "Heading of a list of pages that link to this one."
 en = "Linked from"
 
+[wiki.on_this_page]
+note = "Heading of the list of the sections of a page."
+en = "On this page"
+
+[wiki.about_this_page]
+note = "What a screen reader calls the box with who changed the page last, its versions and its labels."
+en = "About this page"
+
 [wiki.and_others]
 note = "At the end of that list, if it is long."
 en = "and others"
@@ -1431,6 +1447,10 @@ note = "A button under code that shows only its first lines."
 en.one = "Show the only line"
 en.other = "Show all {count} lines"
 
+[wiki.show_fewer_lines]
+note = "The same button once all of the code is shown."
+en = "Show fewer lines"
+
 [wiki.diagram]
 note = "What a screen reader calls a diagram, and the title of the window that shows it large."
 en = "Diagram"
@@ -1472,6 +1492,30 @@ en = "What are you looking for?"
 
 [search.search_covers_everything_in_this]
 en = "Search covers everything in this workspace."
+
+[search.how_to_search]
+en = "The start of a word is enough, and the key of a card finds the card."
+
+[search.kinds]
+note = "What a screen reader calls the four links that narrow the results: all, cards, pages, files."
+en = "Kind of result"
+
+[search.all]
+note = "The first of those links."
+en = "All"
+
+[search.cards]
+en = "Cards"
+
+[search.pages]
+en = "Pages"
+
+[search.files]
+en = "Files"
+
+[search.in_a_comment]
+note = "After the key of a card that was found by the words of one of its comments."
+en = "in a comment"
 
 [search.nothing_found]
 en = "Nothing found"

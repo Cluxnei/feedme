@@ -17,6 +17,7 @@ use rusqlite::{Connection, Row};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use super::Kind;
 use super::cards::{self, Link};
 use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
@@ -150,6 +151,38 @@ pub fn cited_cards(
             .into_iter()
             .map(|card| (card.key.clone(), card))
             .collect())
+    })
+}
+
+/// Where a card is, for a list that has its title already.
+#[derive(Debug)]
+pub struct InColumn {
+    pub key: String,
+    pub column: String,
+    pub kind: Kind,
+}
+
+/// The order of `CITED`.
+const PLACES: &str = "
+    SELECT c.id, c.key, col.name, col.kind
+    FROM json_each(?2) wanted
+    CROSS JOIN cards c ON c.id = wanted.value AND c.project_id = ?1
+    JOIN board_columns col ON col.id = c.column_id";
+
+/// Those of all the `cards`, by their ids, in one query.
+pub fn places(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    cards: &[&str],
+) -> Result<HashMap<String, InColumn>> {
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        let params = (access.project_id(), json!(cards).to_string());
+        let places = query_all(connection, PLACES, params, |row| {
+            let (key, column, kind) = (row.get(1)?, row.get(2)?, row.get(3)?);
+            Ok((row.get(0)?, InColumn { key, column, kind }))
+        })?;
+        Ok(places.into_iter().collect())
     })
 }
 

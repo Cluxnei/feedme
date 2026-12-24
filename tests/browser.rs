@@ -1628,12 +1628,82 @@ English with عربي in it.
     assert_eq!(browser.see("style(all('ol')[0]).direction"), "rtl");
     assert_eq!(
         browser.see("style(all('blockquote')[0]).borderRightWidth"),
-        "2px"
+        "3px"
     );
 }
 
 /// What a list shows of a text is laid out as the text is: on the side of its paragraph, though it begins with a word of
 /// another one, and with code from left to right, though its marks are gone.
+/// The way past the tree of pages, and the one through a long block of code.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_keyboard_reads_a_page_of_the_wiki() {
+    let site = Site::new();
+    let page = |title: &str, body: &str| {
+        site.agent("POST", "/pages", json!({ "title": title, "body": body }))
+    };
+    for n in 10..70 {
+        page(&format!("Page {n}"), "text");
+    }
+    let code = format!("Before\n\n```\n{}```\n\nAfter", "x\n".repeat(700));
+    page("Zebra", &code);
+    let browser = Browser::of(&site);
+    for width in [1440, 390] {
+        browser.width(width);
+        browser.follow(&site.url("/w/casa/pages/zebra"));
+        browser.press(TAB);
+        browser.run("document.activeElement.click()");
+        browser.press(TAB);
+        assert!(browser.holds("document.activeElement.closest('.wiki-main')"));
+
+        // On the screen, and not under the bar of a phone.
+        let button = "document.querySelector('.long summary')";
+        let seen = format!(
+            "(() => {{
+                const {{ left, top, bottom }} = {button}.getBoundingClientRect();
+                return document.activeElement === {button}
+                    && {button}.contains(document.elementFromPoint(left + 20, (top + bottom) / 2));
+            }})()"
+        );
+        browser.run(&format!("{button}.focus()"));
+        for what in ["Show fewer lines", "Show all 700 lines"] {
+            browser.run(&format!("{button}.click()"));
+            browser.wait(what, &format!("{button}.innerText === '{what}' && {seen}"));
+            if what == "Show fewer lines" {
+                assert!(browser.holds("document.querySelector('.long').offsetHeight > 5000"));
+                browser.run("scrollBy({ top: 3000, behavior: 'instant' })");
+                browser.wait("the button after scrolling", &seen);
+            }
+        }
+    }
+}
+
+/// However many pages there are, and whichever way the list is scrolled.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_open_page_is_in_sight_in_a_long_tree() {
+    let site = Site::new();
+    for n in 10..90 {
+        let new = json!({ "title": format!("Page {n}"), "body": "text\n\n".repeat(80) });
+        site.agent("POST", "/pages", new);
+    }
+    let browser = Browser::of(&site);
+    browser.follow(&site.url("/w/casa/pages/page-50"));
+    let seen = "(() => {
+        const page = document.querySelector('.tree [aria-current]').getBoundingClientRect();
+        const panel = document.querySelector('.wiki-side').getBoundingClientRect();
+        return page.top >= panel.top - 1 && page.bottom <= panel.bottom + 1;
+    })()";
+    assert!(browser.holds(seen));
+    assert_eq!(browser.see("scrollY"), 0);
+    for top in [0, 5000] {
+        browser.run(&format!(
+            "document.querySelector('.wiki-side').scrollTop = {top}"
+        ));
+        assert!(browser.holds(seen), "scrolled to {top}");
+    }
+}
+
 #[test]
 #[ignore = "needs ChromeDriver"]
 fn an_excerpt_is_laid_out_as_its_text_is() {

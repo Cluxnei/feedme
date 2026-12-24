@@ -1,0 +1,46 @@
+/* Activity: ui/activity.rs. Who did it and what to are ink, and the words between them are not. */
+.activity { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; border-radius: var(--radius-s); }
+/* One line through all of them, from square to circle. */
+.activity:not(:last-child)::before { content: ""; position: absolute; inset-block: 35px -3px; inset-inline-start: 11.5px; border-inline-start: 1px solid var(--edge); opacity: .5; }
+.activity > div { flex: 1; min-width: 0; padding-top: 1px; color: var(--muted); overflow-wrap: anywhere; }
+.activity > time { padding-top: 2px; font-size: var(--small); }
+.activity :is(strong, em:not(.in-column), a:not(.who)) { color: var(--text); }
+.activity a:not(.who) { font-weight: 600; }
+.activity .quote { width: fit-content; margin-top: 6px; padding: 7px 12px; border-start-start-radius: 4px; border-start-end-radius: var(--radius-l); border-end-start-radius: var(--radius-l); border-end-end-radius: var(--radius-l); background: var(--list); color: var(--text); }
+/* A name moves to the next line whole rather than breaking at its hyphens. Not the titles in `em`: a line can
+   break after an inline-block, even before the comma that follows it. */
+.activity strong { display: inline-block; max-width: 100%; }
+/* A day of them, on a sheet: lines between them say enough. */
+.day + .day { margin-top: var(--gap-xl); }
+.day > h2 { margin: 0 4px 8px; }
+.day .count { font-size: var(--small); }
+.day > ol, .results { border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow); }
+.day .activity { gap: var(--gap-m); padding: 12px 16px; }
+.day .activity::before { content: none; }
+:is(.activity + .activity, .result + .result):is(.day *, .results *) { border-top: 1px solid var(--line); border-radius: 0; }
+.whose { display: flex; gap: var(--gap-m); }
+.whose .avatar { width: 40px; height: 40px; margin-top: -4px; font-size: 15px; }
+.whose .avatar.agent { border-radius: var(--radius); }
+.whose .page-header { flex: 1; min-width: 0; }
+
+/* A column of the board by its name, in the colour of its state, if that is known. */
+.in-column { display: inline-block; max-width: 100%; padding: 0 8px; border-radius: var(--radius-s); background: var(--hover); font-size: var(--small); font-weight: 700; line-height: 20px; overflow-wrap: anywhere; }
+.in-column:is(.todo, .doing, .done) { background: var(--state, var(--blue)); color: #fff; }
+
+/* Search: ui/search.rs */
+.search { position: relative; display: flex; gap: var(--gap); margin-bottom: var(--gap-m); }
+.search svg { position: absolute; inset-block-start: 17px; inset-inline-start: 16px; width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.search input[type="search"] { height: 52px; padding-inline: 46px 14px; border-radius: var(--radius-l); font-size: 18px; }
+.search button { padding-inline: 22px; border-radius: var(--radius-l); }
+.result { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 2px 14px; padding: var(--gap-l); }
+.kind { grid-row: span 3; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius); background: var(--hover); color: var(--muted); }
+.kind svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.result a { color: inherit; font-size: var(--big); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.result a:hover { text-decoration: underline; }
+.result > time { padding-top: 3px; font-size: var(--small); }
+.about { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--gap); color: var(--muted); font-size: var(--small); }
+.result p { grid-column: 2 / -1; margin-top: 4px; color: var(--muted); overflow-wrap: anywhere; }
+.result mark { background: light-dark(#ffdf8a, #6b4b00); color: var(--text); font-weight: 600; }
+
+/* A sheet that says that there is nothing. */
+.sheet > .symbol { height: 48px; margin: 40px auto -24px; }

@@ -184,6 +184,11 @@ impl Cx {
 
     /// The full page: the navigation around `content`, following the workspace's events.
     pub fn page(&self, title: &str, current: Nav, content: Html) -> Html {
+        self.page_past(title, current, "main", content)
+    }
+
+    /// The same, where "Skip to content" has more to skip than the bar: `skip` is the id of what it leads to.
+    pub fn page_past(&self, title: &str, current: Nav, skip: &str, content: Html) -> Html {
         let workspace = &self.access.workspace;
         let mine = activity::path_of(self.slug(), &self.session.user.id);
         let shell = Shell {
@@ -203,7 +208,7 @@ impl Cx {
                 ..Document::new(self.lang, &format!("{title} · {}", workspace.name))
             },
             html! {
-                a.skip href="#main" { (say!(self.lang, shell::skip_to_content)) }
+                a.skip href={ "#" (skip) } { (say!(self.lang, shell::skip_to_content)) }
                 div.app {
                     (navigation(&shell))
                     main #main { (content) }

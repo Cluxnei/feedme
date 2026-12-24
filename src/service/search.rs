@@ -517,6 +517,12 @@ pub struct Hit {
     pub title: String,
     pub snippet: Snippet,
     pub updated_at: Timestamp,
+    /// The title, whole, with what was searched for marked. Of a card, without its key.
+    #[serde(skip)]
+    pub heading: Snippet,
+    /// The comment that it was found by, if it was not by the card itself.
+    #[serde(skip)]
+    pub comment: Option<String>,
 }
 
 /// An excerpt with the matched words marked. Plain text in JSON.
@@ -669,7 +675,6 @@ impl Snippet {
         }
         before(&mut start, end, ROOM);
 
-        let mut out = Self::default();
         let whole = (start == 0, end == doc.words.len());
         let from = if whole.0 {
             0
@@ -681,12 +686,42 @@ impl Snippet {
         } else {
             doc.words[end - 1].source.end
         };
-        let mut at = from + (text[from..to].len() - text[from..to].trim_start().len());
+        let at = from + (text[from..to].len() - text[from..to].trim_start().len());
         let to = at + text[at..to].trim_end().len();
-        out.direction = plain.direction_at(at);
+        let mut out = Self {
+            direction: plain.direction_at(at),
+            ..Self::default()
+        };
         if !whole.0 {
             out.push(false, false, "…");
         }
+        out.push_marked(text, at..to, found, typed);
+        if !whole.1 {
+            out.push(false, false, "…");
+        }
+        out
+    }
+
+    /// All of a title.
+    fn whole(title: &str, query: &Query) -> Self {
+        let mut out = Self::default();
+        let found = query.find_in(&fold(title));
+        out.push_marked(title, 0..title.len(), found, &[]);
+        out
+    }
+
+    /// A part of a text, with what was `found` in the text marked.
+    fn push_marked(
+        &mut self,
+        text: &str,
+        part: Range<usize>,
+        found: Vec<Found>,
+        typed: &[Range<usize>],
+    ) {
+        let Range {
+            start: mut at,
+            end: to,
+        } = part;
         // Words overlap where nothing is between them, and so do phrases.
         let mut marks = found.into_iter().map(|one| one.source).peekable();
         while let Some(mut mark) = marks.next() {
@@ -695,16 +730,12 @@ impl Snippet {
             }
             let (start, end) = (mark.start.max(at), mark.end.min(to));
             if start < end {
-                out.push_from(text, at..start, false, typed);
-                out.push_from(text, start..end, true, typed);
+                self.push_from(text, at..start, false, typed);
+                self.push_from(text, start..end, true, typed);
                 at = end;
             }
         }
-        out.push_from(text, at..to, false, typed);
-        if !whole.1 {
-            out.push(false, false, "…");
-        }
-        out
+        self.push_from(text, at..to, false, typed);
     }
 }
 
@@ -877,7 +908,8 @@ const SEARCH: &str = "WITH matches (id, rank) AS MATERIALIZED (
      SELECT p.kind, p.subject_id, s.title,
             (SELECT body FROM search_entries WHERE id = p.id),
             max(p.updated_at, s.updated_at),
-            (SELECT slug FROM pages WHERE p.kind = 'page' AND id = p.subject_id)
+            (SELECT slug FROM pages WHERE p.kind = 'page' AND id = p.subject_id),
+            (SELECT subject_id FROM search_entries WHERE id = p.id AND kind = 'comment')
      FROM page p JOIN search_entries s
        ON s.project_id = :project AND s.kind = p.kind AND s.subject_id = p.subject_id
      ORDER BY p.named DESC, p.rank, p.id";
@@ -910,13 +942,22 @@ pub fn search(
                     ":offset": offset,
                 },
                 |row| {
+                    let (kind, title): (String, String) = (row.get(0)?, row.get(2)?);
+                    // A card is kept with its key before the title.
+                    let named = match title.split_once(' ') {
+                        Some((_, title)) if kind == "card" => title,
+                        _ => &title,
+                    };
+                    let heading = Snippet::whole(named, &asked);
                     Ok(Hit {
-                        kind: row.get(0)?,
+                        kind,
                         id: row.get(1)?,
-                        title: row.get(2)?,
+                        heading,
+                        title,
                         snippet: Snippet::of(&Plain::of(row.get_ref(3)?.as_str()?), &asked),
                         updated_at: row.get(4)?,
                         slug: row.get(5)?,
+                        comment: row.get(6)?,
                     })
                 },
             )?,

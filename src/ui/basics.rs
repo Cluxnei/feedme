@@ -4,6 +4,7 @@ use maud::{Html, html};
 
 use super::Sample;
 use crate::Language;
+use crate::service::board::Kind;
 use crate::texts::say;
 use crate::time::Timestamp;
 
@@ -14,6 +15,12 @@ pub fn tag(label: &str) -> Html {
 /// A label of a card. Its colour comes out of its text, so that it is the same everywhere and nobody chooses it.
 pub fn label(text: &str) -> Html {
     html! { span class={ "label hue-" (hue(text)) } { (text) } }
+}
+
+/// A column of the board, named in a sentence or a list, in the colour of its state. Without one if it is not known: an
+/// event tells the name that the column had then.
+pub fn in_column(name: &str, kind: Option<Kind>) -> Html {
+    html! { em class={ "in-column " (kind.map_or("", |kind| kind.as_str())) } { (name) } }
 }
 
 /// One of the eight of `.hue-*`, by FNV-1a. Another way to count would give every label another colour.
