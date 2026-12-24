@@ -2,8 +2,8 @@
 
 use maud::{Html, html};
 
-use super::brand::symbol;
-use super::{PRODUCT, Sample};
+use super::Sample;
+use super::brand::lockup;
 use crate::Language;
 use crate::texts::{say, say_html};
 use crate::time::Timestamp;
@@ -27,7 +27,7 @@ pub fn suspended(lang: Language, it: &Suspended) -> Html {
     };
     html! {
         article.suspended {
-            p.row { (symbol()) (PRODUCT) }
+            p { (lockup()) }
             h1 { (title) }
             blockquote { (it.reason) }
             p {

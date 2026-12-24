@@ -183,7 +183,7 @@ class Story:
 
     def check_clock(self):
         """Without the story's clock, everything on the page would have happened "now"."""
-        db = sqlite3.connect(self.tmp / "feedme.db")
+        db = sqlite3.connect(self.tmp / "platform.db")
         [made] = db.execute("SELECT created_at FROM users").fetchone()
         db.close()
         if time.time() - made / 1000 < 1500 * 60:

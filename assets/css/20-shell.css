@@ -9,9 +9,15 @@
 }
 .app > .shell { position: sticky; top: 0; height: 100dvh; }
 .shell .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.symbol { flex: none; width: 16px; height: 16px; }
-.symbol .agent { fill: var(--accent); }
-.symbol .human { fill: var(--text); }
+/* The brand: ui/brand.rs. */
+.symbol, .lockup { display: block; flex: none; }
+.symbol .agent, .lockup .agent { fill: var(--brand); }
+.symbol .bite, .lockup .bite, .lockup .word { fill: var(--text); }
+.symbol .served { fill: none; stroke: var(--text); stroke-width: 1.2; stroke-dasharray: 2.4 1.8; }
+.symbol.idle .agent { fill: #b9aea2; }
+.symbol { height: 32px; }
+.lockup { height: 22px; }
+.shell > .lockup { align-self: flex-start; margin: 4px 8px 0; }
 .switcher {
   anchor-name: --switcher;
   min-width: 0;
@@ -113,6 +119,8 @@
     border-bottom: 1px solid var(--line);
     background: var(--bg);
   }
+  /* Its symbol: the name of the workspace needs the room. */
+  .app > .shell > .lockup { align-self: center; width: 24px; margin: 0; margin-inline-start: 6px; }
   .app > .shell .me { margin: 0; margin-inline-start: auto; }
   .app > .shell .me .who { flex: none; }
   .app > .shell .me .name { display: none; }

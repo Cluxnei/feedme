@@ -23,6 +23,7 @@ use crate::texts::{say, say_html};
 use crate::time::Timestamp;
 use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::board::{self as view, priority};
+use crate::ui::brand::{self, symbol};
 use crate::ui::comment::{CommentForm, comment, comment_form};
 use crate::ui::connect::first_cards;
 use crate::ui::form::Refused;
@@ -132,6 +133,9 @@ async fn load_board(app: &App, cx: &Cx, board: Option<String>) -> WebResult<(Boa
         }
         @if let Some(connected) = connected {
             (first_cards(lang, connected, &cx.path("connect")))
+        } @else if board.columns.iter().all(|column| column.cards == 0) {
+            // Each column says that it has none.
+            (symbol(brand::State::Hungry))
         }
         (columns)
     };

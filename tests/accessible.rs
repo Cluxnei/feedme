@@ -223,6 +223,9 @@ fn token(css: &str, name: &str, dark: bool) -> Colour {
         let mut pair = pair.trim_end_matches(')').split(", ");
         return hex(pair.nth(usize::from(dark)).unwrap());
     }
+    if value.starts_with('#') {
+        return hex(value);
+    }
     let mix = value
         .strip_prefix("color-mix(in srgb, var(--")
         .expect(value);
@@ -278,6 +281,9 @@ fn what_is_read_and_typed_in_stands_out() {
             }
         }
     }
+    // What is written on the orange, which is the same in both themes.
+    let ratio = contrast(token(css, "on-brand", false), token(css, "brand", false));
+    assert!(ratio >= 4.5, "--on-brand on --brand is {ratio:.2}:1");
     // The fields have that edge, and the "#" beside a heading all of its colour once it shows.
     let base = include_str!("../assets/css/10-base.css");
     assert_eq!(base.matches("border: 1px solid var(--edge)").count(), 2);

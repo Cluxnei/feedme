@@ -10,8 +10,9 @@
 .logos .files a + a { margin-left: 12px; }
 .logos p:not(.files) { margin-top: 8px; font-size: 15px; }
 /* The background that each file is made for, whatever the reader's theme. */
-.on { display: grid; place-items: center; height: 120px; border: 1px solid var(--line); border-radius: var(--radius); background: #faf9f6; }
-.on.dark { background: #161614; }
+.on { display: grid; place-items: center; height: 120px; border: 1px solid var(--line); border-radius: var(--radius); background: #fffaf5; }
+.on.dark { background: #191613; }
+.on.orange { background: #ff5b1f; }
 /* Short enough to fit a phone. */
 td, th { min-width: 0; padding-inline: 10px; }
 .swatch { display: inline-block; width: 1.3em; height: 1.3em; margin-right: .6em; vertical-align: -.3em; border: 1px solid var(--edge); border-radius: 3px; }

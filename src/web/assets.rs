@@ -67,6 +67,10 @@ pub fn router() -> Router<App> {
             }),
         )
         .route(
+            "/assets/font.woff2",
+            get(async || packed("font/woff2", include_bytes!("../../assets/font.woff2"))),
+        )
+        .route(
             "/assets/favicon.svg",
             get(async || {
                 // It has a style of its own, to follow the system's theme.
@@ -128,6 +132,11 @@ const FOREVER: &str = "public, max-age=31536000, immutable";
 
 /// Cached for good: pages link to assets with their version in the URL.
 fn asset(content_type: &'static str, body: &'static str) -> impl IntoResponse {
+    packed(content_type, body.as_bytes())
+}
+
+/// The same, for what is no text.
+fn packed(content_type: &'static str, body: &'static [u8]) -> impl IntoResponse {
     let headers = [
         (header::CONTENT_TYPE, content_type),
         (header::CACHE_CONTROL, FOREVER),

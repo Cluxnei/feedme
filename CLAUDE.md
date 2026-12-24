@@ -36,7 +36,7 @@ scripts/seed-demo.py                                      # a realistic workspac
 scripts/seed-hard.py                                      # everything that is hard to show, to look at a change of the UI with
 uv run scripts/video/record.py                            # the demo videos and the README's; see its README.md
 python3 scripts/texts.py                                  # the UI's languages: what is wrong, missing or old
-scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 10 KB, gzipped
+scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 12 KB, gzipped; the font ≤ 40 KB
 scripts/test-s3.sh                                        # the tests of files again, on a real S3 service
 docker build -t feedme . && scripts/smoke-test-image.sh feedme
 scripts/check-links.py                                    # links in docs and the built site lead somewhere
@@ -218,8 +218,12 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   a live region: `tests/languages.rs` fails on it.
 - The pages' stream sends a `ping` event and the API's a comment (`KeepAlive` in `http.rs`). `live.js` counts on the 15 s.
 - The product's name in the UI is `ui::PRODUCT`; do not write it out.
-- `assets/brand/` and `docs/brand.md` belong to the brand work. The app takes the favicon and the symbol's
-  outlines (`ui::brand`) from there at build time.
+- `assets/brand/` and `assets/font.woff2` are made by `assets/brand/build.py`: change it, not them. The app takes the
+  favicon and the outlines of the lockup and of the symbol's states (`ui::brand`) from there at build time. docs/brand.md
+  says when each state is shown.
+- The orange as text, a link or an edge is `--accent`. As a ground it is `--brand`, with `--on-brand` on it and an edge in
+  `--accent`: white on it is too faint.
+- `font-src 'self'` in the pages' CSP is for `assets/font.woff2` alone. Files and the frames of diagrams have no fonts.
 - An API field, status or MCP parameter of the last release stays (`tests/released.rs`). One that has to go is declared
   in `tests/released/breaking.txt`, and the pull request's title has a `!`.
 - Pages linked to cards (`service/board/pages.rs`) are the card's events, never the page's.

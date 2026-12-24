@@ -53,7 +53,7 @@ mtd.right { border-right: 1px solid; }
 
 /* A diagram, over its text. assets/diagram/draw.js puts it there. */
 .markdown .diagram { position: relative; margin-inline: 0; }
-.markdown .diagram > .drawing { max-height: 80vh; overflow: auto; border: 1px solid var(--line); border-radius: 4px; background: light-dark(#fff, #1f1f1c); cursor: zoom-in; }
+.markdown .diagram > .drawing { max-height: 80vh; overflow: auto; border: 1px solid var(--line); border-radius: 4px; background: light-dark(#fff, #231f1b); cursor: zoom-in; }
 /* From its left in every language, as it was drawn. */
 :is(.drawing, .coming) { direction: ltr; }
 :is(.drawing, .coming) iframe { display: block; margin: auto; border: 0; pointer-events: none; color-scheme: auto; }

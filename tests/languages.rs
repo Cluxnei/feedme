@@ -1102,6 +1102,7 @@ async fn design_shows_either_language() {
         "abuse@example.org",
         "accent",
         "bookshop",
+        "brand",
         "promo/blaster",
         "api",
         "bug",

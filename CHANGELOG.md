@@ -3,6 +3,24 @@
 What changes for people who use feedme. Each [release](https://github.com/Cluxnei/feedme/releases) has the
 binaries, the image's digest and every pull request.
 
+## [2.1.0](https://github.com/Cluxnei/feedme/compare/v2.0.4...v2.1.0) (2026-12-24)
+
+
+### New
+
+* A board without cards and the error pages show the symbol, hungry or idle. ([7194dd4](https://github.com/Cluxnei/feedme/commit/7194dd4d5a14addd4e9f81b582e2449f9bddcd543740b6265334b0c3cfb4b278))
+* A new brand: feedme's symbol is now an agent biting a card, in a bright orange, and it is in the menu, on the login page, in the browser tab and on the site. ([7194dd4](https://github.com/Cluxnei/feedme/commit/7194dd4d5a14addd4e9f81b582e2449f9bddcd543740b6265334b0c3cfb4b278))
+* The web UI looks the same on every computer: it has a font of its own, Schibsted Grotesk, for the languages in the Latin script. Vietnamese and the other scripts keep the system's. ([7194dd4](https://github.com/Cluxnei/feedme/commit/7194dd4d5a14addd4e9f81b582e2449f9bddcd543740b6265334b0c3cfb4b278))
+
+
+### Fixed
+
+* Code in the excerpts of search and activity reads from left to right within a text in Arabic: `total()`, and no longer `()total`. ([3be0418](https://github.com/Cluxnei/feedme/commit/3be04189fd2030dcfd532fe407c5883d8d7dc0460e3dc075dd50c858ce836a5a))
+* In search, an excerpt of a text in Arabic that begins with a word in Latin letters is laid out from right to left, as its text is. ([3be0418](https://github.com/Cluxnei/feedme/commit/3be04189fd2030dcfd532fe407c5883d8d7dc0460e3dc075dd50c858ce836a5a))
+* On a phone, every row of the tables of the administration has its line, all the way under the column that stays. ([3be0418](https://github.com/Cluxnei/feedme/commit/3be04189fd2030dcfd532fe407c5883d8d7dc0460e3dc075dd50c858ce836a5a))
+* Six texts of the administration read right in Spanish and Arabic. ([3be0418](https://github.com/Cluxnei/feedme/commit/3be04189fd2030dcfd532fe407c5883d8d7dc0460e3dc075dd50c858ce836a5a))
+* When the S3 bucket for files does not exist, the server's log says so. ([3be0418](https://github.com/Cluxnei/feedme/commit/3be04189fd2030dcfd532fe407c5883d8d7dc0460e3dc075dd50c858ce836a5a))
+
 ## [2.0.4](https://github.com/Cluxnei/feedme/compare/v2.0.3...v2.0.4) (2026-12-24)
 
 

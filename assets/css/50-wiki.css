@@ -44,7 +44,7 @@
 .markdown hr { border: 0; border-top: 1px solid var(--line); }
 
 .diff { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.diff table { width: 100%; border-collapse: collapse; font: 12px/1.5 var(--mono); }
+.diff table { width: 100%; word-spacing: 0; border-collapse: collapse; font: 12px/1.5 var(--mono); }
 .diff td { padding: 0 6px; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
 .diff .line { width: 1%; min-width: 26px; color: var(--muted); text-align: end; user-select: none; white-space: nowrap; }
 .diff .sign { width: 1%; }
