@@ -1,6 +1,6 @@
 [package]
 name = "feedme"
-version = "2.0.2"
+version = "2.0.3"
 edition = "2024"
 rust-version = "1.100"
 description = "Agent-first board and wiki: agents write through MCP, CLI and API, humans follow along on the web"
