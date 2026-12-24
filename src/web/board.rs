@@ -22,14 +22,14 @@ use crate::service::{Role, connect};
 use crate::texts::{say, say_html};
 use crate::time::Timestamp;
 use crate::ui::activity::{activity_item, activity_list};
-use crate::ui::board::{self as view, priority};
+use crate::ui::board as view;
 use crate::ui::brand::{self, symbol};
 use crate::ui::comment::{CommentForm, comment, comment_form};
 use crate::ui::connect::first_cards;
 use crate::ui::form::Refused;
-use crate::ui::shell::{Nav, page_header, page_header_with};
+use crate::ui::shell::{Nav, following, page_header_with};
 use crate::ui::{
-    Author, CardLink, Status, Who, card_link, listed, live_region, page_link, relative_time,
+    Author, CardLink, Status, Who, card_link, label, listed, live_region, page_link, relative_time,
     status, tag,
 };
 use crate::{App, Error, Language, Result};
@@ -112,7 +112,7 @@ async fn load_board(app: &App, cx: &Cx, board: Option<String>) -> WebResult<(Boa
         lang,
         html! {
             @for (column, cards) in board.columns.iter().zip(&cards) {
-                (view::column(&column.id, &column.name, column.cards as usize, html! {
+                (view::column(&column.id, &column.name, column.kind, column.cards as usize, html! {
                     @for card in cards { (board_card(lang, cx.slug(), card)) }
                     @if column.cards as usize > cards.len() {
                         @let more = column.cards as usize - cards.len();
@@ -173,11 +173,16 @@ fn state(card: &Card) -> Status {
         Status::Done
     } else if card.claim.is_some() {
         Status::Working
-    } else if card.pending_blockers().next().is_some() {
+    } else if waits(card) {
         Status::Blocked
     } else {
         Status::Open
     }
+}
+
+/// Whether it waits for another card, also while somebody works on it.
+fn waits(card: &Card) -> bool {
+    card.column.kind != Kind::Done && card.pending_blockers().next().is_some()
 }
 
 fn priority_words(lang: Language, value: Priority) -> Option<&'static str> {
@@ -228,6 +233,7 @@ fn board_card(lang: Language, ws: &str, card: &Card) -> Html {
         .as_ref()
         .filter(|_| card.column.kind != Kind::Done);
     let claim = card.claim.as_ref().or(silent);
+    let working = matches!(state(card), Status::Working);
     view::card(
         lang,
         &view::Card {
@@ -236,10 +242,10 @@ fn board_card(lang: Language, ws: &str, card: &Card) -> Html {
             title: &card.title,
             href: &card_path(ws, &card.key),
             labels: &labels,
-            priority: priority_words(lang, card.priority)
-                .filter(|_| card.priority >= Priority::High),
-            status: state(card),
+            priority: card.priority,
+            working,
             silent: silent.is_some(),
+            blocked: waits(card),
             by: claim
                 .map(|claim| holder(ws, claim, silent.is_none()))
                 .or_else(|| {
@@ -248,8 +254,8 @@ fn board_card(lang: Language, ws: &str, card: &Card) -> Html {
                         .map(|assignee| person(ws, assignee, None))
                 }),
             comments: card.comments as usize,
-            at: match state(card) {
-                Status::Working => claim.map_or(card.updated_at, Claim::last_sign),
+            at: match &card.claim {
+                Some(claim) if working => claim.last_sign(),
                 _ => card.updated_at,
             },
         },
@@ -318,28 +324,29 @@ pub(super) async fn card_page(
     let loaded = load_card(app, cx, reference, older).await?;
     let card = &loaded.card;
     let path = cx.path(&format!("cards/{}", card.key));
-    let content = content(cx, &loaded);
+    let content = content(cx, &loaded, latest);
     let content = html! {
-        (page_header(lang, &card.key, latest))
-        @if latest {
-            (live_region(&format!("{path}/content"), &["card", "column", "board", "page"], content))
-        } @else {
-            (content)
-            p { a href=(path) { (say!(lang, board::back_to_latest_comments)) } }
-        }
-        @if cx.access.role >= Role::Member {
-            (new_comment(app, cx, &path, back))
-        } @else {
-            p.muted.card-section {
-                (say!(lang, board::viewers_follow_along_commenting_for))
+        div.card-page {
+            @if latest {
+                (live_region(&format!("{path}/content"), &["card", "column", "board", "page"], content))
+            } @else {
+                (content)
+                p.card-section { a href=(path) { (say!(lang, board::back_to_latest_comments)) } }
             }
+            @if cx.access.role >= Role::Member {
+                (new_comment(app, cx, &path, back))
+            } @else {
+                p.muted.card-section {
+                    (say!(lang, board::viewers_follow_along_commenting_for))
+                }
+            }
+            @let title = say!(lang, board::history);
+            section.card-section aria-label=(title) {
+                h2 { (title) }
+                (live_region(&format!("{path}/history"), &["card"], history(app, cx, card).await?))
+            }
+            p.report { a href={ (cx.path("report")) "?card=" (card.key) } { (say!(lang, board::report_abuse)) } }
         }
-        @let title = say!(lang, board::history);
-        section.card-section aria-label=(title) {
-            h2 { (title) }
-            (live_region(&format!("{path}/history"), &["card"], history(app, cx, card).await?))
-        }
-        p.report { a href={ (cx.path("report")) "?card=" (card.key) } { (say!(lang, board::report_abuse)) } }
     };
     Ok(cx.page(&format!("{} {}", card.key, card.title), Nav::Board, content))
 }
@@ -350,7 +357,7 @@ async fn card_content(
     Path((_, reference)): Path<(String, String)>,
 ) -> WebResult<Html> {
     let loaded = load_card(&app, &cx, &reference, None).await?;
-    Ok(content(&cx, &loaded))
+    Ok(content(&cx, &loaded, true))
 }
 
 async fn card_history(
@@ -411,8 +418,9 @@ async fn load_card(
     Ok(loaded.await?)
 }
 
-/// Everything about the card but its history.
-fn content(cx: &Cx, loaded: &Loaded) -> Html {
+/// Everything about the card but its history. The stylesheet puts the facts and the links beside the rest where there
+/// is room, and leaves them in this order where there is not. `live`, it follows events.
+fn content(cx: &Cx, loaded: &Loaded, live: bool) -> Html {
     let Loaded {
         card,
         description,
@@ -421,83 +429,31 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
         mentions,
     } = loaded;
     let lang = cx.lang;
-    let links = |title: &str, links: &[Link]| {
-        html! {
-            @if !links.is_empty() {
-                section.card-section {
-                    h2 { (title) }
-                    (card_links(lang, cx.slug(), links))
-                }
-            }
-        }
-    };
+    let board = format!("{}?board={}", cx.path("board"), card.board.id);
     html! {
-        article class={ "card-page" @if card.claim.is_some() { " working" } } {
-            h2.card-heading { (card.title) }
-            div.row {
-                (status(lang, state(card)))
-                a.muted href=(column_path(cx.slug(), card)) { (card.board.name) " › " (card.column.name) }
-                @if card.archived_at.is_some() { (tag(say!(lang, board::tag_archived))) }
-                @if card.board_archived { (tag(say!(lang, board::tag_archived_board))) }
-                @match card.priority {
-                    Priority::None => {}
-                    Priority::Low => (priority(lang, say!(lang, board::low_priority), false)),
-                    Priority::Medium => (priority(lang, say!(lang, board::medium_priority), false)),
-                    high => (priority(lang, priority_words(lang, high).unwrap_or_default(), true)),
-                }
-                @for label in &card.labels { (tag(label)) }
-            }
-            @if let Some(assignee) = &card.assignee {
-                @let by = person(cx.slug(), assignee, card.claim.as_ref());
-                div.row #assignee {
-                    span.muted { (say!(lang, board::assignee)) } (by.avatar(lang)) span { (by.name()) }
+        div.page-header {
+            nav.crumbs aria-label=(say!(lang, board::path)) {
+                ol {
+                    li { a href=(board) { (card.board.name) } }
+                    li { span.key aria-current="page" { (card.key) } }
                 }
             }
-            @if let Some(claim) = &card.claim {
-                div.row.claim #claim {
-                    @let by = holder(cx.slug(), claim, true);
-                    (by.avatar(lang))
-                    @let agent = html! { strong { (by.name()) } };
-                    @let sign = relative_time(lang, claim.last_sign());
-                    @let since = relative_time(lang, claim.claimed_at);
-                    @let lease = duration(lang, claim.lease_seconds);
-                    span {
-                        (say_html!(lang, board::claimed_by, agent = agent, since = since, sign = sign, lease = lease))
-                    }
-                }
-            } @else if let Some(claim) = &card.expired_claim {
-                @let agent = html! { strong { (holder(cx.slug(), claim, false).name()) } };
-                @let when = relative_time(lang, claim.expires_at);
-                p.claim #claim {
-                    (say_html!(lang, board::claim_expired, agent = agent, when = when))
-                }
-            }
+            @if live { (following(lang)) }
+        }
+        h1.card-heading { (card.title) }
+        (facts(cx, card))
+        div.sheet.card-text {
             @if card.description.trim().is_empty() {
                 p.muted { (say!(lang, board::no_description)) }
             } @else {
                 (description)
             }
-        }
-        @if !card.attachments.is_empty() {
-            @let title = say!(lang, board::files);
-            section.card-section aria-label=(title) {
-                h2 { (title) span.count { (card.attachments.len()) } }
+            @if !card.attachments.is_empty() {
+                h2.of-files { (say!(lang, board::files)) " " span.count { (card.attachments.len()) } }
                 (files::render(lang, cx.slug(), &card.attachments))
             }
         }
-        (links(say!(lang, board::blocked_by), &card.blocked_by))
-        (links(say!(lang, board::blocks), &card.blocks))
-        @if !card.pages.is_empty() {
-            section.card-section {
-                h2 { (say!(lang, board::pages)) }
-                ul.links {
-                    @for page in &card.pages {
-                        (page_link(lang, &page.title, &wiki::page_url(cx.slug(), &page.slug), page.archived))
-                    }
-                }
-            }
-        }
-        (mentioned_in(cx, card, mentions))
+        (linked(cx, card, mentions))
         @let title = say!(lang, board::comments);
         section.card-section aria-label=(title) {
             h2 { (title) span.count { (card.comments) } }
@@ -515,23 +471,110 @@ fn content(cx: &Cx, loaded: &Loaded) -> Html {
     }
 }
 
-/// What cites the card in a text, which is not to be taken for what somebody linked to it.
-fn mentioned_in(cx: &Cx, card: &Card, mentions: &Page<Mention>) -> Html {
+/// Where the card stands, who has it, and what is known of it at a glance.
+fn facts(cx: &Cx, card: &Card) -> Html {
     let lang = cx.lang;
+    let title = say!(lang, board::details);
     html! {
-        @if !mentions.items.is_empty() {
-            section.card-section {
-                h2 { (say!(lang, board::mentioned_in)) }
-                ul.links {
-                    @for mention in &mentions.items {
-                        @match mention {
-                            Mention::Card { card, .. } => (linked_card(lang, cx.slug(), card)),
-                            Mention::Page(page) => (page_link(lang, &page.title, &wiki::page_url(cx.slug(), &page.slug), page.archived)),
+        section.sheet.card-facts aria-label=(title) {
+            div.row {
+                // By its id, it keeps the focus when the card moves, and its address with it.
+                a #card-column class={ "column-link " (card.column.kind.as_str()) } href=(column_path(cx.slug(), card)) { (card.column.name) }
+                @match state(card) {
+                    _ if waits(card) => (view::blocked(lang)),
+                    // The claim says more.
+                    Status::Working => {}
+                    state => (status(lang, state)),
+                }
+                @if card.archived_at.is_some() { (tag(say!(lang, board::tag_archived))) }
+                @if card.board_archived { (tag(say!(lang, board::tag_archived_board))) }
+            }
+            @if let Some(claim) = &card.claim {
+                div.claim.working #claim {
+                    @let by = holder(cx.slug(), claim, true);
+                    (by.avatar(lang))
+                    @let agent = html! { strong { (by.name()) } };
+                    @let sign = relative_time(lang, claim.last_sign());
+                    @let since = relative_time(lang, claim.claimed_at);
+                    @let lease = duration(lang, claim.lease_seconds);
+                    span {
+                        (say_html!(lang, board::claimed_by, agent = agent, since = since, sign = sign, lease = lease))
+                    }
+                }
+            } @else if let Some(claim) = &card.expired_claim {
+                div.claim #claim {
+                    @let by = holder(cx.slug(), claim, false);
+                    (by.avatar(lang))
+                    @let agent = html! { strong { (by.name()) } };
+                    @let when = relative_time(lang, claim.expires_at);
+                    span { (say_html!(lang, board::claim_expired, agent = agent, when = when)) }
+                }
+            }
+            dl {
+                @if let Some(assignee) = &card.assignee {
+                    @let by = person(cx.slug(), assignee, card.claim.as_ref());
+                    dt { (say!(lang, board::assignee)) }
+                    dd #assignee { (by.avatar(lang)) span { (by.name()) } }
+                }
+                @if card.priority != Priority::None {
+                    dt { (say!(lang, board::priority)) }
+                    dd { (view::priority(lang, card.priority, true)) }
+                }
+                @if !card.labels.is_empty() {
+                    dt { (say!(lang, board::labels)) }
+                    dd { @for text in &card.labels { (label(text)) } }
+                }
+                dt { (say!(lang, board::created)) }
+                dd { (relative_time(lang, card.created_at)) }
+                dt { (say!(lang, board::updated)) }
+                dd { (relative_time(lang, card.updated_at)) }
+            }
+        }
+    }
+}
+
+/// The cards and pages it is linked to, and then what cites it in a text, which is not to be taken for what somebody
+/// linked to it. Nothing if there are none.
+fn linked(cx: &Cx, card: &Card, mentions: &Page<Mention>) -> Html {
+    let lang = cx.lang;
+    let none = card.blocked_by.is_empty() && card.blocks.is_empty() && card.pages.is_empty();
+    let cards = |title: &str, links: &[Link]| {
+        html! {
+            @if !links.is_empty() {
+                section { h2 { (title) } (card_links(lang, cx.slug(), links)) }
+            }
+        }
+    };
+    html! {
+        @if !none || !mentions.items.is_empty() {
+            div.sheet.card-links {
+                (cards(say!(lang, board::blocked_by), &card.blocked_by))
+                (cards(say!(lang, board::blocks), &card.blocks))
+                @if !card.pages.is_empty() {
+                    section {
+                        h2 { (say!(lang, board::pages)) }
+                        ul.links {
+                            @for page in &card.pages {
+                                (page_link(lang, &page.title, &wiki::page_url(cx.slug(), &page.slug), page.archived))
+                            }
                         }
                     }
                 }
-                @if mentions.next_cursor.is_some() {
-                    p { a href={ (cx.path("search")) "?q=" (card.key) } { (say!(lang, board::search_all_mentions)) } }
+                @if !mentions.items.is_empty() {
+                    section {
+                        h2 { (say!(lang, board::mentioned_in)) }
+                        ul.links {
+                            @for mention in &mentions.items {
+                                @match mention {
+                                    Mention::Card { card, .. } => (linked_card(lang, cx.slug(), card)),
+                                    Mention::Page(page) => (page_link(lang, &page.title, &wiki::page_url(cx.slug(), &page.slug), page.archived)),
+                                }
+                            }
+                        }
+                        @if mentions.next_cursor.is_some() {
+                            p { a href={ (cx.path("search")) "?q=" (card.key) } { (say!(lang, board::search_all_mentions)) } }
+                        }
+                    }
                 }
             }
         }

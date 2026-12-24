@@ -71,7 +71,8 @@ pub struct Shell<'a> {
     pub here: &'a str,
 }
 
-/// The navigation: a sidebar, or a top bar plus a bottom bar on a narrow screen.
+/// The bar at the top, in the brand's orange. On a narrow screen the places are in a bar at the bottom, and the search is
+/// one of them; on a wide one there is a field for it.
 pub fn navigation(shell: &Shell) -> Html {
     let lang = shell.lang;
     let (slug, name) = shell.workspace;
@@ -93,19 +94,25 @@ pub fn navigation(shell: &Shell) -> Html {
             nav aria-label=(say!(lang, shell::main)) {
                 @for item in Nav::ALL {
                     @let (label, path, icon) = item.parts(lang);
-                    a href={ "/w/" (slug) "/" (path) }
+                    a.finds[item == Nav::Search] href={ "/w/" (slug) "/" (path) }
                       aria-current=[(item == shell.current).then_some("page")] {
                         svg viewBox="0 0 16 16" aria-hidden="true" { path d=(icon) {} }
                         (label)
                     }
                 }
             }
-            div.me {
-                a.who href=(shell.user_href) {
-                    (avatar(lang, Who::Human(shell.user)))
-                    span.name { (shell.user) }
+            // The page of the search has its own.
+            @if shell.current != Nav::Search {
+                @let (label, path, icon) = Nav::Search.parts(lang);
+                form.find role="search" action={ "/w/" (slug) "/" (path) } {
+                    svg viewBox="0 0 16 16" aria-hidden="true" { path d=(icon) {} }
+                    input type="search" name="q" placeholder=(label) aria-label=(label);
                 }
-                (language_switch(lang, shell.csrf, shell.here))
+            }
+            (language_switch(lang, shell.csrf, shell.here))
+            button.account type="button" popovertarget="account" { (avatar(lang, Who::Human(shell.user))) }
+            div.menu.account-menu #account popover {
+                a.name href=(shell.user_href) { (shell.user) }
                 form.logout method="post" action="/logout" {
                     (csrf_field(shell.csrf))
                     button.quiet { (say!(lang, shell::log_out)) }
@@ -150,12 +157,17 @@ pub fn page_header(lang: Language, title: &str, live: bool) -> Html {
     page_header_with(lang, title, live, html! {})
 }
 
+/// Whether the page is following events.
+pub fn following(lang: Language) -> Html {
+    html! { span.live { span.on { (say!(lang, shell::live)) } span.off { (say!(lang, shell::reconnecting)) } } }
+}
+
 /// `page_header`, with links to what else can be done here at its end.
 pub fn page_header_with(lang: Language, title: &str, live: bool, links: Html) -> Html {
     html! {
         div.page-header {
             h1 { (title) }
-            @if live { span.live { span.on { (say!(lang, shell::live)) } span.off { (say!(lang, shell::reconnecting)) } } }
+            @if live { (following(lang)) }
             (links)
         }
     }

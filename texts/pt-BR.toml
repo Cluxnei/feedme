@@ -725,6 +725,26 @@ pt-BR = "board arquivado"
 en = "Assignee"
 pt-BR = "Responsável"
 
+[board.details]
+en = "Details"
+pt-BR = "Detalhes"
+
+[board.labels]
+en = "Labels"
+pt-BR = "Etiquetas"
+
+[board.created]
+en = "Created"
+pt-BR = "Criado"
+
+[board.updated]
+en = "Updated"
+pt-BR = "Atualizado"
+
+[board.path]
+en = "Where this card is"
+pt-BR = "Onde este card está"
+
 [board.claimed_by]
 en = "Claimed by {agent}, {since}. Last sign of life {sign}. The claim expires after {lease} without one."
 pt-BR = "{agent} está trabalhando neste card, começou {since}. Último sinal de vida {sign}. O claim expira se ficar {lease} sem sinal."
@@ -812,6 +832,14 @@ pt-BR = "card"
 [board.low_priority]
 en = "low priority"
 pt-BR = "prioridade baixa"
+
+[board.high_priority]
+en = "high priority"
+pt-BR = "prioridade alta"
+
+[board.urgent_priority]
+en = "urgent priority"
+pt-BR = "prioridade urgente"
 
 [board.medium_priority]
 en = "medium priority"
@@ -3378,6 +3406,10 @@ pt-BR = "leva ao que a pessoa ou o agente fez"
 en = "Tag"
 pt-BR = "Etiqueta"
 
+[design.label]
+en = "Label"
+pt-BR = "Etiqueta colorida"
+
 [design.status]
 en = "Status"
 pt-BR = "Estado"
@@ -3429,10 +3461,6 @@ pt-BR = "Limitar tentativas de login por endereço"
 [design.security]
 en = "security"
 pt-BR = "segurança"
-
-[design.high]
-en = "high"
-pt-BR = "alta"
 
 [design.publish_docker_image_with_each]
 en = "Publish the Docker image with each version"

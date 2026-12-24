@@ -2,24 +2,35 @@
   flex: none;
   display: inline-grid;
   place-items: center;
-  width: 20px; height: 20px;
-  font-size: 9px;
+  width: 24px; height: 24px;
+  font-size: 10px;
   font-weight: 700;
   line-height: 1;
   text-transform: uppercase;
+  word-spacing: 0;
 }
 /* Filled only under an active claim. The fill shows without its colour, and in the avatar's name. */
-.avatar.agent { border: 1px solid var(--muted); border-radius: 3px; background: var(--surface); color: var(--muted); }
+.avatar.agent { border: 1.5px solid var(--muted); border-radius: var(--radius-s); background: var(--surface); color: var(--muted); }
 .avatar.at-work { border-color: var(--accent); background: var(--brand); color: var(--on-brand); }
-.avatar.human { border: 1px solid var(--edge); border-radius: 50%; background: var(--surface); color: var(--muted); }
-.avatar.system { border: 1px dashed var(--muted); border-radius: 3px; color: var(--muted); }
+.avatar.human { border-radius: 50%; background: light-dark(#ecdfd3, #51483f); color: var(--text); }
+.avatar.system { border: 1.5px dashed var(--muted); border-radius: var(--radius-s); color: var(--muted); }
 
 /* Links to what someone did: with the look of the text around them. */
 .who { color: inherit; text-decoration: none; }
 .who:hover { text-decoration: underline; }
 .who.face { display: flex; flex: none; }
 
-.tag { padding: 0 5px; border: 1px solid var(--line); border-radius: 3px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.tag { padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-s); color: var(--muted); font-size: 12px; white-space: nowrap; }
+/* A label of a card, in one of eight colours: which one, its text says (ui/basics.rs). None is the orange. */
+.label { max-width: 100%; padding: 0 8px; border-radius: var(--radius-s); background: light-dark(oklch(90% var(--much, .085) var(--hue)), oklch(40% var(--much, .1) var(--hue))); color: light-dark(oklch(36% .12 var(--hue)), oklch(94% .045 var(--hue))); font-size: var(--small); font-weight: 600; line-height: 20px; overflow-wrap: anywhere; unicode-bidi: isolate; }
+.hue-0 { --hue: 258; }
+.hue-1 { --hue: 295; }
+.hue-2 { --hue: 92; }
+.hue-3 { --hue: 158; }
+.hue-4 { --hue: 215; }
+.hue-5 { --hue: 345; }
+.hue-6 { --hue: 125; }
+.hue-7 { --hue: 60; --much: .02; }
 
 .status { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .status::before {
@@ -48,17 +59,25 @@
 .empty-title, .empty h1 { margin-bottom: 4px; color: var(--text); font-weight: 600; }
 
 .activity-list { max-width: 760px; }
-.activity { display: flex; align-items: flex-start; gap: 8px; padding: 7px 4px; border-bottom: 1px solid var(--line); }
-.activity > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.activity { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; border-radius: var(--radius-s); }
+/* One line through all of them, from square to circle. */
+.activity:not(:last-child)::before { content: ""; position: absolute; inset-block: 35px -3px; inset-inline-start: 11.5px; border-inline-start: 1px solid var(--edge); opacity: .5; }
+.activity > div { flex: 1; min-width: 0; padding-top: 1px; overflow-wrap: anywhere; }
+.activity > time { padding-top: 2px; font-size: var(--small); }
 .activity .quote { margin-top: 2px; color: var(--muted); }
 /* A name moves to the next line whole rather than breaking at its hyphens. Not the titles in `em`: a line can
    break after an inline-block, even before the comma that follows it. */
 .activity strong { display: inline-block; max-width: 100%; }
 .activity-list + p { margin-top: 12px; }
 
-.comment { display: flex; gap: 8px; max-width: 760px; padding: 8px 0; }
-.comment > div { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.comment header { margin-bottom: 4px; }
+.comment { display: flex; gap: var(--gap-m); max-width: 760px; }
+.comment + .comment { margin-top: var(--gap-m); }
+.comment .face .avatar { width: 32px; height: 32px; border-radius: var(--radius); font-size: 12px; }
+.comment .avatar.human { border-radius: 50%; }
+.comment > div { flex: 1; min-width: 0; padding: 10px 16px 12px; border-start-start-radius: 4px; border-start-end-radius: var(--radius-l); border-end-start-radius: var(--radius-l); border-end-end-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow); }
+.comment header { margin-bottom: 4px; font-size: var(--small); }
+.comment header strong { margin-inline-end: 4px; font-size: var(--size); }
+.card-page .comment { max-width: none; }
 
 .search { display: flex; gap: 6px; max-width: 760px; margin-bottom: 8px; }
 .results { max-width: 760px; }
@@ -68,18 +87,18 @@
 .result mark { color: var(--text); }
 .results + p { margin-top: 12px; }
 
-.login { display: grid; gap: 12px; width: 280px; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.login { display: grid; gap: 12px; width: min(100%, 320px); padding: 24px; border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow); }
 .login h1 { display: flex; align-items: center; gap: 8px; }
 .login .lockup { height: 32px; margin-block: 2px 4px; }
 .login label { display: grid; gap: 4px; font-weight: 600; }
 .login input { font-weight: 400; }
-.error { padding: 6px 8px; border: 1px solid var(--accent); border-radius: 4px; color: var(--accent); }
+.error { padding: 8px 12px; border: 1px solid var(--accent); border-radius: var(--radius); color: var(--accent); }
 
 /* Its border is enough to show the focus that a refusal takes. */
 .error:focus-visible { outline: none; }
 
 /* Forms: ui/form.rs */
-.note { padding: 6px 8px; border: 1px solid var(--edge); border-radius: 4px; background: var(--surface); text-wrap: pretty; }
+.note { padding: 8px 12px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); text-wrap: pretty; }
 .panel { max-width: 640px; padding: 16px 0; border-top: 1px solid var(--line); }
 .panel > h2 { margin-bottom: 4px; }
 .panel > h2 ~ * { margin-top: 10px; }
@@ -92,8 +111,8 @@
 .form .row > input { flex: 1 1 180px; width: auto; min-width: 0; }
 .field { display: grid; gap: 4px; width: 100%; font-weight: 600; }
 .field > * { font-weight: 400; }
-.items { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.items > li { padding: 8px 10px; }
+.items { border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow); }
+.items > li { padding: 10px 14px; }
 .items > li + li { border-top: 1px solid var(--line); }
 .items .end { margin-inline-start: auto; flex-wrap: nowrap; }
 .items a { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -163,7 +182,7 @@
 :root:not([data-script]) .copy button { display: none; }
 .choice legend { padding: 0; font-weight: 600; }
 .picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
-.picks label { position: relative; padding: 5px 10px; border: 1px solid var(--edge); border-radius: 4px; background: var(--surface); cursor: pointer; }
+.picks label { position: relative; padding: 5px 10px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
 .picks label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .picks label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
 .picks input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
@@ -176,7 +195,7 @@
   .choice:has(> .picks > :nth-child(4) > :checked) > .ways > :not(:nth-child(4)) { display: none; }
 }
 @media (pointer: coarse) { .picks label { padding: 10px 12px; } }
-.first { display: grid; gap: 8px; max-width: 640px; margin-bottom: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.first { display: grid; gap: 8px; max-width: 640px; margin-bottom: 16px; padding: var(--gap-l) 20px; border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow); }
 .first > * { min-width: 0; }
 .first .symbol { height: 40px; }
 .first .copy pre { background: var(--bg); }
@@ -185,7 +204,7 @@
 .wait + details { margin-top: 6px; color: var(--muted); }
 .wait + details ul { display: grid; gap: 6px; margin-top: 6px; padding-inline-start: 16px; list-style: disc; }
 .wait + p { margin-top: 10px; }
-.button { display: inline-block; padding: 6px 12px; border-radius: 4px; background: var(--brand); box-shadow: inset 0 0 0 1px var(--accent); color: var(--on-brand); font-weight: 600; text-decoration: none; }
+.button { display: inline-block; padding: 8px 16px; border-radius: var(--radius); background: var(--brand); box-shadow: inset 0 0 0 1px var(--accent); color: var(--on-brand); font-weight: 700; text-decoration: none; }
 
 .design { max-width: 960px; margin: 0 auto; padding: 20px 16px 48px; }
 .design > section { padding: 14px 0 18px; border-top: 1px solid var(--line); }
@@ -193,9 +212,8 @@
 .design .page-header { flex-wrap: wrap; }
 .design h1 { margin-inline-end: auto; }
 .design nav [aria-current] { color: inherit; text-decoration: none; }
-.shell-sample { width: 184px; height: 300px; border: 1px solid var(--line); border-width: 1px 0 1px 1px; }
-.shell-sample .shell { height: 100%; }
-.swatch::before { content: ""; display: block; width: 72px; height: 32px; margin-bottom: 2px; border: 1px solid var(--line); border-radius: 4px; background: var(--color); }
+.shell-sample { overflow: hidden; border-radius: var(--radius-l); }
+.swatch::before { content: ""; display: block; width: 72px; height: 32px; margin-bottom: 2px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--color); }
 .swatch.bg { --color: var(--bg); }
 .swatch.surface { --color: var(--surface); }
 .swatch.line { --color: var(--line); }
@@ -204,6 +222,12 @@
 .swatch.accent { --color: var(--accent); }
 .swatch.brand { --color: var(--brand); }
 .swatch.ok { --color: var(--ok); }
+.swatch.ground { --color: var(--ground); }
+.swatch.list { --color: var(--list); }
+.swatch.blue { --color: var(--blue); }
+.swatch.violet { --color: var(--violet); }
+.swatch.yellow { --color: var(--yellow); }
+.swatch.green { --color: var(--green); }
 
 /* How the instance is used: ui/overview.rs */
 .usage .change { display: block; color: var(--muted); font-size: 11px; white-space: nowrap; }
