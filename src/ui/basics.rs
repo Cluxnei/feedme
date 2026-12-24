@@ -11,6 +11,20 @@ pub fn tag(label: &str) -> Html {
     html! { span.tag { (label) } }
 }
 
+/// A label of a card. Its colour comes out of its text, so that it is the same everywhere and nobody chooses it.
+pub fn label(text: &str) -> Html {
+    html! { span class={ "label hue-" (hue(text)) } { (text) } }
+}
+
+/// One of the eight of `.hue-*`, by FNV-1a. Another way to count would give every label another colour.
+fn hue(text: &str) -> u32 {
+    let hash = text.bytes().fold(0x811c_9dc5_u32, |hash, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    });
+    // Stirred once more: `v1` and `v2` differ in their last letter alone.
+    (hash ^ (hash >> 13)).wrapping_mul(0x9e37_79b1) >> 29
+}
+
 #[derive(Clone, Copy)]
 pub enum Status {
     Open,
@@ -131,6 +145,10 @@ pub fn samples(lang: Language) -> Vec<Sample> {
             html! { div.row { (tag("api")) (tag("infra")) (tag("bug")) } },
         ),
         (
+            say!(lang, design::label),
+            html! { div.labels { @for text in ["api", "muted", "surface", "bug", "PDF", "docker", "infra"] { (label(text)) } } },
+        ),
+        (
             say!(lang, design::status),
             html! {
                 div.row {
@@ -180,8 +198,16 @@ pub fn samples(lang: Language) -> Vec<Sample> {
 
 #[cfg(test)]
 mod tests {
-    use super::ago;
+    use super::{ago, hue};
     use crate::Language::{English, Portuguese};
+
+    #[test]
+    fn a_label_keeps_its_colour() {
+        let labels = [
+            "api", "bug", "docs", "infra", "search", "site", "etiqueta", "بحث",
+        ];
+        assert_eq!(labels.map(hue), [0, 3, 5, 7, 1, 4, 5, 7]);
+    }
 
     #[test]
     fn wording() {

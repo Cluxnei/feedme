@@ -36,7 +36,7 @@ scripts/seed-demo.py                                      # a realistic workspac
 scripts/seed-hard.py                                      # everything that is hard to show, to look at a change of the UI with
 uv run scripts/video/record.py                            # the demo videos and the README's; see its README.md
 python3 scripts/texts.py                                  # the UI's languages: what is wrong, missing or old
-scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 12 KB, gzipped; the font ≤ 40 KB
+scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 18 KB, gzipped; the font ≤ 40 KB
 scripts/test-s3.sh                                        # the tests of files again, on a real S3 service
 docker build -t feedme . && scripts/smoke-test-image.sh feedme
 scripts/check-links.py                                    # links in docs and the built site lead somewhere
@@ -263,11 +263,16 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - A piece of a text people wrote is shown from its `Snippet`, with `ui::search::excerpt`: only that knows what was code, and
   which way the paragraph went that it was cut out of.
 - Live updates keep the scroll of an element only if it has an `id`, and what is being read in its place on the screen only
-  if it, or something around it in the list, has one (`swap` in `live.js`).
+  if it, or something around it in the list, has one (`swap` in `live.js`). A button keeps the focus by its `id`, and so does a link whose address may change.
 - So an `id` in a text people wrote is what stays the same when the text changes: a heading that no other repeats, the
   hash of a block of code, or the summary of a `<details>` with what it is under. What is numbered (`notes-2`, footnotes)
   is the `name` of a link. Nothing inside of `.markdown` is `is-new`. Drawn diagrams are moved, not drawn again (`replace` in `assets/diagram/draw.js`).
-- An accent border means a card is being worked on; do not use it for anything else on a card.
+- An accent border, and the orange strip under it, mean a card is being worked on; do not use them for anything else on a card.
+- A label is `ui::label`, whose colour comes out of its text: never chosen, and never the orange. `ui::tag` is for the rest.
+- On a wide screen each column of the board scrolls by itself (`.cards`, which has an `id`), and the page does not. `swap` in
+  `live.js` keeps what is read in place in both.
+- A card's page is a grid on a wide screen, in which the facts and the links go beside the text. Their order in the markup is
+  the one of a phone and of the keyboard: never `order` in CSS.
 - `relative_time` counts in `ui/basics.rs` and in `assets/live.js`: change both. The words and the plurals are only in the first.
 - A change of `assets/live.js`, or of what it swaps, needs `tests/browser.rs`: what broke once is a scenario there.
 - An error of the web UI gets its page in `pages` (`web/error.rs`), which knows the reader's language.

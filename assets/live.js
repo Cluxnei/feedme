@@ -3,7 +3,7 @@
   const { body, documentElement: root } = document;
   let source, retry, last, silent;
 
-  // The one element of the page that is announced: there from the start, only its text changes.
+  // The one element that is announced: only its text changes.
   const tell = (text = '') => { document.getElementById('said').textContent = text; };
 
   // ---- Swapping ----
@@ -30,9 +30,9 @@
     state.loading = true;
     state.stale = false;
     try {
-      // Given up after a while: its connection may have died without a word.
+      // Its connection may have died without a word.
       const response = await fetch(region.dataset.live, { headers: { 'X-Page-Language': root.lang }, signal: AbortSignal.timeout(20000) });
-      // Signed out, or gone: a full load says so. Not over a comment being written: posting it asks to log in.
+      // Signed out, or gone: a full load says so. Not over a comment being written: posting asks to log in.
       const gone = response.status >= 400 && response.status < 500 && response.status !== 429;
       if (response.redirected || gone) {
         const text = document.querySelector('.comment-form textarea');
@@ -68,20 +68,23 @@
         : [...fresh].find((node) => node.isEqualNode(old) && fresh.delete(node));
       if (left || top) scrolled.push([node, { left, top, behavior: 'instant' }]);
     }
-    // What is read stays where it is on the screen: the field with the focus or, below the very top, the first line,
-    // of the column under the pointer if any, that is still in its list.
+    // What is read stays where it is on the screen, in the page and in each column that scrolls: the field with the focus
+    // or, below the very top, the first line, of the column under the pointer if any, that is still in its list.
     const active = document.activeElement;
     const place = region.closest('.wiki-side, .wiki-main, main');
-    const box = place.popover ? place : root;
-    const lines = [];
-    for (const css of ['input:focus, textarea:focus', '.column:hover .card', '[id]:not(:has([id]))'].slice(0, box.scrollTop ? 3 : 1)) {
-      for (const node of place.querySelectorAll(css)) {
-        const { top, bottom, left } = node.getBoundingClientRect();
-        const key = `${by(node.parentNode.closest('[id]').id)} ${by(node.id)}`;
-        if (bottom > 0 && top < innerHeight && left >= 0 && left < innerWidth) lines.push([node, key, top]);
+    const boxes = [place.popover ? place : root, ...region.querySelectorAll('.cards')].map((box) => {
+      const lines = [];
+      const edge = box.id && box.getBoundingClientRect().top;
+      for (const css of ['input:focus, textarea:focus', '.column:hover .card', '[id]:not(:has([id]))'].slice(0, box.scrollTop ? 3 : 1)) {
+        for (const node of (box.id ? box : place).querySelectorAll(css)) {
+          const { top, bottom, left } = node.getBoundingClientRect();
+          const key = `${by(node.parentNode.closest('[id]').id)} ${by(node.id)}`;
+          if (bottom > edge && top < innerHeight && left >= 0 && left < innerWidth) lines.push([node, key, top]);
+        }
       }
-    }
-    // A link or button keeps the focus if its address tells it, in the same line first. An avatar links to the
+      return [box, lines];
+    });
+    // A link or button keeps the focus by its id or its address, in the same line first. An avatar links to the
     // same place as the name after it, and the keyboard skips it.
     const link = active.id ? by(active.id)
       : `[href="${CSS.escape(active.getAttribute('href'))}"]${active.tabIndex < 0 ? '' : ':not([tabindex="-1"])'}`;
@@ -90,9 +93,9 @@
     drawing?.replace(region, content) ?? region.replaceChildren(content);
     draw();
     for (const [node, to] of scrolled) node?.scrollTo(to);
-    lines.some(([node, key, top]) => {
+    for (const [box, lines] of boxes) lines.some(([node, key, top]) => {
       const now = node.isConnected ? node : region.querySelector(key);
-      if (now) box.scrollBy({ top: now.getBoundingClientRect().top - top, behavior: 'instant' });
+      if (now) (box.isConnected ? box : now.parentNode).scrollBy({ top: now.getBoundingClientRect().top - top, behavior: 'instant' });
       return now;
     });
     if (line) (region.querySelector(line) ?? region.querySelector(link))?.focus({ preventScroll: true });
@@ -133,7 +136,7 @@
     source.addEventListener('ping', () => { silent = 0; });
     source.onerror = () => {
       status('off');
-      // The browser reconnects by itself unless it was refused.
+      // The browser reconnects unless it was refused.
       if (source.readyState !== EventSource.CLOSED) return;
       // Asking once says why, if the session ended.
       if (!retry) regions().forEach(refresh);
@@ -159,12 +162,12 @@
     // A hidden tab lets go of its connection, as browsers allow six per site.
     const follow = () => (document.hidden ? disconnect() : connect());
     document.addEventListener('visibilitychange', follow);
-    // Back from the back/forward cache, where connections do not survive.
+    // Back from the back/forward cache: no connection survives it.
     addEventListener('pageshow', (event) => { if (event.persisted) { disconnect(); follow(); } });
     addEventListener('pagehide', disconnect);
     follow();
-    // The server says something every 15 s (http.rs). A connection may die without a word: this long without one, make another.
-    // Counted in steps, and not by the clock, as a computer that slept has not been listening.
+    // The server says something every 15 s (http.rs). Too long without a word, the connection is dead: make another.
+    // Counted in steps, not by the clock: a computer that slept was not listening.
     setInterval(() => {
       if (document.hidden || ++silent < (root.dataset.stream === 'on' ? 5 : 3)) return;
       status('off');
@@ -193,7 +196,7 @@
 
   // ---- Forms ----
 
-  // A form on its way is not sent again, unless the page is still here after 10 s: the load was stopped.
+  // A form on its way is not sent again, unless the page is here after 10 s: the load was stopped.
   let sent;
   const free = () => { sent = 0; };
   document.addEventListener('submit', (event) => {
@@ -209,7 +212,7 @@
 
   // ---- Copying, and choices that are kept ----
 
-  // What is shown once: loading the page again must not make another.
+  // Shown once: loading the page again must not make another.
   const once = document.querySelector('[data-once]');
   if (once) history.replaceState(null, '', once.dataset.once);
 
@@ -232,7 +235,7 @@
 
   for (const input of document.querySelectorAll('.choice input')) {
     const key = `choice-${input.name}`;
-    // Storage may be off: then the choice lasts as long as the page.
+    // Storage may be off.
     try {
       if (localStorage[key] === input.value) input.checked = true;
       input.addEventListener('change', () => { localStorage[key] = input.value; });
@@ -289,7 +292,7 @@
 
   // ---- Keyboard ----
 
-  // Browsers leave a focused card half hidden.
+  // Browsers leave a card half hidden.
   document.addEventListener('keyup', ({ key }) => {
     if (key === 'Tab') document.activeElement.closest('.card')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });

@@ -2127,7 +2127,7 @@ async fn a_card_says_who_works_on_it_and_who_went_silent() {
     let board = ana.get("/w/casa/board").await;
     let shown = on_the_board(&board, &card);
     // Assigned is not at work.
-    assert!(shown.contains("avatar agent\"") && shown.contains(">aberto<"));
+    assert!(shown.contains("avatar agent\"") && !shown.contains("holder"));
 
     claim(&w, &bot.actor, this("CAS-1")).unwrap();
     comments::create(&w.app, &bot.actor, "casa", "CAS-1", "oi".into()).unwrap();
@@ -2138,7 +2138,7 @@ async fn a_card_says_who_works_on_it_and_who_went_silent() {
     let board = ana.get("/w/casa/board").await;
     let shown = on_the_board(&board, &card);
     assert!(
-        shown.contains("<span class=\"status working\">bot</span>"),
+        shown.contains("<span>bot</span>") && board.contains("class=\"card working\""),
         "{shown}"
     );
     assert!(shown.contains("aria-label=\"bot (agente), em andamento\""));

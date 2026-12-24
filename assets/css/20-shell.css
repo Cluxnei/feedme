@@ -1,13 +1,10 @@
-.app { display: grid; grid-template-columns: 184px minmax(0, 1fr); min-height: 100dvh; }
-.app > main { --gutter: 20px; padding: 16px var(--gutter) 32px; }
-.shell {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 12px 8px;
-  border-inline-end: 1px solid var(--line);
-}
-.app > .shell { position: sticky; top: 0; height: 100dvh; }
+/* The bar in the brand's orange, over what scrolls. What is on it is ink or cream, in both themes. */
+.app { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 100dvh; }
+.app > main { --gutter: var(--gap-xl); width: min(100%, 808px); min-width: 0; margin-inline: auto; padding: var(--gap-xl) var(--gutter) 48px; }
+.app > main:has(> .wiki, > .card-page) { width: min(100%, 1200px); }
+.shell { position: relative; display: flex; align-items: center; gap: var(--gap); height: var(--bar); padding-inline: var(--gap-l); background: var(--brand); color: var(--on-brand); }
+.app > .shell { position: sticky; top: 0; z-index: 3; }
+.shell :focus-visible { outline-color: var(--on-brand); }
 .shell .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The brand: ui/brand.rs. */
 .symbol, .lockup { display: block; flex: none; }
@@ -17,76 +14,78 @@
 .symbol.idle .agent { fill: #b9aea2; }
 .symbol { height: 32px; }
 .lockup { height: 22px; }
-.shell > .lockup { align-self: flex-start; margin: 4px 8px 0; }
-.switcher {
-  anchor-name: --switcher;
-  min-width: 0;
+.shell > .lockup { margin-inline-end: var(--gap); }
+.shell > .lockup :is(.agent, .word) { fill: var(--on-brand); }
+.shell > .lockup .bite { fill: var(--cream); }
+.shell > button, .shell .language > button, .shell nav a {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-color: transparent;
-  background: none;
-  font-weight: 600;
-}
-.chevron {
-  width: 6px; height: 6px;
-  margin-block: -3px 0;
-  margin-inline: auto 2px;
-  border: solid var(--muted);
-  border-width: 0 1px 1px 0;
-  rotate: 45deg;
-}
-.menu {
-  min-width: 168px;
-  padding: 4px;
-  border: 1px solid var(--line);
+  gap: 7px;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
   border-radius: var(--radius);
-  background: var(--surface);
+  background: none;
   color: inherit;
-}
-@supports (position-area: bottom) {
-  .menu { position-anchor: --switcher; position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; margin: 2px 0; }
-  .languages { position-anchor: --language; }
-}
-.menu a, .shell nav a {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 8px;
-  border-radius: 4px;
-  color: inherit;
+  font-weight: 600;
   text-decoration: none;
 }
-.menu a:hover, .shell nav a:hover { background: var(--hover); }
-.menu a[aria-current] { font-weight: 600; }
+.shell > button:hover, .shell .language > button:not(:disabled):hover, .shell nav a:hover { background: rgb(29 26 22 / .12); color: inherit; }
+.shell > .switcher { anchor-name: --switcher; flex: 0 1 auto; min-width: 0; max-width: 240px; background: rgb(29 26 22 / .1); }
+.shell > .switcher:hover { background: rgb(29 26 22 / .18); }
+.chevron { flex: none; width: 7px; height: 7px; margin-block: -4px 0; margin-inline: auto 2px; border: solid; border-width: 0 2px 2px 0; rotate: 45deg; }
+.menu {
+  min-width: 184px;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  box-shadow: var(--shadow-high);
+  color: var(--text);
+}
+.menu :focus-visible { outline-color: var(--accent); }
+@supports (position-area: bottom) {
+  .menu { position-anchor: --switcher; position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; margin: 6px 0; }
+  .languages { position-anchor: --language; }
+  .shell .languages, .account-menu { position-area: block-end span-inline-start; }
+  .account-menu { position-anchor: --account; }
+}
+.menu a, .menu .logout button { display: flex; align-items: center; gap: var(--gap); width: 100%; padding: 7px 10px; border-radius: var(--radius-s); color: inherit; text-decoration: none; }
+.menu a:hover { background: var(--hover); }
+.menu a[aria-current] { font-weight: 700; }
 /* Nineteen names, each as wide as it is. */
-.languages { max-height: min(70dvh, 420px); overflow-y: auto; }
+.languages { max-height: min(70dvh, 460px); overflow-y: auto; }
 .languages:popover-open { display: grid; grid-template-columns: repeat(2, auto); }
-.menu.languages button { text-align: var(--start); color: inherit; }
-.languages [aria-current] { font-weight: 600; }
+.menu.languages button { padding: 6px 10px; text-align: var(--start); color: inherit; }
+.languages [aria-current] { font-weight: 700; }
 .language > button { anchor-name: --language; display: flex; align-items: center; gap: 6px; }
-.language svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; }
-.menu .apart { border-top: 1px solid var(--line); }
-.shell nav { display: grid; gap: 1px; }
-.shell nav a { color: var(--muted); }
-.shell nav a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.shell nav svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
-/* The name has a row to itself: the words of the two buttons are as long as the language makes them. */
-.me { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-inline-start: 8px; }
-.me .who { display: flex; flex: 1 1 100%; align-items: center; gap: 8px; min-width: 0; }
-.me .language { margin-inline-start: -6px; }
+.shell .language .name { display: none; }
+.language svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; }
+.menu .apart { margin-top: var(--gap-s); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-s) var(--radius-s); }
+.shell > .account { anchor-name: --account; padding: 0 var(--gap-s); }
+.shell .account .avatar { width: 30px; height: 30px; background: var(--on-brand); color: var(--cream); font-size: 12px; }
+.shell nav { display: flex; gap: 2px; margin-inline-end: auto; }
+.shell nav a[aria-current] { background: var(--on-brand); color: var(--cream); }
+.shell nav svg, .find svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+/* The field of the bar does it, where there is room for it. */
+.shell nav a.finds:not([aria-current]) { display: none; }
+.find { position: relative; flex: 0 9 300px; min-width: 120px; }
+.find svg { position: absolute; inset-block-start: 10px; inset-inline-start: 11px; color: #675c51; }
+.shell .find input { height: 36px; padding-inline: 34px 10px; border-color: transparent; background: var(--cream); color: var(--on-brand); }
+.find input::placeholder { color: #675c51; }
 .single .language { display: grid; justify-content: center; margin-top: 12px; }
 
-.page-header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.page-header { display: flex; align-items: center; gap: var(--gap-m); margin-bottom: var(--gap-l); }
 .page-header h1 { min-width: 0; overflow-wrap: anywhere; }
-.page-header .action { white-space: nowrap; margin-inline-start: auto; padding-block: 6px; padding-inline-start: 8px; }
-.live { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.page-header .action { margin-inline-start: auto; padding: 6px 12px; border-radius: var(--radius); background: var(--hover); color: var(--text); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.page-header .action:hover { background: color-mix(in srgb, var(--text) 13%, transparent); }
+.live { color: var(--muted); font-size: var(--small); white-space: nowrap; }
 .live span::before {
   content: "";
   display: inline-block;
-  width: 7px; height: 7px;
-  margin-inline-end: 5px;
+  width: 8px; height: 8px;
+  margin-inline-end: 6px;
   border: 1px solid var(--muted);
   border-radius: 50%;
 }
@@ -97,41 +96,37 @@
 .suspended { width: min(100%, 440px); }
 .suspended > * + * { margin-top: 10px; }
 .suspended blockquote { padding: 8px 10px; border-inline-start: 3px solid var(--edge); background: var(--surface); overflow-wrap: anywhere; }
-.picker { width: min(100%, 320px); }
-.picker ul { margin: 12px 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.picker { width: min(100%, 360px); }
+.picker ul { margin: 12px 0; overflow: hidden; border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow); }
 .picker li + li { border-top: 1px solid var(--line); }
-.picker li a { display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px; color: inherit; text-decoration: none; }
+.picker li a { display: flex; justify-content: space-between; gap: 8px; padding: 12px 16px; color: inherit; text-decoration: none; }
 .picker li a:hover { background: var(--hover); }
 .picker form { justify-content: space-between; }
 
-@media (max-width: 640px) {
-  /* What gets the focus, or is linked to, must not end up under the two bars. */
-  html { scroll-padding-block: 60px 72px; }
+/* The symbol says it, where the names need the room. */
+@media (max-width: 1100px) {
+  .shell > .lockup { width: 25px; margin-inline: 2px 0; }
+}
+@media (max-width: 900px) {
+  html { scroll-padding-bottom: 76px; }
   .app { display: block; }
-  .app > main { --gutter: 12px; padding: 12px var(--gutter) calc(68px + env(safe-area-inset-bottom)); }
-  .app > .shell {
-    z-index: 1;
-    flex-direction: row;
-    align-items: center;
-    height: auto;
-    padding: 6px 8px;
-    border: 0;
-    border-bottom: 1px solid var(--line);
-    background: var(--bg);
-  }
-  /* Its symbol: the name of the workspace needs the room. */
-  .app > .shell > .lockup { align-self: center; width: 24px; margin: 0; margin-inline-start: 6px; }
-  .app > .shell .me { margin: 0; margin-inline-start: auto; }
-  .app > .shell .me .who { flex: none; }
-  .app > .shell .me .name { display: none; }
+  .app > main { --gutter: var(--gap-m); padding: var(--gap-m) var(--gutter) calc(80px + env(safe-area-inset-bottom)); }
+  .shell { padding-inline: var(--gap-m) var(--gap); }
+  .shell .find { display: none; }
+  .shell > .language { margin-inline-start: auto; }
+  /* As wide as each word, so that two long ones side by side stay apart in every language. */
+  .shell nav { display: grid; grid-template-columns: repeat(6, auto); }
   .app > .shell nav {
     position: fixed;
     inset: auto 0 0;
-    /* As wide as each word, so that two long ones side by side stay apart in every language. */
-    grid-template-columns: repeat(6, auto);
-    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--line);
-    background: var(--bg);
+    margin: 0;
+    padding: 5px 5px calc(5px + env(safe-area-inset-bottom));
+    background: var(--surface);
+    box-shadow: 0 -1px 0 var(--line), 0 -6px 16px -8px rgb(74 32 8 / .25);
+    color: var(--muted);
   }
-  .app > .shell nav a { flex-direction: column; gap: 2px; padding: 6px 0; font-size: 11px; }
+  .app > .shell nav a, .app > .shell nav a.finds { display: flex; flex-direction: column; gap: 2px; height: auto; padding: 6px 0; font-size: 11px; }
+  .app > .shell nav a:hover { background: var(--hover); }
+  .app > .shell nav a[aria-current] { background: var(--claim); color: var(--accent); font-weight: 700; }
+  .app > .shell nav :focus-visible { outline-color: var(--accent); }
 }
