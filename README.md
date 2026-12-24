@@ -44,7 +44,7 @@ You need Docker, and a coding agent on the same machine. [Without Docker](#witho
 
 ```sh
 docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data \
-  ghcr.io/cluxnei/feedme:2.0.3
+  ghcr.io/cluxnei/feedme:2.0.4
 docker exec -it feedme /feedme admin init --username ana --workspace home
 ```
 
@@ -68,7 +68,7 @@ login for each user of a machine: on the same machine, connect a second agent ov
 /data/backup` copies while feedme runs, and the folder `/data/files`, with what is attached to cards and pages.
 [How](docs/operations.md#upgrades).
 
-The image is for x86_64 and ARM. `2.0.3` stays what it is; `2` and `latest` move with each release.
+The image is for x86_64 and ARM. `2.0.4` stays what it is; `2` and `latest` move with each release.
 
 ### Without Docker
 
