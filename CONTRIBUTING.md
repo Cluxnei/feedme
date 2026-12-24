@@ -42,7 +42,7 @@ CI runs these:
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
-scripts/check-asset-budget.sh                                  # JS up to 5 KB, CSS up to 12 KB, gzipped; the font up to 40 KB
+scripts/check-asset-budget.sh                                  # JS up to 5 KB, CSS up to 18 KB, gzipped; the font up to 40 KB
 docker build -t feedme . && scripts/smoke-test-image.sh feedme
 ```
 

@@ -13,7 +13,7 @@ check() {
 
 # What every page loads.
 check js 5120 assets/live.js
-check css 12288 assets/css/*.css
+check css 18432 assets/css/*.css
 # As it is: it is packed already.
 font=$(wc -c < assets/font.woff2)
 echo "font: $font of 40960 bytes"

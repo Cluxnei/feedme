@@ -246,6 +246,57 @@ fn hex(colour: &str) -> Colour {
     [0, 2, 4].map(|at| f64::from(u8::from_str_radix(&long[at..at + 2], 16).unwrap()) / 255.0)
 }
 
+/// A colour of `oklch()` as the screen shows it: what it has no colour for is cut off.
+fn oklch(light: f64, much: f64, hue: f64) -> Colour {
+    let (b, a) = hue.to_radians().sin_cos();
+    let (a, b) = (much * a, much * b);
+    let l = (light + 0.396_337_777_4 * a + 0.215_803_757_3 * b).powi(3);
+    let m = (light - 0.105_561_345_8 * a - 0.063_854_172_8 * b).powi(3);
+    let s = (light - 0.089_484_177_5 * a - 1.291_485_548 * b).powi(3);
+    let linear = [
+        4.076_741_662_1 * l - 3.307_711_591_3 * m + 0.230_969_929_2 * s,
+        -1.268_438_004_6 * l + 2.609_757_401_1 * m - 0.341_319_396_5 * s,
+        -0.004_196_086_3 * l - 0.703_418_614_7 * m + 1.707_614_701 * s,
+    ];
+    linear.map(|c| match c.clamp(0.0, 1.0) {
+        c if c <= 0.003_130_8 => c * 12.92,
+        c => 1.055 * c.powf(1.0 / 2.4) - 0.055,
+    })
+}
+
+#[test]
+fn a_label_can_be_read_in_each_of_its_colours() {
+    let css = include_str!("../assets/css/30-components.css");
+    let hues: Vec<f64> = (0..8)
+        .map(|n| {
+            let (_, rest) = css.split_once(&format!(".hue-{n} {{ --hue: ")).unwrap();
+            rest.split(';').next().unwrap().parse().unwrap()
+        })
+        .collect();
+    // `oklch(90% var(--much, .085) var(--hue))`, four times: the ground in light and dark, then the text.
+    let rule = css.lines().find(|line| line.starts_with(".label {"));
+    let parts: Vec<(f64, f64)> = rule
+        .unwrap()
+        .split("oklch(")
+        .skip(1)
+        .map(|part| {
+            let (light, rest) = part.split_once("% ").unwrap();
+            let much = rest.trim_start_matches("var(--much, ");
+            let much = much.split([')', ' ']).next().unwrap();
+            (light.parse::<f64>().unwrap() / 100.0, much.parse().unwrap())
+        })
+        .collect();
+    let [ground, dark_ground, text, dark_text] = parts[..] else {
+        panic!("{parts:?}")
+    };
+    for hue in hues {
+        for (ground, text) in [(ground, text), (dark_ground, dark_text)] {
+            let ratio = contrast(oklch(ground.0, ground.1, hue), oklch(text.0, text.1, hue));
+            assert!(ratio >= 4.5, "a label of hue {hue} is {ratio:.2}:1");
+        }
+    }
+}
+
 /// As WCAG 2 defines it.
 fn contrast(one: Colour, other: Colour) -> f64 {
     let light = |colour: Colour| {
@@ -264,7 +315,7 @@ fn what_is_read_and_typed_in_stands_out() {
     assert!((contrast(hex("#fff"), hex("#000")) - 21.0).abs() < 0.001);
     let css = include_str!("../assets/css/00-tokens.css");
     for dark in [false, true] {
-        for under in ["bg", "surface"] {
+        for under in ["bg", "surface", "list"] {
             // Text 4.5:1, and 3:1 what shows where a control is.
             for (name, least) in [
                 ("text", 4.5),
@@ -281,6 +332,26 @@ fn what_is_read_and_typed_in_stands_out() {
             }
         }
     }
+    // What is written on the ground of a board, on the head of a column, and on what is known of a claim.
+    let white = hex("#fff");
+    for dark in [false, true] {
+        for ground in ["ground", "ground-end", "claim"] {
+            let ratio = contrast(token(css, "text", dark), token(css, ground, dark));
+            assert!(ratio >= 4.5, "--text on --{ground} is {ratio:.2}:1");
+        }
+        for state in ["blue", "violet", "green"] {
+            let ratio = contrast(white, token(css, state, dark));
+            assert!(ratio >= 4.5, "white on --{state} is {ratio:.2}:1");
+        }
+        let ratio = contrast(token(css, "muted", dark), token(css, "claim", dark));
+        assert!(ratio >= 4.5, "--muted on --claim is {ratio:.2}:1");
+        for icon in ["accent", "amber", "sky"] {
+            let ratio = contrast(token(css, icon, dark), token(css, "surface", dark));
+            assert!(ratio >= 4.5, "--{icon} on --surface is {ratio:.2}:1");
+        }
+    }
+    let ratio = contrast(token(css, "on-brand", false), token(css, "yellow", false));
+    assert!(ratio >= 4.5, "--on-brand on --yellow is {ratio:.2}:1");
     // What is written on the orange, which is the same in both themes.
     let ratio = contrast(token(css, "on-brand", false), token(css, "brand", false));
     assert!(ratio >= 4.5, "--on-brand on --brand is {ratio:.2}:1");

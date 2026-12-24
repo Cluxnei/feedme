@@ -1,24 +1,57 @@
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#fffaf5, #191613);
-  --surface: light-dark(#fff, #231f1b);
-  --line: light-dark(#eaded2, #3b352f);
-  --text: light-dark(#1d1a16, #fffaf5);
-  --muted: light-dark(#6d6358, #a99e92);
+  --bg: light-dark(#fdf4ec, #171310);
+  --surface: light-dark(#fff, #292420);
+  /* Behind the columns of a board, from its top corner to the other, and of a column itself. */
+  --ground: light-dark(#ffc391, #3d2213);
+  --ground-end: light-dark(#ffe9d3, #1b130e);
+  --list: light-dark(#fff6ec, #14100d);
+  --line: light-dark(#eddfd2, #3f3831);
+  --text: light-dark(#1d1a16, #fff6ee);
+  --muted: light-dark(#675c51, #b8ac9f);
   /* The orange as text, links and edges. As a ground it is --brand, in both themes, and what is on it is ink. */
   --accent: light-dark(#c43d07, #ff8a5c);
   --brand: #ff5b1f;
   --on-brand: #1d1a16;
+  --cream: #fffaf5;
   --ok: light-dark(#0b7048, #45cf98);
+  /* The support colours of docs/brand.md. As grounds, with white on them: the state of a column. */
+  --blue: light-dark(#2459e8, #3465ea);
+  --violet: light-dark(#6f3ff5, #7a4dff);
+  --green: light-dark(#0b7a4f, #0d7f53);
+  /* This one has ink on it, in both themes. */
+  --yellow: #ffc02e;
+  /* As the colour of an icon. */
+  --amber: light-dark(#8a5a00, #ffc02e);
+  --sky: light-dark(#2459e8, #8fb0ff);
   /* Accent text goes on it: any stronger, and the light theme falls under 4.5:1. */
   --accent-soft: color-mix(in srgb, var(--accent) 7%, transparent);
+  /* Around what is said of an active claim. */
+  --claim: light-dark(#ffeadf, #46271a);
   --ok-soft: color-mix(in srgb, var(--ok) 14%, transparent);
   /* The edge of what is small or can be typed in, where --line is too faint. */
   --edge: color-mix(in srgb, var(--muted) 75%, var(--surface));
-  --hover: color-mix(in srgb, var(--text) 5%, transparent);
+  --hover: color-mix(in srgb, var(--text) 7%, transparent);
   /* Behind a picture that may be transparent: black and white both show on it. */
   --behind: repeating-conic-gradient(#7d7d7d 0 25%, #949494 0 50%) 0 0 / 16px 16px;
-  --radius: 6px;
+  /* Depth: what lies on the ground, and what is lifted off it. The dark theme needs a thin light edge as well. */
+  --shadow: 0 1px 2px light-dark(rgb(74 32 8 / .22), rgb(0 0 0 / .5)), 0 0 0 1px light-dark(rgb(74 32 8 / .05), rgb(255 240 225 / .06));
+  --shadow-high: 0 2px 4px light-dark(rgb(74 32 8 / .1), rgb(0 0 0 / .4)), 0 10px 24px -6px light-dark(rgb(74 32 8 / .28), rgb(0 0 0 / .7)), 0 0 0 1px light-dark(rgb(74 32 8 / .07), rgb(255 240 225 / .12));
+  --gap-s: 4px;
+  --gap: 8px;
+  --gap-m: 12px;
+  --gap-l: 16px;
+  --gap-xl: 24px;
+  --radius-s: 6px;
+  --radius: 8px;
+  --radius-l: 12px;
+  --small: 12px;
+  --size: 14px;
+  --big: 16px;
+  --title: 22px;
+  --headline: 26px;
+  /* The bar at the top, that the page scrolls under. */
+  --bar: 52px;
   --font: "Schibsted Grotesk", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
