@@ -98,6 +98,8 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   after; on removal the file goes from there first, and from the store weeks later. So what goes wrong half way
   leaves nothing that is not known of, and a daily sweep finds what a restored database does not know.
   Nobody gets an address in the store: bytes pass through feedme, which checks the access each time.
+  A service that hangs is given up 15 seconds after bytes last moved, which `src/store/tcp.rs` counts itself: the
+  timeouts of a socket are for each call of the system, and one upload makes several.
 - **What a file is comes from its bytes**: PNG, JPEG, WebP and GIF are decoded once, stripped of metadata and shown,
   and anything else is only a download, sandboxed all the same. HEIC, AVIF and TIFF lose their metadata without being
   decoded: what is not known to be of the image is overwritten in its place, so that nothing moves.
