@@ -914,11 +914,16 @@ fn the_viewer_fills_the_screen_and_comes_back() {
                 && document.fullscreenElement.contains(document.activeElement)
                 && document.querySelector('.viewer .stage').clientHeight > innerHeight / 2"
         )));
+        // By the button, and by the keyboard, which goes back one step at a time.
         browser.click(full);
         browser.wait("the way back", "!document.fullscreenElement");
+        browser.click(full);
+        browser.wait("the full screen again", "document.fullscreenElement");
+        browser.press(ESCAPE);
+        browser.wait("the way back by Escape", "!document.fullscreenElement");
         assert!(
             browser
-                .holds("document.querySelector('.viewer[open]').contains(document.activeElement)")
+                .holds("document.querySelector('.viewer[open]')?.contains(document.activeElement)")
         );
         browser.press(ESCAPE);
         browser.wait("the end", "!document.querySelector('.viewer[open]')");

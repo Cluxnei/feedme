@@ -78,7 +78,7 @@ function prepare(made) {
   stage = made.querySelector('.stage');
   image = stage.querySelector('img');
   level = made.querySelector('output');
-  // What is in the dialog: the standard refuses a dialog itself. Escape leaves the full screen first.
+  // What is in the dialog: the standard refuses a dialog itself.
   const full = () => (document.fullscreenElement ? document.exitFullscreen() : made.firstElementChild.requestFullscreen());
   const actions = { out: () => zoom(scale / 1.25), in: () => zoom(scale * 1.25), fit: whole, actual: () => zoom(1), full };
   if (!document.fullscreenEnabled) made.querySelector('[data-do="full"]').hidden = true;
@@ -92,6 +92,11 @@ function prepare(made) {
     ArrowUp: () => move(0, step), ArrowDown: () => move(0, -step),
   };
   made.addEventListener('keydown', (event) => {
+    // One press, one step back: out of the full screen, and only the next one closes the window.
+    if (event.key === 'Escape' && document.fullscreenElement) {
+      event.preventDefault();
+      return void document.exitFullscreen();
+    }
     if (event.ctrlKey || event.metaKey || event.altKey || !Object.hasOwn(keys, event.key)) return;
     event.preventDefault();
     keys[event.key]();
