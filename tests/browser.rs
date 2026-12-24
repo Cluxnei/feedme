@@ -1227,6 +1227,92 @@ fn a_long_line_stays_where_it_was_read_while_an_agent_comments() {
     );
 }
 
+/// What people fold in a text has no address of its own, and is as open after an update as they left it.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn what_was_opened_in_a_text_stays_open_while_an_agent_writes() {
+    let site = Site::new();
+    let fold = |summary: &str, body: &str| {
+        format!("<details>\n<summary>{summary}</summary>\n\n{body}\n\n</details>\n\n")
+    };
+    let text = fold("Closed", "a") + &fold("Outer", &fold("Inner", "Read this."));
+    let open = "[...document.querySelectorAll('.markdown details')].map((one) => one.open)";
+    let read = |browser: &Browser| {
+        browser.wait(
+            "the stream",
+            "document.documentElement.dataset.stream === 'on'",
+        );
+        browser.run(
+            "for (const at of [1, 2]) document.querySelectorAll('.markdown details > summary')[at].click()",
+        );
+        assert_eq!(browser.see(open), json!([false, true, true]));
+    };
+
+    let page = site.agent("POST", "/pages", json!({ "title": "Plan", "body": text }));
+    let browser = Browser::of(&site);
+    browser.follow(&site.url("/w/casa/pages/plan"));
+    read(&browser);
+    let more = format!("{}{text}Appended.", fold("New", "b"));
+    let edit = json!({ "body": more, "base_version": page["version"] });
+    site.agent("PATCH", "/pages/plan", edit);
+    browser.wait(
+        "the edit",
+        "document.querySelector('.markdown').textContent.includes('Appended')",
+    );
+    assert_eq!(browser.see(open), json!([false, false, true, true]));
+
+    let card = json!({ "title": "Folded", "description": text });
+    let card = site.agent("POST", "/cards", card);
+    let key = card["key"].as_str().unwrap();
+    let address = site.url(&format!("/w/casa/cards/{key}"));
+    browser.follow(&address);
+    read(&browser);
+    let edit = json!({ "description": format!("Before.\n\n{text}") });
+    site.agent("PATCH", &format!("/cards/{key}"), edit);
+    browser.wait(
+        "the edit",
+        "document.querySelector('.markdown').textContent.includes('Before')",
+    );
+    assert_eq!(browser.see(open), json!([false, true, true]));
+
+    // In a comment, with one more that has the same text.
+    let (key, _) = site.card("Talked about");
+    site.comment(&key, &text);
+    browser.follow(&site.url(&format!("/w/casa/cards/{key}")));
+    read(&browser);
+    site.comment(&key, &text);
+    browser.wait(
+        "the comment",
+        "document.querySelectorAll('.comment').length === 2",
+    );
+    assert_eq!(
+        browser.see(open),
+        json!([false, true, true, false, false, false])
+    );
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn each_of_two_equal_blocks_of_code_keeps_its_own_scroll() {
+    let site = Site::new();
+    let block = format!("```\n{}\n```\n\n", "x".repeat(900));
+    let body = block.repeat(3);
+    let page = site.agent("POST", "/pages", json!({ "title": "Twice", "body": body }));
+    let browser = Browser::of(&site);
+    browser.follow(&site.url("/w/casa/pages/twice"));
+    browser.run("document.querySelectorAll('.markdown pre')[1].scrollLeft = 300");
+    let edit = json!({ "body": format!("{body}Appended."), "base_version": page["version"] });
+    site.agent("PATCH", "/pages/twice", edit);
+    browser.wait(
+        "the edit",
+        "document.querySelector('.markdown').textContent.includes('Appended')",
+    );
+    assert_eq!(
+        browser.see("[...document.querySelectorAll('.markdown pre')].map((e) => e.scrollLeft)"),
+        json!([0, 300, 0])
+    );
+}
+
 /// Pictures of two sizes: one that is moved and zoomed, and a tall one, which opens as wide as it is.
 #[test]
 #[ignore = "needs ChromeDriver"]

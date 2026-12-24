@@ -400,6 +400,16 @@ impl Source {
                 params.extend(self.fields(at, &found.fields, *place));
                 continue;
             }
+            // Each of the structs of a query, `Caller<(Filter, PageRequest)>`.
+            if let ("Caller" | "Params", [Type::Tuple(structs)]) = (kind.as_str(), &inner[..]) {
+                for one in &structs.elems {
+                    let Shape::Object(fields) = self.shape(module, one, Place::Query) else {
+                        panic!("{name}: reads a query without fields")
+                    };
+                    params.extend(fields);
+                }
+                continue;
+            }
             let mut fields = |place| match self.shape(module, inner.first().unwrap(), place) {
                 Shape::Object(fields) => params.extend(fields),
                 shape @ Shape::Actions(..) => params.push(Param {
@@ -412,8 +422,8 @@ impl Source {
                 other => panic!("{name}: reads {other:?}, which has no fields"),
             };
             match (kind.as_str(), inner.len()) {
-                ("Params" | "Query", 1) => fields(Place::Query),
-                ("Body" | "Json", 1) => fields(Place::Json),
+                ("Query", 1) => fields(Place::Query),
+                ("Body" | "OptionalBody" | "Json", 1) => fields(Place::Json),
                 ("CsrfForm" | "Form", 1) => fields(Place::Form),
                 // Parsed by hand, into the structs that the handler names.
                 ("Bytes" | "RawForm", 0) => {

@@ -102,6 +102,9 @@ feedme admin audit-log
 
 - **Nothing is deleted**, and it can be undone at any time. Without `--until` it has no end; with it, it is over as
   that day begins, in UTC. Suspending again changes the reason and the end.
+- **A ban does not turn into a suspension by accident**: `suspend` refuses who is banned, and says since when and by whom.
+  Reinstate them first. At `/admin` it can be done in one step, by who sees the ban on the page. A page of `/admin`
+  changes nothing if what holds is no longer what it showed: it shows what holds now, and keeps what was typed.
 - **It holds from the next request on**, on every surface: pages, API, MCP and event streams, which get nothing
   more. An open stream closes at once if it was done at `/admin`, and within 15 seconds if at the command line,
   which is another process.

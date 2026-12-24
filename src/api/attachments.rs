@@ -8,8 +8,9 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 
-use super::{ApiResult, Caller, Params};
+use super::{ApiResult, Caller};
 use crate::page::{Page, PageRequest};
+use crate::service::Actor;
 use crate::service::attachments::{self, Attachment, Owner};
 use crate::{App, files};
 
@@ -40,27 +41,33 @@ type Attached = ApiResult<(StatusCode, Json<Attachment>)>;
 
 async fn attach_to_card(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (Name { name },),
+        ..
+    }: Caller<(Name,)>,
     Path((ws, card)): Path<(String, String)>,
-    Params(Name { name }): Params<Name>,
     headers: HeaderMap,
     body: Body,
 ) -> Attached {
     let owner = Owner::Card(card);
-    let attached = files::receive(&app, caller.actor, ws, owner, name, &headers, body);
+    let attached = files::receive(&app, actor, ws, owner, name, &headers, body);
     Ok((StatusCode::CREATED, Json(attached.await?)))
 }
 
 async fn attach_to_page(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (Name { name },),
+        ..
+    }: Caller<(Name,)>,
     Path((ws, page)): Path<(String, String)>,
-    Params(Name { name }): Params<Name>,
     headers: HeaderMap,
     body: Body,
 ) -> Attached {
     let owner = Owner::Page(page);
-    let attached = files::receive(&app, caller.actor, ws, owner, name, &headers, body);
+    let attached = files::receive(&app, actor, ws, owner, name, &headers, body);
     Ok((StatusCode::CREATED, Json(attached.await?)))
 }
 
@@ -68,41 +75,49 @@ type List = ApiResult<Json<Page<Attachment>>>;
 
 async fn list_from(
     app: App,
-    caller: Caller,
+    actor: Actor,
     ws: String,
     owner: Option<Owner>,
     page: PageRequest,
 ) -> List {
-    let list =
-        app.call(move |app| attachments::list(app, &caller.actor, &ws, owner.as_ref(), &page));
+    let list = app.call(move |app| attachments::list(app, &actor, &ws, owner.as_ref(), &page));
     Ok(Json(list.await?))
 }
 
 async fn list(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (page,),
+        ..
+    }: Caller<(PageRequest,)>,
     Path(ws): Path<String>,
-    Params(page): Params<PageRequest>,
 ) -> List {
-    list_from(app, caller, ws, None, page).await
+    list_from(app, actor, ws, None, page).await
 }
 
 async fn list_of_card(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (page,),
+        ..
+    }: Caller<(PageRequest,)>,
     Path((ws, card)): Path<(String, String)>,
-    Params(page): Params<PageRequest>,
 ) -> List {
-    list_from(app, caller, ws, Some(Owner::Card(card)), page).await
+    list_from(app, actor, ws, Some(Owner::Card(card)), page).await
 }
 
 async fn list_of_page(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (page,),
+        ..
+    }: Caller<(PageRequest,)>,
     Path((ws, wiki_page)): Path<(String, String)>,
-    Params(page): Params<PageRequest>,
 ) -> List {
-    list_from(app, caller, ws, Some(Owner::Page(wiki_page)), page).await
+    list_from(app, actor, ws, Some(Owner::Page(wiki_page)), page).await
 }
 
 async fn show(

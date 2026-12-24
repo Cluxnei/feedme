@@ -4,7 +4,7 @@ use axum::response::IntoResponse;
 use axum::{Json, Router, routing::get};
 use serde::Deserialize;
 
-use super::{ApiResult, Caller, Params};
+use super::{ApiResult, Caller};
 use crate::page::{Page, PageRequest};
 use crate::service::events::{self, Event, Filter};
 use crate::{App, http};
@@ -17,12 +17,14 @@ pub fn router() -> Router<App> {
 
 async fn list(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (page, filter),
+        ..
+    }: Caller<(PageRequest, Filter)>,
     Path(ws): Path<String>,
-    Params(page): Params<PageRequest>,
-    Params(filter): Params<Filter>,
 ) -> ApiResult<Json<Page<Event>>> {
-    let list = app.call(move |app| events::list(app, &caller.actor, &ws, &filter, &page));
+    let list = app.call(move |app| events::list(app, &actor, &ws, &filter, &page));
     Ok(Json(list.await?))
 }
 
@@ -33,10 +35,13 @@ struct Since {
 
 async fn stream(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        credential,
+        query: (Since { since },),
+        ..
+    }: Caller<(Since,)>,
     Path(ws): Path<String>,
-    Params(Since { since }): Params<Since>,
     headers: HeaderMap,
 ) -> ApiResult<impl IntoResponse> {
-    Ok(http::event_stream(app, caller.credential, ws, &headers, since).await?)
+    Ok(http::event_stream(app, credential, ws, &headers, since).await?)
 }

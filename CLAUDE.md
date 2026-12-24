@@ -150,7 +150,8 @@ should not need to change.
    Never do slow work (hashing, network) inside `app.write`: there is one writer.
    What is about members, agents or tokens is `app.platform_write(|tx| { let access = Access::require(tx, …)?; … })`, and its
    `tx.record`, `tx.index` and `tx.release_all` are tasks, done in the workspace's file after the commit.
-3. **API**: `src/api/board.rs`, `router()`. Extractors: `Caller`, `Params<T>`, `Body<T>`. Go through
+3. **API**: `src/api/board.rs`, `router()`. Extractors: `Caller<(Filter, PageRequest)>`, which refuses
+   any other parameter (`Caller` alone: all of them), and `Body<T>`. Go through
    `app.call(move |app| …)`, since services block. Document it in docs/api.md.
 4. **Web**: `src/web/board.rs`: `router()`, `describe()` (its events, in the feed, in both languages) and `link()` (its
    search results). A handler that takes `Cx` is behind login and workspace access. Forms: `csrf_field`
@@ -252,9 +253,9 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - A heartbeat is no event: `live.js` asks again for the regions with something `.working`.
 - Live updates keep the scroll of an element only if it has an `id`, and what is being read in its place on the screen only
   if it, or something around it in the list, has one (`swap` in `live.js`).
-- So an `id` in a text people wrote is what stays the same when the text changes: a heading that no other repeats, or the
-  hash of a block of code. What is numbered (`notes-2`, footnotes) is the `name` of a link. Nothing inside of `.markdown`
-  is `is-new`. Drawn diagrams are moved, not drawn again (`replace` in `assets/diagram/draw.js`).
+- So an `id` in a text people wrote is what stays the same when the text changes: a heading that no other repeats, the
+  hash of a block of code, or the summary of a `<details>` with what it is under. What is numbered (`notes-2`, footnotes)
+  is the `name` of a link. Nothing inside of `.markdown` is `is-new`. Drawn diagrams are moved, not drawn again (`replace` in `assets/diagram/draw.js`).
 - An accent border means a card is being worked on; do not use it for anything else on a card.
 - `relative_time` counts in `ui/basics.rs` and in `assets/live.js`: change both. The words and the plurals are only in the first.
 - A change of `assets/live.js`, or of what it swaps, needs `tests/browser.rs`: what broke once is a scenario there.

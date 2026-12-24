@@ -1,6 +1,5 @@
 //! The board's endpoints, under /workspaces/{ws}/.
 
-use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -9,7 +8,7 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{ApiResult, Body, Caller, Params};
+use super::{ApiResult, Body, Caller, OptionalBody};
 use crate::page::{Page, PageRequest};
 use crate::service::board::boards::{self, Board, Column, ColumnPatch, NewColumn};
 use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard, Summary};
@@ -84,12 +83,14 @@ struct WhichBoards {
 
 async fn list_boards(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (WhichBoards { archived }, page),
+        ..
+    }: Caller<(WhichBoards, PageRequest)>,
     Path(ws): Path<String>,
-    Params(WhichBoards { archived }): Params<WhichBoards>,
-    Params(page): Params<PageRequest>,
 ) -> ApiResult<Json<Page<Board>>> {
-    let list = app.call(move |app| boards::list(app, &caller.actor, &ws, archived, &page));
+    let list = app.call(move |app| boards::list(app, &actor, &ws, archived, &page));
     Ok(Json(list.await?))
 }
 
@@ -206,13 +207,14 @@ struct Shape {
 
 async fn list_cards(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (filter, Shape { view }, page),
+        ..
+    }: Caller<(CardFilter, Shape, PageRequest)>,
     Path(ws): Path<String>,
-    Params(filter): Params<CardFilter>,
-    Params(Shape { view }): Params<Shape>,
-    Params(page): Params<PageRequest>,
 ) -> ApiResult<Response> {
-    let list = app.call(move |app| cards::list(app, &caller.actor, &ws, &filter, &page));
+    let list = app.call(move |app| cards::list(app, &actor, &ws, &filter, &page));
     let list = list.await?;
     Ok(match view {
         View::Full => Json(list).into_response(),
@@ -265,11 +267,14 @@ async fn show_card(
 
 async fn list_mentions(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (page,),
+        ..
+    }: Caller<(PageRequest,)>,
     Path((ws, card)): Path<(String, String)>,
-    Params(page): Params<PageRequest>,
 ) -> ApiResult<Json<Page<Mention>>> {
-    let list = app.call(move |app| mentions::of_card(app, &caller.actor, &ws, &card, &page));
+    let list = app.call(move |app| mentions::of_card(app, &actor, &ws, &card, &page));
     Ok(Json(list.await?))
 }
 
@@ -300,18 +305,12 @@ struct Lease {
     lease_seconds: Option<i64>,
 }
 
-/// The body may be left out.
 async fn heartbeat(
     State(app): State<App>,
     caller: Caller,
     Path((ws, card)): Path<(String, String)>,
-    body: Bytes,
+    OptionalBody(Lease { lease_seconds }): OptionalBody<Lease>,
 ) -> ApiResult<Json<Claim>> {
-    let Lease { lease_seconds } = if body.is_empty() {
-        Lease::default()
-    } else {
-        serde_json::from_slice(&body).map_err(|error| Error::BadRequest(error.to_string()))?
-    };
     let renewed =
         app.call(move |app| claims::heartbeat(app, &caller.actor, &ws, &card, lease_seconds));
     Ok(Json(renewed.await?))
@@ -374,11 +373,14 @@ async fn unlink_page(
 
 async fn list_comments(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (page,),
+        ..
+    }: Caller<(PageRequest,)>,
     Path((ws, card)): Path<(String, String)>,
-    Params(page): Params<PageRequest>,
 ) -> ApiResult<Json<Page<Comment>>> {
-    let list = app.call(move |app| comments::list(app, &caller.actor, &ws, &card, &page));
+    let list = app.call(move |app| comments::list(app, &actor, &ws, &card, &page));
     Ok(Json(list.await?))
 }
 

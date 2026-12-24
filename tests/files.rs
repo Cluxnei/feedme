@@ -243,7 +243,16 @@ async fn a_damaged_file_is_its_workspace_s_trouble_alone() {
     suspend(Kind::Agent, "casa/bot");
     tokens::revoke(&w.app, &Actor::System, "casa", "bot", &bot.token_id).unwrap();
     assert_eq!(w.api(&bot.token, "GET", "/me", None).await.0, 401);
-    suspensions::reinstate(&w.app, &w.root, Via::Web, Kind::Workspace, "casa", "fixed").unwrap();
+    suspensions::reinstate(
+        &w.app,
+        &w.root,
+        Via::Web,
+        Kind::Workspace,
+        "casa",
+        "fixed",
+        None,
+    )
+    .unwrap();
 
     // With a file from a backup it goes on, and hears of what was decided meanwhile.
     std::fs::copy(
@@ -404,7 +413,7 @@ fn nobody_waits_for_each_other() {
                     ..NewSuspension::default()
                 };
                 suspensions::suspend(app, &w.root, Via::Web, Kind::Agent, "casa/bot", new).unwrap();
-                suspensions::reinstate(app, &w.root, Via::Web, Kind::Agent, "casa/bot", "no")
+                suspensions::reinstate(app, &w.root, Via::Web, Kind::Agent, "casa/bot", "no", None)
                     .unwrap();
             }),
         ));

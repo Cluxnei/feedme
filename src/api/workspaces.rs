@@ -4,7 +4,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{ApiResult, Body, Caller, Params};
+use super::{ApiResult, Body, Caller};
 use crate::page::{Page, PageRequest};
 use crate::service::members::{self, Member, Removed};
 use crate::service::usage::{self, Standing};
@@ -44,10 +44,13 @@ pub async fn my_limits(State(app): State<App>, caller: Caller) -> ApiResult<Json
 
 async fn list(
     State(app): State<App>,
-    caller: Caller,
-    Params(page): Params<PageRequest>,
+    Caller {
+        actor,
+        query: (page,),
+        ..
+    }: Caller<(PageRequest,)>,
 ) -> ApiResult<Json<Page<Workspace>>> {
-    let list = app.call(move |app| workspaces::list(app, &caller.actor, &page));
+    let list = app.call(move |app| workspaces::list(app, &actor, &page));
     Ok(Json(list.await?))
 }
 
@@ -77,11 +80,14 @@ async fn rename(
 
 async fn list_members(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (page,),
+        ..
+    }: Caller<(PageRequest,)>,
     Path(ws): Path<String>,
-    Params(page): Params<PageRequest>,
 ) -> ApiResult<Json<Page<Member>>> {
-    let list = app.call(move |app| members::list(app, &caller.actor, &ws, &page));
+    let list = app.call(move |app| members::list(app, &actor, &ws, &page));
     Ok(Json(list.await?))
 }
 

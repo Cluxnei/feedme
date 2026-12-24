@@ -10,14 +10,15 @@ use crate::service::overview;
 use crate::service::reports::{self, Summary};
 use crate::service::suspensions::{self, Kind, NewSuspension, Suspension};
 use crate::service::usage::{self, Flag, Window};
-use crate::service::{Actor, users};
+use crate::service::{Actor, Role, users};
 use crate::{App, Result};
 
 #[derive(Subcommand)]
 pub enum Command {
     /// Stop a person, an agent or a workspace from the next request on. Deletes nothing
     ///
-    /// Suspending what is suspended already changes its reason and its end.
+    /// Suspending what is suspended already changes its reason and its end. A ban stays: reinstate the
+    /// person first.
     Suspend {
         kind: Kind,
         /// A username, `workspace/agent`, or a workspace's slug
@@ -204,6 +205,7 @@ pub fn run(app: &App, command: Command) -> Result<()> {
                 note,
                 until: until.as_deref().map(suspensions::parse_end).transpose()?,
                 ban: false,
+                shown: None,
             };
             suspend(app, &admin(&acting)?, kind, &name, new)
         }
@@ -218,6 +220,7 @@ pub fn run(app: &App, command: Command) -> Result<()> {
                 note,
                 until: None,
                 ban: true,
+                shown: None,
             };
             suspend(app, &admin(&acting)?, Kind::User, &username, new)
         }
@@ -228,7 +231,8 @@ pub fn run(app: &App, command: Command) -> Result<()> {
             acting,
         } => {
             let acting = admin(&acting)?;
-            let subject = suspensions::reinstate(app, &acting, Via::Cli, kind, &name, &reason)?;
+            let subject =
+                suspensions::reinstate(app, &acting, Via::Cli, kind, &name, &reason, None)?;
             println!("reinstated {} {}", kind.as_str(), subject.name);
             Ok(())
         }
@@ -525,7 +529,10 @@ fn show(app: &App, kind: Kind, name: &str) -> Result<()> {
             println!("{title}:");
         }
         for other in list {
-            println!("  {} ({})", other.subject.name, other.role.as_str());
+            let role = other
+                .role
+                .map_or("no longer in the workspace", Role::as_str);
+            println!("  {} ({role})", other.subject.name);
         }
     }
     let of = Some((kind, subject.id.as_str()));

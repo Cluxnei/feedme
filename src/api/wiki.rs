@@ -8,7 +8,7 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
-use super::{ApiResult, Body, Caller, Params};
+use super::{ApiResult, Body, Caller};
 use crate::App;
 use crate::page::{Page, PageRequest};
 use crate::service::wiki::{
@@ -58,12 +58,14 @@ async fn tree(
 
 async fn list(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (page, filter),
+        ..
+    }: Caller<(PageRequest, Filter)>,
     Path(ws): Path<String>,
-    Params(page): Params<PageRequest>,
-    Params(filter): Params<Filter>,
 ) -> ApiResult<Json<Page<PageInfo>>> {
-    let list = app.call(move |app| wiki::list(app, &caller.actor, &ws, &filter, &page));
+    let list = app.call(move |app| wiki::list(app, &actor, &ws, &filter, &page));
     Ok(Json(list.await?))
 }
 
@@ -92,9 +94,12 @@ enum ShowView {
 
 async fn show(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (params,),
+        ..
+    }: Caller<(Show,)>,
     Path((ws, page)): Path<(String, String)>,
-    Params(params): Params<Show>,
 ) -> ApiResult<Json<PageView>> {
     let view = match (params.view, params.section) {
         (None | Some(ShowView::Full), None) => View::Full,
@@ -104,7 +109,7 @@ async fn show(
             return Err(Error::BadRequest("use view or section, not both".into()).into());
         }
     };
-    let found = app.call(move |app| wiki::get(app, &caller.actor, &ws, &page, view));
+    let found = app.call(move |app| wiki::get(app, &actor, &ws, &page, view));
     Ok(Json(found.await?))
 }
 
@@ -179,21 +184,27 @@ async fn unarchive(
 
 async fn backlinks(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (request,),
+        ..
+    }: Caller<(PageRequest,)>,
     Path((ws, page)): Path<(String, String)>,
-    Params(request): Params<PageRequest>,
 ) -> ApiResult<Json<Page<PageRef>>> {
-    let list = app.call(move |app| wiki::backlinks(app, &caller.actor, &ws, &page, &request));
+    let list = app.call(move |app| wiki::backlinks(app, &actor, &ws, &page, &request));
     Ok(Json(list.await?))
 }
 
 async fn versions(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (request,),
+        ..
+    }: Caller<(PageRequest,)>,
     Path((ws, page)): Path<(String, String)>,
-    Params(request): Params<PageRequest>,
 ) -> ApiResult<Json<Page<VersionInfo>>> {
-    let list = app.call(move |app| wiki::versions(app, &caller.actor, &ws, &page, &request));
+    let list = app.call(move |app| wiki::versions(app, &actor, &ws, &page, &request));
     Ok(Json(list.await?))
 }
 
@@ -241,12 +252,15 @@ struct Diff {
 
 async fn diff(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (Range { from, to },),
+        ..
+    }: Caller<(Range,)>,
     Path((ws, page)): Path<(String, String)>,
-    Params(Range { from, to }): Params<Range>,
 ) -> ApiResult<Json<Diff>> {
     let diff = app.call(move |app| {
-        let found = wiki::compare(app, &caller.actor, &ws, &page, from, to)?;
+        let found = wiki::compare(app, &actor, &ws, &page, from, to)?;
         let diff = found.unified();
         let from = found.from.map(|version| version.info);
         Ok(Diff {
