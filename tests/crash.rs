@@ -344,6 +344,37 @@ fn a_stop_answers_what_is_under_way_and_past_its_deadline_loses_nothing() {
     assert_whole(w.dir.path(), &saved);
 }
 
+/// With nobody connected it has answered everybody in the moment that it is told to stop. Several times, since which of
+/// the two it hears first is chance.
+#[cfg(unix)]
+#[test]
+fn a_stop_with_nobody_connected_keeps_the_last_counts() {
+    let w = World::new();
+    let database = w.dir.path().join("test.db");
+    let tokens = agents(&w);
+    let counted = || {
+        let sql = "SELECT coalesce(sum(requests), 0) FROM usage WHERE kind = 'workspace'";
+        count(&w.raw(), sql)
+    };
+    for round in 0..8 {
+        let before = counted();
+        let (mut server, address) = serve(&database);
+        // It keeps the counts as it starts too, and the next time a minute later.
+        std::thread::sleep(Duration::from_millis(300));
+        let (mut slow, rest) = half_a_card(&address, &tokens[0], "counted");
+        slow.write_all(&rest).unwrap();
+        let mut answer = String::new();
+        slow.read_to_string(&mut answer).unwrap();
+        assert!(answer.starts_with("HTTP/1.1 201"), "{answer}");
+        drop(slow);
+        std::thread::sleep(Duration::from_millis(50));
+        let id = server.0.id().to_string();
+        let told = Command::new("kill").args(["-TERM", &id]).status().unwrap();
+        assert!(told.success() && server.0.wait().unwrap().success());
+        assert_eq!(counted(), before + 1, "round {round}");
+    }
+}
+
 #[test]
 fn a_backup_made_while_agents_write_restores_whole() {
     let w = World::new();

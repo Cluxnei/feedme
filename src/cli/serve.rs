@@ -262,26 +262,13 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<Instant> {
     let mut stops = Stops::listen()?;
     let service = http::router(app.clone()).into_make_service_with_connect_info::<SocketAddr>();
     let (tell, told) = oneshot::channel();
-    let serving = axum::serve(listener, service)
-        .with_graceful_shutdown(async move {
-            stops.next().await;
-            tracing::info!("shutting down");
-            app.shut_down();
-            let _ = tell.send(Instant::now());
-        })
-        .into_future();
-    tokio::pin!(serving);
-    let told = tokio::select! {
-        served = &mut serving => {
-            served?;
-            return Ok(Instant::now() + STOPPING);
-        }
-        Ok(told) = told => told,
-    };
-    match tokio::time::timeout_at((told + ANSWERING).into(), serving).await {
-        Ok(served) => served?,
-        Err(_) => tracing::warn!("some requests are not answered: they take too long"),
-    }
+    let serving = axum::serve(listener, service).with_graceful_shutdown(async move {
+        stops.next().await;
+        tracing::info!("shutting down");
+        app.shut_down();
+        let _ = tell.send(Instant::now());
+    });
+    let told = answered(serving.into_future(), told).await?;
     let until = told + STOPPING;
     if tokio::time::timeout_at(until.into(), keep_counts(&counted))
         .await
@@ -290,6 +277,27 @@ async fn serve(app: App, address: SocketAddr) -> anyhow::Result<Instant> {
         tracing::warn!("cannot keep the last counts: it takes too long");
     }
     Ok(until)
+}
+
+/// Until `serving` ends, or for as long as requests have once the server is told to stop. Returns when it was told.
+async fn answered(
+    serving: impl Future<Output = std::io::Result<()>>,
+    mut told: oneshot::Receiver<Instant>,
+) -> std::io::Result<Instant> {
+    tokio::pin!(serving);
+    let at = tokio::select! {
+        // With nobody connected it ends in the same moment that it is told to.
+        served = &mut serving => {
+            served?;
+            return Ok(told.try_recv().unwrap_or_else(|_| Instant::now()));
+        }
+        Ok(at) = &mut told => at,
+    };
+    match tokio::time::timeout_at((at + ANSWERING).into(), serving).await {
+        Ok(served) => served?,
+        Err(_) => tracing::warn!("some requests are not answered: they take too long"),
+    }
+    Ok(at)
 }
 
 /// What was counted in the last minute.
@@ -548,6 +556,17 @@ mod tests {
         let titles: Vec<String> = found.unwrap().items.into_iter().map(|c| c.title).collect();
         assert_eq!(titles, ["answered"]);
         drop(end);
+    }
+
+    #[tokio::test]
+    async fn when_it_was_told_is_known_also_if_it_ends_in_the_same_moment() {
+        // Which of the two is heard first is chance.
+        for _ in 0..100 {
+            let at = Instant::now() - Duration::from_secs(1);
+            let (tell, told) = oneshot::channel();
+            tell.send(at).unwrap();
+            assert_eq!(answered(async { Ok(()) }, told).await.unwrap(), at);
+        }
     }
 
     #[test]
