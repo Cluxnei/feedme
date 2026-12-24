@@ -495,6 +495,28 @@ pub fn connect_to_socket(_path: &Path, _silence: Duration) -> Result<Box<dyn sup
     ))
 }
 
+/// Waits until a connection may go on that way, or it ended, or `limit` is over. It may also end before.
+pub fn wait_for(stream: &TcpStream, way: super::Way, limit: Option<Duration>) -> Result<()> {
+    let mut asked = WSAPOLLFD {
+        fd: stream.as_raw_socket() as SOCKET,
+        events: match way {
+            super::Way::In => POLLRDNORM,
+            super::Way::Out => POLLWRNORM,
+        },
+        revents: 0,
+    };
+    // In whole milliseconds, rounded up: with none it would not wait at all.
+    let limit = limit.map_or(-1, |limit| {
+        i32::try_from(limit.as_nanos().div_ceil(1_000_000)).unwrap_or(i32::MAX)
+    });
+    // SAFETY: one entry, which outlives the call, of a socket that `stream` keeps open.
+    if unsafe { WSAPoll(&mut asked, 1, limit) } == SOCKET_ERROR {
+        // SAFETY: it only reads the error of this thread.
+        return Err(Error::from_raw_os_error(unsafe { WSAGetLastError() }));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::is_file_name;
@@ -531,26 +553,4 @@ mod tests {
             assert!(!is_file_name(name), "{name}");
         }
     }
-}
-
-/// Waits until a connection may go on that way, or it ended, or `limit` is over. It may also end before.
-pub fn wait_for(stream: &TcpStream, way: super::Way, limit: Option<Duration>) -> Result<()> {
-    let mut asked = WSAPOLLFD {
-        fd: stream.as_raw_socket() as SOCKET,
-        events: match way {
-            super::Way::In => POLLRDNORM,
-            super::Way::Out => POLLWRNORM,
-        },
-        revents: 0,
-    };
-    // In whole milliseconds, rounded up: with none it would not wait at all.
-    let limit = limit.map_or(-1, |limit| {
-        i32::try_from(limit.as_nanos().div_ceil(1_000_000)).unwrap_or(i32::MAX)
-    });
-    // SAFETY: one entry, which outlives the call, of a socket that `stream` keeps open.
-    if unsafe { WSAPoll(&mut asked, 1, limit) } == SOCKET_ERROR {
-        // SAFETY: it only reads the error of this thread.
-        return Err(Error::from_raw_os_error(unsafe { WSAGetLastError() }));
-    }
-    Ok(())
 }
