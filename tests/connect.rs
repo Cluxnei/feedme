@@ -331,6 +331,9 @@ async fn the_agents_page_shows_who_works_and_on_what() {
     let elsewhere = w.agent("loja", "elsewhere", Role::Member);
     let ana = Person::new(&w, "ana");
     let (_, page) = ana.get("/w/casa/agents").await;
+    // What gives the page its width is outside of what changes by itself.
+    let (around, _) = page.split_once(" data-live=").unwrap();
+    assert!(around.contains("<div class=\"agents\">"), "{page}");
     assert!(page.contains("No agent is working") && !page.contains("at-work"));
 
     for (agent, ws, key) in [(&bot, "casa", "CAS"), (&elsewhere, "loja", "LOJ")] {

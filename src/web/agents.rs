@@ -74,7 +74,7 @@ async fn show(
         url += &serde_urlencoded::to_string([("cursor", cursor)]).unwrap_or_default();
     }
     let first = cursor.is_none();
-    let content = html! {
+    let content = html! { div.agents {
         (page_header_with(lang, title, true, html! {
             a.action href=(cx.path("connect")) { (say!(lang, agents::connect_agent)) }
         }))
@@ -99,7 +99,7 @@ async fn show(
                 }
             }
         }
-    };
+    } };
     Ok(cx.page(title, Nav::Agents, content))
 }
 
