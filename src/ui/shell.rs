@@ -1,6 +1,6 @@
 use maud::{Html, html};
 
-use super::brand::symbol;
+use super::brand::lockup;
 use super::{Sample, Who, avatar};
 use crate::Language;
 use crate::texts::say;
@@ -77,8 +77,8 @@ pub fn navigation(shell: &Shell) -> Html {
     let (slug, name) = shell.workspace;
     html! {
         header.shell {
+            (lockup())
             button.switcher type="button" popovertarget="workspaces" {
-                (symbol())
                 span.name { (name) }
                 span.chevron aria-hidden="true" {}
             }

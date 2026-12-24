@@ -53,6 +53,7 @@ fn main() {
     let js = fs::read_to_string("assets/live.js").unwrap();
     let mut hasher = DefaultHasher::new();
     let favicon = fs::read_to_string("assets/brand/favicon.svg").unwrap();
+    let font = fs::read("assets/font.woff2").unwrap();
     let rich = fs::read_to_string("assets/rich.css").unwrap();
     let later = ["view.css", "view.js", "images.js"]
         .map(|name| fs::read_to_string(format!("assets/{name}")).unwrap());
@@ -63,8 +64,14 @@ fn main() {
         "vendor/mermaid.txt",
     ]
     .map(|name| fs::read_to_string(format!("assets/{name}")).unwrap());
-    (&css, &rich, &js, &later, &diagram, &favicon).hash(&mut hasher);
-    println!("cargo:rustc-env=ASSET_VERSION={:016x}", hasher.finish());
+    (&css, &rich, &js, &later, &diagram, &favicon, &font).hash(&mut hasher);
+    let version = format!("{:016x}", hasher.finish());
+    println!("cargo:rustc-env=ASSET_VERSION={version}");
+    // Kept for good by browsers, like the rest, and asked for from the styles, which name it here.
+    let css = css.replace(
+        "/assets/font.woff2",
+        &format!("/assets/font.woff2?v={version}"),
+    );
     // Every browser takes it packed, and it is a third of the size.
     let mermaid = fs::File::create(out.join("mermaid.js.gz")).unwrap();
     let mut packer = flate2::write::GzEncoder::new(mermaid, flate2::Compression::best());
@@ -76,17 +83,30 @@ fn main() {
 
     fs::write(out.join("texts.rs"), texts::generate()).unwrap();
 
-    // The symbol goes inline in the pages, to take their colours: only its outlines are needed.
-    let symbol = fs::read_to_string("assets/brand/symbol-light.svg").unwrap();
-    let outlines: Vec<&str> = symbol
-        .split(" d=\"")
-        .skip(1)
-        .map(|rest| rest.split('"').next().unwrap())
-        .collect();
-    let [agent, human] = outlines[..] else {
-        panic!("assets/brand/symbol-light.svg should have two paths");
+    // The brand goes inline in the pages, to take their colours: only its outlines are needed.
+    let outlines = |file: &str, names: &[&str]| {
+        let drawing = fs::read_to_string(format!("assets/brand/{file}.svg")).unwrap();
+        let found: Vec<&str> = drawing
+            .split(" d=\"")
+            .skip(1)
+            .map(|rest| rest.split('"').next().unwrap())
+            .collect();
+        assert_eq!(found.len(), names.len(), "the paths of {file}.svg");
+        let view_box = drawing.split("viewBox=\"").nth(1).unwrap();
+        let view_box = view_box.split('"').next().unwrap();
+        let names = names.iter().zip(found);
+        let paths: String = names
+            .map(|(name, outline)| format!("({name:?}, {outline:?}), "))
+            .collect();
+        let constant = file.replace('-', "_").to_uppercase();
+        format!("const {constant}: Drawing = ({view_box:?}, &[{paths}]);\n")
     };
-    let brand =
-        format!("const SYMBOL_AGENT: &str = {agent:?};\nconst SYMBOL_HUMAN: &str = {human:?};\n");
-    fs::write(out.join("brand.rs"), brand).unwrap();
+    let brand = [
+        outlines("lockup-light", &["agent", "bite", "word"]),
+        outlines("symbol-light", &["agent", "bite"]),
+        outlines("symbol-hungry-light", &["agent", "served"]),
+        outlines("symbol-satisfied", &["agent"]),
+        outlines("symbol-idle", &["agent"]),
+    ];
+    fs::write(out.join("brand.rs"), brand.concat()).unwrap();
 }

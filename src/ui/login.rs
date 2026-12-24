@@ -1,9 +1,9 @@
 use maud::{Html, html};
 
-use super::brand::symbol;
+use super::Sample;
+use super::brand::lockup;
 use super::form::Refused;
 use super::shell::csrf_field;
-use super::{PRODUCT, Sample};
 use crate::Language;
 use crate::texts::say;
 
@@ -23,7 +23,7 @@ pub fn login_form(
     let invalid = wrong.map(|_| "true");
     html! {
         form.login method="post" action="/login" {
-            h1 { (symbol()) (PRODUCT) }
+            h1 { (lockup()) }
             @if let Some(error) = error { p.error #refusal role="alert" { (error.message) } }
             @if let Some((author, body, lost_images)) = unsent {
                 p.notice role="status" {

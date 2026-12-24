@@ -10,7 +10,7 @@
 }
 /* Filled only under an active claim. The fill shows without its colour, and in the avatar's name. */
 .avatar.agent { border: 1px solid var(--muted); border-radius: 3px; background: var(--surface); color: var(--muted); }
-.avatar.at-work { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.avatar.at-work { border-color: var(--accent); background: var(--brand); color: var(--on-brand); }
 .avatar.human { border: 1px solid var(--edge); border-radius: 50%; background: var(--surface); color: var(--muted); }
 .avatar.system { border: 1px dashed var(--muted); border-radius: 3px; color: var(--muted); }
 
@@ -44,6 +44,7 @@
 
 .empty { max-width: 380px; margin: 0 auto; padding: 40px 16px; color: var(--muted); text-align: center; text-wrap: balance; }
 .empty h1 { text-align: inherit; }
+.empty > .symbol { height: 48px; margin: 0 auto 16px; }
 .empty-title, .empty h1 { margin-bottom: 4px; color: var(--text); font-weight: 600; }
 
 .activity-list { max-width: 760px; }
@@ -69,7 +70,7 @@
 
 .login { display: grid; gap: 12px; width: 280px; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .login h1 { display: flex; align-items: center; gap: 8px; }
-.login .symbol { width: 20px; height: 20px; }
+.login .lockup { height: 32px; margin-block: 2px 4px; }
 .login label { display: grid; gap: 4px; font-weight: 600; }
 .login input { font-weight: 400; }
 .error { padding: 6px 8px; border: 1px solid var(--accent); border-radius: 4px; color: var(--accent); }
@@ -177,13 +178,14 @@
 @media (pointer: coarse) { .picks label { padding: 10px 12px; } }
 .first { display: grid; gap: 8px; max-width: 640px; margin-bottom: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .first > * { min-width: 0; }
+.first .symbol { height: 40px; }
 .first .copy pre { background: var(--bg); }
 .wait { min-height: 30px; }
 .wait.done { color: var(--ok); }
 .wait + details { margin-top: 6px; color: var(--muted); }
 .wait + details ul { display: grid; gap: 6px; margin-top: 6px; padding-inline-start: 16px; list-style: disc; }
 .wait + p { margin-top: 10px; }
-.button { display: inline-block; padding: 6px 12px; border-radius: 4px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
+.button { display: inline-block; padding: 6px 12px; border-radius: 4px; background: var(--brand); box-shadow: inset 0 0 0 1px var(--accent); color: var(--on-brand); font-weight: 600; text-decoration: none; }
 
 .design { max-width: 960px; margin: 0 auto; padding: 20px 16px 48px; }
 .design > section { padding: 14px 0 18px; border-top: 1px solid var(--line); }
@@ -191,7 +193,7 @@
 .design .page-header { flex-wrap: wrap; }
 .design h1 { margin-inline-end: auto; }
 .design nav [aria-current] { color: inherit; text-decoration: none; }
-.shell-sample { width: 184px; height: 260px; border: 1px solid var(--line); border-width: 1px 0 1px 1px; }
+.shell-sample { width: 184px; height: 300px; border: 1px solid var(--line); border-width: 1px 0 1px 1px; }
 .shell-sample .shell { height: 100%; }
 .swatch::before { content: ""; display: block; width: 72px; height: 32px; margin-bottom: 2px; border: 1px solid var(--line); border-radius: 4px; background: var(--color); }
 .swatch.bg { --color: var(--bg); }
@@ -200,6 +202,7 @@
 .swatch.text { --color: var(--text); }
 .swatch.muted { --color: var(--muted); }
 .swatch.accent { --color: var(--accent); }
+.swatch.brand { --color: var(--brand); }
 .swatch.ok { --color: var(--ok); }
 
 /* How the instance is used: ui/overview.rs */

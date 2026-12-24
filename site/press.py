@@ -45,14 +45,18 @@ def report(path):
     print(f"{path.stat().st_size:>7}  {path.relative_to(HERE)}")
 
 
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def logos():
-    spec = importlib.util.spec_from_file_location("brand_build", HERE.parent / "assets/brand/build.py")
-    brand = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(brand)
-    for source in sorted((HERE.parent / "assets/brand").glob("*.svg")):
-        width = LOGOS.get(source.stem.partition("-")[0])
-        if not width:
-            continue
+    site, brand = load("site_build", HERE / "build.py"), load("brand_build", HERE.parent / "assets/brand/build.py")
+    for name in site.LOGOS:
+        source = HERE.parent / f"assets/brand/{name}.svg"
+        width = LOGOS[name.partition("-")[0]]
         svg = source.read_text()
         w, h = (float(re.search(rf'\b{side}="([\d.]+)"', svg)[1]) for side in ("width", "height"))
         path = PRESS / f"feedme-{source.stem}.png"

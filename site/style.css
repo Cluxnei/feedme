@@ -1,16 +1,17 @@
 /* The brand's colours: the product's tokens, with the same names, as the captured markup uses them. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#faf9f6, #161614);
-  --surface: light-dark(#fff, #1f1f1c);
-  --line: light-dark(#e4e1d8, #33322d);
-  --text: light-dark(#23221e, #eceae3);
-  --muted: light-dark(#6b685f, #a09c90);
-  --accent: light-dark(#b8450f, #ff9a5c);
-  --ok: light-dark(#2c7a4b, #6fce94);
-  --on-accent: light-dark(#fff, #161614);
-  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
-  --edge: color-mix(in srgb, var(--muted) 60%, var(--surface));
+  --bg: light-dark(#fffaf5, #191613);
+  --surface: light-dark(#fff, #231f1b);
+  --line: light-dark(#eaded2, #3b352f);
+  --text: light-dark(#1d1a16, #fffaf5);
+  --muted: light-dark(#6d6358, #a99e92);
+  --accent: light-dark(#c43d07, #ff8a5c);
+  --brand: #ff5b1f;
+  --on-brand: #1d1a16;
+  --ok: light-dark(#0b7048, #45cf98);
+  --accent-soft: color-mix(in srgb, var(--accent) 7%, transparent);
+  --edge: color-mix(in srgb, var(--muted) 75%, var(--surface));
   --hover: color-mix(in srgb, var(--text) 5%, transparent);
   --radius: 6px;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -20,7 +21,7 @@
 @font-face {
   font-family: heading;
   src: url("{{root}}heading.woff2") format("woff2");
-  font-weight: 700;
+  font-weight: 900;
   font-display: swap;
 }
 *, ::before, ::after { box-sizing: border-box; }
@@ -28,7 +29,7 @@ html { -webkit-text-size-adjust: none; text-size-adjust: none; scroll-padding-to
 body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 system-ui, sans-serif; }
 h1, h2, h3, p, ul, ol, dl, dd, pre, figure, fieldset { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
-h1, h2 { font-family: heading, system-ui, sans-serif; letter-spacing: -.02em; text-wrap: balance; }
+h1, h2 { font-family: heading, system-ui, sans-serif; font-weight: 900; letter-spacing: -.03em; word-spacing: .09em; text-wrap: balance; }
 h1 { font-size: clamp(2.3rem, 5.6vw, 4.1rem); line-height: 1.03; }
 h2 { font-size: clamp(1.6rem, 3vw, 2.15rem); line-height: 1.12; }
 h3, dt { font-size: 1em; font-weight: 650; }
@@ -55,8 +56,8 @@ code, pre { font-family: var(--mono); font-size: .86em; }
 .hero h1 { font-size: clamp(2.2rem, 4.5vw, 3.5rem); line-height: 1.06; }
 .hero h1 span { display: block; text-wrap: balance; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 20px; }
-.go { padding: 9px 18px; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
-.go:hover { background: color-mix(in srgb, var(--accent) 86%, var(--text)); }
+.go { padding: 9px 18px; border-radius: var(--radius); background: var(--brand); box-shadow: inset 0 0 0 1px var(--accent); color: var(--on-brand); font-weight: 600; text-decoration: none; }
+.go:hover { background: color-mix(in srgb, var(--brand) 88%, var(--text)); }
 
 /* The replay. Radio buttons choose the step, so it needs no script; replay.js only presses them. */
 .replay { border: 0; min-width: 0; }
@@ -82,7 +83,7 @@ code, pre { font-family: var(--mono); font-size: .86em; }
 .note { margin-top: 18px; max-width: 80ch; color: var(--muted); font-size: 14.5px; }
 
 /* Agents are square and people round, here as in the product. */
-.agents::before, .people::before { content: ""; display: inline-block; width: .62em; height: .62em; margin-right: .45em; background: var(--accent); }
+.agents::before, .people::before { content: ""; display: inline-block; width: .62em; height: .62em; margin-right: .45em; background: var(--brand); }
 .people::before { border-radius: 50%; background: var(--text); }
 
 .part { display: grid; grid-template-columns: 4fr 8fr; gap: 24px 56px; margin-top: 88px; padding-top: 28px; border-top: 1px solid var(--line); }

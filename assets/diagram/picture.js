@@ -10,7 +10,7 @@ addEventListener('message', ({ source, data: { svg, background } }) => {
   drawn.style.maxWidth = '';
   drawn.setAttribute('width', '100%');
   drawn.setAttribute('height', '100%');
-  document.body.style.cssText = `margin: 0; height: 100vh; overflow: hidden; background: ${background === 'dark' ? '#1f1f1c' : '#fff'}`;
+  document.body.style.cssText = `margin: 0; height: 100vh; overflow: hidden; background: ${background === 'dark' ? '#231f1b' : '#fff'}`;
   document.body.inert = true;
   document.body.replaceChildren(drawn);
   // Where the first box of a flowchart is, for a drawing that is larger than its place.
