@@ -96,7 +96,7 @@ pub fn database(lang: Language, report: &Report) -> Html {
                 (say_html!(lang, database::counting_is_off, time = taken))
             }
         }
-        section.card-section {
+        section.numbers {
             h2 { (say!(lang, database::what_is_wrong)) }
             @if report.warnings.is_empty() {
                 p { (say!(lang, database::nothing_wrong)) }
@@ -104,12 +104,12 @@ pub fn database(lang: Language, report: &Report) -> Html {
                 ul.warnings { @for each in &report.warnings { (warning(lang, each)) } }
             }
         }
-        section.card-section {
+        section.numbers {
             h2 { (say!(lang, database::the_file)) }
             (files(lang, &report.files, report.counting))
         }
         @if report.counting {
-            section.card-section {
+            section.numbers {
                 h2 { (say!(lang, database::statements_by_time)) }
                 (statements(lang, &report.statements))
                 @if report.statements.len() < report.statement_count {
@@ -122,7 +122,7 @@ pub fn database(lang: Language, report: &Report) -> Html {
                 }
             }
         }
-        section.card-section {
+        section.numbers {
             h2 { (say!(lang, database::largest_tables)) }
             @if let Some(at) = report.tables_at {
                 p.hint { (say_html!(lang, database::tables_sized, time = relative_time(lang, Timestamp(at)))) }

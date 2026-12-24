@@ -98,8 +98,7 @@ pub fn numbers_table(
                             } }
                             @for cell in cells {
                                 td.number {
-                                    (cell.words)
-                                    @if let Some(change) = cell.change { small.change { (change_words(lang, change)) } }
+                                    (number(lang, cell))
                                 }
                             }
                         }
@@ -110,9 +109,26 @@ pub fn numbers_table(
     }
 }
 
-/// A bar for each day, in one colour: there is one measure to a chart. What it shows is in its label too, and
+/// A measure: its number, large, with what it is of and its change; a bar for each day; and other numbers of it.
+pub struct Figure<'a> {
+    pub title: &'a str,
+    pub now: Cell,
+    pub of: &'a str,
+    pub days: &'a [(Timestamp, i64)],
+    pub more: Vec<(&'a str, Cell)>,
+}
+
+fn number(lang: Language, cell: &Cell) -> Html {
+    html! {
+        (cell.words)
+        @if let Some(change) = cell.change { " " small.change { (change_words(lang, change)) } }
+    }
+}
+
+/// The bars are in one colour: there is one measure to a chart. What it shows is in its label too, and
 /// the days are in a table beside it.
-pub fn days_chart(lang: Language, title: &str, days: &[(Timestamp, i64)]) -> Html {
+pub fn figure(lang: Language, figure: &Figure) -> Html {
+    let (title, days) = (figure.title, figure.days);
     const WIDTH: usize = 8;
     const HEIGHT: i64 = 40;
     let most = days.iter().map(|(_, count)| *count).max().unwrap_or(0);
@@ -126,7 +142,12 @@ pub fn days_chart(lang: Language, title: &str, days: &[(Timestamp, i64)]) -> Htm
     };
     html! {
         figure.days {
-            figcaption { strong { (title) } " " span { (label) } }
+            figcaption { (title) }
+            p.figure {
+                b { (figure.now.words) } " "
+                span { (figure.of) }
+                @if let Some(change) = figure.now.change { " " span.change { (change_words(lang, change)) } }
+            }
             svg viewBox={ "0 0 " (days.len() * WIDTH) " " (HEIGHT) } preserveAspectRatio="none" role="img"
                 aria-label=(say!(lang, overview::chart_label, title = title, summary = label)) {
                 @for (at, (day, count)) in days.iter().enumerate() {
@@ -139,6 +160,8 @@ pub fn days_chart(lang: Language, title: &str, days: &[(Timestamp, i64)]) -> Htm
                     }
                 }
             }
+            p.hint { (label) }
+            dl { @for (name, cell) in &figure.more { div { dt { (name) } dd { (number(lang, cell)) } } } }
         }
     }
 }
@@ -186,7 +209,16 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         ),
         (
             say!(lang, design::chart_of_days),
-            days_chart(lang, say!(lang, overview::active_agents), &days),
+            html! { div.charts { (figure(lang, &Figure {
+                title: say!(lang, overview::active_agents),
+                now: Cell::count(lang, 11, Change::Percent(22)),
+                of: say!(lang, overview::in_seven_days),
+                days: &days,
+                more: vec![
+                    (say!(lang, overview::today), Cell::words("6")),
+                    (say!(lang, overview::new_in_period), Cell::count(lang, 2, Change::Before(1))),
+                ],
+            })) } },
         ),
     ]
 }

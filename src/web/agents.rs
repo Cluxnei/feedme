@@ -1,4 +1,4 @@
-//! The agents of a workspace: who they are, when they were last seen and, for admins, their tokens.
+//! The agents of a workspace: who is at work, on what and since when, who is not, and, for admins, their tokens.
 
 use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Redirect, Response};
@@ -6,24 +6,26 @@ use axum::{Router, routing::get};
 use maud::{Html, html};
 use serde::Deserialize;
 
-use super::activity::role_label;
+use super::activity::{path_of, role_label};
 use super::board::card_path;
 use super::{CsrfForm, Cx, WebResult, connect};
-use crate::page::PageRequest;
+use crate::page::{Page, PageRequest};
 use crate::service::agents::{self, Agent};
-use crate::service::board::claims;
+use crate::service::board::claims::{self, Working};
 use crate::service::connect::Progress;
 use crate::service::tokens::{self, Token};
-use crate::service::{self, Role};
+use crate::service::{self, Actor, Role};
 use crate::texts::{say, say_html};
-use crate::ui::form::{Form, focused_note, form, panel, submit};
+use crate::time::Timestamp;
+use crate::ui::form::{Form, danger, focused_note, form, panel, submit_one};
 use crate::ui::shell::{Nav, page_header, page_header_with};
-use crate::ui::{Who, avatar, empty_state, relative_time, tag};
-use crate::{App, Language};
+use crate::ui::{Author, Who, empty_state, live_region, relative_time, sign_of_life, tag};
+use crate::{App, Result};
 
 pub fn router() -> Router<App> {
     Router::new()
         .route("/w/{ws}/agents", get(show).post(revoke))
+        .route("/w/{ws}/agents/now", get(now))
         .route("/w/{ws}/agents/token", get(ask))
 }
 
@@ -54,55 +56,161 @@ async fn show(
     let lang = cx.lang;
     let may_manage = cx.access.role >= Role::Admin;
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
-    let (list, tokens) = app
+    let cursor = page.cursor.clone();
+    let (list, working, tokens) = app
         .call(move |app| {
-            let list = agents::list(app, &actor, &slug, &page)?;
+            let (list, working) = load(app, &actor, &slug, &page)?;
             let tokens = match may_manage {
                 true => tokens::list_working(app, &actor, &slug)?,
                 false => Vec::new(),
             };
-            Ok((list, tokens))
+            Ok((list, working, tokens))
         })
         .await?;
     let title = say!(lang, agents::agents);
+    let mut url = cx.path("agents/now");
+    if let Some(cursor) = &cursor {
+        url += "?";
+        url += &serde_urlencoded::to_string([("cursor", cursor)]).unwrap_or_default();
+    }
+    let first = cursor.is_none();
     let content = html! {
-        (page_header_with(lang, title, false, html! {
+        (page_header_with(lang, title, true, html! {
             a.action href=(cx.path("connect")) { (say!(lang, agents::connect_agent)) }
         }))
-        @if list.items.is_empty() {
-            (empty_state(
-                say!(lang, agents::no_agents_yet),
-                html! { (say!(lang, agents::they_create_cards_and_write)) },
-            ))
-        } @else {
-            ul.items.agents {
-                @for agent in &list.items {
+        (live_region(&url, &["agent", "card"], who(&cx, &list, &working, first)))
+        @if let Some(cursor) = &list.next_cursor {
+            p.more { a href={ (cx.path("agents")) "?cursor=" (cursor) } { (say!(lang, agents::more_agents)) } }
+        }
+        @if may_manage && list.items.iter().any(|agent| agent.deactivated_at.is_none()) {
+            h2.section { (say!(lang, agents::access_tokens)) }
+            p.hint { (say!(lang, agents::token_is_how_it_gets_in)) }
+            ul.items.tokens {
+                @for agent in list.items.iter().filter(|agent| agent.deactivated_at.is_none()) {
                     li id={ "agent-" (agent.id) } {
-                        (summary(lang, agent))
-                        @if may_manage && after.revoked.as_ref() == Some(&agent.id) {
+                        strong { (agent.name) }
+                        @if after.revoked.as_ref() == Some(&agent.id) {
                             (focused_note(html! { (say!(lang, agents::token_was_revoked)) }))
                         }
-                        @if may_manage && agent.deactivated_at.is_none() {
-                            @let mut own = tokens.iter().filter(|token| token.agent_id == agent.id).peekable();
-                            @if own.peek().is_none() { (new_token(&cx, agent)) }
-                            @for token in own { (token_row(&cx, agent, token)) }
-                        }
+                        @let mut own = tokens.iter().filter(|token| token.agent_id == agent.id).peekable();
+                        @if own.peek().is_none() { (new_token(&cx, agent)) }
+                        @for token in own { (token_row(&cx, agent, token)) }
                     }
                 }
-            }
-            @if let Some(cursor) = &list.next_cursor {
-                p { a href={ (cx.path("agents")) "?cursor=" (cursor) } { (say!(lang, agents::more_agents)) } }
             }
         }
     };
     Ok(cx.page(title, Nav::Agents, content))
 }
 
-fn summary(lang: Language, agent: &Agent) -> Html {
+/// How many claims are looked at to say who works. More at once are not a list that anybody follows.
+const CLAIMS: usize = 200;
+
+/// A page of agents, and what all of them are working on: one query, however many there are.
+fn load(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+    page: &PageRequest,
+) -> Result<(Page<Agent>, Vec<Working>)> {
+    let list = agents::list(app, actor, slug, page)?;
+    Ok((list, claims::working(app, actor, slug, CLAIMS)?))
+}
+
+/// The part of the page that changes by itself.
+async fn now(State(app): State<App>, cx: Cx, Query(page): Query<PageRequest>) -> WebResult<Html> {
+    let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
+    let first = page.cursor.is_none();
+    let (list, working) = app.call(move |app| load(app, &actor, &slug, &page)).await?;
+    Ok(who(&cx, &list, &working, first))
+}
+
+/// All who work, on the `first` page, wherever they are in the list. Then who does not, of this page.
+fn who(cx: &Cx, list: &Page<Agent>, working: &[Working], first: bool) -> Html {
+    let lang = cx.lang;
+    if list.items.is_empty() {
+        return empty_state(
+            say!(lang, agents::no_agents_yet),
+            html! { (say!(lang, agents::they_create_cards_and_write)) },
+        );
+    }
+    let mut at_work: Vec<(&str, Vec<&Working>)> = Vec::new();
+    for claim in working {
+        match at_work.iter_mut().find(|(id, _)| *id == claim.agent.id) {
+            Some((_, claims)) => claims.push(claim),
+            None => at_work.push((&claim.agent.id, vec![claim])),
+        }
+    }
+    let resting: Vec<&Agent> = list
+        .items
+        .iter()
+        .filter(|agent| !at_work.iter().any(|(id, _)| *id == agent.id))
+        .collect();
     html! {
-        div.row {
-            (avatar(lang, Who::Agent(&agent.name)))
-            strong { (agent.name) }
+        @if first {
+            h2.section { (say!(lang, agents::working_now)) }
+            @if at_work.is_empty() {
+                p.hint { (say!(lang, agents::nobody_works_now)) }
+            } @else {
+                ul.at-work-now {
+                    @for (id, claims) in &at_work {
+                        (at_work_on(cx, claims, list.items.iter().find(|agent| agent.id == *id)))
+                    }
+                }
+            }
+        }
+        @if !resting.is_empty() {
+            h2.section { (say!(lang, agents::not_working_now)) }
+            ul.items.resting { @for agent in resting { (summary(cx, agent)) } }
+        }
+    }
+}
+
+/// An agent and the cards that it holds, which are never none. `known` if it is on this page of the list.
+fn at_work_on(cx: &Cx, claims: &[&Working], known: Option<&Agent>) -> Html {
+    let lang = cx.lang;
+    let agent = &claims[0].agent;
+    let author = Author {
+        who: Who::Working(&agent.name),
+        href: Some(path_of(cx.slug(), &agent.id)),
+    };
+    let sign = claims.iter().map(|claim| claim.last_sign.0).max();
+    html! {
+        li.card.working id={ "working-" (agent.id) } {
+            div.row {
+                (author.avatar(lang))
+                span.agent-name { (author.name()) }
+                @if let Some(agent) = known { (tag(role_label(lang, agent.role.as_str()))) }
+            }
+            ul.held {
+                @for claim in claims {
+                    li {
+                        a href=(card_path(cx.slug(), &claim.key)) { (claim.title) }
+                        p.hint {
+                            span.key { (claim.key) } " "
+                            (say_html!(lang, agents::claimed, time = relative_time(lang, claim.claimed_at)))
+                        }
+                    }
+                }
+            }
+            div.holder {
+                span aria-hidden="true" { (say!(lang, common::last_sign_of_life)) }
+                @if let Some(at) = sign { (sign_of_life(lang, Timestamp(at))) }
+            }
+        }
+    }
+}
+
+fn summary(cx: &Cx, agent: &Agent) -> Html {
+    let lang = cx.lang;
+    let author = Author {
+        who: Who::Agent(&agent.name),
+        href: Some(path_of(cx.slug(), &agent.id)),
+    };
+    html! {
+        li.row id={ "resting-" (agent.id) } {
+            (author.avatar(lang))
+            strong { (author.name()) }
             (tag(role_label(lang, agent.role.as_str())))
             span.muted {
                 @if agent.deactivated_at.is_some() {
@@ -130,7 +238,7 @@ fn new_token(cx: &Cx, agent: &Agent) -> Html {
             input type="hidden" name="agent" value=(agent.id);
             div.row {
                 span.muted { (say!(lang, agents::no_token_cannot_connect)) }
-                div.row.end { (submit("again", say!(lang, agents::new_token), false)) }
+                div.row.end { (submit_one("again", say!(lang, agents::new_token), &say!(lang, agents::new_token_for, name = agent.name))) }
             }
         },
     )
@@ -161,7 +269,7 @@ fn token_row(cx: &Cx, agent: &Agent, token: &Token) -> Html {
                     button name="ask" value="replace" aria-label=(replace) {
                         (say!(lang, agents::replace))
                     }
-                    button name="ask" value="revoke" aria-label=(revoke) { (say!(lang, agents::revoke)) }
+                    button.danger name="ask" value="revoke" aria-label=(revoke) { (say!(lang, agents::revoke)) }
                 }
             }
         }
@@ -269,7 +377,7 @@ async fn ask(State(app): State<App>, cx: Cx, Query(asked): Query<Asked>) -> WebR
             input type="hidden" name="agent" value=(agent.id);
             input type="hidden" name="token" value=(token.id);
             div.row {
-                (submit(action, title, true))
+                (danger(action, title, true))
                 a href=(back) { (say!(lang, agents::cancel)) }
             }
         })))

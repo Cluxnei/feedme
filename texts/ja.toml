@@ -3680,21 +3680,6 @@ ja = "呼び出しの多い利用者を見る"
 en = "Who uses it"
 ja = "利用者"
 
-[overview.active]
-# Heading of a column whose rows are workspaces, people and agents.
-en = "Active"
-ja = "アクティブ"
-
-[overview.workspaces]
-# A row, beside a number.
-en = "Workspaces"
-ja = "ワークスペース"
-
-[overview.people]
-# A row, beside a number.
-en = "People"
-ja = "人"
-
 [overview.agents]
 # A row or a heading of a column, beside numbers.
 en = "Agents"

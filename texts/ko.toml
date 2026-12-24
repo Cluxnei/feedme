@@ -3674,21 +3674,6 @@ ko = "요청이 많은 곳 보기"
 en = "Who uses it"
 ko = "이용자"
 
-[overview.active]
-# Heading of a column whose rows are workspaces, people and agents.
-en = "Active"
-ko = "활동"
-
-[overview.workspaces]
-# A row, beside a number.
-en = "Workspaces"
-ko = "워크스페이스"
-
-[overview.people]
-# A row, beside a number.
-en = "People"
-ko = "사람"
-
 [overview.agents]
 # A row or a heading of a column, beside numbers.
 en = "Agents"

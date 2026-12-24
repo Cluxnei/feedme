@@ -23,12 +23,14 @@ use crate::service::usage::{self, Flag, LISTED, Window};
 use crate::service::{Role, auth, database};
 use crate::texts::{say, say_html};
 use crate::ui::activity::{activity_item, activity_list};
+use crate::ui::brand::lockup;
 use crate::ui::files::{file_size, mark_words, type_words};
 use crate::ui::form::{
-    Form, Refused, field, focused_note, form, panel, refusal, select, submit, text_input,
+    Form, Refused, checked, danger, field, focused_note, form, panel, refusal, select, submit,
+    text_input,
 };
 use crate::ui::layout::{Document, document};
-use crate::ui::shell::{language_switch, page_header_with};
+use crate::ui::shell::language_switch;
 use crate::ui::usage::{Usage, usage_table};
 use crate::ui::{Author, Who, avatar, empty_state, relative_time, tag};
 use crate::{App, Error, Language, ui};
@@ -118,13 +120,20 @@ impl Superadmin {
             (Tab::Log, "/admin/log", say!(lang, admin::audit_log)),
         ];
         document(
-            Document::new(lang, title),
+            Document {
+                orange: true,
+                ..Document::new(lang, title)
+            },
             html! {
+                header.shell {
+                    (lockup())
+                    strong.name { (say!(lang, admin::administration)) }
+                    span.spacer {}
+                    (language_switch(lang, &self.session.csrf, &self.here))
+                    a.leave href="/workspaces" { (say!(lang, admin::leave_administration)) }
+                }
                 main.admin.wide[matches!(tab, Some(Tab::Usage | Tab::Overview | Tab::Database))] {
-                    (page_header_with(lang, title, false, html! {
-                        a.action href="/workspaces" { (say!(lang, admin::leave_administration)) }
-                        (language_switch(lang, &self.session.csrf, &self.here))
-                    }))
+                    h1 { (title) }
                     nav.tabs aria-label=(say!(lang, admin::administration)) {
                         @for (this, href, label) in tabs {
                             a href=(href) aria-current=[(tab == Some(this)).then_some("page")] { (label) }
@@ -198,7 +207,6 @@ async fn overview_page(
                         field: Some("name"),
                     });
                     @let wrong = Refused::about(refused, "name");
-                    @if let Some(refused) = refused { (refusal(refused.message)) }
                     div.row {
                         label.unseen for="kind" { (say!(lang, admin::what_to_find)) }
                         (select("kind", kind.as_str(), &[
@@ -212,6 +220,7 @@ async fn overview_page(
                             placeholder=(say!(lang, admin::exact_name));
                         button { (say!(lang, admin::open)) }
                     }
+                    @if let Some(refused) = refused { (refusal(refused.message)) }
                 }
             },
         ))
@@ -619,11 +628,11 @@ fn reinstate_form(admin: &Superadmin, about: &About, refused: Option<(&Change, R
         error,
         html! {
             (shown(about, mine.map(|(change, _)| change)))
-            (field(
+            (checked(error, "reason", field(
                 say!(lang, admin::why_ends_now),
                 Some(hint),
                 text_input("reason", typed, REASON_MAX, true, error),
-            ))
+            )))
             (submit("reinstate", say!(lang, admin::reinstate), true))
         },
     )
@@ -648,33 +657,33 @@ fn suspend_panel(admin: &Superadmin, about: &About, refused: Option<(&Change, Re
     };
     let content = html! {
         (shown(about, mine.map(|(change, _)| change)))
-        (field(
+        (checked(error, "reason", field(
             say!(lang, admin::reason),
             Some(say!(lang, admin::they_read_say_what_happened)),
             text_input("reason", &typed.reason, REASON_MAX, true, error),
-        ))
-        (field(
+        )))
+        (checked(error, "note", field(
             say!(lang, admin::private_note),
             Some(say!(lang, admin::optional_for_admins_instance_only)),
             text_input("note", &typed.note, REASON_MAX, false, error),
-        ))
-        (field(
+        )))
+        (checked(error, "until", field(
             say!(lang, admin::field_ends_on),
             Some(say!(lang, admin::optional_over_as_that_day)),
             html! { input type="date" name="until" value=(typed.until) aria-invalid=[end.map(|_| "true")] aria-describedby=[end]; },
-        ))
-        (field(
+        )))
+        (checked(error, "password", field(
             say!(lang, admin::your_password),
             None,
             html! {
                 input type="password" name="password" required autocomplete="current-password"
                     aria-invalid=[password.map(|_| "true")] aria-describedby=[password];
             },
-        ))
+        )))
         div.row {
-            (submit("suspend", title, about.suspension.is_none()))
+            (danger("suspend", title, about.suspension.is_none()))
             @if about.subject.kind == Kind::User {
-                (submit("ban", say!(lang, admin::ban), false))
+                (danger("ban", say!(lang, admin::ban), false))
                 span.hint { (say!(lang, admin::ban_has_no_end_and)) }
             }
         }
@@ -733,12 +742,12 @@ async fn show_usage(
     let shown: Vec<Usage> = rows.iter().map(|row| usage_row(lang, row)).collect();
     let content = html! {
         p.notice { (say!(lang, admin::counts_only_never_what_was)) }
-        nav.tabs aria-label=(say!(lang, admin::period)) {
+        nav.period aria-label=(say!(lang, admin::period)) {
             @for other in Window::ALL {
                 a href=(address(other, kind)) aria-current=[(other == window).then_some("true")] { (window_words(other)) }
             }
         }
-        nav.tabs aria-label=(say!(lang, admin::what_to_list)) {
+        nav.period aria-label=(say!(lang, admin::what_to_list)) {
             @for (other, words) in kinds {
                 a href=(address(window, other)) aria-current=[(other == kind).then_some("true")] { (words) }
             }
@@ -841,7 +850,7 @@ async fn list_reports(
     ];
     let content = html! {
         p.notice { (say!(lang, admin::what_people_and_agents_reported)) }
-        nav.tabs aria-label=(say!(lang, admin::which_reports)) {
+        nav.period aria-label=(say!(lang, admin::which_reports)) {
             @for (this, href, words) in tabs {
                 a href=(href) aria-current=[(this == closed).then_some("true")] { (words) }
             }
@@ -1025,11 +1034,11 @@ async fn report_page(
                 say!(lang, admin::mark_as_dealt_with),
                 Some(say!(lang, admin::to_suspend_somebody_open_them)),
                 form(&to, html! {
-                    (field(
+                    (checked(to.error, "outcome", field(
                         say!(lang, admin::what_was_done),
                         Some(say!(lang, admin::for_audit_log)),
                         text_input("outcome", refused.map_or("", |(typed, _)| typed), reports::REASON_MAX, true, to.error),
-                    ))
+                    )))
                     (submit("close", say!(lang, admin::mark_as_dealt_with), true))
                 }),
             ))
@@ -1158,12 +1167,12 @@ async fn show_files(
                         field: Some("id"),
                     });
                     @let wrong = Refused::about(refused, "id");
-                    @if let Some(refused) = refused { (refusal(refused.message)) }
                     div.row {
                         input name="id" value=[&query.missing] required maxlength="80" autocomplete="off" aria-label=(say!(lang, admin::file_id))
                             aria-invalid=[wrong.map(|_| "true")] aria-describedby=[wrong];
                         button { (say!(lang, admin::find_file)) }
                     }
+                    @if let Some(refused) = refused { (refusal(refused.message)) }
                 }
             },
         ))
@@ -1299,9 +1308,9 @@ async fn file_page(
                     text_input("reason", refused.map_or("", |(typed, _)| typed), REASON_MAX, true, to.error),
                 ))
                 div.row {
-                    (submit("one", say!(lang, admin::remove_this_file), true))
+                    (danger("one", say!(lang, admin::remove_this_file), true))
                     @if copies > 1 {
-                        (submit("all", &say!(lang, admin::remove_copies, count = copies), false))
+                        (danger("all", &say!(lang, admin::remove_copies, count = copies), false))
                     }
                 }
             }),

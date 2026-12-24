@@ -3675,21 +3675,6 @@ id = "Lihat siapa yang mengirim permintaan sebanyak itu"
 en = "Who uses it"
 id = "Siapa yang memakai"
 
-[overview.active]
-# Heading of a column whose rows are workspaces, people and agents.
-en = "Active"
-id = "Aktif"
-
-[overview.workspaces]
-# A row, beside a number.
-en = "Workspaces"
-id = "Ruang kerja"
-
-[overview.people]
-# A row, beside a number.
-en = "People"
-id = "Orang"
-
 [overview.agents]
 # A row or a heading of a column, beside numbers.
 en = "Agents"

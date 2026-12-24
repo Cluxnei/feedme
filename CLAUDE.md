@@ -159,9 +159,10 @@ should not need to change.
 5. **Live updates**: wrap what changes in `ui::live_region(url, &["card"], content)`, and serve the same
    markup at `url`. Give items a stable `id`. Keep forms outside the region.
 6. **Components**: `src/ui/<name>.rs` with `samples()`, listed in `ui::samples()` to be on /design. Styles
-   in `assets/css/40-board.css` or `50-wiki.css`, using the tokens in `00-tokens.css`.
+   in `assets/css/40-board.css`, `50-wiki.css` or, for what manages, `80-manage.css`, using the tokens in `00-tokens.css`.
    A form that manages something: `ui::form` for the markup, one page that answers GET and POST, and refusals
-   in the reader's language beside what they are about, as a `Refused` with its field, which the inputs of `ui::form` take. `web/board_settings.rs` is the model.
+   in the reader's language beside what they are about, as a `Refused` with its field, which the inputs of `ui::form` take, and
+   `checked` or `beside` say right there. What cuts off or takes away is a `danger`, never a `submit`. `web/board_settings.rs` is the model.
    Give every route its command in `src/cli/remote/`, and both their line in `tests/parity.rs`: a command and a
    tool, or the reason why there is none.
 7. **MCP**: an agent needs it? Extend a tool in `src/mcp/tools.rs` before adding one: every definition

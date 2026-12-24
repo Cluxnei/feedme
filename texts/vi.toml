@@ -3673,21 +3673,6 @@ vi = "Xem ai yêu cầu nhiều đến vậy"
 en = "Who uses it"
 vi = "Ai đang dùng"
 
-[overview.active]
-# Heading of a column whose rows are workspaces, people and agents.
-en = "Active"
-vi = "Đang hoạt động"
-
-[overview.workspaces]
-# A row, beside a number.
-en = "Workspaces"
-vi = "Không gian làm việc"
-
-[overview.people]
-# A row, beside a number.
-en = "People"
-vi = "Người"
-
 [overview.agents]
 # A row or a heading of a column, beside numbers.
 en = "Agents"

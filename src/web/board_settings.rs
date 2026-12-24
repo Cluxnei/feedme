@@ -14,13 +14,13 @@ use crate::service::board::boards::{
     self, Board, Column, ColumnPatch, NAME_MAX, NewColumn, Refusal,
 };
 use crate::service::board::{Kind, Place};
-use crate::texts::say;
+use crate::texts::{say, say_html};
 use crate::ui::form::{
-    Form, Move, Refused, field, form, move_button, name_input, name_input_with, panel, refusal,
-    select, submit,
+    Form, Move, Refused, beside, checked, danger, field, focused_note, form, move_button,
+    name_input, name_input_with, panel, refusal, select, submit, submit_one,
 };
+use crate::ui::listed;
 use crate::ui::shell::{Nav, page_header_with};
-use crate::ui::{listed, tag};
 use crate::{App, Error, Language};
 
 pub fn router() -> Router<App> {
@@ -93,7 +93,17 @@ struct After {
     later: Option<String>,
     /// The column that was just created or renamed, or the one beside a column that was deleted.
     named: Option<String>,
+    /// The board was just created or renamed.
+    #[serde(default)]
+    renamed: bool,
+    /// The board was just archived, or restored.
+    #[serde(default)]
+    moved: bool,
 }
+
+/// Where the focus goes on the next page: `After`.
+const RENAMED: &str = "?renamed=true";
+const MOVED: &str = "?moved=true";
 
 async fn show(
     State(app): State<App>,
@@ -122,15 +132,19 @@ async fn change(
             match change {
                 Change::RenameBoard { name } => {
                     boards::rename(app, &actor, &slug, &board, &name)?;
+                    next.1 = RENAMED.into();
                 }
                 Change::Archive => {
                     boards::set_archived(app, &actor, &slug, &board, true)?;
+                    next.1 = MOVED.into();
                 }
                 Change::Restore { board } => {
                     next.0 = boards::set_archived(app, &actor, &slug, &board, false)?.id;
+                    next.1 = MOVED.into();
                 }
                 Change::CreateBoard { name } => {
                     next.0 = boards::create(app, &actor, &slug, &name)?.id;
+                    next.1 = RENAMED.into();
                 }
                 Change::CreateColumn { name, kind } => {
                     let now = boards::get(app, &actor, &slug, Some(&board))?;
@@ -308,6 +322,7 @@ async fn page(
         form(&to, content(error))
     };
     let name_label = say!(lang, settings::name);
+    let board_name = html! { strong { (board.name) } };
     let title = say!(lang, settings::board_settings);
     let content = html! {
         (page_header_with(lang, title, false, html! {
@@ -322,20 +337,27 @@ async fn page(
             }
         }
         @if let Some(refused) = said.filter(|_| astray) { (refusal(refused.message)) }
+        @if after.moved && !is_archived {
+            (focused_note(say_html!(lang, settings::was_restored, name = board_name)))
+        }
         @if is_archived {
             (panel(
                 &board.name,
                 Some(say!(lang, settings::this_board_archived_restore_to)),
-                post(&|_| restore(lang, &board), &|_| false),
+                html! {
+                    @if after.moved { (focused_note(say_html!(lang, settings::was_archived, name = board_name))) }
+                    (post(&|_| restore(lang, &board), &|_| false))
+                },
             ))
         } @else {
             (panel(say!(lang, settings::name_board), None, post(
                 &|refused| html! {
                     @let typed = match change { Some(Change::RenameBoard { name }) => name, _ => &board.name };
                     div.row {
-                        (name_input(Some(name_label), typed, NAME_MAX, refused))
-                        (submit("rename_board", say!(lang, settings::rename), false))
+                        (name_input_with(Some(name_label), typed, NAME_MAX, refused, after.renamed))
+                        (submit_one("rename_board", say!(lang, settings::rename), say!(lang, settings::rename_this_board)))
                     }
+                    (beside(refused, "name"))
                 },
                 &|change| matches!(change, Change::RenameBoard { .. }),
             )))
@@ -343,9 +365,9 @@ async fn page(
                 say!(lang, settings::columns),
                 Some(say!(lang, settings::in_order_board_kind_says)),
                 html! {
-                    ul.items {
+                    ul.items.states {
                         @for (at, column) in board.columns.iter().enumerate() {
-                            li {
+                            li class=(column.kind.as_str()) {
                                 (post(
                                     &|refused| column_row(lang, &board.columns, at, change, refused, after),
                                     &|change| change.column() == Some(&column.id),
@@ -363,7 +385,7 @@ async fn page(
             (panel(
                 say!(lang, settings::archive_this_board),
                 Some(say!(lang, settings::leaves_list_boards_and_agents)),
-                post(&|_| submit("archive", say!(lang, settings::archive), false), &|change| matches!(change, Change::Archive)),
+                post(&|_| danger("archive", say!(lang, settings::archive), false), &|change| matches!(change, Change::Archive)),
             ))
         }
         (panel(
@@ -378,8 +400,9 @@ async fn page(
                     @let typed = match change { Some(Change::CreateBoard { name }) => name.as_str(), _ => "" };
                     div.row {
                         (name_input(Some(name_label), typed, NAME_MAX, refused))
-                        (submit("create_board", say!(lang, settings::create_board), false))
+                        (submit("create_board", say!(lang, settings::create_board), true))
                     }
+                    (beside(refused, "name"))
                 }))
             },
         ))
@@ -406,7 +429,7 @@ async fn page(
 fn restore(lang: Language, board: &Board) -> Html {
     html! {
         input type="hidden" name="board" value=(board.id);
-        (submit("restore", say!(lang, settings::restore), false))
+        (submit_one("restore", say!(lang, settings::restore), &say!(lang, settings::restore_board, name = board.name)))
     }
 }
 
@@ -435,10 +458,10 @@ fn column_row(
     html! {
         input type="hidden" name="column" value=(column.id);
         div.row {
+            span.state { (kind_words(lang, column.kind)) }
             (name_input_with(Some(&label), typed, NAME_MAX, refused, is(&after.named)))
-            (submit("rename_column", say!(lang, settings::rename), false))
+            (submit_one("rename_column", say!(lang, settings::rename), &say!(lang, settings::rename_column, name = name)))
             div.row.end {
-                (tag(kind_words(lang, column.kind)))
                 // At an end, the arrow that got it there is off, and the other one takes the focus.
                 (move_button(&Move {
                     action: "column_earlier",
@@ -454,11 +477,12 @@ fn column_row(
                     possible: !last,
                     focus: is(&after.later) || (is(&after.earlier) && first),
                 }))
-                button.quiet name="action" value="delete_column" formnovalidate aria-label=(delete) {
+                button.quiet.danger name="action" value="delete_column" formnovalidate aria-label=(delete) {
                     (say!(lang, settings::delete))
                 }
             }
         }
+        (beside(refused, "name"))
     }
 }
 
@@ -468,7 +492,7 @@ fn new_column(lang: Language, change: Option<&Change>, refused: Option<Refused>)
         _ => ("", Kind::Doing.as_str()),
     };
     html! {
-        (field(say!(lang, settings::name), None, name_input(None, typed, NAME_MAX, refused)))
+        (checked(refused, "name", field(say!(lang, settings::name), None, name_input(None, typed, NAME_MAX, refused))))
         (field(
             say!(lang, settings::kind),
             Some(say!(lang, settings::never_changes)),
@@ -478,6 +502,6 @@ fn new_column(lang: Language, change: Option<&Change>, refused: Option<Refused>)
                 (Kind::Done.as_str(), say!(lang, settings::explain_done)),
             ]),
         ))
-        (submit("create_column", say!(lang, settings::create_column), false))
+        (submit("create_column", say!(lang, settings::create_column), true))
     }
 }

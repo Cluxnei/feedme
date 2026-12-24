@@ -3701,21 +3701,6 @@ tr = "Bu kadar isteği kimin yaptığını gör"
 en = "Who uses it"
 tr = "Kimler kullanıyor"
 
-[overview.active]
-# Heading of a column whose rows are workspaces, people and agents.
-en = "Active"
-tr = "Etkin"
-
-[overview.workspaces]
-# A row, beside a number.
-en = "Workspaces"
-tr = "Çalışma alanları"
-
-[overview.people]
-# A row, beside a number.
-en = "People"
-tr = "Kişiler"
-
 [overview.agents]
 # A row or a heading of a column, beside numbers.
 en = "Agents"

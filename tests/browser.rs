@@ -1346,6 +1346,8 @@ fn a_wide_table_of_the_administration_is_read_on_a_phone() {
     let table = "document.querySelector('.usage')";
     for path in ["/admin/usage", "/admin/overview", "/admin/database"] {
         browser.open(&site.url(path));
+        // The first of the overview is the one day by day.
+        browser.run("document.querySelectorAll('details').forEach((more) => more.open = true)");
         assert!(
             browser.holds(&format!("{table}.scrollWidth > {table}.clientWidth")),
             "{path} has nothing to scroll: this tests nothing"
@@ -1407,7 +1409,7 @@ fn a_row_of_a_table_that_scrolls_has_one_line() {
     assert!(rows > 100, "{rows} rows: this tests next to nothing");
 }
 
-/// Of the rows of a table that are on the screen, those without the same line under their first two cells: a row of
+/// Of the rows of a table that are on the screen, but for the last, those without the same line under their first two cells: a row of
 /// pixels that differs from the ground from end to end, and as much in the one as in the other.
 const LINES: &str = "(async () => {
     const bytes = Uint8Array.from(atob('SHOT'), (c) => c.charCodeAt());
@@ -1419,7 +1421,8 @@ const LINES: &str = "(async () => {
     const sides = box.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
     const from = sides.left + (rtl ? 20 : 0), to = sides.right - (rtl ? 0 : 20);
     let rows = 0;
-    for (const row of box.querySelectorAll('tr')) {
+    // The last one ends with the sheet, and has none.
+    for (const row of [...box.querySelectorAll('tr')].slice(0, -1)) {
         const [first, second] = [...row.children].map((cell) => cell.getBoundingClientRect());
         const top = Math.floor((first.bottom - 3) * ratio), high = Math.ceil(5 * ratio);
         if (!second || top < 0 || top + high > image.height) continue;

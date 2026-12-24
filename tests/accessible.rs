@@ -322,6 +322,7 @@ fn what_is_read_and_typed_in_stands_out() {
                 ("muted", 4.5),
                 ("accent", 4.5),
                 ("ok", 4.5),
+                ("danger", 4.5),
                 ("edge", 3.0),
             ] {
                 let ratio = contrast(token(css, name, dark), token(css, under, dark));

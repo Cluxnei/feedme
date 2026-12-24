@@ -200,6 +200,7 @@ impl Cx {
         document(
             Document {
                 events: Some(format!("{}?since={}", self.path("events"), self.since)),
+                orange: true,
                 ..Document::new(self.lang, &format!("{title} · {}", workspace.name))
             },
             html! {

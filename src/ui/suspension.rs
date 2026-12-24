@@ -26,8 +26,8 @@ pub fn suspended(lang: Language, it: &Suspended) -> Html {
         (false, true) => say!(lang, suspension::your_account_banned),
     };
     html! {
-        article.suspended {
-            p { (lockup()) }
+        article.sheet.alone {
+            (lockup())
             h1 { (title) }
             blockquote { (it.reason) }
             p {

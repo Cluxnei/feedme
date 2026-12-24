@@ -45,7 +45,7 @@ The symbol says what is going on where it is shown. One a screen, beside words t
 | Satisfied | Mouth shut | The work is done, and nothing is left to do |
 | Idle | Mouth shut, in grey (`#b9aea2`) | There is nothing here: error pages |
 
-In the web UI they are `ui::brand::symbol`, and all four are on `/design`. It shows hungry on an empty board and idle on error pages.
+In the web UI they are `ui::brand::symbol`, and all four are on `/design`. It shows hungry on an empty board, idle on error pages, and satisfied where the instance's admins would read of what needs attention, when nothing does. The login page is on the orange, with the symbol large, the name and the tagline.
 
 ## Colours
 
@@ -85,10 +85,11 @@ The tokens are in [`assets/css/00-tokens.css`](../assets/css/00-tokens.css), and
 | `--violet` | Of what is in progress | `#6f3ff5` (5.7:1) | `#7a4dff` (4.8:1) |
 | `--green` | Of what is done | `#0b7a4f` (5.4:1) | `#0d7f53` (5.0:1) |
 | `--yellow` | Blocked, ink on it | `#ffc02e` | `#ffc02e` |
+| `--danger` | What cuts off or takes away, and a refusal: a crimson, well apart from the orange | `#b3123f` (6.8:1 on white) | `#ff9aae` (7.7:1 on a card) |
 
 - The bar at the top is the orange, in both themes, with the lockup for the orange. The place one is in is ink with cream words; the field to search is cream.
 - The column heads are a little darker than the support colours, so that white words of 14 px pass AA on them.
-- On a card, the orange means one thing: an agent is at work on it. It has an edge in the orange of text and, along its end, a strip in the orange with the agent and its last sign of life. There the agent's square is filled with ink, as the symbol is on the orange.
+- On a card, the orange means one thing: an agent is at work on it. It has an edge in the orange of text and, along its end, a strip in the orange with the agent and its last sign of life. There the agent's square is filled with ink, as the symbol is on the orange. Among the agents, who works is shown in the same way, with its cards.
 - A label has one of eight soft colours, by its text: the same label looks the same everywhere, and nobody chooses it. None of them is the orange.
 - Things lie on the ground by a soft shadow, `--shadow`, and are lifted by `--shadow-high`: a menu, a card under the pointer. A line only separates what is in the same box.
 - Corners are of 6, 8 or 12 px, from the smallest things to columns and boxes.

@@ -1,7 +1,7 @@
 use maud::{Html, html};
 
 use super::Sample;
-use super::brand::lockup;
+use super::brand::{State, symbol, wordmark};
 use super::form::Refused;
 use super::shell::csrf_field;
 use crate::Language;
@@ -23,10 +23,10 @@ pub fn login_form(
     let invalid = wrong.map(|_| "true");
     html! {
         form.login method="post" action="/login" {
-            h1 { (lockup()) }
+            h2 { (say!(lang, login::log_in)) }
             @if let Some(error) = error { p.error #refusal role="alert" { (error.message) } }
             @if let Some((author, body, lost_images)) = unsent {
-                p.notice role="status" {
+                p.note role="status" {
                     (say!(lang, login::your_session_ended_before_your))
                 }
                 input type="hidden" name="author" value=(author);
@@ -51,6 +51,20 @@ pub fn login_form(
     }
 }
 
+/// The whole page: what this is, and the ways in, which are `form`.
+pub fn entry(lang: Language, form: Html) -> Html {
+    html! {
+        main.single.entry {
+            div.hero {
+                (symbol(State::Working))
+                h1 { (wordmark()) }
+                p { (say!(lang, login::tagline)) }
+            }
+            div { (form) }
+        }
+    }
+}
+
 pub fn wrong_login(lang: Language) -> Refused<'static> {
     Refused {
         message: say!(lang, login::wrong_username_or_password),
@@ -66,7 +80,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
     vec![(
         "Login",
         html! {
-            div.row.top {
+            div.sample-row {
                 (sample("", None, None))
                 (sample("ana", Some(wrong_login(lang)), None))
                 (sample("", None, Some(("", "", false))))

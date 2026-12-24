@@ -3732,21 +3732,6 @@ uk = "Хто робить стільки запитів"
 en = "Who uses it"
 uk = "Хто користується"
 
-[overview.active]
-# Heading of a column whose rows are workspaces, people and agents.
-en = "Active"
-uk = "Активні"
-
-[overview.workspaces]
-# A row, beside a number.
-en = "Workspaces"
-uk = "Робочі простори"
-
-[overview.people]
-# A row, beside a number.
-en = "People"
-uk = "Люди"
-
 [overview.agents]
 # A row or a heading of a column, beside numbers.
 en = "Agents"

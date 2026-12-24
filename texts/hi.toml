@@ -3706,21 +3706,6 @@ hi = "देखें सबसे ज़्यादा अनुरोध क�
 en = "Who uses it"
 hi = "कौन इस्तेमाल करता है"
 
-[overview.active]
-# Heading of a column whose rows are workspaces, people and agents.
-en = "Active"
-hi = "सक्रिय"
-
-[overview.workspaces]
-# A row, beside a number.
-en = "Workspaces"
-hi = "वर्कस्पेस"
-
-[overview.people]
-# A row, beside a number.
-en = "People"
-hi = "लोग"
-
 [overview.agents]
 # A row or a heading of a column, beside numbers.
 en = "Agents"
