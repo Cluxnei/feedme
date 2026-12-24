@@ -124,7 +124,7 @@
 .copy { position: relative; }
 /* The box of what is handed to an agent. A block of code in a text has its own, and its button for a long one has to stick. */
 .copy:not(.code) { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
-.copy pre { max-height: 580px; margin: 0; padding: 12px 14px; overflow: auto; font: 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.copy:not(.code) pre { max-height: 580px; margin: 0; padding: 12px 14px; overflow: auto; font: 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 :root:not([data-script]) .copy button { display: none; }
 [data-script] .copy:not(.code) { padding-top: 45px; }
 [data-script] .copy:not(.code)::before { content: ""; position: absolute; inset: 0 0 auto; height: 45px; border-bottom: 1px solid var(--line); background: var(--hover); }

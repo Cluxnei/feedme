@@ -91,7 +91,7 @@ async fn show(
                 }
             }
             @if found.items.is_empty() {
-                div.sheet {
+                div.sheet.blank {
                     (symbol(Symbol::Idle))
                     (empty_state(
                         say!(lang, search::nothing_found),

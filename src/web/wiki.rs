@@ -206,7 +206,7 @@ async fn load_recent(app: &App, cx: &Cx) -> WebResult<Html> {
     Ok(if recent.items.is_empty() {
         let text = html! { (say!(cx.lang, wiki::pages_that_agents_write_appear)) };
         html! {
-            div.sheet {
+            div.sheet.blank {
                 (symbol(brand::State::Hungry))
                 (empty_state(say!(cx.lang, wiki::wiki_still_empty), text))
             }

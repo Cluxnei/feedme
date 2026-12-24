@@ -43,4 +43,5 @@
 .result mark { background: light-dark(#ffdf8a, #6b4b00); color: var(--text); font-weight: 600; }
 
 /* A sheet that says that there is nothing. */
-.sheet > .symbol { height: 48px; margin: 40px auto -24px; }
+.blank { padding-block: 40px; }
+.blank > .symbol { height: 48px; margin: 0 auto var(--gap-l); }
