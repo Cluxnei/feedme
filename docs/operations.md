@@ -126,6 +126,9 @@ counting. `admin overview` says so too if it has the same `FEEDME_OVERVIEW` as t
   everybody as one address ([configuration](configuration.md)).
 - Turn response buffering off for `/w/*/events` and `/api/v1/workspaces/*/events/stream`, which are
   long-lived.
+- Offer HTTP/2, which browsers only speak over https. Over HTTP/1.1 they open six connections to a site, and each window
+  that is on the screen holds one for its live updates: a seventh side by side with them waits. Tabs in the background
+  let go of theirs.
 - Do not log addresses under `/upload/`: for 10 minutes, one is as good as a token. The error log counts too.
 - feedme gives up on a body slower than 64 KB a second. Buffering request bodies in front of it, as nginx does unless
   told not to, spares slow senders of images in comments that.

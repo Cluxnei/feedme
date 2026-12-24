@@ -517,7 +517,7 @@ fn search(call: &Call, args: Search) -> Result<String> {
         let slug = slug.as_ref().map(|slug| format!("{slug} — "));
         let slug = slug.unwrap_or_default();
         write!(out, "{} {slug}{}", hit.kind, hit.title).unwrap();
-        let snippet: String = hit.snippet.parts().map(|(_, text)| text).collect();
+        let snippet = hit.snippet.text();
         let snippet = snippet.split_whitespace().collect::<Vec<_>>().join(" ");
         if !snippet.is_empty() {
             // Its 24 words can be of any length.

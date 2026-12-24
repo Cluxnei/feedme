@@ -1269,15 +1269,6 @@ fn a_wide_table_of_the_administration_is_read_on_a_phone() {
         // The background of what scrolls is the shade, and what covers it at the end.
         let shade = format!("getComputedStyle({table}).backgroundAttachment");
         assert_eq!(browser.see(&shade), "local, scroll", "{path}");
-        // A line that cells share is drawn by the table, under a cell that has a background and stays.
-        let lines = format!(
-            "getComputedStyle({table}.querySelector('table')).borderCollapse === 'separate' &&
-             [...{table}.querySelectorAll('tbody th')].every((name) => getComputedStyle(name).borderBottomWidth === '1px')"
-        );
-        assert!(
-            browser.holds(&lines),
-            "{path}: a row has no line of its own"
-        );
     }
     // Of the files' table, still open: the whole of the first one's column, and the start of the second's.
     let left = format!("{table}.getBoundingClientRect().left + {table}.clientWidth");
@@ -1289,6 +1280,83 @@ fn a_wide_table_of_the_administration_is_read_on_a_phone() {
         "two files do not fit beside the names of the rows"
     );
 }
+
+/// The column that stays is rounded to pixels by itself: a line that each cell drew was lost under the next one's
+/// background, or a pixel off. So this looks at the pixels, at the ratios phones have, where rows end between two.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_row_of_a_table_that_scrolls_has_one_line() {
+    let site = Site::new();
+    let browser = Browser::signed_in(&site, "root");
+    browser.chrome("Network.enable", json!({}));
+    // On a phone it lies over the last row, for as long as something scrolls.
+    browser.chrome("Emulation.setScrollbarsHidden", json!({"hidden": true}));
+    let mut rows = 0;
+    let all = ["/admin/overview", "/admin/usage", "/admin/database"];
+    for (language, paths) in [("es", &all[..]), ("ar", &all[..1])] {
+        let headers = json!({"headers": {"Accept-Language": language}});
+        browser.chrome("Network.setExtraHTTPHeaders", headers);
+        for path in paths {
+            browser.open(&site.url(path));
+            browser.run("document.querySelectorAll('details').forEach((more) => more.open = true)");
+            for ratio in [1.0, 2.625, 3.0] {
+                let phone = json!({"width": 390, "height": 844, "deviceScaleFactor": ratio, "mobile": true});
+                browser.chrome("Emulation.setDeviceMetricsOverride", phone);
+                let tables = browser.see("document.querySelectorAll('.usage').length");
+                for table in 0..tables.as_u64().unwrap() {
+                    browser.run(&format!(
+                        "document.querySelectorAll('.usage')[{table}].scrollIntoView({{ behavior: 'instant' }})"
+                    ));
+                    let shot = browser.chrome("Page.captureScreenshot", json!({}));
+                    let seen = browser.see(
+                        &LINES
+                            .replace("TABLE", &table.to_string())
+                            .replace("SHOT", shot["data"].as_str().unwrap()),
+                    );
+                    let at = format!("table {table} of {path} in {language} at {ratio}");
+                    assert_eq!(seen["wrong"], json!([]), "{at}");
+                    rows += seen["rows"].as_u64().unwrap();
+                }
+            }
+        }
+    }
+    assert!(rows > 100, "{rows} rows: this tests next to nothing");
+}
+
+/// Of the rows of a table that are on the screen, those without the same line under their first two cells: a row of
+/// pixels that differs from the ground from end to end, and as much in the one as in the other.
+const LINES: &str = "(async () => {
+    const bytes = Uint8Array.from(atob('SHOT'), (c) => c.charCodeAt());
+    const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d', { willReadFrequently: true });
+    canvas.drawImage(image, 0, 0);
+    const box = document.querySelectorAll('.usage')[TABLE], ratio = devicePixelRatio, wrong = [];
+    // Without the end, where a shade says that there is more.
+    const sides = box.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
+    const from = sides.left + (rtl ? 20 : 0), to = sides.right - (rtl ? 0 : 20);
+    let rows = 0;
+    for (const row of box.querySelectorAll('tr')) {
+        const [first, second] = [...row.children].map((cell) => cell.getBoundingClientRect());
+        const top = Math.floor((first.bottom - 3) * ratio), high = Math.ceil(5 * ratio);
+        if (!second || top < 0 || top + high > image.height) continue;
+        // How far each row of pixels is from the ground: at the least, and on average.
+        const measure = (cell) => {
+            const left = Math.ceil(Math.max(cell.left, from) * ratio) + 1;
+            const wide = Math.floor(Math.min(cell.right, to) * ratio) - 1 - left;
+            const { data } = canvas.getImageData(left, top, wide, high);
+            return Array.from({ length: high }, (_, y) => {
+                const apart = Array.from({ length: wide }, (_, x) => [0, 1, 2].reduce((sum, colour) =>
+                    sum + Math.abs(data[(y * wide + x) * 4 + colour] - data[x * 4 + colour]), 0));
+                return [Math.min(...apart), apart.reduce((sum, value) => sum + value) / wide];
+            });
+        };
+        const [a, b] = [measure(first), measure(second)];
+        rows++;
+        const drawn = (lines) => lines.some(([least]) => least > 20);
+        if (!drawn(a) || !drawn(b) || a.some(([, mean], y) => Math.abs(mean - b[y][1]) > 6)) wrong.push([row.innerText, a, b]);
+    }
+    return { rows, wrong };
+})()";
 
 #[test]
 #[ignore = "needs ChromeDriver"]
@@ -1478,6 +1546,66 @@ English with عربي in it.
         browser.see("style(all('blockquote')[0]).borderRightWidth"),
         "2px"
     );
+}
+
+/// What a list shows of a text is laid out as the text is: on the side of its paragraph, though it begins with a word of
+/// another one, and with code from left to right, though its marks are gone.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn an_excerpt_is_laid_out_as_its_text_is() {
+    let site = Site::new();
+    let text = format!("مرحبا {}الخادم بطيء", "server ".repeat(40));
+    let card = json!({"title": "عنوان", "description": text});
+    let card = site.agent("POST", "/cards", card);
+    site.comment(card["key"].as_str().unwrap(), "الدالة `total()` خاطئة");
+    let browser = Browser::of(&site);
+    browser.chrome("Network.enable", json!({}));
+    let headers = json!({"headers": {"Accept-Language": "ar"}});
+    browser.chrome("Network.setExtraHTTPHeaders", headers);
+    let find = "
+        window.at = (block, start, length) => {
+            const texts = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+            const range = document.createRange();
+            for (let text; (text = texts.nextNode());) {
+                const from = text.data.indexOf(start);
+                if (from < 0) continue;
+                range.setStart(text, from), range.setEnd(text, from + length);
+                return range.getBoundingClientRect();
+            }
+        };";
+
+    browser.open(&site.url("/w/casa/search?q=الخادم"));
+    browser.run(find);
+    let excerpt = "document.querySelector('.result > p')";
+    assert!(browser.holds(&format!("{excerpt}.textContent.startsWith('…server')")));
+    assert_eq!(
+        browser.see(&format!("getComputedStyle({excerpt}).direction")),
+        "rtl"
+    );
+
+    for (path, quote) in [
+        ("/w/casa/search?q=خاطئة", ".result > p"),
+        ("/w/casa/activity", ".quote"),
+    ] {
+        browser.open(&site.url(path));
+        browser.run(find);
+        let quote = format!(
+            "[...document.querySelectorAll('{quote}')].find((p) => p.textContent.includes('total()'))"
+        );
+        assert!(
+            browser.holds(&format!(
+                "at({quote}, 'total', 5).right <= at({quote}, '()', 2).left + 1"
+            )),
+            "{path}"
+        );
+        // And the text around it from right to left.
+        assert!(
+            browser.holds(&format!(
+                "at({quote}, 'total', 5).left > at({quote}, 'خاطئة', 5).left"
+            )),
+            "{path}"
+        );
+    }
 }
 
 #[test]

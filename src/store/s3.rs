@@ -153,6 +153,14 @@ fn answered(answer: Result<Response<Body>, ureq::Error>) -> Result<Response<Body
     }
 }
 
+/// Of what names no object that has to be there, a put or a listing: only the bucket can be missing.
+fn of_bucket(answer: Result<Response<Body>>) -> Result<Response<Body>> {
+    answer.map_err(|error| match error {
+        StoreError::Missing => StoreError::Failed(anyhow!("there is no such bucket")),
+        error => error,
+    })
+}
+
 fn read(answer: Response<Body>, limit: u64) -> Result<Vec<u8>> {
     let body = answer.into_body().into_with_config().limit(limit);
     body.read_to_vec()
@@ -167,12 +175,7 @@ impl Store for Client {
             .bucket
             .put_object(Some(&self.credentials), &name)
             .sign(SIGNED);
-        match answered(self.agent.put(url.as_str()).send(bytes)) {
-            Ok(_) => Ok(()),
-            // Of a put, it can only be the bucket.
-            Err(StoreError::Missing) => Err(StoreError::Failed(anyhow!("there is no such bucket"))),
-            Err(error) => Err(error),
-        }
+        of_bucket(answered(self.agent.put(url.as_str()).send(bytes))).map(drop)
     }
 
     fn get(&self, key: &str, range: Option<(u64, u64)>) -> Result<Vec<u8>> {
@@ -240,7 +243,8 @@ impl Store for Client {
             }
             let url = list.sign(SIGNED);
             let _call = self.begin()?;
-            let answer = read(answered(self.agent.get(url.as_str()).call())?, MAX_LISTING)?;
+            let answer = answered(self.agent.get(url.as_str()).call());
+            let answer = read(of_bucket(answer)?, MAX_LISTING)?;
             let text = String::from_utf8(answer).map_err(|_| unreadable())?;
             let page = ListObjectsV2::parse_response(&text).map_err(|_| unreadable())?;
             for found in page.contents {

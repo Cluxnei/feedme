@@ -115,9 +115,11 @@
     linear-gradient(to var(--start), var(--bg) 50%, transparent) var(--end) / 48px 100% no-repeat local,
     linear-gradient(to var(--start), color-mix(in srgb, var(--text) 24%, transparent), transparent) var(--end) / 18px 100% no-repeat;
 }
-.usage table { width: 100%; border-collapse: separate; border-spacing: 0; }
-/* Each cell has its own line: one that is shared may go under the column that stays. */
-.usage th, .usage td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
+.usage table { width: 100%; border-collapse: separate; border-spacing: 0; isolation: isolate; }
+/* One line a row, over its cells. One a cell is lost, or a pixel off, under the column that stays: that is rounded to pixels by itself. */
+.usage tr { position: relative; }
+.usage tr::after { content: ""; position: absolute; z-index: 1; inset: auto 0 0; border-bottom: 1px solid var(--line); }
+.usage th, .usage td { padding: 7px 8px 8px; text-align: start; vertical-align: top; }
 .usage th:first-child { position: sticky; inset-inline-start: 0; min-width: 150px; padding-inline-start: 0; background: var(--bg); overflow-wrap: anywhere; }
 .usage thead th { color: var(--muted); font-size: 12px; font-weight: 400; vertical-align: bottom; word-break: keep-all; }
 .usage .number { font-variant-numeric: tabular-nums; text-align: end; }

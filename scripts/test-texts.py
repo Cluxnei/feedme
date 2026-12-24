@@ -152,6 +152,17 @@ class Texts(unittest.TestCase):
         self.assertEqual(texts.width("カード {count}"), 9)
         self.assertEqual(texts.width("हिन्दी"), 3)
 
+    def test_a_size_has_the_unit_that_sizes_are_counted_in(self):
+        english = "[common.gigabytes]\nen = \"{number}\\u00a0GB\"\n[board.limit]\nen = \"Up to 2\\u00a0GB.\"\n"
+        russian = english.replace("[board", 'ru = "{number}\\u00a0ГБ"\n[board') + 'ru = "До 2\\u00a0ГБ."\n'
+        self.write("en", ENGLISH + english)
+        self.write("ru", RUSSIAN + russian)
+        self.assertIn(" 0 wrong", self.check("ru")[1])
+        self.change("ru", "До 2\\u00a0ГБ", "До 2\\u00a0Гб")
+        failed, said = self.check("ru")
+        self.assertTrue(failed, said)
+        self.assertIn("GB is “ГБ” in this language", said)
+
     def test_a_file_that_cannot_be_read(self):
         self.wrong('"Пусто"', "'Пусто'", "a line is")
         self.wrong('"Пусто"', '"Пусто" # why', "a line is")

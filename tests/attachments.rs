@@ -21,7 +21,7 @@ use feedme::service::board::claims::{self, ClaimRequest};
 use feedme::service::board::comments;
 use feedme::service::events::{self, Filter};
 use feedme::service::{Actor, Role, agents, auth, members, search, tokens, wiki, workspaces};
-use feedme::store::{S3, StorageConfig};
+use feedme::store::{S3, StorageConfig, StoreError};
 use feedme::{App, Config, Result};
 use http_body_util::BodyExt;
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
@@ -445,6 +445,21 @@ fn listening(answer: impl Fn(&str, &mut BufReader<TcpStream>) + Clone + Send + '
         }
     });
     format!("http://{address}")
+}
+
+/// As a service does that has no such bucket: 404, as for an object that is not there. A listing of a bucket names none.
+#[test]
+fn a_bucket_that_does_not_exist_is_named() {
+    let endpoint = listening(|_, stream| {
+        let answer = "HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+        stream.get_mut().write_all(answer.as_bytes()).unwrap();
+    });
+    let storage = service(endpoint, S3::SILENCE);
+    let store = storage.open().unwrap();
+    let error = store.list("casa").unwrap_err();
+    assert!(error.to_string().contains("no such bucket"), "{error}");
+    let error = store.get("casa/a", None).unwrap_err();
+    assert!(matches!(error, StoreError::Missing), "{error}");
 }
 
 /// As a service whose container is paused does: it is there, and never says a word. Its address, the methods that it was

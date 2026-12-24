@@ -254,6 +254,8 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   `ui::comment::comment_form`, which carries its author.
 - `.card-title` covers its card. A link or something with a hover text on a card goes above it (`40-board.css`).
 - A heartbeat is no event: `live.js` asks again for the regions with something `.working`.
+- A piece of a text people wrote is shown from its `Snippet`, with `ui::search::excerpt`: only that knows what was code, and
+  which way the paragraph went that it was cut out of.
 - Live updates keep the scroll of an element only if it has an `id`, and what is being read in its place on the screen only
   if it, or something around it in the list, has one (`swap` in `live.js`).
 - So an `id` in a text people wrote is what stays the same when the text changes: a heading that no other repeats, the

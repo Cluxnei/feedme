@@ -7,7 +7,7 @@ use common::World;
 use feedme::db::Home;
 use feedme::service::Role;
 use feedme::service::board::cards::{self, CardFilter, NewCard};
-use feedme::service::search::{self, Entry, Snippet};
+use feedme::service::search::{self, Entry, Piece, Snippet};
 use feedme::{App, Config, page::PageRequest, split};
 
 fn put(app: &App, w: &World, id: &str, title: &str, body: &str) {
@@ -34,11 +34,11 @@ fn find(app: &App, w: &World, query: &str) -> Vec<String> {
 }
 
 fn marked(snippet: &Snippet) -> String {
-    let piece = |(found, text): (bool, &str)| match found {
-        true => format!("[{text}]"),
-        false => text.to_owned(),
+    let piece = |piece: &Piece| match piece.found {
+        true => format!("[{}]", piece.text),
+        false => piece.text.clone(),
     };
-    snippet.parts().map(piece).collect()
+    snippet.pieces().iter().map(piece).collect()
 }
 
 /// Language, text, search, and the excerpt with what is marked in it, or nothing if it is not found.
