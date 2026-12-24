@@ -397,6 +397,7 @@ fn authenticates(w: &World, token: &str) -> &'static str {
 
 fn suspend(w: &World, name: &str) {
     let new = NewSuspension {
+        shown: None,
         ban: false,
         until: None,
         reason: "spam".into(),
@@ -406,7 +407,16 @@ fn suspend(w: &World, name: &str) {
 }
 
 fn reinstate(w: &World, name: &str) {
-    suspensions::reinstate(&w.app, &w.root, Via::Web, Kind::User, name, "sorted out").unwrap();
+    suspensions::reinstate(
+        &w.app,
+        &w.root,
+        Via::Web,
+        Kind::User,
+        name,
+        "sorted out",
+        None,
+    )
+    .unwrap();
 }
 
 #[test]

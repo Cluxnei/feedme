@@ -54,10 +54,11 @@
       else if (node.localName === 'details') node.open = before.open;
     }
     const scrolled = [];
+    const fresh = new Set(content.querySelectorAll('pre, table'));
     for (const old of region.querySelectorAll('[id], pre, table')) {
       const { id, scrollLeft: left, scrollTop: top } = old;
       const node = id ? content.getElementById(id)
-        : [...content.querySelectorAll('pre, table')].find((node) => node.isEqualNode(old));
+        : [...fresh].find((node) => node.isEqualNode(old) && fresh.delete(node));
       if (left || top) scrolled.push([node, { left, top, behavior: 'instant' }]);
     }
     // What is read stays where it is on the screen: the field with the focus or, below the very top, the first line,

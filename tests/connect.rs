@@ -582,7 +582,7 @@ async fn a_suspended_agent_is_offered_nothing_that_does_not_work() {
         assert!(code.to_string().contains("suspended"), "{code}");
         assert_eq!(secrets(), before, "{name}");
         said.push(between(&page, "<main", "</main>").to_owned());
-        suspensions::reinstate(&w.app, &w.root, Via::Web, kind, name, "fine").unwrap();
+        suspensions::reinstate(&w.app, &w.root, Via::Web, kind, name, "fine", None).unwrap();
         let (_, page) = root.get(&path).await;
         assert!(page.contains("value=\"again\""), "{page}");
     }

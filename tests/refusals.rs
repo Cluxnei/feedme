@@ -146,6 +146,7 @@ async fn a_403_is_read_by_who_is_still_sending() {
 
     let bot = w.agent("casa", "bot", Role::Member);
     let new = NewSuspension {
+        shown: None,
         reason: "too many cards".into(),
         note: None,
         until: None,

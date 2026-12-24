@@ -321,6 +321,28 @@ async fn whoever_abuses_the_instance_is_stopped_and_let_back_in() {
             .ok()
             .contains("user outsider banned without an end")
     );
+    // A ban does not become something that ends by itself.
+    let ending = [
+        "suspend",
+        "user",
+        "outsider",
+        "--reason",
+        "x",
+        "--until",
+        "2999-01-01",
+        "--as",
+        "root",
+    ];
+    run(&w, &ending).refused("it is banned, since 20");
+    run(&w, &ending).refused(" by root");
+    run(&w, &ending).refused("reinstate first");
+    assert!(
+        run(&w, &["suspensions"])
+            .ok()
+            .contains("user outsider banned without an end")
+    );
+    let shown = run(&w, &["show", "agent", "casa/codex"]).ok();
+    assert!(shown.contains("  root (admin)"), "{shown}");
 
     // Who did what, and why, is kept, with that it was done here.
     let log = run(&w, &["audit-log"]).ok();

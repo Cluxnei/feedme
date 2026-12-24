@@ -37,7 +37,7 @@ fn suspend(w: &World, kind: Kind, name: &str) -> Outcome {
 }
 
 fn reinstate(w: &World, kind: Kind, name: &str) {
-    suspensions::reinstate(&w.app, &w.root, Via::Web, kind, name, "sorted out").unwrap();
+    suspensions::reinstate(&w.app, &w.root, Via::Web, kind, name, "sorted out", None).unwrap();
 }
 
 fn log_in(w: &World, username: &str) -> String {
@@ -423,7 +423,15 @@ async fn it_ends_by_the_clock() {
     assert_eq!(w.api(&agent.token, "GET", "/me", None).await.0, 200);
     let all = suspensions::list(&w.app, &w.root, &Default::default()).unwrap();
     assert!(all.items.is_empty());
-    let over = suspensions::reinstate(&w.app, &w.root, Via::Web, Kind::Agent, "casa/bot", "x");
+    let over = suspensions::reinstate(
+        &w.app,
+        &w.root,
+        Via::Web,
+        Kind::Agent,
+        "casa/bot",
+        "x",
+        None,
+    );
     assert!(matches!(
         over,
         Err(Error::Suspending(Refusal::NotSuspended))
@@ -570,7 +578,7 @@ fn only_an_active_instance_admin_may() {
                 try_suspend(&w, actor, kind, name),
                 Err(Error::Forbidden(_))
             ));
-            let lifted = suspensions::reinstate(&w.app, actor, Via::Web, kind, name, "x");
+            let lifted = suspensions::reinstate(&w.app, actor, Via::Web, kind, name, "x", None);
             assert!(matches!(lifted, Err(Error::Forbidden(_))));
             assert!(suspensions::about(&w.app, actor, kind, name).is_err());
         }
@@ -602,7 +610,7 @@ fn nobody_suspends_themselves_or_the_last_admin() {
     let second = Actor::user(users::create(&w.app, &w.root, new).unwrap().id);
     try_suspend(&w, &second, Kind::User, "root").unwrap();
     // Suspended, an admin can do nothing: not even lift it.
-    let lifted = suspensions::reinstate(&w.app, &w.root, Via::Web, Kind::User, "root", "x");
+    let lifted = suspensions::reinstate(&w.app, &w.root, Via::Web, Kind::User, "root", "x", None);
     assert!(suspended(lifted));
     assert!(suspended(try_suspend(&w, &w.root, Kind::User, "second")));
     // The one left is the last, though another account has the mark.
@@ -819,6 +827,145 @@ async fn an_admin_suspends_and_reinstates_on_the_web() {
         post(ana, &filled("suspend", "a wrong password")).await;
     }
     assert_eq!(post(ana, &filled("suspend", PASSWORD)).await.0, 429);
+}
+
+#[test]
+fn a_suspension_does_not_take_the_place_of_a_ban_by_accident() {
+    let w = World::new();
+    let until = Some(suspensions::parse_end("2999-12-30").unwrap());
+    let ban = NewSuspension { ban: true, ..new() };
+    let put = |new| suspensions::suspend(&w.app, &w.root, Via::Cli, Kind::User, "ana", new);
+    let banned = put(ban.clone()).unwrap().suspension;
+
+    let refused = put(NewSuspension { until, ..new() });
+    let Err(Error::Suspending(Refusal::Banned { since, by })) = &refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!((*since, by.as_str()), (banned.created_at, "root"));
+    let holds = || {
+        let about = suspensions::about(&w.app, &w.root, Kind::User, "ana").unwrap();
+        about.suspension
+    };
+    assert_eq!(holds().unwrap().id, banned.id);
+    assert_eq!(w.count("SELECT count(*) FROM audit"), 1);
+
+    // Another ban is no less of one, and whoever saw this one may change it.
+    let banned = put(ban).unwrap().suspension;
+    let shown = Some(banned.reference().to_owned());
+    let seen = NewSuspension {
+        until,
+        shown: shown.clone(),
+        ..new()
+    };
+    let suspended = put(seen.clone()).unwrap().suspension;
+    assert!(!holds().unwrap().ban);
+
+    // What was seen is not there any more: nothing changes, whatever it is that holds.
+    let changed = |done: Result<()>| {
+        assert!(
+            matches!(done, Err(Error::Suspending(Refusal::Changed))),
+            "{done:?}"
+        );
+        assert_eq!(holds().unwrap().id, suspended.id);
+    };
+    changed(put(seen.clone()).map(|_| ()));
+    changed(
+        put(NewSuspension {
+            shown: Some(String::new()),
+            ..new()
+        })
+        .map(|_| ()),
+    );
+    let lift = |shown| {
+        let (kind, name) = (Kind::User, "ana");
+        suspensions::reinstate(&w.app, &w.root, Via::Web, kind, name, "fine", shown).map(|_| ())
+    };
+    changed(lift(shown.as_deref()));
+    lift(Some(suspended.reference())).unwrap();
+    assert!(matches!(
+        put(seen),
+        Err(Error::Suspending(Refusal::Changed))
+    ));
+    assert!(holds().is_none());
+}
+
+#[tokio::test]
+async fn a_page_of_admin_changes_only_what_it_showed() {
+    let w = World::new();
+    let root = log_in(&w, "root");
+    let path = "/admin/users/ana";
+    fn hidden<'a>(html: &'a str, name: &str) -> Vec<&'a str> {
+        html.split(&format!("name=\"{name}\" value=\""))
+            .skip(1)
+            .map(|rest| rest.split('"').next().unwrap())
+            .collect()
+    }
+    let post = async |html: &str, action: &str, until: &str| {
+        let form = [
+            ("csrf", hidden(html, "csrf")[0]),
+            ("shown", hidden(html, "shown")[0]),
+            ("action", action),
+            ("reason", "zz typed"),
+            ("note", "zz noted"),
+            ("until", until),
+            ("password", PASSWORD),
+        ];
+        let response = web(&w, &root, "POST", path, &form).await;
+        (response.status().as_u16(), text(response).await)
+    };
+    let holds = || {
+        let about = suspensions::about(&w.app, &w.root, Kind::User, "ana").unwrap();
+        about.suspension
+    };
+
+    let (_, before) = page(&w, &root, path).await;
+    assert_eq!(hidden(&before, "shown"), [""]);
+    let ban = NewSuspension { ban: true, ..new() };
+    let ban = suspensions::suspend(&w.app, &w.root, Via::Cli, Kind::User, "ana", ban).unwrap();
+    let ban = ban.suspension;
+
+    let (status, now) = post(&before, "suspend", "2999-12-30").await;
+    assert_eq!(status, 409, "{now}");
+    assert_eq!(holds().unwrap().id, ban.id);
+    assert!(now.contains("Nothing was changed") && now.contains("Banned"));
+    for typed in ["zz typed", "zz noted", "2999-12-30"] {
+        assert!(now.contains(&format!("value=\"{typed}\"")), "{typed}");
+    }
+    assert!(!now.contains(PASSWORD));
+
+    // The page that says so shows the ban: whoever sends it again means it.
+    assert_eq!(hidden(&now, "shown"), [ban.reference(), ban.reference()]);
+    assert_eq!(post(&now, "suspend", "2999-12-30").await.0, 303);
+    let suspended = holds().unwrap();
+    assert!(!suspended.ban && suspended.until.is_some());
+
+    let (status, now) = post(&now, "reinstate", "").await;
+    assert_eq!((status, holds().unwrap().id), (409, suspended.id), "{now}");
+    assert_eq!(post(&now, "reinstate", "").await.0, 303);
+    assert!(holds().is_none());
+}
+
+#[tokio::test]
+async fn who_an_agent_answers_to_has_their_own_role() {
+    let w = World::new();
+    members::set(&w.app, &w.root, "casa", "ana", Role::Admin).unwrap();
+    agent_of(&w, &w.ana, "casa", "helper");
+    let root = log_in(&w, "root");
+    let answers_to = || {
+        let about = suspensions::about(&w.app, &w.root, Kind::Agent, "casa/helper").unwrap();
+        assert_eq!(about.workspaces[0].role, Some(Role::Member));
+        (about.people[0].subject.name.clone(), about.people[0].role)
+    };
+    assert_eq!(answers_to(), ("ana".into(), Some(Role::Admin)));
+    let path = "/admin/agents/casa/helper";
+    let (_, html) = page(&w, &root, path).await;
+    assert!(!html.contains("no longer in the workspace"));
+
+    members::set(&w.app, &w.root, "casa", "root", Role::Admin).unwrap();
+    members::remove(&w.app, &w.root, "casa", "ana").unwrap();
+    assert_eq!(answers_to(), ("ana".into(), None));
+    let (_, html) = page(&w, &root, path).await;
+    assert!(html.contains("no longer in the workspace"), "{html}");
 }
 
 #[tokio::test]

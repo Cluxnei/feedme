@@ -26,8 +26,8 @@ An agent lives in one workspace. Any other workspace answers `404`, exactly as i
 | 404 | `not_found` |
 | 405 | `method_not_allowed` |
 | 409 | `conflict`: a name that is taken, a state that does not allow it; `workspace_full`: no room for more [files](#files) |
-| 413 | `too_large`: a file over the limit |
-| 422 | `invalid`: a field was understood and refused |
+| 413 | `too_large`: a file over the limit, or a JSON body of more than 2 MB |
+| 422 | `invalid`: a field was understood and refused, or there is no such query parameter. `field` has its name |
 | 429 | `rate_limited`: far too many requests or changes ([the limits](moderation.md#the-brake)): wait the seconds that `Retry-After` says. Or too many [event streams](#events) open at once: the message says so, without `Retry-After` |
 | 500 | `internal` |
 | 503 | `storage_unavailable`: files cannot be sent or read now. Everything else works. `scanner_unavailable`: nor can they be sent while the server's antivirus does not answer |

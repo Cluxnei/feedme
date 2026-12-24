@@ -741,6 +741,7 @@ fn furnish(w: &World) -> Vec<String> {
         (Kind::Workspace, "loja", false),
     ] {
         let new = NewSuspension {
+            shown: None,
             reason: "zz why".into(),
             note: Some("zz note".into()),
             until: (!ban).then_some(feedme::time::Timestamp(4_000_000_000_000)),
@@ -748,7 +749,7 @@ fn furnish(w: &World) -> Vec<String> {
         };
         suspensions::suspend(app, root, Via::Cli, kind, name, new).unwrap();
     }
-    suspensions::reinstate(app, root, Via::Web, Kind::User, "outsider", "zz fine").unwrap();
+    suspensions::reinstate(app, root, Via::Web, Kind::User, "outsider", "zz fine", None).unwrap();
     let reported = {
         let send = |actor: &Actor, what, id: Option<&str>| {
             let new = NewReport {

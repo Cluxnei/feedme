@@ -383,6 +383,7 @@ fn agent_of(app: &App, admin: &Actor, word: &str, name: &str, role: Role) -> (St
 
 pub fn suspend(app: &App, by: &Actor, kind: SubjectKind, name: &str) {
     let new = NewSuspension {
+        shown: None,
         reason: "spam".into(),
         note: None,
         until: None,

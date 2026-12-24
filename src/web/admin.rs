@@ -20,7 +20,7 @@ use crate::service::suspensions::{
     self, About, Kind, NewSuspension, REASON_MAX, Refusal, Related, Subject, Suspension,
 };
 use crate::service::usage::{self, Flag, LISTED, Window};
-use crate::service::{auth, database};
+use crate::service::{Role, auth, database};
 use crate::texts::{say, say_html};
 use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::files::{file_size, mark_words, type_words};
@@ -305,6 +305,8 @@ struct Change {
     until: String,
     #[serde(default)]
     password: String,
+    /// The reference of what the page showed that holds, empty for nothing. See `NewSuspension::shown`.
+    shown: Option<String>,
 }
 
 async fn show_user(
@@ -374,7 +376,7 @@ async fn apply(
     kind: Kind,
     name: String,
     client: String,
-    change: Change,
+    mut change: Change,
 ) -> WebResult<Response> {
     let ban = match change.action.as_str() {
         "suspend" => Some(false),
@@ -389,7 +391,8 @@ async fn apply(
         let (name, change) = (name.clone(), change.clone());
         app.call(move |app| {
             let Some(ban) = ban else {
-                return suspensions::reinstate(app, &actor, Via::Web, kind, &name, &change.reason);
+                let (reason, shown) = (&change.reason, change.shown.as_deref());
+                return suspensions::reinstate(app, &actor, Via::Web, kind, &name, reason, shown);
             };
             let until = match change.until.as_str() {
                 "" => None,
@@ -401,6 +404,7 @@ async fn apply(
                 note: Some(change.note),
                 until,
                 ban,
+                shown: change.shown,
             };
             let outcome = suspensions::suspend(app, &actor, Via::Web, kind, &name, new)?;
             Ok(outcome.suspension.subject)
@@ -414,6 +418,13 @@ async fn apply(
     let Some(message) = explain(admin.lang, &change, &error) else {
         return Err(error.into());
     };
+    if matches!(
+        error,
+        Error::Suspending(Refusal::Changed | Refusal::Banned { .. })
+    ) {
+        // Told now, so the next time it is on purpose.
+        change.shown = None;
+    }
     let status = StatusCode::from_u16(error.status()).unwrap_or(StatusCode::CONFLICT);
     let refused = Some((&change, message.as_str()));
     let page = subject_page(app, admin, kind, name, refused).await?;
@@ -429,6 +440,9 @@ fn explain(lang: Language, change: &Change, error: &Error) -> Option<String> {
             Refusal::OnlyPeopleAreBanned => say!(lang, admin::only_person_can_banned_suspend),
             Refusal::NotSuspended => say!(lang, admin::no_longer_suspended_ended_or),
             Refusal::Deactivated => say!(lang, admin::this_agent_was_deactivated_and),
+            Refusal::Changed | Refusal::Banned { .. } => {
+                say!(lang, admin::changed_while_page_was_open)
+            }
             // Of connecting an agent, not of a form here.
             Refusal::AgentSuspended => return None,
         },
@@ -550,9 +564,10 @@ fn facts(lang: Language, about: &About) -> Html {
 
 fn role(lang: Language, related: &Related) -> &'static str {
     match related.role {
-        crate::service::Role::Viewer => say!(lang, admin::role_viewer),
-        crate::service::Role::Member => say!(lang, admin::role_member),
-        crate::service::Role::Admin => say!(lang, admin::role_admin),
+        Some(Role::Viewer) => say!(lang, admin::role_viewer),
+        Some(Role::Member) => say!(lang, admin::role_member),
+        Some(Role::Admin) => say!(lang, admin::role_admin),
+        None => say!(lang, admin::no_longer_in_the_workspace),
     }
 }
 
@@ -563,6 +578,13 @@ fn post_to(admin: &Superadmin, about: &About, error: Option<&str>, content: Html
         error,
     };
     form(&to, content)
+}
+
+/// What the page shows that holds, to be sent back; or what was sent, when that was not what it was refused for.
+fn shown(about: &About, typed: Option<&Change>) -> Html {
+    let now = about.suspension.as_ref().map_or("", Suspension::reference);
+    let shown = typed.and_then(|change| change.shown.as_deref());
+    html! { input type="hidden" name="shown" value=(shown.unwrap_or(now)); }
 }
 
 fn reinstate_form(admin: &Superadmin, about: &About, refused: Option<(&Change, &str)>) -> Html {
@@ -578,6 +600,7 @@ fn reinstate_form(admin: &Superadmin, about: &About, refused: Option<(&Change, &
         about,
         mine.map(|(_, message)| message),
         html! {
+            (shown(about, mine.map(|(change, _)| change)))
             (field(
                 say!(lang, admin::why_ends_now),
                 Some(hint),
@@ -604,6 +627,7 @@ fn suspend_panel(admin: &Superadmin, about: &About, refused: Option<(&Change, &s
         say!(lang, admin::suspend)
     };
     let content = html! {
+        (shown(about, mine.map(|(change, _)| change)))
         (field(
             say!(lang, admin::reason),
             Some(say!(lang, admin::they_read_say_what_happened)),
