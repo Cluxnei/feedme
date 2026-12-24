@@ -1,10 +1,16 @@
+/* Has the Latin letters. What it lacks comes from the system's fonts, one letter at a time: in Vietnamese that would be
+   half of a word, so all of it does. */
+@font-face { font-family: "Schibsted Grotesk"; src: url("/assets/font.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+:root:lang(vi) { --font: system-ui, sans-serif; }
 *, ::before, ::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: none; text-size-adjust: none; }
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 13px/1.45 system-ui, sans-serif;
+  font: 13px/1.45 var(--font);
+  /* Its space is narrow at this size: "1 version" would read as one word. */
+  word-spacing: .1em;
   overflow-wrap: break-word;
 }
 h1, h2, h3, p, ul, ol { margin: 0; }
@@ -38,20 +44,22 @@ button {
   background: var(--surface);
   color: inherit;
   font: inherit;
+  word-spacing: inherit;
   cursor: pointer;
 }
 button:disabled { opacity: .4; cursor: default; }
 button:not(:disabled):hover { background: linear-gradient(var(--hover), var(--hover)) var(--surface); }
-button.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
-button.primary:not(:disabled):hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+/* The orange alone is a little under 3:1 on the light ground: the edge is darker. */
+button.primary { border-color: var(--accent); background: var(--brand); color: var(--on-brand); font-weight: 600; }
+button.primary:not(:disabled):hover { background: color-mix(in srgb, var(--brand) 88%, var(--text)); }
 button.quiet { padding: 4px 6px; white-space: nowrap; border-color: transparent; background: none; color: var(--muted); }
 button.quiet:not(:disabled):hover { background: var(--hover); color: var(--text); }
 
 /* What is typed, and keys, read from left to right in every language; names and titles, as whoever wrote them does. */
-code, pre, kbd, .key { direction: ltr; unicode-bidi: isolate; }
+code, pre, kbd, .key { direction: ltr; unicode-bidi: isolate; word-spacing: 0; }
 pre { text-align: left; }
 /* What is copied may be a command or prose, and what was reported is in any language: line by line. */
-.copy pre, .reported { unicode-bidi: plaintext; text-align: start; }
+.copy pre, .reported { word-spacing: 0; unicode-bidi: plaintext; text-align: start; }
 .who, .tag { unicode-bidi: isolate; }
 h1, h2, h3, blockquote, .card-title, .quote, .tree a, .crumbs a, .items a { unicode-bidi: plaintext; text-align: var(--start); }
 /* The side that lines begin on, for what may be in another direction than the page. In a text it is the text's own. */

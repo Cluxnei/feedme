@@ -13,7 +13,11 @@ check() {
 
 # What every page loads.
 check js 5120 assets/live.js
-check css 10240 assets/css/*.css
+check css 12288 assets/css/*.css
+# As it is: it is packed already.
+font=$(wc -c < assets/font.woff2)
+echo "font: $font of 40960 bytes"
+[ "$font" -le 40960 ] || { echo "font is over its budget" >&2; exit 1; }
 # Only where a text has headings, code, formulas, alerts or footnotes.
 check rich.css 2048 assets/rich.css
 # Only once somebody opens an image or a diagram.

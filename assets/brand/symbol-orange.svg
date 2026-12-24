@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 35 32" width="35" height="32" role="img" aria-label="feedme">
+  <path fill="#1d1a16" fill-rule="evenodd" d="M7 0H25A7 7 0 0 1 32 7V13H20A4 4 0 0 0 16 17V22A4 4 0 0 0 20 26H31.93A7 7 0 0 1 25 32H7A7 7 0 0 1 0 25V7A7 7 0 0 1 7 0ZM12.1 8A2.9 2.9 0 1 0 17.9 8A2.9 2.9 0 1 0 12.1 8Z"/>
+  <path fill="#fffaf5" d="M21 16H33A2 2 0 0 1 35 18V21A2 2 0 0 1 33 23H21A2 2 0 0 1 19 21V18A2 2 0 0 1 21 16Z"/>
+</svg>

@@ -21,7 +21,9 @@ struct Options {
     language: Option<Language>,
 }
 
-const TOKENS: [&str; 7] = ["bg", "surface", "line", "text", "muted", "accent", "ok"];
+const TOKENS: [&str; 8] = [
+    "bg", "surface", "line", "text", "muted", "accent", "brand", "ok",
+];
 
 async fn show(reader: Language, Query(Options { theme, language }): Query<Options>) -> Html {
     let lang = language.unwrap_or(reader);

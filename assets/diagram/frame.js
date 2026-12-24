@@ -1,9 +1,9 @@
 // Runs in a frame that has no origin, no network and nothing but this and mermaid. Text in, a drawing out.
 const themes = {
-  light: { bg: '#ffffff', ink: '#23221e', soft: '#6b685f', fill: '#f6f2ea', line: '#b9b4a6', accent: '#b8450f', note: '#fdf3d3', group: '#faf9f6',
-    series: ['#f2c9b0', '#bfd9ef', '#c9e3c2', '#dccdf0', '#f3dfa4', '#c4e4e0', '#f0c6d6', '#d9d5c9'] },
-  dark: { bg: '#1f1f1c', ink: '#eceae3', soft: '#a09c90', fill: '#2d2c28', line: '#66635a', accent: '#ff9a5c', note: '#453c1e', group: '#262622',
-    series: ['#7a4326', '#2f5476', '#3b6238', '#574478', '#6d5a1f', '#2c605b', '#70394e', '#4f4c43'] },
+  light: { bg: '#ffffff', ink: '#1d1a16', soft: '#6d6358', fill: '#fff1e4', line: '#b9aea2', accent: '#c43d07', note: '#ffefc4', group: '#fffaf5',
+    series: ['#ffcdb8', '#cbdaff', '#bfe6d5', '#ddd2ff', '#ffe3a0', '#bfe3e6', '#f7c8d8', '#e6dbcf'] },
+  dark: { bg: '#231f1b', ink: '#fffaf5', soft: '#a99e92', fill: '#332c26', line: '#6d6358', accent: '#ff8a5c', note: '#4a3b14', group: '#2a2521',
+    series: ['#80381a', '#294a96', '#1b6345', '#51399b', '#6b520f', '#20606a', '#7a3450', '#544a40'] },
 };
 
 function variables(dark) {
@@ -24,7 +24,7 @@ function variables(dark) {
     actorBkg: t.fill, actorBorder: t.line, actorTextColor: t.ink, actorLineColor: t.line, signalColor: t.soft, signalTextColor: t.ink,
     labelBoxBkgColor: t.fill, labelBoxBorderColor: t.line, labelTextColor: t.ink, loopTextColor: t.ink,
     activationBkgColor: t.series[7], activationBorderColor: t.line, sequenceNumberColor: t.bg,
-    sectionBkgColor: t.group, altSectionBkgColor: t.bg, sectionBkgColor2: t.group, excludeBkgColor: dark ? '#33322d' : '#eceae3', gridColor: t.line,
+    sectionBkgColor: t.group, altSectionBkgColor: t.bg, sectionBkgColor2: t.group, excludeBkgColor: dark ? '#3b352f' : '#f0e5d9', gridColor: t.line,
     taskBkgColor: t.series[1], taskBorderColor: t.line, taskTextColor: t.ink, taskTextLightColor: t.ink, taskTextDarkColor: t.ink, taskTextOutsideColor: t.ink,
     activeTaskBkgColor: t.series[4], activeTaskBorderColor: t.accent, doneTaskBkgColor: t.series[7], doneTaskBorderColor: t.line,
     critBkgColor: t.series[0], critBorderColor: t.accent, todayLineColor: t.accent,

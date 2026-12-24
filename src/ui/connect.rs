@@ -3,6 +3,7 @@
 
 use maud::{Html, html};
 
+use super::brand::{State, symbol};
 use super::{PRODUCT, Sample, Who, avatar, relative_time};
 use crate::Language;
 use crate::texts::{say, say_html};
@@ -27,6 +28,7 @@ pub fn copyable(lang: Language, label: &str, text: &str) -> Html {
 pub fn first_cards(lang: Language, connected: bool, connect: &str) -> Html {
     html! {
         section.first {
+            (symbol(State::Hungry))
             h2 { (say!(lang, connect::your_agents_create_cards)) }
             @if connected {
                 p { (say!(lang, connect::agent_connected_ask_for_first)) }

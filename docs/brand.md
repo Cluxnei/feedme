@@ -2,48 +2,79 @@
 
 ## Idea
 
-In feedme, agents are square and humans are round. The symbol is that rule: a square and a circle overlap, and the part they share is left open. The open part is the workspace, the board and wiki both sides use.
+In feedme, agents are square and humans are round. The symbol is an agent at work: a square with a round eye, the human who follows, biting a card. You serve the task and the agent eats it, which is the name, drawn.
 
-It contains no letter, so it survives a change of name. Two other concepts were drawn, [dock](../assets/brand/concepts/dock.png) (a circle docked into a square's corner) and [columns](../assets/brand/concepts/columns.png) (page, card, person). Dock reads as an avatar with a notification badge, columns as a stock dashboard icon. [Overlap](../assets/brand/concepts/overlap.png) says something specific, keeps its meaning in one colour, and its straight edges land on whole pixels at 16 px.
+It contains no letter, so it survives a change of name. The eye and the mouth are holes, so it keeps its meaning in one colour, and both still show at 16 px.
 
 ## Files
 
-Everything is in [`assets/brand/`](../assets/brand). `light` and `dark` name the background the file goes on.
+Everything is in [`assets/brand/`](../assets/brand). `light`, `dark` and `orange` name the background the file goes on.
 
 | File | Use |
 | --- | --- |
-| `symbol-light.svg`, `symbol-dark.svg` | Anywhere the name is already nearby |
+| `lockup-light.svg`, `lockup-dark.svg`, `lockup-orange.svg` | Symbol and name, the default signature |
+| `symbol-light.svg`, `symbol-dark.svg`, `symbol-orange.svg` | Anywhere the name is already nearby |
 | `symbol-mono.svg` | One-colour contexts. Uses `currentColor`: inline it to colour it, in an `<img>` it is black |
-| `lockup-light.svg`, `lockup-dark.svg` | Symbol and name, the default signature |
 | `wordmark-light.svg`, `wordmark-dark.svg` | Name only, when the symbol is already on screen |
-| `favicon.svg` | Browser tab; follows the system's light or dark setting |
+| `symbol-hungry-light.svg`, `symbol-hungry-dark.svg`, `symbol-satisfied.svg`, `symbol-idle.svg` | The other [states](#states). The last two go on any background |
+| `favicon.svg` | Browser tab; its card follows the system's light or dark setting |
 | `banner-light.svg`, `banner-dark.svg` | Top of the README, 1280×320 |
 | `social-preview.png` | GitHub social preview, 1280×640 |
 | `avatar.png` | Organisation or account avatar, 512×512 |
 
-Do not edit these by hand. Change the constants at the top of [`build.py`](../assets/brand/build.py) and run `uv run assets/brand/build.py`. To rename the product in every asset, change `NAME`.
+Do not edit these by hand. Change the constants at the top of [`build.py`](../assets/brand/build.py) and run `uv run assets/brand/build.py`, which also makes the web UI's font, `assets/font.woff2`. To rename the product in every asset, change `NAME`. The site's pictures come after it: `uv run site/og.py` and `uv run site/press.py logos`.
 
 ## Usage
 
 - Keep clear space of a quarter of the symbol's width on every side.
 - Smallest size: 16 px for the symbol, 20 px high for the lockup.
-- The square takes the accent and the circle the text colour, as in the product UI: a working agent is an accent-filled square, a human a neutral circle. In one colour, both take the same one.
-- Do not fill the open part, rotate or outline the shapes, add effects, or put the symbol on a photo.
-- In the UI, an agent's square is filled with the accent only while the agent holds an active claim. Otherwise, and where that is not known (an old event, a version of a page), it is outlined, with a neutral edge and letters. The symbol stays filled.
+- In the lockup, the name's ascender is as tall as the symbol, and a fifth of the symbol's width is between them.
+- On a light or a dark ground the body is orange, and the card is ink or cream. On the orange, the body is ink and the card cream. In one colour, all of it takes the same one.
+- Do not fill the eye or the mouth, rotate, mirror or outline the shapes, add effects, or put the symbol on a photo.
+- In the UI, an agent's square is filled with the orange only while the agent holds an active claim. Otherwise, and where that is not known (an old event, a version of a page), it is outlined, with a neutral edge and letters. The symbol stays filled.
 - The square always means an agent and the circle always means a human, in illustrations too.
+
+## States
+
+The symbol says what is going on where it is shown. One a screen, beside words that say the same: a screen reader skips it.
+
+| State | Looks like | When |
+| --- | --- | --- |
+| Hungry | Mouth open, a dashed card in front of it | Waiting for the first card: a workspace that has none |
+| Working | The symbol itself, a card in the mouth | The brand everywhere, and work under way |
+| Satisfied | Mouth shut | The work is done, and nothing is left to do |
+| Idle | Mouth shut, in grey (`#b9aea2`) | There is nothing here: error pages |
+
+In the web UI they are `ui::brand::symbol`, and all four are on `/design`. It shows hungry on an empty board and idle on error pages.
 
 ## Colours
 
 | Role | Light | Dark |
 | --- | --- | --- |
-| Background | `#faf9f6` | `#161614` |
-| Text | `#23221e` (15.12:1) | `#eceae3` (15.05:1) |
-| Line | `#e4e1d8` | `#33322d` |
-| Accent | `#b8450f` (5.12:1) | `#ff9a5c` (8.65:1) |
+| Background | `#fffaf5` | `#191613` |
+| Text | `#1d1a16` (16.7:1) | `#fffaf5` (17.4:1) |
+| Muted text | `#6d6358` (5.7:1) | `#a99e92` (6.9:1) |
+| Line | `#eaded2` | `#3b352f` |
+| Orange, as a ground | `#ff5b1f` | `#ff5b1f` |
+| Orange, as text and links | `#c43d07` (5.0:1) | `#ff8a5c` (7.8:1) |
 
-Ratios are contrast against the background; text and accent both pass WCAG AA for body text. Line is for borders only. Use the accent sparingly.
+Ratios are contrast against the background: all text passes WCAG AA. Line is for decoration only.
 
-Brand assets are set in [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) (SIL Open Font License, [bundled](../assets/brand/fonts/OFL.txt)) and converted to outlines. The product UI uses system fonts.
+- Text on the orange is ink, `#1d1a16` (5.6:1). White on it is 3.1:1, which is too little.
+- The orange as a ground is 3.0:1 on the light background. A button or an avatar filled with it has an edge in the orange of text.
+- Cream, `#fff1e4`, is a warmer ground for large areas and illustrations.
+
+Support, for columns, labels and diagrams. They are grounds, not text:
+
+| Blue | Violet | Yellow | Green |
+| --- | --- | --- | --- |
+| `#2f6bff`, white on it, large or bold (4.49:1) | `#7a4dff`, white on it (4.9:1) | `#ffc02e`, ink on it (10.6:1) | `#13a36c`, ink on it (5.4:1) |
+
+## Type
+
+[Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) (SIL Open Font License, [bundled](../assets/brand/fonts/OFL.txt)). The name is set in its weight 900, with a tracking of −0.03 em, and converted to outlines. The site's headings are the same.
+
+The web UI is set in it too, from 400 to 700, out of a file with the Latin letters alone. What the font lacks comes from the system's fonts: every other script, and all of Vietnamese, of which it has only some letters. Code is in the system's monospaced font.
 
 ## Voice
 

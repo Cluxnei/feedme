@@ -49,7 +49,7 @@ for name, page in site.PAGES.items():
     for lang in site.LANGUAGES:
         brand.SUMMARY = SUMMARY[lang]
         brand.TAGLINE = TAGLINE[lang] if name == "home" else page[lang]["title"]
-        image = brand.png(brand.hero(brand.LIGHT, 1280, 640, 80, 352, (168, 46, 30)), 1280, 640)
+        image = brand.png(brand.hero(brand.ON_ORANGE, 1280, 640, 80, 320, (168, 46, 30)), 1280, 640)
         # Few colours, all flat: a palette is a third of the size, with nothing to see.
         path = HERE / f"og/{name}.{lang}.png"
         image.convert("RGB").quantize(64).save(path, optimize=True)

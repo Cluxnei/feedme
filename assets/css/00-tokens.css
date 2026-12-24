@@ -1,15 +1,17 @@
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#faf9f6, #161614);
-  --surface: light-dark(#fff, #1f1f1c);
-  --line: light-dark(#e4e1d8, #33322d);
-  --text: light-dark(#23221e, #eceae3);
-  --muted: light-dark(#6b685f, #a09c90);
-  --accent: light-dark(#b8450f, #ff9a5c);
-  --ok: light-dark(#2c7a4b, #6fce94);
-  --on-accent: light-dark(#fff, #161614);
+  --bg: light-dark(#fffaf5, #191613);
+  --surface: light-dark(#fff, #231f1b);
+  --line: light-dark(#eaded2, #3b352f);
+  --text: light-dark(#1d1a16, #fffaf5);
+  --muted: light-dark(#6d6358, #a99e92);
+  /* The orange as text, links and edges. As a ground it is --brand, in both themes, and what is on it is ink. */
+  --accent: light-dark(#c43d07, #ff8a5c);
+  --brand: #ff5b1f;
+  --on-brand: #1d1a16;
+  --ok: light-dark(#0b7048, #45cf98);
   /* Accent text goes on it: any stronger, and the light theme falls under 4.5:1. */
-  --accent-soft: color-mix(in srgb, var(--accent) 8%, transparent);
+  --accent-soft: color-mix(in srgb, var(--accent) 7%, transparent);
   --ok-soft: color-mix(in srgb, var(--ok) 14%, transparent);
   /* The edge of what is small or can be typed in, where --line is too faint. */
   --edge: color-mix(in srgb, var(--muted) 75%, var(--surface));
@@ -17,6 +19,7 @@
   /* Behind a picture that may be transparent: black and white both show on it. */
   --behind: repeating-conic-gradient(#7d7d7d 0 25%, #949494 0 50%) 0 0 / 16px 16px;
   --radius: 6px;
+  --font: "Schibsted Grotesk", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 :root[data-theme="light"] { color-scheme: light; }

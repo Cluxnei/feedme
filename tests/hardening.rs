@@ -81,6 +81,22 @@ async fn what_draws_diagrams_can_reach_nothing() {
     assert!(policy.contains("frame-src 'self';"), "{policy}");
     assert!(policy.contains("frame-ancestors 'none'"), "{policy}");
     assert!(policy.contains("script-src 'self';"), "{policy}");
+    // The font of the UI, which this server has: from no other origin, nor out of the text of a page.
+    let fonts: Vec<_> = policy
+        .split(';')
+        .map(str::trim)
+        .filter(|part| part.starts_with("font-src"))
+        .collect();
+    assert_eq!(fonts, ["font-src 'self'"], "{policy}");
+    let h = headers_of(w.router(), "/assets/font.woff2").await;
+    assert_eq!(h[header::CONTENT_TYPE], "font/woff2");
+    assert_eq!(h[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert!(
+        h[header::CACHE_CONTROL]
+            .to_str()
+            .unwrap()
+            .contains("immutable")
+    );
 }
 
 /// The library in the binary is the one whose checksum is in the repository.
