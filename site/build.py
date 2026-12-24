@@ -561,6 +561,42 @@ def version():
     return tomllib.loads((HERE.parent / "Cargo.toml").read_text())["package"]["version"]
 
 
+def major():
+    """The tag of the image that follows every release until the next major."""
+    return version().split(".")[0]
+
+
+# How a text names a major: the image, `2.x`, and the tag by itself, in the words of each language.
+NAMES_A_MAJOR = [
+    r"cluxnei/feedme:v?(\d+)",
+    r"\b(\d+)\.x\b",
+    r"(?:[Tt]ag|etiqueta) <code>(\d+)",
+    r"`(\d+)` \w+ `latest`",
+]
+
+
+def other_majors():
+    """Where a text that people copy from names a major that is not that of Cargo.toml: its commands may not exist there.
+    The site takes its own from there, `{{major}}`. The READMEs name a release only once it is out, so those of `x.0.0`
+    may still be at the major before."""
+    root = HERE.parent
+    ours = {major()}
+    before = {str(int(major()) - 1)} if version().split("-")[0].endswith(".0.0") else set()
+    files = [path for path in HERE.rglob("*") if DIST not in path.parents and path != Path(__file__).resolve()]
+    files += [*(root / "deploy").rglob("*"), *root.glob("README*.md")]
+    found = []
+    for path in sorted(path for path in files if path.is_file()):
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except UnicodeDecodeError:
+            continue  # a picture or a font
+        fine = ours | before if path.parent == root else ours
+        for number, line in enumerate(lines, 1):
+            named = {m[1] for pattern in NAMES_A_MAJOR for m in re.finditer(pattern, line)}
+            found += [f"{path.relative_to(root)}:{number} names {other}" for other in sorted(named - fine)]
+    return found
+
+
 def alternates(name):
     page = PAGES[name]
     found = [(words["code"], BASE_URL + page[lang]["path"]) for lang, words in LANGUAGES.items()]
@@ -810,6 +846,8 @@ def render(name, lang):
         "root": root,
         "languages": languages(name, lang, root),
         "home": root + LANGUAGES[lang]["home"] or "./",
+        "version": version(),
+        "major": major(),
     }
     if name == "home":
         html = (HERE / f"{lang}.html").read_text()
@@ -840,7 +878,8 @@ def render(name, lang):
         if kind == "run":
             return f'<pre class="terminal">{transcript(lang, key)}</pre>'
         if kind == "file":
-            return f"<pre>{escape((HERE / key).read_text().rstrip(), quote=False)}</pre>"
+            text = (HERE / key).read_text().rstrip().replace("{{major}}", major())
+            return f"<pre>{escape(text, quote=False)}</pre>"
         if kind == "skill":
             return skill(lang, key)
         # The styles have a {{root}} of their own.
@@ -977,6 +1016,8 @@ def main():
         return moved()
     if lacks := missing():
         sys.exit("every page is in every language, and these are missing:\n  " + "\n  ".join(lacks))
+    if "--check" in sys.argv and (others := other_majors()):
+        sys.exit(f"feedme is at {major()}, and not everywhere:\n  " + "\n  ".join(others))
     script = (HERE / "replay.js").read_bytes()
     font = (HERE / "fonts/heading.woff2").read_bytes()
     (DIST / "replay.js").write_bytes(script)

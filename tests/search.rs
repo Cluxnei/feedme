@@ -389,3 +389,56 @@ fn entries_from_1x_are_found_in_every_spelling() {
     let entries = "SELECT count(*) FROM search_entries";
     assert_eq!(w.count(words), w.count(entries));
 }
+
+#[test]
+fn a_key_finds_its_card_first() {
+    let w = World::new();
+    // Others repeat it, in words that weigh more than a key at the start of a long title.
+    for n in 1..=35 {
+        let new = NewCard {
+            title: match n {
+                3 => "A title of many words, which weigh against each of them".into(),
+                _ => "3".into(),
+            },
+            description: "After CAS-3, cas-3".into(),
+            ..NewCard::default()
+        };
+        cards::create(&w.app, &w.ana, "casa", new).unwrap();
+    }
+    put(&w.app, &w, "p", "CAS-3", "CAS-3");
+    let page = |query: &str, kind: Option<&str>, limit, cursor| {
+        let page = PageRequest {
+            limit: Some(limit),
+            cursor,
+        };
+        search::search(&w.app, &w.rui, "casa", query, kind, &page).unwrap()
+    };
+    let all = |query: &str, limit| {
+        let (mut ids, mut titles, mut cursor) = (Vec::new(), Vec::new(), None);
+        loop {
+            let found = page(query, None, limit, cursor);
+            for hit in found.items {
+                ids.push(hit.id);
+                titles.push(hit.title);
+            }
+            cursor = found.next_cursor;
+            if cursor.is_none() {
+                return (ids, titles);
+            }
+        }
+    };
+    let (ids, titles) = all("CAS-3", 100);
+    // Every card, for what it cites, and the page.
+    assert_eq!(ids.len(), 36);
+    assert!(titles[0].starts_with("CAS-3 A title"), "{titles:?}");
+    for (query, limit) in [("cas-3", 1), (" Cas-3 ", 7), ("CAS-3", 35)] {
+        assert_eq!(all(query, limit).0, ids, "{query} by {limit}");
+    }
+    // Only a key alone, and only where cards are asked for.
+    let first = |query: &str, kind| page(query, kind, 1, None).items.remove(0).title;
+    assert_eq!(first("CAS-3", Some("page")), "CAS-3");
+    assert!(first("CAS-3", Some("card")).starts_with("CAS-3 A title"));
+    assert!(!first("after CAS-3", None).starts_with("CAS-3 A title"));
+    // Of another workspace, it says nothing.
+    assert_eq!(page("LOJ-1", None, 10, None).items.len(), 0);
+}

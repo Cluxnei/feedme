@@ -108,10 +108,16 @@
 /* All of them in sight on a phone, the open one too. */
 .admin .tabs { flex-wrap: wrap; }
 /* Wider than the rest of its page, and scrolls by itself on a narrow screen. */
-.usage { overflow-x: auto; }
-.usage table { width: 100%; border-collapse: collapse; }
-.usage tr { border-bottom: 1px solid var(--line); }
-.usage th, .usage td { padding: 7px 8px; text-align: start; vertical-align: top; }
+.usage {
+  overflow-x: auto;
+  /* A shade on the edge that more is behind. What covers it goes along with the table, and is there at its end. */
+  background:
+    linear-gradient(to var(--start), var(--bg) 50%, transparent) var(--end) / 48px 100% no-repeat local,
+    linear-gradient(to var(--start), color-mix(in srgb, var(--text) 24%, transparent), transparent) var(--end) / 18px 100% no-repeat;
+}
+.usage table { width: 100%; border-collapse: separate; border-spacing: 0; }
+/* Each cell has its own line: one that is shared may go under the column that stays. */
+.usage th, .usage td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
 .usage th:first-child { position: sticky; inset-inline-start: 0; min-width: 150px; padding-inline-start: 0; background: var(--bg); overflow-wrap: anywhere; }
 .usage thead th { color: var(--muted); font-size: 12px; font-weight: 400; vertical-align: bottom; word-break: keep-all; }
 .usage .number { font-variant-numeric: tabular-nums; text-align: end; }
@@ -123,6 +129,8 @@
 .warnings li { margin-bottom: 8px; padding-inline-start: 10px; border-inline-start: 3px solid var(--accent); overflow-wrap: anywhere; }
 .one-file table { table-layout: fixed; }
 .one-file td { overflow-wrap: anywhere; }
+.usage.many-files th:first-child { min-width: 112px; }
+.usage.many-files td.number { min-width: 115px; white-space: normal; }
 .statements th:first-child { min-width: min(260px, 50vw); }
 .statements details ul { padding-inline-start: 16px; }
 

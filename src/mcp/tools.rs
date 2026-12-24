@@ -785,9 +785,9 @@ fn update_card(call: &Call, args: UpdateCard) -> Result<String> {
 #[serde(deny_unknown_fields)]
 struct CommentOnCard {
     card: String,
-    /// Markdown
+    /// Markdown. With `replaces`, the comment's whole new text
     body: String,
-    /// Words copied from a comment of yours: `body` takes its place
+    /// Words that find a comment of yours, copied from it. All of it is replaced, not only them
     replaces: Option<String>,
 }
 
@@ -811,7 +811,11 @@ fn comment_on_card(call: &Call, args: CommentOnCard) -> Result<String> {
         [] => Err(Error::NotFound("comment")),
         [comment] => {
             comments::edit(app, actor, ws, &args.card, &comment.id, args.body)?;
-            Ok("comment replaced".into())
+            // As it was written and last, so that it can be sent back.
+            Ok(format!(
+                "all of the comment was replaced. To put it back, send what it was, which is all that follows:\n{}",
+                comment.body
+            ))
         }
         _ => Err(bad(
             "nothing was changed: several of your comments have these words. Copy more of the one you mean",
