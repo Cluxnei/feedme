@@ -408,8 +408,14 @@ A card and a page list theirs in `attachments`, without `sha256`, `author` and `
   `waiting` for the server's antivirus, or `infected`.
 - **A script** that a double click would run, such as `build.ps1`, keeps its `name`, and `content` offers it as
   `build.ps1.txt`.
-- **Images lose their metadata**, such as where a photo was taken, but not a pixel, how they are turned or their
-  colours. `size` and `sha256` are of what is kept. Other files are kept as they come, metadata included.
+- **Images lose their metadata**, such as where, when, by whom and with which camera a photo was taken, but not a pixel,
+  how they are turned or their colours: `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/heic`, `image/avif`
+  and `image/tiff`. What else a program or a phone puts in the same file goes too, such as the film of a moving photo, the
+  layers of Photoshop or the coordinates of a map. `size` and `sha256` are of what is kept.
+  Not these, which are kept as they come: `image/svg+xml`, `image/bmp`, `image/vnd.microsoft.icon`, `image/jxl`,
+  `image/jp2`, `image/vnd.adobe.photoshop`, and every file that is no image or has images in it, such as a PDF or a ZIP.
+  Nor an image that cannot be read to the end, or not without the notes of its camera, as raw photos (DNG, NEF, CR2): its
+  `type` is `application/octet-stream`, and it has the mark `unknown_type`.
 - **Limits**: 10 MB a file (`413`), 1 GB a workspace (`409`, `workspace_full`), unless
   [set otherwise](configuration.md); 100 files on a card or a page; no slower than 64 KB a second (`400`); 50 megapixels, and 30,000 pixels on a side
   (`422`).

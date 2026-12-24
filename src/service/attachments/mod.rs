@@ -16,7 +16,7 @@ pub mod cleaning;
 mod compound;
 pub mod content;
 pub mod kinds;
-mod metadata;
+pub mod metadata;
 mod pdf;
 pub mod records;
 pub mod rules;

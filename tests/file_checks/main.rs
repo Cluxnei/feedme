@@ -3,6 +3,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 mod fuzz;
+mod photos;
 mod samples;
 
 use std::io::{Read, Write};
@@ -58,11 +59,11 @@ fn what_agents_attach_every_day_is_taken_without_a_mark() {
         ("note", b"about %PDF- and <html>", "text/plain"),
         ("a.mp4", b"\0\0\0\x18ftypisom\0\0\0\0", "video/mp4"),
         ("a.m4a", b"\0\0\0\x18ftypM4A \0\0\0\0", "audio/mp4"),
-        ("a.heic", b"\0\0\0\x18ftypheic\0\0\0\0", "image/heic"),
-        ("a.avif", b"\0\0\0\x18ftypavif\0\0\0\0", "image/avif"),
-        ("a.tif", b"II*\0\x08\0\0\0", "image/tiff"),
+        ("a.heic", &heic(b"heic", b"hvc1"), "image/heic"),
+        ("a.avif", &heic(b"avif", b"av01"), "image/avif"),
+        ("a.tif", &tiff(true), "image/tiff"),
         // Both are only pictures.
-        ("a.jpg", b"\0\0\0\x18ftypheic\0\0\0\0", "image/heic"),
+        ("a.jpg", &heic(b"heic", b"hvc1"), "image/heic"),
         ("a.mp3", b"ID3\x04\0\0\0\0\0\0", "audio/mpeg"),
         ("a.pdf", &pdf(&[]), "application/pdf"),
         (
@@ -881,7 +882,10 @@ fn old_files_are_marked_and_still_there() {
     assert_eq!(get(&page).kind, "text/html");
     let content = attachments::content(&w.app, &w.ana, "casa", &program, None);
     assert_eq!(content.unwrap(), exe());
-    let done = w.count("SELECT count(*) FROM attachments WHERE checked = 2");
+    let done = w.count(&format!(
+        "SELECT count(*) FROM attachments WHERE checked = {}",
+        kinds::VERSION
+    ));
     assert!(done >= 2);
 }
 
@@ -1184,8 +1188,12 @@ fn a_server_takes_the_settings_and_works_through_old_files() {
         let mut child = serve(&settings).spawn().unwrap();
         let start = std::time::Instant::now();
         let done = |sql: &str| w.count(sql) == 2;
+        let checked = format!(
+            "SELECT count(*) FROM attachments WHERE checked = {}",
+            kinds::VERSION
+        );
         let sql = match settings[0].1 {
-            "" => "SELECT count(*) FROM attachments WHERE checked = 2",
+            "" => &checked,
             _ => "SELECT count(*) FROM attachments WHERE scan IN ('clean', 'infected')",
         };
         while !done(sql) {
