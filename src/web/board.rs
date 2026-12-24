@@ -25,6 +25,7 @@ use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::board::{self as view, priority};
 use crate::ui::comment::{CommentForm, comment, comment_form};
 use crate::ui::connect::first_cards;
+use crate::ui::form::Refused;
 use crate::ui::shell::{Nav, page_header, page_header_with};
 use crate::ui::{
     Author, CardLink, Status, Who, card_link, listed, live_region, page_link, relative_time,
@@ -617,12 +618,13 @@ async fn post_comment(
                 }
                 Err(error) => error,
             };
-            let Some(why) = why_refused(cx.lang, &error, &body, true) else {
+            let Some((why, field)) = why_refused(cx.lang, &error, &body, true) else {
                 return Err(error.into());
             };
             NotTaken {
                 status: StatusCode::from_u16(error.status()).expect("a valid status"),
                 why: why.into(),
+                field,
                 // A text about the images says so itself.
                 lost_images: had_images && matches!(&error, Error::Invalid { field: "body", .. }),
             }
@@ -631,7 +633,10 @@ async fn post_comment(
     // Back to the form, with what was written still in it.
     let back = Back::Refused {
         text: &body,
-        why: &refused.why,
+        why: Refused {
+            message: &refused.why,
+            field: refused.field,
+        },
         lost_images: refused.lost_images,
     };
     let page = card_page(&app, &cx, &reference, None, Some(back)).await?;

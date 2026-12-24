@@ -16,7 +16,7 @@ pub fn copyable(lang: Language, label: &str, text: &str) -> Html {
     html! {
         div.copy {
             pre tabindex="0" role="group" aria-label=(label) { (text) }
-            button type="button" aria-live="polite" data-done=(say!(lang, connect::copied)) {
+            button type="button" data-done=(say!(lang, connect::copied)) {
                 (say!(lang, connect::copy))
             }
         }

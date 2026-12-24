@@ -5,9 +5,10 @@ use axum::{Json, Router, routing::get};
 use serde::Deserialize;
 
 use super::{ApiResult, Caller};
+use crate::App;
+use crate::http::{self, KeepAlive};
 use crate::page::{Page, PageRequest};
 use crate::service::events::{self, Event, Filter};
-use crate::{App, http};
 
 pub fn router() -> Router<App> {
     Router::new()
@@ -43,5 +44,5 @@ async fn stream(
     Path(ws): Path<String>,
     headers: HeaderMap,
 ) -> ApiResult<impl IntoResponse> {
-    Ok(http::event_stream(app, credential, ws, &headers, since).await?)
+    Ok(http::event_stream(app, credential, ws, &headers, since, KeepAlive::Comment).await?)
 }

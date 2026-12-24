@@ -161,7 +161,7 @@ should not need to change.
 6. **Components**: `src/ui/<name>.rs` with `samples()`, listed in `ui::samples()` to be on /design. Styles
    in `assets/css/40-board.css` or `50-wiki.css`, using the tokens in `00-tokens.css`.
    A form that manages something: `ui::form` for the markup, one page that answers GET and POST, and refusals
-   in the reader's language beside what they are about. `web/board_settings.rs` is the model.
+   in the reader's language beside what they are about, as a `Refused` with its field, which the inputs of `ui::form` take. `web/board_settings.rs` is the model.
    Give every route its command in `src/cli/remote/`, and both their line in `tests/parity.rs`: a command and a
    tool, or the reason why there is none.
 7. **MCP**: an agent needs it? Extend a tool in `src/mcp/tools.rs` before adding one: every definition
@@ -213,7 +213,10 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   never markup. Their policy (`web/assets.rs`, `framed`) allows no request. `scripts/vendor-mermaid.sh` updates mermaid;
   look at every kind of diagram after it, light and dark.
 - The viewer (`assets/view.js`) and what draws diagrams come with the first image opened or diagram shown. What every page
-  loads is `live.js`, which has no room to spare.
+  loads is `live.js`, which has no room to spare. `images.js`, for those pasted or dropped, comes with a form that takes them.
+- What a script has read out goes in `#said` (`tell` in `live.js`). No `aria-live`, `role="status"` or `role="alert"` inside of
+  a live region: `tests/languages.rs` fails on it.
+- The pages' stream sends a `ping` event and the API's a comment (`KeepAlive` in `http.rs`). `live.js` counts on the 15 s.
 - The product's name in the UI is `ui::PRODUCT`; do not write it out.
 - `assets/brand/` and `docs/brand.md` belong to the brand work. The app takes the favicon and the symbol's
   outlines (`ui::brand`) from there at build time.
@@ -247,7 +250,7 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - What must stay fast has a test of its plan (`service::plan_of`). A CROSS JOIN or a unary `+` in SQL is there for one.
 - What is counted or logged by operation takes its name from `operation`, never from the request: that is what a client
   sent. A job of the server's own runs in `operation::scope`.
-- A comment is never lost: a handler that takes one uses `web::comments::Posted`, and its form
+- A comment is never lost, but for a draft on logging out, which clears them on purpose (shared computers): a handler that takes one uses `web::comments::Posted`, and its form
   `ui::comment::comment_form`, which carries its author.
 - `.card-title` covers its card. A link or something with a hover text on a card goes above it (`40-board.css`).
 - A heartbeat is no event: `live.js` asks again for the regions with something `.working`.

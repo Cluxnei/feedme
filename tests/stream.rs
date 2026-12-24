@@ -1,11 +1,14 @@
 mod common;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use common::World;
-use feedme::service::{Role, agents, tokens, workspaces};
+use common::{PASSWORD, World};
+use feedme::Error;
+use feedme::service::{Role, agents, auth, tokens, workspaces};
 use http_body_util::BodyExt;
 use serde_json::Value;
 
@@ -179,4 +182,113 @@ async fn one_identity_holds_only_so_many_streams_at_once() {
     held.pop();
     tokio::task::yield_now().await;
     let _again = Stream::open(&w, &agent.token, "", None).await;
+}
+
+/// What the page's stream or the API's says next, a comment included.
+async fn says(body: &mut Body) -> String {
+    let frame = tokio::time::timeout(Duration::from_secs(60), body.frame());
+    let frame = frame.await.expect("nothing for a minute");
+    let data = frame.unwrap().unwrap().into_data().unwrap();
+    String::from_utf8(data.to_vec()).unwrap()
+}
+
+/// And what it says when nothing happens: an agent that comes for the first time does.
+async fn keeps_alive_with(body: &mut Body) -> String {
+    loop {
+        let said = says(body).await;
+        if !said.starts_with("id: ") {
+            return said;
+        }
+    }
+}
+
+/// The stream that the pages listen to.
+async fn of_the_page(w: &World) -> Body {
+    let session = auth::log_in(&w.app, "ana", PASSWORD, "test").unwrap();
+    let request = Request::get("/w/casa/events")
+        .header(header::COOKIE, format!("feedme_session={session}"))
+        .body(Body::empty());
+    let response = w.send(request.unwrap()).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    response.into_body()
+}
+
+/// A browser tells a page nothing of a comment: the page would not know that its connection died. Clients of the API get
+/// what they always did, since some take every event for one of the workspace.
+#[tokio::test(start_paused = true)]
+async fn a_page_hears_that_its_stream_lives_and_the_api_is_as_it_was() {
+    let w = World::new();
+    let agent = w.agent("casa", "bot", Role::Viewer);
+    let mut page = of_the_page(&w).await;
+    let mut api = Stream::open(&w, &agent.token, "", None).await.0;
+    for _ in 0..3 {
+        // Twice 15 s and some more is when a page takes it for dead.
+        let began = tokio::time::Instant::now();
+        assert_eq!(
+            keeps_alive_with(&mut page).await,
+            "event: ping\ndata: ping\n\n"
+        );
+        assert!(began.elapsed() <= Duration::from_secs(16));
+        assert_eq!(keeps_alive_with(&mut api).await, ": ping\n\n");
+    }
+}
+
+/// Whatever was missed comes before the first keep-alive, however fast or slow it is read.
+#[tokio::test]
+async fn what_was_missed_comes_first() {
+    let w = World::new();
+    let agent = w.agent("casa", "bot", Role::Viewer);
+    rename(&w, "casa", "another name");
+    for _ in 0..50 {
+        let mut stream = Stream::open(&w, &agent.token, "?since=0", None).await.0;
+        let first = says(&mut stream).await;
+        assert!(first.starts_with("id: "), "{first}");
+    }
+}
+
+/// A workspace with too many at work in it is no dead connection: whoever listens goes on hearing that it lives.
+#[tokio::test(start_paused = true)]
+async fn a_busy_workspace_is_not_silent() {
+    let w = World::new();
+    let mut page = of_the_page(&w).await;
+    says(&mut page).await;
+    // As many as are let in, and some who take the place of whoever gave up.
+    let ended = Arc::new(AtomicBool::new(false));
+    let crowd: Vec<_> = (0..40)
+        .map(|_| {
+            let (app, ana, ended) = (w.app.clone(), w.ana.clone(), Arc::clone(&ended));
+            std::thread::spawn(move || {
+                while !ended.load(Ordering::SeqCst) {
+                    let _ = app.read(&ana, "casa", Role::Viewer, |_, _| {
+                        while !ended.load(Ordering::SeqCst) {
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                        Ok(())
+                    });
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            })
+        })
+        .collect();
+    let busy = || {
+        let read = w.app.read(&w.ana, "casa", Role::Viewer, |_, _| Ok(()));
+        matches!(read, Err(Error::WorkspaceBusy))
+    };
+    while !busy() {}
+    for _ in 0..3 {
+        let began = tokio::time::Instant::now();
+        assert_eq!(
+            keeps_alive_with(&mut page).await,
+            "event: ping\ndata: ping\n\n"
+        );
+        assert!(began.elapsed() <= Duration::from_secs(20));
+    }
+    assert!(busy());
+    ended.store(true, Ordering::SeqCst);
+    for one in crowd {
+        one.join().unwrap();
+    }
+    // And its place was kept.
+    rename(&w, "casa", "after all");
+    while !says(&mut page).await.contains("after all") {}
 }

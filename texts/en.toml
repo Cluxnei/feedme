@@ -1717,6 +1717,9 @@ en = "There is an agent with this name, or there was. Choose another name, or gi
 [connect.that_agent_suspended_by_whoever]
 en = "That agent is suspended by whoever runs this server, and cannot connect until that ends. Choose another name."
 
+[connect.that_agent_deactivated_for_good]
+en = "An agent with this name was deactivated for good: it can never connect again, and its name stays its own. Choose another name."
+
 [connect.skip_to_board]
 note = "Link that leaves the page for later."
 en = "Skip to the board"

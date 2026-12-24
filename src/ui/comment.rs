@@ -1,6 +1,7 @@
 use maud::{Html, html};
 
-use super::{Author, Sample, Who, form::refusal, markdown, relative_time, shell::csrf_field};
+use super::form::{Refused, refusal};
+use super::{Author, Sample, Who, markdown, relative_time, shell::csrf_field};
 use crate::Language;
 use crate::texts::say;
 use crate::time::Timestamp;
@@ -39,7 +40,7 @@ pub struct CommentForm<'a> {
     /// Whether images were sent with it: those cannot be given back.
     pub lost_images: bool,
     /// Why it was not posted.
-    pub refused: Option<&'a str>,
+    pub refused: Option<Refused<'a>>,
     /// The most bytes of an image that comes with it. None for a form that takes none.
     pub images: Option<u64>,
     /// When the comment was last edited, if it was: a draft made from an older text is let go.
@@ -71,15 +72,17 @@ pub fn comment_form(lang: Language, form: &CommentForm) -> Html {
                     (say!(lang, comment::images_you_had_chosen_could))
                 }
             }
-            @if let Some(message) = form.refused { (refusal(message)) }
+            @if let Some(refused) = form.refused { (refusal(refused.message)) }
+            @let wrong = Refused::about(form.refused, "body");
             // With images, one alone is a comment: assets/live.js asks for text when there is none.
             textarea name="body" rows=(if edits { 10 } else { 3 }) maxlength="20000" required[form.images.is_none()]
                      autofocus[edits || form.unsent] aria-label=(say!(lang, comment::field))
+                     aria-invalid=[wrong.map(|_| "true")] aria-describedby=[wrong]
                      placeholder=(say!(lang, comment::field_hint)) {
                 // The parser drops a line break that comes first: let it be this one.
                 "\n" (form.text)
             }
-            @if let Some(max) = form.images { (image_field(lang, max)) }
+            @if let Some(max) = form.images { (image_field(lang, max, form.refused)) }
             @if let Some(cancel) = form.cancel {
                 div.row {
                     button.primary { (say!(lang, comment::save)) }
@@ -93,14 +96,15 @@ pub fn comment_form(lang: Language, form: &CommentForm) -> Html {
 }
 
 /// The images of a comment, of up to `max` bytes each and four times that together.
-fn image_field(lang: Language, max: u64) -> Html {
+fn image_field(lang: Language, max: u64, refused: Option<Refused>) -> Html {
+    let wrong = Refused::about(refused, "images");
     let mb = max / (1024 * 1024);
     let all = 4 * mb;
     html! {
         label {
             (say!(lang, comment::images_choose_paste_or_drop))
             input type="file" name="images" multiple accept="image/png,image/jpeg,image/webp,image/gif"
-                  data-max=(max)
+                  aria-invalid=[wrong.map(|_| "true")] aria-describedby=[wrong] data-max=(max)
                   data-too-large=(say!(lang, comment::each_image_can_have_up, mb = mb, all = all));
         }
     }

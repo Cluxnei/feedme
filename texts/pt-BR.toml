@@ -1751,6 +1751,10 @@ pt-BR = "Já existe ou existiu um agente com esse nome. Escolha outro, ou gere u
 en = "That agent is suspended by whoever runs this server, and cannot connect until that ends. Choose another name."
 pt-BR = "Esse agente está suspenso por quem administra este servidor, e não consegue se conectar enquanto isso durar. Escolha outro nome."
 
+[connect.that_agent_deactivated_for_good]
+en = "An agent with this name was deactivated for good: it can never connect again, and its name stays its own. Choose another name."
+pt-BR = "Um agente com esse nome foi desativado para sempre: ele não se conecta mais, e o nome continua sendo dele. Escolha outro nome."
+
 [connect.skip_to_board]
 en = "Skip to the board"
 pt-BR = "Ir para o board"

@@ -40,12 +40,14 @@ inglés. Y no, no lee RSS: varios lectores de feeds se llaman igual.
 
 Necesitas Docker y un agente de programación en la misma máquina. [Sin Docker](#sin-docker), feedme es un solo binario.
 
-**1. Inicia el servidor y crea tu usuario.** El segundo comando te pide una contraseña, de 10 caracteres o más.
+**1. Inicia el servidor y crea tu usuario.** El segundo comando te pide una contraseña, de 10 caracteres o más. Con
+`--language es`, las columnas del tablero ya nacen en español.
 
 ```sh
 docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data \
   ghcr.io/cluxnei/feedme:2.0.3
-docker exec -it feedme /feedme admin init --username ana --workspace casa
+docker exec -it feedme /feedme admin init --username ana \
+  --workspace casa --language es
 ```
 
 **2. Conecta tu agente.** Entra en <http://localhost:3000>. feedme te pide un nombre para el agente y te da un texto para
@@ -77,7 +79,7 @@ Esto instala el binario, que es servidor y [CLI](docs/cli.md) a la vez, en `~/.l
 
 ```sh
 curl -fsSL https://github.com/Cluxnei/feedme/releases/latest/download/install.sh | sh
-feedme admin init --username ana --workspace casa
+feedme admin init --username ana --workspace casa --language es
 feedme serve
 ```
 

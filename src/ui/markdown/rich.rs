@@ -356,7 +356,7 @@ impl<'a> Rich<'a> {
         self.html(html! {
             div.copy.code.long[long] dir="ltr" {
                 pre tabindex="0" { code { (colours) } }
-                button type="button" aria-live="polite" data-done=(say!(lang, connect::copied)) {
+                button type="button" data-done=(say!(lang, connect::copied)) {
                     (say!(lang, connect::copy))
                 }
                 // The stylesheet shows all of the code while it is open.
@@ -382,7 +382,7 @@ impl<'a> Rich<'a> {
                     summary { (say!(lang, wiki::diagram_text)) }
                     div.copy.code dir="ltr" {
                         pre tabindex="0" { code { (text) } }
-                        button type="button" aria-live="polite" data-done=(say!(lang, connect::copied)) {
+                        button type="button" data-done=(say!(lang, connect::copied)) {
                             (say!(lang, connect::copy))
                         }
                     }

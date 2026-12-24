@@ -144,7 +144,8 @@ pub fn csrf_field(token: &str) -> Html {
     html! { input type="hidden" name="csrf" value=(token); }
 }
 
-/// The page's heading row. With `live`, it shows whether the page is following events.
+/// The page's heading row. With `live`, it shows whether the page is following events,
+/// and live.js tells a screen reader when that changes.
 pub fn page_header(lang: Language, title: &str, live: bool) -> Html {
     page_header_with(lang, title, live, html! {})
 }
@@ -154,7 +155,7 @@ pub fn page_header_with(lang: Language, title: &str, live: bool, links: Html) ->
     html! {
         div.page-header {
             h1 { (title) }
-            @if live { span.live role="status" { span.on { (say!(lang, shell::live)) } span.off { (say!(lang, shell::reconnecting)) } } }
+            @if live { span.live { span.on { (say!(lang, shell::live)) } span.off { (say!(lang, shell::reconnecting)) } } }
             (links)
         }
     }

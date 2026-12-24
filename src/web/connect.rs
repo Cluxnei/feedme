@@ -17,7 +17,7 @@ use crate::service::connect::{self, Progress, Setup, Start};
 use crate::service::suspensions::Refusal;
 use crate::texts::{say, say_html};
 use crate::ui::connect::{Access, connected, waiting, ways};
-use crate::ui::form::{Form, field, focused_note, form, name_input, panel, submit};
+use crate::ui::form::{Form, Refused, field, focused_note, form, name_input, panel, submit};
 use crate::ui::shell::{Nav, page_header_with};
 use crate::ui::{Who, avatar, live_region, tag};
 use crate::{App, Error, Language};
@@ -91,7 +91,7 @@ async fn begin(
         Ok(setup) => return Ok(set_up(&cx, &setup, &url).into_response()),
         Err(error) => error,
     };
-    let Some(message) = explain(cx.lang, &error) else {
+    let Some((message, field)) = explain(cx.lang, &error) else {
         return Err(error.into());
     };
     let status = StatusCode::from_u16(error.status()).unwrap_or(StatusCode::CONFLICT);
@@ -103,32 +103,44 @@ async fn begin(
         Ask::Create { name } => (None, Some(name)),
         Ask::Again { agent, .. } => (Some(agent), None),
     };
-    let refused = Refused { message, typed };
+    let refused = Rejected {
+        message,
+        field,
+        typed,
+    };
     let page = page(&app, &cx, agent, &url, Some(refused)).await?;
     Ok((status, retry_after, page).into_response())
 }
 
-struct Refused {
+struct Rejected {
     message: String,
+    /// What it is about, if that is a field of the form.
+    field: Option<&'static str>,
     /// The name that was asked for.
     typed: Option<String>,
 }
 
-/// What went wrong and what to do. None for what is not about the form.
-fn explain(lang: Language, error: &Error) -> Option<String> {
-    Some(match error {
+/// What went wrong and what to do, with the field that it is about, if any. None for what is not about the form.
+fn explain(lang: Language, error: &Error) -> Option<(String, Option<&'static str>)> {
+    let words = match error {
         Error::Invalid { field: "name", .. } => say!(lang, connect::use_up_to_32_lowercase).into(),
-        // A name that is taken, or an agent that was deactivated in the meantime.
         Error::Conflict(_) => say!(lang, connect::there_agent_with_this_name).into(),
         Error::Suspending(Refusal::AgentSuspended) => {
             say!(lang, connect::that_agent_suspended_by_whoever).into()
         }
+        Error::Suspending(Refusal::Deactivated) => {
+            say!(lang, connect::that_agent_deactivated_for_good).into()
+        }
         Error::RateLimited { retry_after } => {
             let minutes = retry_after.div_ceil(60);
-            say!(lang, connect::too_many_tokens, minutes = minutes)
+            return Some((
+                say!(lang, connect::too_many_tokens, minutes = minutes),
+                None,
+            ));
         }
         _ => return None,
-    })
+    };
+    Some((words, Some("name")))
 }
 
 fn address(app: &App, headers: &HeaderMap, uri: &Uri) -> Result<String, Error> {
@@ -226,7 +238,7 @@ async fn page(
     cx: &Cx,
     agent: Option<String>,
     url: &str,
-    refused: Option<Refused>,
+    refused: Option<Rejected>,
 ) -> WebResult<Html> {
     let lang = cx.lang;
     let progress = {
@@ -234,12 +246,15 @@ async fn page(
         app.call(move |app| connect::progress(app, &actor, &slug, agent.as_deref()))
             .await?
     };
-    let message = refused.as_ref().map(|refused| refused.message.as_str());
+    let said = refused.as_ref().map(|refused| Refused {
+        message: &refused.message,
+        field: refused.field,
+    });
     let typed = refused
         .as_ref()
         .and_then(|refused| refused.typed.as_deref());
     let here = cx.path("connect");
-    let create = |name: &str, error: Option<&str>| {
+    let create = |name: &str, error: Option<Refused>| {
         let to = Form {
             to: &here,
             csrf: &cx.session.csrf,
@@ -251,7 +266,7 @@ async fn page(
                 (field(
                     say!(lang, connect::name),
                     Some(say!(lang, connect::how_signs_what_does_will)),
-                    name_input(None, name, NAME_MAX),
+                    name_input(None, name, NAME_MAX, error),
                 ))
                 (submit("create", say!(lang, connect::create_agent_and_token), true))
             },
@@ -274,7 +289,7 @@ async fn page(
             (panel(
                 say!(lang, connect::step_agent),
                 None,
-                create(typed.unwrap_or(&suggested), message),
+                create(typed.unwrap_or(&suggested), said),
             ))
         },
         Progress::Waiting { agent, token } => html! {
@@ -284,7 +299,7 @@ async fn page(
                 html! {
                     p { (say_html!(lang, connect::token_not_used_yet, name = agent.name)) }
                     (form(
-                        &Form { to: &path(cx, &agent.id), csrf: &cx.session.csrf, error: message.filter(|_| typed.is_none()) },
+                        &Form { to: &path(cx, &agent.id), csrf: &cx.session.csrf, error: said.filter(|_| typed.is_none()) },
                         html! {
                             input type="hidden" name="agent" value=(agent.id);
                             input type="hidden" name="token" value=(token.id);
@@ -297,7 +312,7 @@ async fn page(
             (panel(
                 say!(lang, connect::another_agent),
                 None,
-                create(typed.unwrap_or_default(), message.filter(|_| typed.is_some())),
+                create(typed.unwrap_or_default(), said.filter(|_| typed.is_some())),
             ))
         },
         Progress::Connected { agent } => panel(
