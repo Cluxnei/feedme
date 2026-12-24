@@ -222,7 +222,7 @@
 .overview details { margin-top: 8px; }
 /* Who did what in a workspace: web/analytics.rs */
 .analytics { max-width: 960px; }
-.analytics .usage th:first-child { min-width: 112px; }
+.analytics .usage th:first-child { min-width: 124px; }
 .analytics .usage th .row { align-items: center; }
 .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 12px 16px; margin: 0; }
 .totals dt { color: var(--muted); font-size: 12px; }
