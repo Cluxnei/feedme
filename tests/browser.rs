@@ -1632,8 +1632,6 @@ English with عربي in it.
     );
 }
 
-/// What a list shows of a text is laid out as the text is: on the side of its paragraph, though it begins with a word of
-/// another one, and with code from left to right, though its marks are gone.
 /// The way past the tree of pages, and the one through a long block of code.
 #[test]
 #[ignore = "needs ChromeDriver"]
@@ -1687,23 +1685,33 @@ fn the_open_page_is_in_sight_in_a_long_tree() {
         let new = json!({ "title": format!("Page {n}"), "body": "text\n\n".repeat(80) });
         site.agent("POST", "/pages", new);
     }
+    // One with pages under it, whose link is in the `summary` of a branch.
+    for n in 1..4 {
+        let new = json!({ "title": format!("Under {n}"), "body": "text", "parent": "page-52" });
+        site.agent("POST", "/pages", new);
+    }
     let browser = Browser::of(&site);
-    browser.follow(&site.url("/w/casa/pages/page-50"));
     let seen = "(() => {
         const page = document.querySelector('.tree [aria-current]').getBoundingClientRect();
         const panel = document.querySelector('.wiki-side').getBoundingClientRect();
-        return page.top >= panel.top - 1 && page.bottom <= panel.bottom + 1;
+        return page.height > 0 && page.top >= panel.top - 1 && page.bottom <= panel.bottom + 1;
     })()";
-    assert!(browser.holds(seen));
-    assert_eq!(browser.see("scrollY"), 0);
-    for top in [0, 5000] {
-        browser.run(&format!(
-            "document.querySelector('.wiki-side').scrollTop = {top}"
-        ));
-        assert!(browser.holds(seen), "scrolled to {top}");
+    for page in ["page-50", "page-52"] {
+        browser.follow(&site.url(&format!("/w/casa/pages/{page}")));
+        assert!(browser.holds(seen), "{page}");
+        assert_eq!(browser.see("scrollY"), 0);
+        // Where the browser does not begin at it, the panel is at its top.
+        for top in [0, 5000] {
+            browser.run(&format!(
+                "document.querySelector('.wiki-side').scrollTop = {top}"
+            ));
+            assert!(browser.holds(seen), "{page}, scrolled to {top}");
+        }
     }
 }
 
+/// What a list shows of a text is laid out as the text is: on the side of its paragraph, though it begins with a word of
+/// another one, and with code from left to right, though its marks are gone.
 #[test]
 #[ignore = "needs ChromeDriver"]
 fn an_excerpt_is_laid_out_as_its_text_is() {

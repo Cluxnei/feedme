@@ -97,7 +97,7 @@ The tokens are in [`assets/css/00-tokens.css`](../assets/css/00-tokens.css), and
 
 [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) (SIL Open Font License, [bundled](../assets/brand/fonts/OFL.txt)). The name is set in its weight 900, with a tracking of −0.03 em, and converted to outlines. The site's headings are the same.
 
-The web UI is set in it too, from 400 to 700, out of a file with the Latin letters alone. What the font lacks comes from the system's fonts: every other script, and all of Vietnamese, of which it has only some letters. Code is in the system's monospaced font. Text is of 14 px, and 15 px where one reads, in a card and its comments; what is said on the side is of 12, the heading of a section of 16, the title of a page of 22 and that of a card of 26 A page of the wiki is for reading at length: its text is of 16 px, in lines of up to 72 characters, under a title of 34 on a wide screen, and the sizes of the headings in it go with that of the text.
+The web UI is set in it too, from 400 to 700, out of a file with the Latin letters alone. What the font lacks comes from the system's fonts: every other script, and all of Vietnamese, of which it has only some letters. Code is in the system's monospaced font. Text is of 14 px, and 15 px where one reads, in a card and its comments; what is said on the side is of 12, the heading of a section of 16, the title of a page of 22 and that of a card of 26. A page of the wiki is for reading at length: its text is of 16 px, in lines of up to 72 characters, under a title of 34 on a wide screen, and the sizes of the headings in it go with that of the text.
 
 ## Voice
 
