@@ -3,6 +3,7 @@
 mod common;
 
 use std::collections::BTreeSet;
+use std::io::ErrorKind;
 #[cfg(unix)]
 use std::io::{Read, Write};
 #[cfg(unix)]
@@ -24,6 +25,11 @@ use sha2::{Digest, Sha256};
 const WRITERS: usize = 4;
 /// How much they save before anything happens to the server.
 const ENOUGH: usize = 120;
+/// How many checkpoints this process makes in a database of its own on the same disk, a second apart, while the server
+/// saves nothing, before it says that the server hangs. Not a time: the longest that a save waits for is the sync of a
+/// checkpoint, which took a runner of Windows up to 33 seconds, and a disk that is slow with the server's is slow with these.
+/// A sync of a few bytes does not tell: it goes past one of megabytes.
+const TURNS: usize = 30;
 
 /// Something that the server said is saved.
 #[derive(Debug)]
@@ -39,23 +45,53 @@ struct Writer {
     address: String,
     token: String,
     client: ureq::Agent,
+    /// What it asked last, and when.
+    asked: Mutex<(String, Instant)>,
 }
 
 impl Writer {
     fn new(address: &str, token: &str) -> Self {
+        // It waits for as long as it takes: whether the server hangs is for `watch` to say.
         let config = ureq::Agent::config_builder()
             .http_status_as_error(false)
-            .timeout_global(Some(Duration::from_secs(10)))
             .build();
         Self {
             address: address.into(),
             token: token.into(),
             client: config.new_agent(),
+            asked: Mutex::new(("nothing yet".into(), Instant::now())),
         }
     }
 
-    /// None when the server is gone before it answered: then nobody knows, and either is right.
-    fn send(&self, method: &str, path: &str, body: &[u8]) -> Option<Value> {
+    fn last_asked(&self) -> String {
+        let (what, when) = &*self.asked.lock().unwrap();
+        format!("{what}, {:?} ago", when.elapsed())
+    }
+
+    /// What went wrong when there is no answer. If the server was killed, nobody knows what it did, and either is right.
+    fn send(&self, method: &str, path: &str, body: &[u8]) -> Result<Value, String> {
+        *self.asked.lock().unwrap() = (format!("{method} {path}"), Instant::now());
+        loop {
+            let (status, text) = self
+                .try_send(method, path, body)
+                .map_err(|error| format!("{}: {error}", self.last_asked()))?;
+            // Somebody else has the workspace for long, as when the disk stands still. Nothing was saved, and it is to
+            // be asked again (docs/api.md).
+            if status == 503 && text.contains("workspace_unavailable") {
+                std::thread::sleep(Duration::from_secs(2));
+                continue;
+            }
+            assert!((200..300).contains(&status), "{method} {path}: {text}");
+            return Ok(serde_json::from_str(&text).unwrap());
+        }
+    }
+
+    fn try_send(
+        &self,
+        method: &str,
+        path: &str,
+        body: &[u8],
+    ) -> Result<(u16, String), ureq::Error> {
         let url = format!("http://{}/api/v1/workspaces/casa{path}", self.address);
         let request = if method == "PATCH" {
             self.client.patch(url)
@@ -65,15 +101,13 @@ impl Writer {
         let mut answer = request
             .header("Authorization", format!("Bearer {}", self.token))
             .header("Content-Type", "application/json")
-            .send(body)
-            .ok()?;
-        let text = answer.body_mut().read_to_string().ok()?;
-        assert!(answer.status().is_success(), "{method} {path}: {text}");
-        Some(serde_json::from_str(&text).unwrap())
+            .send(body)?;
+        let text = answer.body_mut().read_to_string()?;
+        Ok((answer.status().as_u16(), text))
     }
 
-    /// One change of each kind after the other, until the server is gone or it is told to stop.
-    fn work(&self, name: &str, saved: &Mutex<Vec<Saved>>, stop: &AtomicBool) -> Option<()> {
+    /// One change of each kind after the other, until it is told to stop, or gets no answer.
+    fn work(&self, name: &str, saved: &Mutex<Vec<Saved>>, stop: &AtomicBool) -> Result<(), String> {
         let save = |what| saved.lock().unwrap().push(what);
         let id = |answer: &Value| answer["id"].as_str().unwrap().to_owned();
         let page = json!({"title": format!("Page of {name}"), "body": "start"}).to_string();
@@ -103,37 +137,109 @@ impl Writer {
             let path = format!("/cards/{card}/attachments?name={n}.txt");
             save(Saved::File(id(&self.send("POST", &path, &bytes)?), bytes));
         }
-        Some(())
+        Ok(())
     }
 }
 
-/// Lets `WRITERS` agents write to a server, and calls `then` in the middle of it, once they have saved something.
-fn while_writing<T>(
-    address: &str,
+/// A database that does to the disk what the server's does when it makes everybody wait.
+struct Yardstick(Connection, #[allow(dead_code)] tempfile::TempDir);
+
+impl Yardstick {
+    fn new() -> Self {
+        // In the folder where the databases' own is.
+        let dir = tempfile::tempdir().unwrap();
+        let db = Connection::open(dir.path().join("yardstick.db")).unwrap();
+        db.execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = 0;
+             CREATE TABLE pages (id INTEGER PRIMARY KEY, bytes BLOB);
+             WITH RECURSIVE n (id) AS (SELECT 1 UNION ALL SELECT id + 1 FROM n WHERE id < 4000)
+             INSERT INTO pages SELECT id, zeroblob(4000) FROM n;",
+        )
+        .unwrap();
+        Self(db, dir)
+    }
+
+    /// A thousand pages, which is when SQLite makes one by itself, and not beside each other.
+    fn checkpoint(&self, turn: usize) {
+        let sql = "UPDATE pages SET bytes = randomblob(4000) WHERE id % 4 = ?1";
+        assert_eq!(self.0.execute(sql, [turn as i64 % 4]).unwrap(), 1000);
+        let sql = "PRAGMA wal_checkpoint(TRUNCATE)";
+        let busy: i64 = self.0.query_row(sql, [], |row| row.get(0)).unwrap();
+        assert_eq!(busy, 0);
+    }
+}
+
+/// Waits until `done`. Fails if the server saves nothing more, while its disk does the same work for this process.
+fn watch(saved: &Mutex<Vec<Saved>>, writers: &[Writer], done: impl Fn() -> bool) {
+    let count = || saved.lock().unwrap().len();
+    let (mut before, mut turns, mut last) = (count(), 0, Instant::now());
+    let mut yardstick = None;
+    while !done() {
+        std::thread::sleep(Duration::from_millis(1));
+        let now = count();
+        if now != before {
+            (before, turns, last) = (now, 0, Instant::now());
+        } else if turns == TURNS {
+            let asked: Vec<_> = writers.iter().map(Writer::last_asked).collect();
+            panic!(
+                "the server hangs: {now} saved, and nothing more while this process made {turns} checkpoints. \
+                 The writers asked last: {asked:#?}"
+            );
+        } else if last.elapsed() > Duration::from_secs(1) {
+            yardstick
+                .get_or_insert_with(Yardstick::new)
+                .checkpoint(turns);
+            (turns, last) = (turns + 1, Instant::now());
+        }
+    }
+}
+
+/// Lets agents write to a server, and calls `then` in the middle of it, once they have saved `enough`. Until then each
+/// of them has to be answered. If `then` leaves no server, they write until they have no answer, and otherwise until they
+/// are told to stop. Returns what was saved, how those ended that had no answer, and the server.
+fn while_writing(
+    (server, address): (Server, String),
     tokens: &[String],
     round: usize,
-    then: impl FnOnce(&Mutex<Vec<Saved>>) -> T,
-) -> (Vec<Saved>, T) {
+    enough: usize,
+    then: impl FnOnce(&mut Option<Server>, &Mutex<Vec<Saved>>),
+) -> (Vec<Saved>, Vec<String>, Option<Server>) {
     let saved = Mutex::new(Vec::new());
     let stop = AtomicBool::new(false);
-    let result = std::thread::scope(|scope| {
-        for (n, token) in tokens.iter().enumerate() {
-            let (saved, stop) = (&saved, &stop);
-            scope.spawn(move || {
-                Writer::new(address, token).work(&format!("writer {round}-{n}"), saved, stop)
-            });
-        }
+    let new = |token: &String| Writer::new(&address, token);
+    let writers: Vec<_> = tokens.iter().map(new).collect();
+    let (unanswered, server) = std::thread::scope(|scope| {
+        // Dropped before the writers are waited for if this fails, which is what ends one that has no answer.
+        let mut server = Some(server);
         let _stop = Stop(&stop);
-        let start = Instant::now();
-        while saved.lock().unwrap().len() < ENOUGH {
-            assert!(start.elapsed() < Duration::from_secs(30), "nobody writes");
-            std::thread::sleep(Duration::from_millis(1));
+        let mut at_work = Vec::new();
+        for (n, writer) in writers.iter().enumerate() {
+            let (saved, stop) = (&saved, &stop);
+            let work = move || writer.work(&format!("writer {round}-{n}"), saved, stop);
+            at_work.push(scope.spawn(work));
         }
+        let ended = || at_work.iter().any(|writer| writer.is_finished());
+        watch(&saved, &writers, || {
+            ended() || saved.lock().unwrap().len() >= enough
+        });
         // Not always at the same step of a change.
         std::thread::sleep(Duration::from_micros(700 * round as u64));
-        then(&saved)
+        if let Some(n) = at_work.iter().position(|writer| writer.is_finished()) {
+            let count = saved.lock().unwrap().len();
+            let end = at_work.swap_remove(n).join();
+            panic!("the server runs, and one of its writers ended, with {count} saved: {end:?}");
+        }
+        then(&mut server, &saved);
+        if server.is_some() {
+            stop.store(true, Relaxed);
+        }
+        watch(&saved, &writers, || {
+            at_work.iter().all(|writer| writer.is_finished())
+        });
+        let ends = at_work.into_iter().map(|writer| writer.join().unwrap());
+        (ends.filter_map(Result::err).collect(), server)
     });
-    (saved.into_inner().unwrap(), result)
+    (saved.into_inner().unwrap(), unanswered, server)
 }
 
 /// A server that does not outlive its test, which would keep whoever runs it waiting.
@@ -280,8 +386,15 @@ fn a_killed_server_loses_nothing_that_it_answered() {
     let tokens = agents(&w);
     let mut saved = Vec::new();
     for round in 0..6 {
-        let (server, address) = serve(&w.dir.path().join("test.db"));
-        let (new, ()) = while_writing(&address, &tokens, round, |_| drop(server));
+        let server = serve(&w.dir.path().join("test.db"));
+        let (new, unanswered, _) = while_writing(server, &tokens, round, ENOUGH, |server, _| {
+            drop(server.take());
+        });
+        assert_eq!(
+            unanswered.len(),
+            WRITERS,
+            "all were at work: {unanswered:?}"
+        );
         saved.extend(new);
         assert_whole(w.dir.path(), &saved);
     }
@@ -311,11 +424,12 @@ fn half_a_card(address: &str, token: &str, title: &str) -> (TcpStream, Vec<u8>) 
 fn a_stop_answers_what_is_under_way_and_past_its_deadline_loses_nothing() {
     let w = World::new();
     let tokens = agents(&w);
-    let (mut server, address) = serve(&w.dir.path().join("test.db"));
+    let (server, address) = serve(&w.dir.path().join("test.db"));
     let (mut slow, rest) = half_a_card(&address, &tokens[0], "slow");
     let _never = half_a_card(&address, &tokens[1], "never");
-    let (mut saved, ()) = while_writing(&address, &tokens, 0, |_| {
-        let id = server.0.id().to_string();
+    let served = (server, address.clone());
+    let (mut saved, _, server) = while_writing(served, &tokens, 0, ENOUGH, |server, _| {
+        let id = server.as_ref().unwrap().0.id().to_string();
         let told = Command::new("kill").args(["-TERM", &id]).status().unwrap();
         assert!(told.success());
         // It has heard once it takes nobody else.
@@ -323,6 +437,7 @@ fn a_stop_answers_what_is_under_way_and_past_its_deadline_loses_nothing() {
             std::thread::sleep(Duration::from_millis(5));
         }
     });
+    let mut server = server.unwrap();
     slow.write_all(&rest).unwrap();
     let mut answer = String::new();
     slow.read_to_string(&mut answer).unwrap();
@@ -379,13 +494,14 @@ fn a_stop_with_nobody_connected_keeps_the_last_counts() {
 fn a_backup_made_while_agents_write_restores_whole() {
     let w = World::new();
     let tokens = agents(&w);
-    let (server, address) = serve(&w.dir.path().join("test.db"));
+    let server = serve(&w.dir.path().join("test.db"));
     let place = tempfile::tempdir().unwrap();
     let restored = place.path().join("restored");
 
     // As docs/operations.md says: the databases with `feedme admin backup`, and then the directory of the files.
-    let (_, before) = while_writing(&address, &tokens, 0, |saved| {
-        let before: Vec<Saved> = std::mem::take(&mut *saved.lock().unwrap());
+    let mut before = Vec::new();
+    let (_, unanswered, server) = while_writing(server, &tokens, 0, ENOUGH, |_, saved| {
+        before = std::mem::take(&mut *saved.lock().unwrap());
         let made = Command::new(env!("CARGO_BIN_EXE_feedme"))
             .args(["admin", "--db"])
             .arg(w.dir.path().join("test.db"))
@@ -404,24 +520,27 @@ fn a_backup_made_while_agents_write_restores_whole() {
                 .unwrap()
                 .map(Result::unwrap)
             {
-                // An upload on its way has another name, which may be gone by now. No row knows it yet.
+                // An upload on its way has another name, which may be gone by now. No row knows it yet. One that was
+                // refused, since the disk stood still, is taken back. What is lost is missed below.
                 let name = file.file_name();
                 if !name.to_string_lossy().starts_with(".partial-") {
-                    std::fs::copy(file.path(), to.join(name)).unwrap();
+                    match std::fs::copy(file.path(), to.join(name)) {
+                        Err(error) if error.kind() == ErrorKind::NotFound => {}
+                        copied => drop(copied.unwrap()),
+                    }
                 }
             }
         }
-        before
     });
     drop(server);
+    assert!(unanswered.is_empty(), "{unanswered:?}");
 
     assert!(before.len() >= ENOUGH);
     assert_whole(&restored, &before);
     // And it is a feedme that works, for the same agents.
-    let (server, address) = serve(&restored.join("test.db"));
-    let card = Writer::new(&address, &tokens[0]).send("POST", "/cards", br#"{"title": "after"}"#);
-    drop(server);
-    assert!(card.is_some());
+    let server = serve(&restored.join("test.db"));
+    let (_, unanswered, _) = while_writing(server, &tokens, 1, WRITERS, |_, _| {});
+    assert!(unanswered.is_empty(), "{unanswered:?}");
 }
 
 /// The upgrade of a server that is killed while it starts, and starts again: from each release of 1.x, whose one
