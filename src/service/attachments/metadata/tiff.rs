@@ -183,8 +183,8 @@ fn image(tiff: &mut Tiff, directory: &Directory, jpegs: &mut Vec<Range<usize>>) 
     let mut found = Ranges::default();
     let mut whole = Vec::new();
     let mut any = false;
-    for (offsets, lengths) in [(273, 279), (324, 325), (513, 514)] {
-        let (offsets, lengths) = match (numbers(offsets)?, numbers(lengths)?) {
+    for (offsets_tag, lengths_tag) in [(273, 279), (324, 325), (513, 514)] {
+        let (offsets, lengths) = match (numbers(offsets_tag)?, numbers(lengths_tag)?) {
             (None, None) => continue,
             (Some(offsets), Some(lengths)) if offsets.len() == lengths.len() => (offsets, lengths),
             _ => return None,
@@ -192,7 +192,9 @@ fn image(tiff: &mut Tiff, directory: &Directory, jpegs: &mut Vec<Range<usize>>) 
         any = true;
         for (start, length) in offsets.into_iter().zip(lengths) {
             let range = start as usize..(start as usize).checked_add(length as usize)?;
-            if matches!(compression, 6 | 7) && bytes.get(range.clone())?.starts_with(b"\xff\xd8") {
+            // 513 is where a whole JPEG is, whatever Compression says; in strips and tiles FFD8 may be chance.
+            let jpeg = offsets_tag == 513 || matches!(compression, 6 | 7);
+            if jpeg && bytes.get(range.clone())?.starts_with(b"\xff\xd8") {
                 whole.push(range.clone());
             }
             bytes.get(range.clone())?;
