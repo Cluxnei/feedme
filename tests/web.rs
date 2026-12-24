@@ -226,6 +226,7 @@ async fn pages_show_only_ones_own_workspaces() {
         "wiki",
         "activity",
         "activity/feed",
+        "analytics",
         "search",
         "events",
     ] {

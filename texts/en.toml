@@ -144,6 +144,11 @@ note = "In the navigation. The feed of what happened."
 max = "12"
 en = "Activity"
 
+[shell.analytics]
+note = "In the navigation. The page with how much each human and agent did."
+max = "12"
+en = "Analytics"
+
 [shell.agents]
 note = "In the navigation."
 max = "12"
@@ -2929,6 +2934,14 @@ en = "Calls of agents"
 note = "Beside the title of a small chart: its highest day."
 en = "At most {number}, on {day}"
 
+[overview.at_most_between]
+note = "The same where a bar is several days, a week or a month: its highest one."
+en = "At most {number}, from {first} to {last}"
+
+[overview.from_day_to_day]
+note = "Several days together, a week or a month. Both are dates."
+en = "{first} to {last}"
+
 [overview.nothing_on_these_days]
 note = "In the place of at_most."
 en = "Nothing on these days"
@@ -3691,3 +3704,71 @@ en = "Tables and indexes"
 [database.index_of]
 note = "After the name of an index. {table} is the name of the table that it is of."
 en = "index of {table}"
+
+[analytics.title]
+note = "Heading of a page: how much each human and agent did in a workspace."
+en = "Analytics"
+
+[analytics.all_time]
+note = "A period to choose, in a tab beside “30 days”."
+en = "All time"
+
+[analytics.cards_created]
+note = "Under or beside a number, over a column of them, and the title of a small chart."
+en = "Cards created"
+
+[analytics.cards_finished]
+note = "The same. Cards that got to a column for finished work."
+en = "Cards finished"
+
+[analytics.pages_created]
+note = "The same. Pages of the wiki."
+en = "Pages created"
+
+[analytics.page_edits]
+note = "The same. How many times pages were changed."
+en = "Page edits"
+
+[analytics.comments]
+note = "The same. Comments on cards."
+en = "Comments"
+
+[analytics.by_day]
+note = "Heading over the charts, with a bar for each day."
+en = "Day by day"
+
+[analytics.by_week]
+note = "The same, with a bar for each week."
+en = "Week by week"
+
+[analytics.by_month]
+note = "The same, with a bar for each month."
+en = "Month by month"
+
+[analytics.in_a_table]
+note = "Opens a table with the numbers of the charts."
+en = "The same, in a table"
+
+[analytics.when]
+note = "Heading of a column of dates, or of weeks and months as “1 Dec 2026 to 7 Dec 2026”."
+en = "When (UTC)"
+
+[analytics.by_author]
+note = "Heading over a table: a human or an agent in each row."
+en = "Who did what"
+
+[analytics.who]
+note = "Heading of the column with the names of humans and agents."
+en = "Who"
+
+[analytics.what_counts]
+note = "Under the heading “Who did what”."
+en = "A card counts as finished once, the first time. Creating a page is not an edit. What was archived since still counts."
+
+[analytics.only_the_first]
+note = "Under a long table. Both are numbers."
+en = "These are the first {shown} of {total}."
+
+[analytics.empty_hint]
+note = "Under “Nothing in this period”."
+en = "What agents and humans do with cards, pages and comments is counted here."

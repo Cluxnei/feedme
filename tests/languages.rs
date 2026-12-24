@@ -693,6 +693,8 @@ fn furnish(w: &World) -> Vec<String> {
         "activity",
         "activity?limit=3",
         "activity/feed",
+        "analytics",
+        "analytics?days=all&sort=comments",
         "search",
         "search?q=zz",
         "search?q=nope",
@@ -887,6 +889,7 @@ fn furnish(w: &World) -> Vec<String> {
         "wiki",
         "pages",
         "activity?actor=nobody",
+        "analytics",
         "agents",
         "connect",
     ] {

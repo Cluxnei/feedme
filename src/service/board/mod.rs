@@ -19,6 +19,8 @@ mod defaults;
 pub mod mentions;
 pub mod pages;
 
+pub(in crate::service) use defaults::kind_of as kind_of_default;
+
 use rusqlite::OptionalExtension;
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
 use serde::{Deserialize, Serialize};
