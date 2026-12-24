@@ -233,6 +233,19 @@ async fn a_page_hears_that_its_stream_lives_and_the_api_is_as_it_was() {
     }
 }
 
+/// Whatever was missed comes before the first keep-alive, however fast or slow it is read.
+#[tokio::test]
+async fn what_was_missed_comes_first() {
+    let w = World::new();
+    let agent = w.agent("casa", "bot", Role::Viewer);
+    rename(&w, "casa", "another name");
+    for _ in 0..50 {
+        let mut stream = Stream::open(&w, &agent.token, "?since=0", None).await.0;
+        let first = says(&mut stream).await;
+        assert!(first.starts_with("id: "), "{first}");
+    }
+}
+
 /// A workspace with too many at work in it is no dead connection: whoever listens goes on hearing that it lives.
 #[tokio::test(start_paused = true)]
 async fn a_busy_workspace_is_not_silent() {

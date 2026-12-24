@@ -289,7 +289,9 @@ pub async fn event_stream(
         let mut seen = None;
         let mut heartbeat = tokio::time::interval(HEARTBEAT);
         heartbeat.set_missed_tick_behavior(MissedTickBehavior::Delay);
-        // The first tick is immediate, and sends the client its headers.
+        // The first tick is immediate, and sends the client its headers. It waits for what there is to say already, unless
+        // that cannot be read now.
+        let mut looked = false;
         while !*shutdown.borrow() {
             loop {
                 let (credential, slug) = (credential.clone(), slug.clone());
@@ -314,7 +316,7 @@ pub async fn event_stream(
                 let batch = loop {
                     tokio::select! {
                         batch = &mut batch => break batch,
-                        _ = heartbeat.tick() => {}
+                        _ = heartbeat.tick(), if looked => {}
                     }
                     yield Ok(alive.event());
                 };
@@ -324,7 +326,10 @@ pub async fn event_stream(
                         batch
                     }
                     None if *shutdown.borrow() => return,
-                    None => continue,
+                    None => {
+                        looked = true;
+                        continue;
+                    }
                     Some(Err(error)) => {
                         tracing::debug!(%error, "event stream closed");
                         return;
@@ -340,6 +345,7 @@ pub async fn event_stream(
                     break;
                 }
             }
+            looked = true;
             let beat = tokio::select! {
                 _ = heartbeat.tick() => true,
                 _ = shutdown.changed() => false,
