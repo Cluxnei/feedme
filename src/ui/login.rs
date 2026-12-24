@@ -1,6 +1,7 @@
 use maud::{Html, html};
 
 use super::brand::symbol;
+use super::form::Refused;
 use super::shell::csrf_field;
 use super::{PRODUCT, Sample};
 use crate::Language;
@@ -14,13 +15,16 @@ pub fn login_form(
     csrf: &str,
     username: &str,
     next: &str,
-    error: Option<&str>,
+    error: Option<Refused>,
     unsent: Option<(&str, &str, bool)>,
 ) -> Html {
+    // It does not say which of the two was wrong.
+    let wrong = Refused::about(error, "password");
+    let invalid = wrong.map(|_| "true");
     html! {
         form.login method="post" action="/login" {
             h1 { (symbol()) (PRODUCT) }
-            @if let Some(error) = error { p.error role="alert" { (error) } }
+            @if let Some(error) = error { p.error #refusal role="alert" { (error.message) } }
             @if let Some((author, body, lost_images)) = unsent {
                 p.notice role="status" {
                     (say!(lang, login::your_session_ended_before_your))
@@ -34,20 +38,24 @@ pub fn login_form(
             label {
                 (say!(lang, login::username))
                 input name="username" value=(username) required autocomplete="username"
-                      autocapitalize="none" spellcheck="false" autofocus[username.is_empty()];
+                      autocapitalize="none" spellcheck="false" autofocus[username.is_empty()]
+                      aria-invalid=[invalid] aria-describedby=[wrong];
             }
             label {
                 (say!(lang, login::password))
                 input name="password" type="password" required autocomplete="current-password"
-                      autofocus[!username.is_empty()];
+                      autofocus[!username.is_empty()] aria-invalid=[invalid] aria-describedby=[wrong];
             }
             button.primary { (say!(lang, login::log_in)) }
         }
     }
 }
 
-pub fn wrong_login(lang: Language) -> &'static str {
-    say!(lang, login::wrong_username_or_password)
+pub fn wrong_login(lang: Language) -> Refused<'static> {
+    Refused {
+        message: say!(lang, login::wrong_username_or_password),
+        field: Some("password"),
+    }
 }
 
 pub fn samples(lang: Language) -> Vec<Sample> {

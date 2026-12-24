@@ -1751,6 +1751,10 @@ pt-BR = "Já existe ou existiu um agente com esse nome. Escolha outro, ou gere u
 en = "That agent is suspended by whoever runs this server, and cannot connect until that ends. Choose another name."
 pt-BR = "Esse agente está suspenso por quem administra este servidor, e não consegue se conectar enquanto isso durar. Escolha outro nome."
 
+[connect.that_agent_deactivated_for_good]
+en = "An agent with this name was deactivated for good: it can never connect again, and its name stays its own. Choose another name."
+pt-BR = "Um agente com esse nome foi desativado para sempre: ele não se conecta mais, e o nome continua sendo dele. Escolha outro nome."
+
 [connect.skip_to_board]
 en = "Skip to the board"
 pt-BR = "Ir para o board"
@@ -2403,6 +2407,10 @@ pt-BR = "Só dá para banir uma pessoa. Suspenda sem data para terminar."
 en = "It is no longer suspended: it ended, or another admin ended it."
 pt-BR = "A suspensão já não vale: terminou, ou outro admin a encerrou."
 
+[admin.changed_while_page_was_open]
+en = "What holds now is not what this page showed. Nothing was changed. This is how it is now: send it again if you still want to."
+pt-BR = "O que vale agora não é o que esta página mostrava. Nada foi alterado. Agora está assim: envie de novo se ainda quiser."
+
 [admin.this_agent_was_deactivated_and]
 en = "This agent was deactivated, and can never act again."
 pt-BR = "Este agente foi desativado e nunca mais poderá agir."
@@ -2458,6 +2466,10 @@ pt-BR = "Histórico"
 [admin.answers_to]
 en = "Answers to"
 pt-BR = "Responde a"
+
+[admin.no_longer_in_the_workspace]
+en = "no longer in the workspace"
+pt-BR = "não está mais no workspace"
 
 [admin.their_agents]
 en = "Their agents"

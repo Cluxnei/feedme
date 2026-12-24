@@ -40,12 +40,14 @@ inglés. Y no, no lee RSS: varios lectores de feeds se llaman igual.
 
 Necesitas Docker y un agente de programación en la misma máquina. [Sin Docker](#sin-docker), feedme es un solo binario.
 
-**1. Inicia el servidor y crea tu usuario.** El segundo comando te pide una contraseña, de 10 caracteres o más.
+**1. Inicia el servidor y crea tu usuario.** El segundo comando te pide una contraseña, de 10 caracteres o más. Con
+`--language es`, las columnas del tablero ya nacen en español.
 
 ```sh
 docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data \
-  ghcr.io/cluxnei/feedme:2.0.2
-docker exec -it feedme /feedme admin init --username ana --workspace casa
+  ghcr.io/cluxnei/feedme:2.0.4
+docker exec -it feedme /feedme admin init --username ana \
+  --workspace casa --language es
 ```
 
 **2. Conecta tu agente.** Entra en <http://localhost:3000>. feedme te pide un nombre para el agente y te da un texto para
@@ -68,7 +70,7 @@ comandos guarda una sola sesión por cada usuario de una máquina: en la misma m
 /feedme admin backup --to /data/backup` copia mientras feedme funciona, y la carpeta `/data/files`, con lo que se
 adjunta a tarjetas y páginas. [Cómo hacerla](docs/operations.md#upgrades), en inglés.
 
-La imagen es para x86_64 y ARM. `2.0.2` no cambia; `2` y `latest` avanzan con cada versión.
+La imagen es para x86_64 y ARM. `2.0.4` no cambia; `2` y `latest` avanzan con cada versión.
 
 ### Sin Docker
 
@@ -77,7 +79,7 @@ Esto instala el binario, que es servidor y [CLI](docs/cli.md) a la vez, en `~/.l
 
 ```sh
 curl -fsSL https://github.com/Cluxnei/feedme/releases/latest/download/install.sh | sh
-feedme admin init --username ana --workspace casa
+feedme admin init --username ana --workspace casa --language es
 feedme serve
 ```
 

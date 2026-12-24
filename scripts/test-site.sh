@@ -145,3 +145,14 @@ grep -q "ghcr.io/cluxnei/feedme:$next\$" "$copy/site/dist/self-host/index.html" 
 at "$next.0.1"
 refuses "README.md" build
 passed "nothing names another major than today's"
+
+# A board starts with columns in the language that its commands were read in.
+at "$(sed -nE 's/^version = "(.*)"/\1/p' Cargo.toml | head -n 1)"
+succeeds "" build
+for file in site/es.html site/guides/self-host.pt-br.html README.es.md; do
+    cp "$copy/$file" "$work/before"
+    sed -i -E 's/ --language (es|pt-BR)//' "$copy/$file"
+    refuses "$file" build
+    cp "$work/before" "$copy/$file"
+done
+passed "every language's commands make a board in it"

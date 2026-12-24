@@ -33,6 +33,12 @@ pub enum Error {
         field: &'static str,
         message: String,
     },
+    /// A parameter that the request has no use for: whoever sent it believes that it did something.
+    #[error("there is no parameter `{name}` here: {}", what_there_is(known))]
+    UnknownParameter {
+        name: String,
+        known: Vec<&'static str>,
+    },
     #[error("{0}")]
     Conflict(String),
     /// A rule of boards and columns.
@@ -99,6 +105,14 @@ impl std::fmt::Display for Reason {
     }
 }
 
+fn what_there_is(known: &[&str]) -> String {
+    if known.is_empty() {
+        "this request takes none".into()
+    } else {
+        format!("there are `{}`", known.join("`, `"))
+    }
+}
+
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 impl Error {
@@ -121,7 +135,7 @@ impl Error {
             Self::Forbidden(_) => "forbidden",
             Self::Suspended(_) => "suspended",
             Self::BadRequest(_) => "bad_request",
-            Self::Invalid { .. } | Self::File(_) => "invalid",
+            Self::Invalid { .. } | Self::UnknownParameter { .. } | Self::File(_) => "invalid",
             Self::Conflict(_)
             | Self::Board(_)
             | Self::Suspending(_)
@@ -143,6 +157,8 @@ impl Error {
         let about = match self {
             Self::NotFound(what) => what,
             Self::Invalid { field, .. } => field,
+            // Its name is what somebody sent.
+            Self::UnknownParameter { .. } => "query",
             Self::Stale { .. } => "version",
             Self::Board(refusal) => refusal.name(),
             Self::File(refusal) => refusal.code(),
@@ -162,7 +178,7 @@ impl Error {
             Self::Unauthenticated | Self::NoToken | Self::TokenRefused => 401,
             Self::Forbidden(_) | Self::Suspended(_) => 403,
             Self::BadRequest(_) => 400,
-            Self::Invalid { .. } | Self::File(_) => 422,
+            Self::Invalid { .. } | Self::UnknownParameter { .. } | Self::File(_) => 422,
             Self::Conflict(_)
             | Self::Board(_)
             | Self::Suspending(_)

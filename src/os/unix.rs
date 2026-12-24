@@ -1,6 +1,7 @@
 use std::fs::{DirBuilder, File, OpenOptions};
 use std::future::poll_fn;
 use std::io::{IsTerminal, Result};
+use std::net::TcpStream;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
@@ -9,6 +10,7 @@ use std::process::{Child, Command, ExitStatus};
 use std::task::Poll;
 use std::time::Duration;
 
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::process::{Pid, Signal as Unix, kill_process, kill_process_group};
 use tokio::signal::unix::{Signal, SignalKind, signal};
 
@@ -204,4 +206,16 @@ pub fn connect_to_socket(path: &Path, silence: Duration) -> Result<Box<dyn super
     stream.set_read_timeout(Some(silence))?;
     stream.set_write_timeout(Some(silence))?;
     Ok(Box::new(stream))
+}
+
+/// Waits until a connection may go on that way, or it ended, or `limit` is over. It may also end before.
+pub fn wait_for(stream: &TcpStream, way: super::Way, limit: Option<Duration>) -> Result<()> {
+    let events = match way {
+        super::Way::In => PollFlags::IN,
+        super::Way::Out => PollFlags::OUT,
+    };
+    // One that is too long for the system is as good as none.
+    let limit = limit.and_then(|limit| Timespec::try_from(limit).ok());
+    poll(&mut [PollFd::new(stream, events)], limit.as_ref())?;
+    Ok(())
 }

@@ -18,7 +18,7 @@ use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
 use axum::Router;
-use axum::extract::{FromRequestParts, Request, State};
+use axum::extract::{Request, State};
 use axum::http::{StatusCode, header, request::Parts};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
@@ -115,7 +115,7 @@ async fn endpoint(State(app): State<App>, request: Request) -> Response {
     let (mut parts, body) = request.into_parts();
     // A model never sees what clients make of a refused request, only the answers of tools. So who is
     // suspended gets in as far as `call_tool`, which tells it to stop and does nothing else.
-    let caller = match Caller::from_request_parts(&mut parts, &app).await {
+    let caller = match Caller::admitted(&parts, &app).await {
         Ok(caller) => Ok(caller),
         Err(ApiError(Error::Suspended(notice))) => Err(notice),
         Err(error) => return error.into_response(),

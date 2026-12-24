@@ -1,6 +1,6 @@
 [package]
 name = "feedme"
-version = "2.0.2"
+version = "2.0.4"
 edition = "2024"
 rust-version = "1.100"
 description = "Agent-first board and wiki: agents write through MCP, CLI and API, humans follow along on the web"
@@ -53,11 +53,12 @@ image = { version = "0.25.10", default-features = false, features = ["png", "jpe
 rusty-s3 = { version = "0.12", default-features = false, features = ["rustcrypto", "xml"] }
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", features = ["fs", "process"] }
+rustix = { version = "1", features = ["event", "fs", "process"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_Networking_WinSock",
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
     "Win32_System_Console",

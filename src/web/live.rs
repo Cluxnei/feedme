@@ -1,4 +1,5 @@
-//! The event stream of the pages (assets/live.js). The same as the API's, behind the cookie.
+//! The event stream of the pages (assets/live.js). The same as the API's, behind the cookie, but for
+//! its keep-alives, which the page hears.
 
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
@@ -7,7 +8,8 @@ use axum::{Router, routing::get};
 use serde::Deserialize;
 
 use super::Session;
-use crate::{App, api::ApiError, http};
+use crate::http::{self, KeepAlive};
+use crate::{App, api::ApiError};
 
 pub fn router() -> Router<App> {
     Router::new().route("/w/{ws}/events", get(stream))
@@ -26,8 +28,15 @@ async fn stream(
     headers: HeaderMap,
 ) -> Response {
     // Errors as JSON: only the script sees them.
-    http::event_stream(app, session.credential, ws, &headers, since)
-        .await
-        .map_err(ApiError)
-        .into_response()
+    http::event_stream(
+        app,
+        session.credential,
+        ws,
+        &headers,
+        since,
+        KeepAlive::Event,
+    )
+    .await
+    .map_err(ApiError)
+    .into_response()
 }

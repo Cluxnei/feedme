@@ -20,12 +20,12 @@ use crate::service::suspensions::{
     self, About, Kind, NewSuspension, REASON_MAX, Refusal, Related, Subject, Suspension,
 };
 use crate::service::usage::{self, Flag, LISTED, Window};
-use crate::service::{auth, database};
+use crate::service::{Role, auth, database};
 use crate::texts::{say, say_html};
 use crate::ui::activity::{activity_item, activity_list};
 use crate::ui::files::{file_size, mark_words, type_words};
 use crate::ui::form::{
-    Form, field, focused_note, form, panel, refusal, select, submit, text_input,
+    Form, Refused, field, focused_note, form, panel, refusal, select, submit, text_input,
 };
 use crate::ui::layout::{Document, document};
 use crate::ui::shell::{language_switch, page_header_with};
@@ -193,9 +193,12 @@ async fn overview_page(
             Some(say!(lang, admin::by_username_by_workspace_address)),
             html! {
                 form.form method="get" action="/admin/find" {
-                    @if missing.is_some() {
-                        (refusal(say!(lang, admin::nothing_has_exactly_this_name)))
-                    }
+                    @let refused = missing.is_some().then(|| Refused {
+                        message: say!(lang, admin::nothing_has_exactly_this_name),
+                        field: Some("name"),
+                    });
+                    @let wrong = Refused::about(refused, "name");
+                    @if let Some(refused) = refused { (refusal(refused.message)) }
                     div.row {
                         label.unseen for="kind" { (say!(lang, admin::what_to_find)) }
                         (select("kind", kind.as_str(), &[
@@ -205,6 +208,7 @@ async fn overview_page(
                         ]))
                         input name="name" value=(name) required maxlength="80" autocomplete="off"
                             autocapitalize="none" spellcheck="false" aria-label=(say!(lang, admin::exact_name))
+                            aria-invalid=[wrong.map(|_| "true")] aria-describedby=[wrong]
                             placeholder=(say!(lang, admin::exact_name));
                         button { (say!(lang, admin::open)) }
                     }
@@ -305,6 +309,8 @@ struct Change {
     until: String,
     #[serde(default)]
     password: String,
+    /// The reference of what the page showed that holds, empty for nothing. See `NewSuspension::shown`.
+    shown: Option<String>,
 }
 
 async fn show_user(
@@ -374,7 +380,7 @@ async fn apply(
     kind: Kind,
     name: String,
     client: String,
-    change: Change,
+    mut change: Change,
 ) -> WebResult<Response> {
     let ban = match change.action.as_str() {
         "suspend" => Some(false),
@@ -389,7 +395,8 @@ async fn apply(
         let (name, change) = (name.clone(), change.clone());
         app.call(move |app| {
             let Some(ban) = ban else {
-                return suspensions::reinstate(app, &actor, Via::Web, kind, &name, &change.reason);
+                let (reason, shown) = (&change.reason, change.shown.as_deref());
+                return suspensions::reinstate(app, &actor, Via::Web, kind, &name, reason, shown);
             };
             let until = match change.until.as_str() {
                 "" => None,
@@ -401,6 +408,7 @@ async fn apply(
                 note: Some(change.note),
                 until,
                 ban,
+                shown: change.shown,
             };
             let outcome = suspensions::suspend(app, &actor, Via::Web, kind, &name, new)?;
             Ok(outcome.suspension.subject)
@@ -411,17 +419,36 @@ async fn apply(
         Ok(subject) => return Ok(Redirect::to(&path(&subject)).into_response()),
         Err(error) => error,
     };
-    let Some(message) = explain(admin.lang, &change, &error) else {
+    let Some((message, field)) = explain(admin.lang, &change, &error) else {
         return Err(error.into());
     };
+    if matches!(
+        error,
+        Error::Suspending(Refusal::Changed | Refusal::Banned { .. })
+    ) {
+        // Told now, so the next time it is on purpose.
+        change.shown = None;
+    }
     let status = StatusCode::from_u16(error.status()).unwrap_or(StatusCode::CONFLICT);
-    let refused = Some((&change, message.as_str()));
+    let refusal = Refused {
+        message: &message,
+        field,
+    };
+    let refused = Some((&change, refusal));
     let page = subject_page(app, admin, kind, name, refused).await?;
     Ok((status, page).into_response())
 }
 
-/// Why it was refused, and what to do. None for what is not about the form.
-fn explain(lang: Language, change: &Change, error: &Error) -> Option<String> {
+/// Why it was refused, and what to do, with the field that it is about, if any. None for what is not about the form.
+fn explain(
+    lang: Language,
+    change: &Change,
+    error: &Error,
+) -> Option<(String, Option<&'static str>)> {
+    let about = match error {
+        Error::Invalid { field, .. } => Some(*field),
+        _ => None,
+    };
     let words = match error {
         Error::Suspending(refusal) => match refusal {
             Refusal::Yourself => say!(lang, admin::you_cannot_suspend_yourself_ask),
@@ -429,6 +456,9 @@ fn explain(lang: Language, change: &Change, error: &Error) -> Option<String> {
             Refusal::OnlyPeopleAreBanned => say!(lang, admin::only_person_can_banned_suspend),
             Refusal::NotSuspended => say!(lang, admin::no_longer_suspended_ended_or),
             Refusal::Deactivated => say!(lang, admin::this_agent_was_deactivated_and),
+            Refusal::Changed | Refusal::Banned { .. } => {
+                say!(lang, admin::changed_while_page_was_open)
+            }
             // Of connecting an agent, not of a form here.
             Refusal::AgentSuspended => return None,
         },
@@ -438,17 +468,18 @@ fn explain(lang: Language, change: &Change, error: &Error) -> Option<String> {
             "until" => say!(lang, admin::end_is_past),
             "reason" if change.reason.trim().is_empty() => say!(lang, admin::say_why),
             _ => {
-                return Some(say!(
+                let words = say!(
                     lang,
                     admin::write_reason_and_note_on,
                     reason_max = REASON_MAX
-                ));
+                );
+                return Some((words, about));
             }
         },
         Error::RateLimited { .. } => say!(lang, admin::too_many_wrong_passwords_try),
         _ => return None,
     };
-    Some(words.into())
+    Some((words.into(), about))
 }
 
 async fn subject_page(
@@ -456,7 +487,7 @@ async fn subject_page(
     admin: &Superadmin,
     kind: Kind,
     name: String,
-    refused: Option<(&Change, &str)>,
+    refused: Option<(&Change, Refused<'_>)>,
 ) -> WebResult<Html> {
     let lang = admin.lang;
     let actor = admin.session.actor.clone();
@@ -475,7 +506,7 @@ async fn subject_page(
         _ => itself || about.deactivated_at.is_some(),
     });
     let content = html! {
-        @if let Some((_, message)) = astray { (refusal(message)) }
+        @if let Some((_, refused)) = astray { (refusal(refused.message)) }
         (panel(say!(lang, admin::who_this), None, facts(lang, &about)))
         @for other in &about.stopped_by {
             p.notice {
@@ -550,13 +581,14 @@ fn facts(lang: Language, about: &About) -> Html {
 
 fn role(lang: Language, related: &Related) -> &'static str {
     match related.role {
-        crate::service::Role::Viewer => say!(lang, admin::role_viewer),
-        crate::service::Role::Member => say!(lang, admin::role_member),
-        crate::service::Role::Admin => say!(lang, admin::role_admin),
+        Some(Role::Viewer) => say!(lang, admin::role_viewer),
+        Some(Role::Member) => say!(lang, admin::role_member),
+        Some(Role::Admin) => say!(lang, admin::role_admin),
+        None => say!(lang, admin::no_longer_in_the_workspace),
     }
 }
 
-fn post_to(admin: &Superadmin, about: &About, error: Option<&str>, content: Html) -> Html {
+fn post_to(admin: &Superadmin, about: &About, error: Option<Refused>, content: Html) -> Html {
     let to = Form {
         to: &path(&about.subject),
         csrf: &admin.session.csrf,
@@ -565,10 +597,18 @@ fn post_to(admin: &Superadmin, about: &About, error: Option<&str>, content: Html
     form(&to, content)
 }
 
-fn reinstate_form(admin: &Superadmin, about: &About, refused: Option<(&Change, &str)>) -> Html {
+/// What the page shows that holds, to be sent back; or what was sent, when that was not what it was refused for.
+fn shown(about: &About, typed: Option<&Change>) -> Html {
+    let now = about.suspension.as_ref().map_or("", Suspension::reference);
+    let shown = typed.and_then(|change| change.shown.as_deref());
+    html! { input type="hidden" name="shown" value=(shown.unwrap_or(now)); }
+}
+
+fn reinstate_form(admin: &Superadmin, about: &About, refused: Option<(&Change, Refused)>) -> Html {
     let lang = admin.lang;
     let mine = refused.filter(|(change, _)| change.action == "reinstate");
     let typed = mine.map_or("", |(change, _)| change.reason.as_str());
+    let error = mine.map(|(_, refused)| refused);
     let hint = match about.subject.kind {
         Kind::User => say!(lang, admin::for_audit_log_they_log),
         _ => say!(lang, admin::for_audit_log_agents_go),
@@ -576,23 +616,26 @@ fn reinstate_form(admin: &Superadmin, about: &About, refused: Option<(&Change, &
     post_to(
         admin,
         about,
-        mine.map(|(_, message)| message),
+        error,
         html! {
+            (shown(about, mine.map(|(change, _)| change)))
             (field(
                 say!(lang, admin::why_ends_now),
                 Some(hint),
-                text_input("reason", typed, REASON_MAX, true),
+                text_input("reason", typed, REASON_MAX, true, error),
             ))
             (submit("reinstate", say!(lang, admin::reinstate), true))
         },
     )
 }
 
-fn suspend_panel(admin: &Superadmin, about: &About, refused: Option<(&Change, &str)>) -> Html {
+fn suspend_panel(admin: &Superadmin, about: &About, refused: Option<(&Change, Refused)>) -> Html {
     let lang = admin.lang;
     let mine = refused.filter(|(change, _)| change.action != "reinstate");
     let blank = Change::default();
     let typed = mine.map_or(&blank, |(change, _)| change);
+    let error = mine.map(|(_, refused)| refused);
+    let [end, password] = ["until", "password"].map(|name| Refused::about(error, name));
     let hint = match about.subject.kind {
         Kind::User => say!(lang, admin::holds_from_their_next_request),
         Kind::Agent => say!(lang, admin::holds_from_next_request_and),
@@ -604,25 +647,29 @@ fn suspend_panel(admin: &Superadmin, about: &About, refused: Option<(&Change, &s
         say!(lang, admin::suspend)
     };
     let content = html! {
+        (shown(about, mine.map(|(change, _)| change)))
         (field(
             say!(lang, admin::reason),
             Some(say!(lang, admin::they_read_say_what_happened)),
-            text_input("reason", &typed.reason, REASON_MAX, true),
+            text_input("reason", &typed.reason, REASON_MAX, true, error),
         ))
         (field(
             say!(lang, admin::private_note),
             Some(say!(lang, admin::optional_for_admins_instance_only)),
-            text_input("note", &typed.note, REASON_MAX, false),
+            text_input("note", &typed.note, REASON_MAX, false, error),
         ))
         (field(
             say!(lang, admin::field_ends_on),
             Some(say!(lang, admin::optional_over_as_that_day)),
-            html! { input type="date" name="until" value=(typed.until); },
+            html! { input type="date" name="until" value=(typed.until) aria-invalid=[end.map(|_| "true")] aria-describedby=[end]; },
         ))
         (field(
             say!(lang, admin::your_password),
             None,
-            html! { input type="password" name="password" required autocomplete="current-password"; },
+            html! {
+                input type="password" name="password" required autocomplete="current-password"
+                    aria-invalid=[password.map(|_| "true")] aria-describedby=[password];
+            },
         ))
         div.row {
             (submit("suspend", title, about.suspension.is_none()))
@@ -632,11 +679,7 @@ fn suspend_panel(admin: &Superadmin, about: &About, refused: Option<(&Change, &s
             }
         }
     };
-    panel(
-        title,
-        Some(hint),
-        post_to(admin, about, mine.map(|(_, message)| message), content),
-    )
+    panel(title, Some(hint), post_to(admin, about, error, content))
 }
 
 // ---- Who uses it how much ----
@@ -899,7 +942,7 @@ async fn close_report(
         app.call(move |app| reports::close(app, &actor, Via::Web, &id, &outcome))
             .await
     };
-    let (status, message) = match done {
+    let (status, refused) = match done {
         Ok(closed) => {
             // It is not in the list any more: the page opens right before the ones that are.
             let to = format!("/admin/reports?done={}", closed.reference);
@@ -907,15 +950,21 @@ async fn close_report(
         }
         Err(Error::Invalid { .. }) => (
             StatusCode::UNPROCESSABLE_ENTITY,
-            say!(lang, admin::say_what_was_done_on),
+            Refused {
+                message: say!(lang, admin::say_what_was_done_on),
+                field: Some("outcome"),
+            },
         ),
         Err(Error::Conflict(_)) => (
             StatusCode::CONFLICT,
-            say!(lang, admin::another_admin_has_just_dealt),
+            Refused {
+                message: say!(lang, admin::another_admin_has_just_dealt),
+                field: None,
+            },
         ),
         Err(error) => return Err(error.into()),
     };
-    let page = report_page(&app, &admin, id, Some((&outcome, message))).await?;
+    let page = report_page(&app, &admin, id, Some((&outcome, refused))).await?;
     Ok((status, page).into_response())
 }
 
@@ -923,7 +972,7 @@ async fn report_page(
     app: &App,
     admin: &Superadmin,
     id: String,
-    refused: Option<(&str, &str)>,
+    refused: Option<(&str, Refused<'_>)>,
 ) -> WebResult<Html> {
     let lang = admin.lang;
     let actor = admin.session.actor.clone();
@@ -935,7 +984,7 @@ async fn report_page(
         to: &format!("/admin/reports/{}", summary.reference),
         csrf: &admin.session.csrf,
         error: refused
-            .map(|(_, message)| message)
+            .map(|(_, refused)| refused)
             .filter(|_| summary.closed_at.is_none()),
     };
     let content = html! {
@@ -967,7 +1016,7 @@ async fn report_page(
         ))
         @if let Some(at) = summary.closed_at {
             (panel(say!(lang, admin::this_report_dealt_with), None, html! {
-                @if let Some((_, message)) = refused { (refusal(message)) }
+                @if let Some((_, refused)) = refused { (refusal(refused.message)) }
                 p { (summary.outcome.as_deref().unwrap_or_default()) }
                 p.hint { (at.absolute(lang)) }
             }))
@@ -979,7 +1028,7 @@ async fn report_page(
                     (field(
                         say!(lang, admin::what_was_done),
                         Some(say!(lang, admin::for_audit_log)),
-                        text_input("outcome", refused.map_or("", |(typed, _)| typed), reports::REASON_MAX, true),
+                        text_input("outcome", refused.map_or("", |(typed, _)| typed), reports::REASON_MAX, true, to.error),
                     ))
                     (submit("close", say!(lang, admin::mark_as_dealt_with), true))
                 }),
@@ -1104,11 +1153,15 @@ async fn show_files(
             Some(say!(lang, admin::remove_a_file_hint)),
             html! {
                 form.form method="get" action="/admin/files/find" {
-                    @if query.missing.is_some() {
-                        (refusal(say!(lang, admin::no_file_with_id)))
-                    }
+                    @let refused = query.missing.is_some().then(|| Refused {
+                        message: say!(lang, admin::no_file_with_id),
+                        field: Some("id"),
+                    });
+                    @let wrong = Refused::about(refused, "id");
+                    @if let Some(refused) = refused { (refusal(refused.message)) }
                     div.row {
-                        input name="id" value=[&query.missing] required maxlength="80" autocomplete="off" aria-label=(say!(lang, admin::file_id));
+                        input name="id" value=[&query.missing] required maxlength="80" autocomplete="off" aria-label=(say!(lang, admin::file_id))
+                            aria-invalid=[wrong.map(|_| "true")] aria-describedby=[wrong];
                         button { (say!(lang, admin::find_file)) }
                     }
                 }
@@ -1178,18 +1231,28 @@ async fn remove_file(
         })
         .await
     };
-    let (status, message) = match done {
+    let (status, refused) = match done {
         Ok(count) => {
             let to = format!("/admin/files?removed={count}");
             return Ok(Redirect::to(&to).into_response());
         }
-        Err(Error::Invalid { .. }) => {
-            (StatusCode::UNPROCESSABLE_ENTITY, say!(lang, admin::say_why))
-        }
-        Err(Error::Conflict(_)) => (StatusCode::CONFLICT, say!(lang, admin::more_copies_by_now)),
+        Err(Error::Invalid { .. }) => (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Refused {
+                message: say!(lang, admin::say_why),
+                field: Some("reason"),
+            },
+        ),
+        Err(Error::Conflict(_)) => (
+            StatusCode::CONFLICT,
+            Refused {
+                message: say!(lang, admin::more_copies_by_now),
+                field: None,
+            },
+        ),
         Err(error) => return Err(error.into()),
     };
-    let page = file_page(&app, &admin, id, Some((&reason, message))).await?;
+    let page = file_page(&app, &admin, id, Some((&reason, refused))).await?;
     Ok((status, page).into_response())
 }
 
@@ -1197,7 +1260,7 @@ async fn file_page(
     app: &App,
     admin: &Superadmin,
     id: String,
-    refused: Option<(&str, &str)>,
+    refused: Option<(&str, Refused<'_>)>,
 ) -> WebResult<Html> {
     let lang = admin.lang;
     let actor = admin.session.actor.clone();
@@ -1207,7 +1270,7 @@ async fn file_page(
     let to = Form {
         to: &format!("/admin/files/{}", facts.id),
         csrf: &admin.session.csrf,
-        error: refused.map(|(_, message)| message),
+        error: refused.map(|(_, refused)| refused),
     };
     let (copies, workspaces) = (facts.copies, facts.workspaces);
     let content = html! {
@@ -1233,7 +1296,7 @@ async fn file_page(
                 (field(
                     say!(lang, admin::reason),
                     Some(say!(lang, admin::for_audit_log)),
-                    text_input("reason", refused.map_or("", |(typed, _)| typed), REASON_MAX, true),
+                    text_input("reason", refused.map_or("", |(typed, _)| typed), REASON_MAX, true, to.error),
                 ))
                 div.row {
                     (submit("one", say!(lang, admin::remove_this_file), true))

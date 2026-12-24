@@ -9,7 +9,7 @@ private-address | ^src/service/usage\.rs$ | address_key\("::ffff:10\.0\.0\.\d"\)
 # file, feedme.db; from 2.0.0 on platform.db and one for each workspace. The guard cannot look into them, so each was
 # unpacked and read with `guard.sh text`: all it found are tokens of servers that lived for seconds. A new release needs
 # its own name here, after the same (docs/operations.md, "Releasing"). Look again: until 2027-12-22.
-data-file | ^tests/released/v(0\.1\.0|1\.0\.0|1\.1\.0|1\.2\.0|2\.0\.0|2\.0\.1|2\.0\.2)/(feedme\.db|platform\.db|workspaces/[0-9a-f-]{36}\.db|journal\.json)\.gz$ | ^
+data-file | ^tests/released/v(0\.1\.0|1\.0\.0|1\.1\.0|1\.2\.0|2\.0\.0|2\.0\.1|2\.0\.2|2\.0\.3|2\.0\.4)/(feedme\.db|platform\.db|workspaces/[0-9a-f-]{36}\.db|journal\.json)\.gz$ | ^
 
 # The library that draws diagrams, in the binary so that nothing comes from another site. It is as npm publishes it, and
 # tests/hardening.rs compares its checksum with assets/vendor/mermaid.txt. Look again: until 2027-12-22.

@@ -285,7 +285,7 @@ pub(super) fn has_active_admin(
 // ---- What an admin does ----
 
 /// Why an admin cannot do it. Typed, so that the web UI says it in the reader's language.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refusal {
     #[error("you cannot suspend yourself")]
     Yourself,
@@ -295,6 +295,15 @@ pub enum Refusal {
     OnlyPeopleAreBanned,
     #[error("it is not suspended")]
     NotSuspended,
+    /// To whoever did not say that they saw the ban: a suspension may end by itself, and a ban does not.
+    #[error(
+        "it is banned, since {} by {by}, and a suspension would take the place of the ban. Nothing was \
+         changed: reinstate first, then suspend", since.rfc3339()
+    )]
+    Banned { since: Timestamp, by: String },
+    /// Somebody else was faster than who had the page open.
+    #[error("what holds now is not what you were shown, and nothing was changed: look again")]
+    Changed,
     #[error("this agent was deactivated, and can never act again")]
     Deactivated,
     /// Said to a workspace's admin, who learns that it is and no more: not why, until when, or whether it
@@ -312,6 +321,9 @@ pub struct NewSuspension {
     pub note: Option<String>,
     pub until: Option<Timestamp>,
     pub ban: bool,
+    /// The reference of what held when whoever does this looked, empty if nothing did: it changes nothing if
+    /// something else holds by now. Without it, a ban stays, unless this is one too.
+    pub shown: Option<String>,
 }
 
 /// What a suspension did besides.
@@ -377,8 +389,35 @@ fn find(connection: &Connection, kind: Kind, name: &str) -> Result<Subject> {
         .ok_or(Error::NotFound(missing))
 }
 
+/// Refuses if what holds is not what whoever decides was shown (see `NewSuspension::shown`).
+fn check_shown(standing: Option<&Suspension>, shown: &str) -> Result<()> {
+    if standing.map_or("", Suspension::reference) == shown {
+        Ok(())
+    } else {
+        Err(Refusal::Changed.into())
+    }
+}
+
+/// Refuses to put a suspension in the place of a ban that nobody said they had seen.
+fn refuse_over_ban(connection: &Connection, standing: &Suspension) -> Result<()> {
+    let by = connection
+        .query_row(
+            "SELECT actor_name FROM audit
+             WHERE subject_type = ?1 AND subject_id = ?2 AND action = 'banned' ORDER BY id DESC LIMIT 1",
+            (standing.subject.kind.as_str(), &standing.subject.id),
+            |row| row.get(0),
+        )
+        .optional()?;
+    Err(Refusal::Banned {
+        since: standing.created_at,
+        by: by.unwrap_or_else(|| "nobody known".into()),
+    }
+    .into())
+}
+
 /// Stops a person, an agent or a workspace from now on. Doing it to who is suspended already changes
-/// the reason and the end, or turns the suspension into a ban, and back.
+/// the reason and the end, or turns the suspension into a ban, and back if `new.shown` says that the ban
+/// was seen.
 pub fn suspend(
     app: &App,
     actor: &Actor,
@@ -420,6 +459,13 @@ pub fn suspend(
         };
         let subject = &suspension.subject;
         let previous = standing(tx, kind, &subject.id)?;
+        match (&new.shown, &previous) {
+            (Some(shown), previous) => check_shown(previous.as_ref(), shown)?,
+            (None, Some(previous)) if previous.ban && !suspension.ban => {
+                refuse_over_ban(tx, previous)?;
+            }
+            (None, _) => {}
+        }
         // The one that stands, or one whose end has come.
         lift(tx, subject)?;
         tx.execute(
@@ -495,6 +541,7 @@ pub fn suspend(
 }
 
 /// Ends a suspension or a ban now. Agents go on with the tokens they have; a person logs in again.
+/// `shown` is as in `NewSuspension`.
 pub fn reinstate(
     app: &App,
     actor: &Actor,
@@ -502,12 +549,16 @@ pub fn reinstate(
     kind: Kind,
     name: &str,
     reason: &str,
+    shown: Option<&str>,
 ) -> Result<Subject> {
     app.platform_write(|tx| {
         require_instance_admin(tx, actor)?;
         let subject = find(tx, kind, name)?;
         let reason = check_text("reason", reason, REASON_MAX)?;
         let standing = standing(tx, kind, &subject.id)?.ok_or(Refusal::NotSuspended)?;
+        if let Some(shown) = shown {
+            check_shown(Some(&standing), shown)?;
+        }
         lift(tx, &subject)?;
         let details = json!({ "reference": standing.reference(), "ban": standing.ban });
         audit::append(
@@ -630,7 +681,8 @@ fn without_admin_in(connection: &Connection, user_id: Option<&str>) -> Result<Ve
 #[derive(Debug, Clone, Serialize)]
 pub struct Related {
     pub subject: Subject,
-    pub role: Role,
+    /// None for who answers for an agent of a workspace that they are no longer in.
+    pub role: Option<Role>,
 }
 
 /// Who a subject is, for an admin who decides about it: names, roles and dates, never content.
@@ -688,8 +740,11 @@ pub fn about(app: &App, actor: &Actor, kind: Kind, name: &str) -> Result<About> 
             Kind::Agent => (
                 related(
                     Kind::User,
-                    "SELECT u.id, u.username, a.role FROM agents a
-                     JOIN users u ON u.id = a.created_by WHERE a.id = ?1",
+                    "SELECT u.id, u.username, m.role FROM agents a
+                     JOIN users u ON u.id = a.created_by
+                     LEFT JOIN memberships m
+                         ON m.user_id = u.id AND m.workspace_id = a.workspace_id
+                     WHERE a.id = ?1",
                 )?,
                 related(
                     Kind::Workspace,

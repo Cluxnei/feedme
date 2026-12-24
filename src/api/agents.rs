@@ -38,11 +38,14 @@ pub fn router() -> Router<App> {
 
 async fn list(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (page,),
+        ..
+    }: Caller<(PageRequest,)>,
     Path(ws): Path<String>,
-    Params(page): Params<PageRequest>,
 ) -> ApiResult<Json<Page<Agent>>> {
-    let list = app.call(move |app| agents::list(app, &caller.actor, &ws, &page));
+    let list = app.call(move |app| agents::list(app, &actor, &ws, &page));
     Ok(Json(list.await?))
 }
 
@@ -99,11 +102,14 @@ async fn deactivate(
 
 async fn list_tokens(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (page,),
+        ..
+    }: Caller<(PageRequest,)>,
     Path((ws, agent)): Path<(String, String)>,
-    Params(page): Params<PageRequest>,
 ) -> ApiResult<Json<Page<Token>>> {
-    let list = app.call(move |app| tokens::list(app, &caller.actor, &ws, &agent, &page));
+    let list = app.call(move |app| tokens::list(app, &actor, &ws, &agent, &page));
     Ok(Json(list.await?))
 }
 
@@ -160,6 +166,7 @@ async fn exchange_code(
     State(app): State<App>,
     headers: HeaderMap,
     extensions: Extensions,
+    _: Params<()>,
     Body(body): Body<Exchange>,
 ) -> ApiResult<(StatusCode, Json<CreatedToken>)> {
     let client = client_address(&app, &headers, &extensions);

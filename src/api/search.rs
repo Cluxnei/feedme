@@ -2,7 +2,7 @@ use axum::extract::{Path, State};
 use axum::{Json, Router, routing::get};
 use serde::Deserialize;
 
-use super::{ApiResult, Caller, Params};
+use super::{ApiResult, Caller};
 use crate::App;
 use crate::page::{Page, PageRequest};
 use crate::service::search::{self, Hit};
@@ -19,14 +19,16 @@ struct Query {
 
 async fn find(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (query, page),
+        ..
+    }: Caller<(Query, PageRequest)>,
     Path(ws): Path<String>,
-    Params(query): Params<Query>,
-    Params(page): Params<PageRequest>,
 ) -> ApiResult<Json<Page<Hit>>> {
     let found = app.call(move |app| {
         let kind = query.kind.as_deref();
-        search::search(app, &caller.actor, &ws, &query.q, kind, &page)
+        search::search(app, &actor, &ws, &query.q, kind, &page)
     });
     Ok(Json(found.await?))
 }

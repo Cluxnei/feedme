@@ -5,22 +5,28 @@ mod agents;
 mod attachments;
 mod board;
 mod events;
+mod params;
 mod reports;
 mod search;
 mod wiki;
 mod workspaces;
 
-use axum::extract::{FromRequest, FromRequestParts, Query, Request};
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Request};
 use axum::http::{HeaderValue, StatusCode, header, request::Parts};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router, routing::get};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use self::params::{Asks, Params};
 use crate::http::client_address;
 use crate::service::overview::{Asker, Found};
 use crate::service::{Actor, auth, auth::Credential};
 use crate::{App, Error};
+
+/// The most bytes of a JSON body. A file is received by other rules, in `files`.
+const MAX_BODY: usize = 2 * 1024 * 1024;
 
 pub fn router() -> Router<App> {
     Router::new()
@@ -34,6 +40,7 @@ pub fn router() -> Router<App> {
         .merge(board::router())
         .merge(wiki::router())
         .merge(attachments::router())
+        .layer(DefaultBodyLimit::max(MAX_BODY))
         .fallback(async || ApiError(Error::NotFound("endpoint")))
         .method_not_allowed_fallback(async || {
             error_response(
@@ -78,6 +85,7 @@ impl IntoResponse for ApiError {
         let status = StatusCode::from_u16(error.status()).expect("a valid status");
         let detail = match &error {
             Error::Invalid { field, .. } => Some(("field", json!(field))),
+            Error::UnknownParameter { name, .. } => Some(("field", json!(name))),
             Error::File(_) => Some(("field", json!("file"))),
             Error::Stale { current, .. } => Some(("current_version", json!(current))),
             Error::Suspended(notice) => Some(("suspension", json!(notice))),
@@ -108,18 +116,39 @@ impl IntoResponse for ApiError {
     }
 }
 
-/// Who is calling, from `Authorization: Bearer <token>`.
-pub struct Caller {
+/// Who is calling, from `Authorization: Bearer <token>`, and what they ask for in the query: a tuple of the
+/// structs that the handler reads, `Caller<(Filter, PageRequest)>`. Every handler takes one, so that a
+/// parameter that it does not know is refused everywhere, also where there are none.
+pub struct Caller<Q = ()> {
     pub actor: Actor,
     /// None for a person's token, if there ever is one.
     pub asker: Option<Asker>,
     pub credential: Credential,
+    pub query: Q,
 }
 
-impl FromRequestParts<App> for Caller {
+impl<Q: Asks + Send> FromRequestParts<App> for Caller<Q> {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, app: &App) -> ApiResult<Self> {
+        let Caller {
+            actor,
+            asker,
+            credential,
+            query: (),
+        } = Caller::admitted(parts, app).await?;
+        Ok(Self {
+            actor,
+            asker,
+            credential,
+            query: Q::of(&parts.uri)?,
+        })
+    }
+}
+
+impl Caller {
+    /// Who it is alone, whatever the address has besides.
+    pub async fn admitted(parts: &Parts, app: &App) -> ApiResult<Self> {
         let client = client_address(app, &parts.headers, &parts.extensions);
         let token = parts
             .headers
@@ -155,6 +184,7 @@ impl FromRequestParts<App> for Caller {
             actor,
             asker,
             credential,
+            query: (),
         })
     }
 }
@@ -168,22 +198,37 @@ impl<T: DeserializeOwned> FromRequest<App> for Body<T> {
     async fn from_request(request: Request, app: &App) -> ApiResult<Self> {
         match Json::from_request(request, app).await {
             Ok(Json(value)) => Ok(Self(value)),
-            Err(rejection) => Err(Error::BadRequest(rejection.body_text()).into()),
+            Err(rejection) => Err(unread(rejection.status(), rejection.body_text())),
         }
     }
 }
 
-/// The query string, refused in the API's error shape. Take one per struct (`PageRequest`, then
-/// a filter) rather than `#[serde(flatten)]`, which cannot parse numbers from a query.
-pub struct Params<T>(pub T);
+/// A JSON body that may be left out, whatever type it says that it has.
+pub struct OptionalBody<T>(pub T);
 
-impl<T: DeserializeOwned> FromRequestParts<App> for Params<T> {
+impl<T: DeserializeOwned + Default> FromRequest<App> for OptionalBody<T> {
     type Rejection = ApiError;
 
-    async fn from_request_parts(parts: &mut Parts, _: &App) -> ApiResult<Self> {
-        match Query::try_from_uri(&parts.uri) {
-            Ok(Query(value)) => Ok(Self(value)),
-            Err(rejection) => Err(Error::BadRequest(rejection.body_text()).into()),
+    async fn from_request(request: Request, app: &App) -> ApiResult<Self> {
+        let body = Bytes::from_request(request, app)
+            .await
+            .map_err(|rejection| unread(rejection.status(), rejection.body_text()))?;
+        if body.is_empty() {
+            return Ok(Self(T::default()));
+        }
+        match serde_json::from_slice(&body) {
+            Ok(value) => Ok(Self(value)),
+            Err(error) => Err(Error::BadRequest(error.to_string()).into()),
         }
     }
+}
+
+/// Why a body was not taken.
+fn unread(status: StatusCode, why: String) -> ApiError {
+    ApiError(if status == StatusCode::PAYLOAD_TOO_LARGE {
+        let most = MAX_BODY / 1024 / 1024;
+        Error::TooLarge(format!("the body of a request can have at most {most} MB"))
+    } else {
+        Error::BadRequest(why)
+    })
 }

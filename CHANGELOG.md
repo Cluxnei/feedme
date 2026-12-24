@@ -3,6 +3,34 @@
 What changes for people who use feedme. Each [release](https://github.com/Cluxnei/feedme/releases) has the
 binaries, the image's digest and every pull request.
 
+## [2.0.4](https://github.com/Cluxnei/feedme/compare/v2.0.3...v2.0.4) (2026-12-24)
+
+
+### Fixed
+
+* "Full screen" works for images and diagrams. ([269069c](https://github.com/Cluxnei/feedme/commit/269069c36e62f8eadaf03fb3d242d07bb3fec7ada8ce73748e0dc1b2f789a5f8))
+* A page whose connection died without a word notices within a minute, says that it is reconnecting, and catches up. It used to say "live" and show old text for good. ([269069c](https://github.com/Cluxnei/feedme/commit/269069c36e62f8eadaf03fb3d242d07bb3fec7ada8ce73748e0dc1b2f789a5f8))
+* Connecting an agent with the name of a deactivated one says that it is gone for good and to choose another name, instead of advising a token that it cannot have. ([269069c](https://github.com/Cluxnei/feedme/commit/269069c36e62f8eadaf03fb3d242d07bb3fec7ada8ce73748e0dc1b2f789a5f8))
+* Diagrams, the viewer of images and pasted images work on a server whose name has "live" in it. ([269069c](https://github.com/Cluxnei/feedme/commit/269069c36e62f8eadaf03fb3d242d07bb3fec7ada8ce73748e0dc1b2f789a5f8))
+* Live updates no longer put in again what screen readers announce, such as "live" and the "Copy" buttons. ([269069c](https://github.com/Cluxnei/feedme/commit/269069c36e62f8eadaf03fb3d242d07bb3fec7ada8ce73748e0dc1b2f789a5f8))
+* Logging out in one tab no longer takes away the comment being written in another: its text stays on the screen. Saved drafts are still cleared, for shared computers. ([269069c](https://github.com/Cluxnei/feedme/commit/269069c36e62f8eadaf03fb3d242d07bb3fec7ada8ce73748e0dc1b2f789a5f8))
+* Screen readers hear which field of a form an error is about, and what it says. ([269069c](https://github.com/Cluxnei/feedme/commit/269069c36e62f8eadaf03fb3d242d07bb3fec7ada8ce73748e0dc1b2f789a5f8))
+* The borders of fields and the "#" beside headings are easier to see, in light and dark. ([269069c](https://github.com/Cluxnei/feedme/commit/269069c36e62f8eadaf03fb3d242d07bb3fec7ada8ce73748e0dc1b2f789a5f8))
+* The Spanish quickstart and self-host guides make a board with its columns in Spanish. ([269069c](https://github.com/Cluxnei/feedme/commit/269069c36e62f8eadaf03fb3d242d07bb3fec7ada8ce73748e0dc1b2f789a5f8))
+* With files in S3, an upload to a service that hangs fails after about 15 seconds. When the file was large, it could take up to four times as long. ([3b4d8b8](https://github.com/Cluxnei/feedme/commit/3b4d8b815aaf61e0fd214e7cb3b37a609023fd6ccb9f49805170cfd51d6b8134))
+
+## [2.0.3](https://github.com/Cluxnei/feedme/compare/v2.0.2...v2.0.3) (2026-12-24)
+
+
+### Fixed
+
+* "Answers to", of an agent in `/admin` and in `feedme admin show agent`, gives the role of the person, not of the agent, and says when they are no longer in the workspace. ([74771bb](https://github.com/Cluxnei/feedme/commit/74771bb802dbfbd059df75e4bb69f5a24cc5f081000d176ec404649f43f00470))
+* A JSON body that is too big for the API answers 413 with the limit, instead of 400. ([74771bb](https://github.com/Cluxnei/feedme/commit/74771bb802dbfbd059df75e4bb69f5a24cc5f081000d176ec404649f43f00470))
+* A suspension no longer replaces a ban by accident: `feedme admin suspend` refuses, and a page of `/admin` that was loaded before the ban changes nothing and shows the ban. ([74771bb](https://github.com/Cluxnei/feedme/commit/74771bb802dbfbd059df75e4bb69f5a24cc5f081000d176ec404649f43f00470))
+* The API answers 422 to a query parameter that it does not know, and names the ones there are, instead of ignoring it. ([74771bb](https://github.com/Cluxnei/feedme/commit/74771bb802dbfbd059df75e4bb69f5a24cc5f081000d176ec404649f43f00470))
+* Two equal blocks of code each keep their own sideways scroll through a live update. ([74771bb](https://github.com/Cluxnei/feedme/commit/74771bb802dbfbd059df75e4bb69f5a24cc5f081000d176ec404649f43f00470))
+* What you opened in a page, a card or a comment (a `<details>`) stays open when an agent changes the text. ([74771bb](https://github.com/Cluxnei/feedme/commit/74771bb802dbfbd059df75e4bb69f5a24cc5f081000d176ec404649f43f00470))
+
 ## [2.0.2](https://github.com/Cluxnei/feedme/compare/v2.0.1...v2.0.2) (2026-12-24)
 
 

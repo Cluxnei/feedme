@@ -12,7 +12,7 @@
   --accent-soft: color-mix(in srgb, var(--accent) 8%, transparent);
   --ok-soft: color-mix(in srgb, var(--ok) 14%, transparent);
   /* The edge of what is small or can be typed in, where --line is too faint. */
-  --edge: color-mix(in srgb, var(--muted) 60%, var(--surface));
+  --edge: color-mix(in srgb, var(--muted) 75%, var(--surface));
   --hover: color-mix(in srgb, var(--text) 5%, transparent);
   /* Behind a picture that may be transparent: black and white both show on it. */
   --behind: repeating-conic-gradient(#7d7d7d 0 25%, #949494 0 50%) 0 0 / 16px 16px;

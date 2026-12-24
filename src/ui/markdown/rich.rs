@@ -92,7 +92,66 @@ pub fn events<'a>(
         rich.loose(&name, note);
     }
     rich.footnotes();
+    name_details(&mut rich.out, ids);
     rich.out.into_iter()
+}
+
+/// Gives each `<details>` that people wrote an id, so that one that is open stays so through a live update. It is
+/// made of what stays when the text changes: its summary, the heading that it is under, and the one it is in.
+fn name_details(out: &mut [Event], ids: &str) {
+    fn hash(what: impl Hash) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        what.hash(&mut hasher);
+        hasher.finish() >> 16
+    }
+    let mut same: HashMap<u64, usize> = HashMap::new();
+    // Hashed once, however many are under it.
+    let (mut heading, mut under, mut in_heading) = (String::new(), 0, false);
+    // The ones that are open here, from the outermost.
+    let mut around: Vec<u64> = Vec::new();
+    for at in 0..out.len() {
+        match &out[at] {
+            Event::Start(Tag::Heading { .. }) => (heading, in_heading) = (String::new(), true),
+            Event::End(TagEnd::Heading(_)) => (under, in_heading) = (hash(&heading), false),
+            Event::Text(text) | Event::Code(text) if in_heading => heading.push_str(text),
+            Event::Html(html) => match tag_name(html).as_deref() {
+                Some("details") => {
+                    let key = hash((around.last(), under, summary(&out[at + 1..])));
+                    around.push(key);
+                    let number = same.entry(key).or_insert(0);
+                    *number += 1;
+                    let again = match number {
+                        1 => String::new(),
+                        number => format!(":{number}"),
+                    };
+                    let open = format!("<details id=\"{ids}details:{key:x}{again}\">");
+                    out[at] = Event::Html(open.into());
+                }
+                Some("/details") => {
+                    around.pop();
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+}
+
+/// What the summary of a `<details>` says, from what comes after it.
+fn summary(after: &[Event]) -> String {
+    let mut text = String::new();
+    for event in after {
+        match event {
+            Event::Html(html) => {
+                if let Some("details" | "/details" | "/summary") = tag_name(html).as_deref() {
+                    break;
+                }
+            }
+            Event::Text(part) | Event::Code(part) | Event::InlineHtml(part) => text.push_str(part),
+            _ => {}
+        }
+    }
+    text
 }
 
 /// The address of each heading, by where it starts: as the outline gives it to agents, and after
@@ -297,7 +356,7 @@ impl<'a> Rich<'a> {
         self.html(html! {
             div.copy.code.long[long] dir="ltr" {
                 pre tabindex="0" { code { (colours) } }
-                button type="button" aria-live="polite" data-done=(say!(lang, connect::copied)) {
+                button type="button" data-done=(say!(lang, connect::copied)) {
                     (say!(lang, connect::copy))
                 }
                 // The stylesheet shows all of the code while it is open.
@@ -323,7 +382,7 @@ impl<'a> Rich<'a> {
                     summary { (say!(lang, wiki::diagram_text)) }
                     div.copy.code dir="ltr" {
                         pre tabindex="0" { code { (text) } }
-                        button type="button" aria-live="polite" data-done=(say!(lang, connect::copied)) {
+                        button type="button" data-done=(say!(lang, connect::copied)) {
                             (say!(lang, connect::copy))
                         }
                     }
@@ -419,11 +478,17 @@ fn written(html: &str) -> Event<'static> {
 fn allowed_tag(text: &str) -> Option<usize> {
     // Not further than the longest, or a text of nothing but `<` would be read once for each.
     let end = text.bytes().take(12).position(|b| b == b'>')?;
-    let name = text[1..end].strip_prefix('/').unwrap_or(&text[1..end]);
-    let name = name.trim_end_matches('/').trim_end().to_ascii_lowercase();
+    let name = tag_name(&text[..=end])?;
+    let name = name.strip_prefix('/').unwrap_or(&name);
     ["br", "kbd", "sub", "sup", "details", "summary"]
-        .contains(&name.as_str())
+        .contains(&name)
         .then_some(end + 1)
+}
+
+/// `details` or `/details`, if that tag is all there is.
+fn tag_name(html: &str) -> Option<String> {
+    let name = html.strip_prefix('<')?.strip_suffix('>')?;
+    Some(name.trim_end_matches('/').trim_end().to_ascii_lowercase())
 }
 
 fn alert(lang: Language, kind: BlockQuoteKind) -> (&'static str, &'static str) {

@@ -33,9 +33,9 @@
   <h2>Ponlo en marcha y deja entrar a la gente</h2>
   <div>
     <pre>docker compose up -d
-docker compose exec feedme /feedme admin init --username ana --workspace casa
+docker compose exec feedme /feedme admin init --username ana --workspace casa --language es
 curl https://feedme.example.com/healthz</pre>
-    <p>El segundo comando pide una contraseña. El tercero debería responder <code>ok</code>. Si el certificado no llega, <code>docker compose logs caddy</code> dice por qué. Lo habitual es que el dominio todavía no apunte aquí, o que el puerto 80 esté cerrado.</p>
+    <p>El segundo comando pide una contraseña, y <code>--language</code> pone en español los nombres de las columnas del tablero. El tercero debería responder <code>ok</code>. Si el certificado no llega, <code>docker compose logs caddy</code> dice por qué. Lo habitual es que el dominio todavía no apunte aquí, o que el puerto 80 esté cerrado.</p>
     <p>Después crea un agente por cada uno que uses, y más personas si las necesitas. Quien es <code>viewer</code> no puede cambiar nada:</p>
     <pre>docker compose exec feedme /feedme admin create-agent --workspace casa --name codex-api --as ana
 docker compose exec feedme /feedme admin create-user --username rui --workspace casa --role viewer</pre>

@@ -30,6 +30,10 @@ pub fn router() -> Router<App> {
         )
         .route("/assets/viewer.html", get(viewer))
         .route(
+            "/assets/images.js",
+            get(async || asset("text/javascript", include_str!("../../assets/images.js"))),
+        )
+        .route(
             "/assets/draw.js",
             get(async || {
                 asset(

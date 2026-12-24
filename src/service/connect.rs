@@ -48,11 +48,18 @@ pub fn begin(app: &App, actor: &Actor, slug: &str, start: &Start) -> Result<Setu
                     suspensions::refuse_connecting(tx, &access, &agent)?;
                     agent
                 }
+                // Its name stays its own, and no token of it works again.
+                Ok(agent) if agent.deactivated_at.is_some() => {
+                    return Err(Refusal::Deactivated.into());
+                }
                 Ok(_) | Err(Error::NotFound(_)) => agents::insert(tx, &access, name, Role::Member)?,
                 Err(error) => return Err(error),
             },
             Start::Again { agent, replaces } => {
-                let agent = agents::find_active(tx, &access, agent)?;
+                let agent = agents::find(tx, &access, agent)?;
+                if agent.deactivated_at.is_some() {
+                    return Err(Refusal::Deactivated.into());
+                }
                 suspensions::refuse_connecting(tx, &access, &agent)?;
                 if let Some(old) = replaces {
                     let old = tokens::find(tx, &agent, old)?;

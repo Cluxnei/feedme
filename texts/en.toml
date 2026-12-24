@@ -1717,6 +1717,9 @@ en = "There is an agent with this name, or there was. Choose another name, or gi
 [connect.that_agent_suspended_by_whoever]
 en = "That agent is suspended by whoever runs this server, and cannot connect until that ends. Choose another name."
 
+[connect.that_agent_deactivated_for_good]
+en = "An agent with this name was deactivated for good: it can never connect again, and its name stays its own. Choose another name."
+
 [connect.skip_to_board]
 note = "Link that leaves the page for later."
 en = "Skip to the board"
@@ -2303,6 +2306,10 @@ en = "Only a person can be banned. Suspend it without an end date instead."
 [admin.no_longer_suspended_ended_or]
 en = "It is no longer suspended: it ended, or another admin ended it."
 
+[admin.changed_while_page_was_open]
+note = "In the form that suspends, bans or reinstates. What the page showed about it was no longer so."
+en = "What holds now is not what this page showed. Nothing was changed. This is how it is now: send it again if you still want to."
+
 [admin.this_agent_was_deactivated_and]
 en = "This agent was deactivated, and can never act again."
 
@@ -2349,6 +2356,10 @@ en = "History"
 [admin.answers_to]
 note = "Label of a list: the people an agent answers to."
 en = "Answers to"
+
+[admin.no_longer_in_the_workspace]
+note = "Beside the name of the person an agent answers to, where their role would be."
+en = "no longer in the workspace"
 
 [admin.their_agents]
 note = "Label of a list: the agents of a person."

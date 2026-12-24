@@ -122,6 +122,7 @@ fn means(name: &str) -> Option<Means> {
         // Of /admin.
         "action" => Text("suspend"),
         "until" => Text("2199-12-30"),
+        "shown" => Text(""),
         "GET /admin/users/{name}.name"
         | "POST /admin/users/{name}.name"
         | "GET /admin/find.name" => Is(&["user"]),

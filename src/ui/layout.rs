@@ -46,7 +46,12 @@ pub fn document(document: Document, body: Html) -> Html {
                 script src={ "/assets/live.js?v=" (VERSION) } defer {}
             }
             // The script takes the words of relative times from here.
-            body data-events=[document.events] data-ago=(ago_words(document.lang)) { (body) }
+            body data-events=[document.events] data-ago=(ago_words(document.lang)) {
+                (body)
+                // What live.js has to say to who does not see it. Never in a live region: whatever is announced has to be
+                // there from the start, and one that a live update puts in again may be read again.
+                p #said.unseen role="status" {}
+            }
         }
     }
 }

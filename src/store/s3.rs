@@ -11,10 +11,11 @@ use std::time::Duration;
 use anyhow::{Context, anyhow, bail};
 use rusty_s3::actions::ListObjectsV2;
 use rusty_s3::{Bucket, Credentials, S3Action, UrlStyle};
-use ureq::Body;
+use ureq::config::Config;
 use ureq::http::{Response, StatusCode};
+use ureq::{Agent, Body};
 
-use super::{Object, Result, Store, StoreError, check_key};
+use super::{Object, Result, Store, StoreError, check_key, tcp};
 use crate::time::Timestamp;
 
 /// How long a signed request is good for.
@@ -61,7 +62,7 @@ pub struct Client {
     bucket: Bucket,
     credentials: Credentials,
     prefix: String,
-    agent: ureq::Agent,
+    agent: Agent,
     calls: AtomicUsize,
 }
 
@@ -76,6 +77,14 @@ impl Drop for Call<'_> {
 
 impl Client {
     pub fn new(settings: &S3) -> anyhow::Result<Self> {
+        Self::with_agent(settings, tcp::agent)
+    }
+
+    /// With the agent that `agent` makes of its settings.
+    pub(super) fn with_agent(
+        settings: &S3,
+        agent: impl FnOnce(Config) -> Agent,
+    ) -> anyhow::Result<Self> {
         let endpoint = settings
             .endpoint
             .parse()
@@ -99,15 +108,16 @@ impl Client {
             } else {
                 format!("{prefix}/")
             },
-            agent: crate::cli::http_agent()
-                .max_redirects(0)
-                .max_redirects_will_error(false)
-                .timeout_resolve(Some(CONNECT))
-                .timeout_connect(Some(CONNECT))
-                .timeout_per_read(Some(settings.silence))
-                .timeout_per_write(Some(settings.silence))
-                .build()
-                .new_agent(),
+            agent: agent(
+                crate::cli::http_agent()
+                    .max_redirects(0)
+                    .max_redirects_will_error(false)
+                    .timeout_resolve(Some(CONNECT))
+                    .timeout_connect(Some(CONNECT))
+                    .timeout_per_read(Some(settings.silence))
+                    .timeout_per_write(Some(settings.silence))
+                    .build(),
+            ),
             calls: AtomicUsize::new(0),
         })
     }

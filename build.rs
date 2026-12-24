@@ -54,7 +54,8 @@ fn main() {
     let mut hasher = DefaultHasher::new();
     let favicon = fs::read_to_string("assets/brand/favicon.svg").unwrap();
     let rich = fs::read_to_string("assets/rich.css").unwrap();
-    let viewer = ["css", "js"].map(|end| fs::read_to_string(format!("assets/view.{end}")).unwrap());
+    let later = ["view.css", "view.js", "images.js"]
+        .map(|name| fs::read_to_string(format!("assets/{name}")).unwrap());
     let diagram = [
         "diagram/draw.js",
         "diagram/frame.js",
@@ -62,7 +63,7 @@ fn main() {
         "vendor/mermaid.txt",
     ]
     .map(|name| fs::read_to_string(format!("assets/{name}")).unwrap());
-    (&css, &rich, &js, &viewer, &diagram, &favicon).hash(&mut hasher);
+    (&css, &rich, &js, &later, &diagram, &favicon).hash(&mut hasher);
     println!("cargo:rustc-env=ASSET_VERSION={:016x}", hasher.finish());
     // Every browser takes it packed, and it is a third of the size.
     let mermaid = fs::File::create(out.join("mermaid.js.gz")).unwrap();

@@ -13,6 +13,7 @@ use rmcp::service::RunningService;
 use rmcp::transport::StreamableHttpClientTransport;
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
 use rmcp::{ClientLifecycleMode, ClientServiceExt, RoleClient};
+use serde_json::json;
 
 enum Cover {
     /// `card list --ready`: a command and its options. `read_page outline`, `update_claim
@@ -319,6 +320,88 @@ fn routes(w: &World) -> BTreeSet<String> {
         }
     }
     found
+}
+
+/// Each route of the API with something in the place of each `{name}`, as `World::api` takes them.
+fn addresses(w: &World) -> Vec<(String, String)> {
+    let one = |route: String| {
+        let (method, path) = route.split_once(' ').unwrap();
+        let path = match path.strip_prefix("//") {
+            Some(outside) => format!("/{outside}"),
+            None => format!("/workspaces/casa{path}"),
+        };
+        let mut filled = String::new();
+        for part in path.split('/').skip(1) {
+            filled += if part.starts_with('{') { "/x" } else { "/" };
+            filled += if part.starts_with('{') { "" } else { part };
+        }
+        (method.to_owned(), filled)
+    };
+    routes(w).into_iter().map(one).collect()
+}
+
+#[tokio::test]
+async fn every_route_refuses_a_parameter_that_it_does_not_know() {
+    let w = World::new();
+    let token = w.agent("casa", "asks", Role::Admin).token;
+    for (method, path) in addresses(&w) {
+        let (status, answer) = w
+            .api(&token, &method, &format!("{path}?nonsense=1"), None)
+            .await;
+        let error = &answer["error"];
+        assert_eq!(
+            (status.as_u16(), &error["code"], &error["field"]),
+            (422, &json!("invalid"), &json!("nonsense")),
+            "{method} {path}: {answer}"
+        );
+    }
+    // It names the ones there are.
+    let cards = "/workspaces/casa/cards?limit=5&status=done";
+    let (status, answer) = w.api(&token, "GET", cards, None).await;
+    let message = answer["error"]["message"].as_str().unwrap();
+    assert_eq!(status, 422);
+    for name in ["status", "column", "q", "view", "limit", "cursor"] {
+        assert!(message.contains(&format!("`{name}`")), "{name}: {message}");
+    }
+    // The address of the MCP server is not the API's: clients put what they like there.
+    let request = axum::http::Request::post("/mcp?nonsense=1")
+        .header("authorization", format!("Bearer {token}"))
+        .body(axum::body::Body::empty());
+    assert_ne!(w.send(request.unwrap()).await.status(), 422);
+}
+
+#[tokio::test]
+async fn a_body_that_is_too_big_is_told_the_limit_on_every_route() {
+    let w = World::new();
+    let token = w.agent("casa", "writes", Role::Admin).token;
+    let big = json!({ "body": "x".repeat(2 * 1024 * 1024) });
+    let mut refused = Vec::new();
+    for (method, path) in addresses(&w) {
+        // Files have a limit of their own.
+        if method == "GET" || path.ends_with("/attachments") {
+            continue;
+        }
+        let (status, answer) = w.api(&token, &method, &path, Some(big.clone())).await;
+        let message = answer["error"]["message"].as_str().unwrap_or_default();
+        assert!(!message.contains("buffer"), "{method} {path}: {message}");
+        if status == 413 {
+            assert_eq!(answer["error"]["code"], "too_large");
+            assert!(message.contains("2 MB"), "{method} {path}: {message}");
+            refused.push(format!("{method} {path}"));
+        }
+    }
+    for route in [
+        "POST /codes/exchange",
+        "POST /workspaces/casa/cards",
+        "PATCH /workspaces/casa/pages/x",
+        "POST /workspaces/casa/cards/x/heartbeat",
+        "POST /workspaces/casa/reports",
+    ] {
+        assert!(
+            refused.iter().any(|one| one == route),
+            "{route}: {refused:#?}"
+        );
+    }
 }
 
 #[test]

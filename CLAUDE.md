@@ -150,7 +150,8 @@ should not need to change.
    Never do slow work (hashing, network) inside `app.write`: there is one writer.
    What is about members, agents or tokens is `app.platform_write(|tx| { let access = Access::require(tx, …)?; … })`, and its
    `tx.record`, `tx.index` and `tx.release_all` are tasks, done in the workspace's file after the commit.
-3. **API**: `src/api/board.rs`, `router()`. Extractors: `Caller`, `Params<T>`, `Body<T>`. Go through
+3. **API**: `src/api/board.rs`, `router()`. Extractors: `Caller<(Filter, PageRequest)>`, which refuses
+   any other parameter (`Caller` alone: all of them), and `Body<T>`. Go through
    `app.call(move |app| …)`, since services block. Document it in docs/api.md.
 4. **Web**: `src/web/board.rs`: `router()`, `describe()` (its events, in the feed, in both languages) and `link()` (its
    search results). A handler that takes `Cx` is behind login and workspace access. Forms: `csrf_field`
@@ -160,7 +161,7 @@ should not need to change.
 6. **Components**: `src/ui/<name>.rs` with `samples()`, listed in `ui::samples()` to be on /design. Styles
    in `assets/css/40-board.css` or `50-wiki.css`, using the tokens in `00-tokens.css`.
    A form that manages something: `ui::form` for the markup, one page that answers GET and POST, and refusals
-   in the reader's language beside what they are about. `web/board_settings.rs` is the model.
+   in the reader's language beside what they are about, as a `Refused` with its field, which the inputs of `ui::form` take. `web/board_settings.rs` is the model.
    Give every route its command in `src/cli/remote/`, and both their line in `tests/parity.rs`: a command and a
    tool, or the reason why there is none.
 7. **MCP**: an agent needs it? Extend a tool in `src/mcp/tools.rs` before adding one: every definition
@@ -212,7 +213,10 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   never markup. Their policy (`web/assets.rs`, `framed`) allows no request. `scripts/vendor-mermaid.sh` updates mermaid;
   look at every kind of diagram after it, light and dark.
 - The viewer (`assets/view.js`) and what draws diagrams come with the first image opened or diagram shown. What every page
-  loads is `live.js`, which has no room to spare.
+  loads is `live.js`, which has no room to spare. `images.js`, for those pasted or dropped, comes with a form that takes them.
+- What a script has read out goes in `#said` (`tell` in `live.js`). No `aria-live`, `role="status"` or `role="alert"` inside of
+  a live region: `tests/languages.rs` fails on it.
+- The pages' stream sends a `ping` event and the API's a comment (`KeepAlive` in `http.rs`). `live.js` counts on the 15 s.
 - The product's name in the UI is `ui::PRODUCT`; do not write it out.
 - `assets/brand/` and `docs/brand.md` belong to the brand work. The app takes the favicon and the symbol's
   outlines (`ui::brand`) from there at build time.
@@ -246,7 +250,7 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - What must stay fast has a test of its plan (`service::plan_of`). A CROSS JOIN or a unary `+` in SQL is there for one.
 - What is counted or logged by operation takes its name from `operation`, never from the request: that is what a client
   sent. A job of the server's own runs in `operation::scope`.
-- A comment is never lost: a handler that takes one uses `web::comments::Posted`, and its form
+- A comment is never lost, but for a draft on logging out, which clears them on purpose (shared computers): a handler that takes one uses `web::comments::Posted`, and its form
   `ui::comment::comment_form`, which carries its author.
 - `.card-title` covers its card. A link or something with a hover text on a card goes above it (`40-board.css`).
 - A heartbeat is no event: `live.js` asks again for the regions with something `.working`.
@@ -254,9 +258,9 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   which way the paragraph went that it was cut out of.
 - Live updates keep the scroll of an element only if it has an `id`, and what is being read in its place on the screen only
   if it, or something around it in the list, has one (`swap` in `live.js`).
-- So an `id` in a text people wrote is what stays the same when the text changes: a heading that no other repeats, or the
-  hash of a block of code. What is numbered (`notes-2`, footnotes) is the `name` of a link. Nothing inside of `.markdown`
-  is `is-new`. Drawn diagrams are moved, not drawn again (`replace` in `assets/diagram/draw.js`).
+- So an `id` in a text people wrote is what stays the same when the text changes: a heading that no other repeats, the
+  hash of a block of code, or the summary of a `<details>` with what it is under. What is numbered (`notes-2`, footnotes)
+  is the `name` of a link. Nothing inside of `.markdown` is `is-new`. Drawn diagrams are moved, not drawn again (`replace` in `assets/diagram/draw.js`).
 - An accent border means a card is being worked on; do not use it for anything else on a card.
 - `relative_time` counts in `ui/basics.rs` and in `assets/live.js`: change both. The words and the plurals are only in the first.
 - A change of `assets/live.js`, or of what it swaps, needs `tests/browser.rs`: what broke once is a scenario there.

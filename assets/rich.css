@@ -4,7 +4,7 @@
 .markdown .anchor { margin-inline-start: 6px; color: var(--muted); font-weight: 400; text-decoration: none; opacity: 0; }
 .markdown :is(h1, h2, h3, h4, h5, h6):hover > .anchor, .markdown .anchor:focus-visible { opacity: 1; }
 .markdown :is(h1, h2, h3, h4, h5, h6, li, sup):is(:target, :has(> :target)) { scroll-margin-top: 16px; background: var(--accent-soft); box-shadow: 0 0 0 4px var(--accent-soft); }
-@media (hover: none) { .markdown .anchor { opacity: .6; } }
+@media (hover: none) { .markdown .anchor { opacity: 1; } }
 
 .markdown .code { --string: light-dark(#23693f, #8fd3a5); --number: light-dark(#8a4b00, #e8b673); --word: light-dark(#8b2f6b, #eb9fce); --name: light-dark(#2a5a94, #93bdf0); position: relative; }
 /* Its lines stay whole, and scroll. */

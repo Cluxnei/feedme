@@ -356,7 +356,6 @@ fn render(
         .add_tag_attributes("input", ["checked", "disabled"])
         .add_tag_attribute_values("input", "type", ["checkbox"])
         .add_tag_attribute_values("button", "type", ["button"])
-        .add_tag_attribute_values("button", "aria-live", ["polite"])
         .add_tag_attributes("button", ["data-done"])
         .add_tag_attribute_values("pre", "tabindex", ["0"])
         .add_tag_attribute_values("span", "tabindex", ["0"])
@@ -1042,6 +1041,55 @@ mod tests {
             assert!(shown.contains(part), "{part} in {shown}");
         }
         assert!(shown.ends_with("</details></div>"), "{shown}");
+    }
+
+    #[test]
+    fn what_folds_keeps_its_id_when_the_text_changes() {
+        let ids = |source: &str| -> Vec<String> {
+            let shown = html(source);
+            let ids = shown.split("<details").skip(1).map(|rest| {
+                let id = rest.strip_prefix(" id=\"").expect("an id");
+                id.split('"').next().unwrap().to_owned()
+            });
+            ids.collect()
+        };
+        let fold = |summary: &str, body: &str| {
+            format!("<details>\n<summary>{summary}</summary>\n\n{body}\n\n</details>\n\n")
+        };
+        let steps = fold("Steps", &fold("More **here**", "One."));
+        let before = ids(&steps);
+        assert_eq!(before.len(), 2);
+        assert_ne!(before[0], before[1]);
+        // More in it, another in it, one that says something else before it, and others after it.
+        let more = fold(
+            "Steps",
+            &format!(
+                "{}{}",
+                fold("First", "x"),
+                fold("More **here**", "One. Two.")
+            ),
+        );
+        let after = ids(&format!(
+            "{}{more}{}Text",
+            fold("New", "a"),
+            fold("Steps", "b")
+        ));
+        assert_eq!((&after[1], &after[3]), (&before[0], &before[1]));
+        assert_eq!(after[4], format!("{}:2", before[0]));
+        // The same words are often under each heading: of a day, the newest first.
+        let day = |name: &str| format!("## {name}\n\n{}", fold("Log", "x"));
+        let old = ids(&day("Monday"));
+        assert_eq!(
+            ids(&format!("{}{}", day("Tuesday"), day("Monday")))[1],
+            old[0]
+        );
+        let all: std::collections::HashSet<_> = after.iter().collect();
+        assert_eq!(all.len(), after.len());
+        // Written on one line, or without a summary.
+        assert_eq!(
+            ids("a <details><summary>b</summary>c</details> <DETAILS>d").len(),
+            2
+        );
     }
 
     #[test]

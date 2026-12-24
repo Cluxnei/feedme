@@ -16,8 +16,8 @@ use crate::service::board::boards::{
 use crate::service::board::{Kind, Place};
 use crate::texts::say;
 use crate::ui::form::{
-    Form, Move, field, form, move_button, name_input, name_input_with, panel, refusal, select,
-    submit,
+    Form, Move, Refused, field, form, move_button, name_input, name_input_with, panel, refusal,
+    select, submit,
 };
 use crate::ui::shell::{Nav, page_header_with};
 use crate::ui::{listed, tag};
@@ -79,7 +79,9 @@ impl Change {
     }
 }
 
-struct Refused {
+struct Rejected {
+    /// What it is about, if that is a field of the form.
+    field: Option<&'static str>,
     change: Change,
     message: String,
 }
@@ -185,11 +187,15 @@ async fn change(
         }
         Err(error) => error,
     };
-    let Some(message) = explain(cx.lang, &error) else {
+    let Some((message, field)) = explain(cx.lang, &error) else {
         return Err(error.into());
     };
     let status = StatusCode::from_u16(error.status()).unwrap_or(StatusCode::CONFLICT);
-    let refused = Refused { change, message };
+    let refused = Rejected {
+        change,
+        message,
+        field,
+    };
     let page = page(&app, &cx, board, &After::default(), Some(refused)).await?;
     Ok((status, page).into_response())
 }
@@ -203,22 +209,23 @@ fn neighbour(columns: &[Column], id: &str, by: isize) -> Result<Option<String>, 
 }
 
 /// What went wrong and what to do, for a person who cannot move cards here. None for what is not
-/// about the form: that has a page of its own.
-fn explain(lang: Language, error: &Error) -> Option<String> {
+/// about the form: that has a page of its own. With the field that it is about, if any.
+fn explain(lang: Language, error: &Error) -> Option<(String, Option<&'static str>)> {
     let refusal = match error {
         Error::Board(refusal) => refusal,
         Error::Invalid { field: "name", .. } => {
-            return Some(say!(lang, settings::write_name, max = NAME_MAX));
+            let words = say!(lang, settings::write_name, max = NAME_MAX);
+            return Some((words, Some("name")));
         }
         Error::NotFound("column") => {
             let gone = say!(lang, settings::someone_deleted_this_column_in);
-            return Some(gone.into());
+            return Some((gone.into(), None));
         }
         _ => return None,
     };
     let words = match refusal {
-        Refusal::BoardNameTaken => say!(lang, settings::there_board_with_this_name),
-        Refusal::ColumnNameTaken => say!(lang, settings::this_board_has_column_with),
+        Refusal::BoardNameTaken => say!(lang, settings::there_board_with_this_name).into(),
+        Refusal::ColumnNameTaken => say!(lang, settings::this_board_has_column_with).into(),
         Refusal::ColumnHasCards { cards, archived } => {
             let mut what = Vec::new();
             if *cards > 0 {
@@ -228,20 +235,21 @@ fn explain(lang: Language, error: &Error) -> Option<String> {
                 what.push(say!(lang, settings::archived_cards, count = archived));
             }
             let what = listed(lang, &what);
-            return Some(say!(lang, settings::column_has_cards, cards = what));
+            say!(lang, settings::column_has_cards, cards = what)
         }
         Refusal::LastOfKind(kind) => {
             let kind = kind_words(lang, *kind);
-            return Some(say!(lang, settings::last_of_kind, kind = kind));
+            say!(lang, settings::last_of_kind, kind = kind)
         }
-        Refusal::OnlyBoard => say!(lang, settings::this_only_board_create_another),
+        Refusal::OnlyBoard => say!(lang, settings::this_only_board_create_another).into(),
         Refusal::CardsClaimed(keys) => {
             let keys = keys.join(", ");
-            return Some(say!(lang, settings::agents_working, cards = keys));
+            say!(lang, settings::agents_working, cards = keys)
         }
-        Refusal::BoardArchived => say!(lang, settings::someone_archived_this_board_in),
+        Refusal::BoardArchived => say!(lang, settings::someone_archived_this_board_in).into(),
     };
-    Some(words.into())
+    let taken = matches!(refusal, Refusal::BoardNameTaken | Refusal::ColumnNameTaken);
+    Some((words, taken.then_some("name")))
 }
 
 fn kind_words(lang: Language, kind: Kind) -> &'static str {
@@ -257,7 +265,7 @@ async fn page(
     cx: &Cx,
     board: String,
     after: &After,
-    refused: Option<Refused>,
+    refused: Option<Rejected>,
 ) -> WebResult<Html> {
     if !boards::may_manage(&cx.access) {
         return Err(Error::Forbidden("board settings are for admins".into()).into());
@@ -279,21 +287,25 @@ async fn page(
     let lang = cx.lang;
     let here = path(cx, &board.id);
     let is_archived = board.archived_at.is_some();
-    let message = refused.as_ref().map(|refused| refused.message.as_str());
+    let said = refused.as_ref().map(|refused| Refused {
+        message: &refused.message,
+        field: refused.field,
+    });
     let change = refused.as_ref().map(|refused| &refused.change);
     // About something that is no longer there to say it beside.
     let astray = is_archived
         || change
             .and_then(Change::column)
             .is_some_and(|id| !board.columns.iter().any(|column| column.id == id));
-    let post = |content: Html, is_this: &dyn Fn(&Change) -> bool| {
-        let error = message.filter(|_| !astray && change.is_some_and(is_this));
+    // The refusal is for one form of the page, and in it for the field that it is about.
+    let post = |content: &dyn Fn(Option<Refused>) -> Html, is_this: &dyn Fn(&Change) -> bool| {
+        let error = said.filter(|_| !astray && change.is_some_and(is_this));
         let to = Form {
             to: &here,
             csrf: &cx.session.csrf,
             error,
         };
-        form(&to, content)
+        form(&to, content(error))
     };
     let name_label = say!(lang, settings::name);
     let title = say!(lang, settings::board_settings);
@@ -309,19 +321,19 @@ async fn page(
                 }
             }
         }
-        @if let Some(message) = message.filter(|_| astray) { (refusal(message)) }
+        @if let Some(refused) = said.filter(|_| astray) { (refusal(refused.message)) }
         @if is_archived {
             (panel(
                 &board.name,
                 Some(say!(lang, settings::this_board_archived_restore_to)),
-                post(restore(lang, &board), &|_| false),
+                post(&|_| restore(lang, &board), &|_| false),
             ))
         } @else {
             (panel(say!(lang, settings::name_board), None, post(
-                html! {
+                &|refused| html! {
                     @let typed = match change { Some(Change::RenameBoard { name }) => name, _ => &board.name };
                     div.row {
-                        (name_input(Some(name_label), typed, NAME_MAX))
+                        (name_input(Some(name_label), typed, NAME_MAX, refused))
                         (submit("rename_board", say!(lang, settings::rename), false))
                     }
                 },
@@ -335,7 +347,7 @@ async fn page(
                         @for (at, column) in board.columns.iter().enumerate() {
                             li {
                                 (post(
-                                    column_row(lang, &board.columns, at, change, after),
+                                    &|refused| column_row(lang, &board.columns, at, change, refused, after),
                                     &|change| change.column() == Some(&column.id),
                                 ))
                             }
@@ -346,12 +358,12 @@ async fn page(
             (panel(
                 say!(lang, settings::new_column),
                 Some(say!(lang, settings::goes_after_last_one_kind)),
-                post(new_column(lang, change), &|change| matches!(change, Change::CreateColumn { .. })),
+                post(&|refused| new_column(lang, change, refused), &|change| matches!(change, Change::CreateColumn { .. })),
             ))
             (panel(
                 say!(lang, settings::archive_this_board),
                 Some(say!(lang, settings::leaves_list_boards_and_agents)),
-                post(submit("archive", say!(lang, settings::archive), false), &|change| matches!(change, Change::Archive)),
+                post(&|_| submit("archive", say!(lang, settings::archive), false), &|change| matches!(change, Change::Archive)),
             ))
         }
         (panel(
@@ -360,11 +372,12 @@ async fn page(
             html! {
                 // Its refusal has a place on an archived board's page too.
                 @let mine = matches!(change, Some(Change::CreateBoard { .. }));
-                @let to = Form { to: &here, csrf: &cx.session.csrf, error: message.filter(|_| mine && !astray) };
+                @let refused = said.filter(|_| mine && !astray);
+                @let to = Form { to: &here, csrf: &cx.session.csrf, error: refused };
                 (form(&to, html! {
                     @let typed = match change { Some(Change::CreateBoard { name }) => name.as_str(), _ => "" };
                     div.row {
-                        (name_input(Some(name_label), typed, NAME_MAX))
+                        (name_input(Some(name_label), typed, NAME_MAX, refused))
                         (submit("create_board", say!(lang, settings::create_board), false))
                     }
                 }))
@@ -375,7 +388,7 @@ async fn page(
                 ul.items {
                     @for other in archived.iter().filter(|other| other.id != board.id) {
                         li {
-                            (post(html! {
+                            (post(&|_| html! {
                                 div.row {
                                     a href={ (cx.path("board")) "?board=" (other.id) } { (other.name) }
                                     (restore(lang, other))
@@ -402,6 +415,7 @@ fn column_row(
     columns: &[Column],
     at: usize,
     change: Option<&Change>,
+    refused: Option<Refused>,
     after: &After,
 ) -> Html {
     let column = &columns[at];
@@ -421,7 +435,7 @@ fn column_row(
     html! {
         input type="hidden" name="column" value=(column.id);
         div.row {
-            (name_input_with(Some(&label), typed, NAME_MAX, is(&after.named)))
+            (name_input_with(Some(&label), typed, NAME_MAX, refused, is(&after.named)))
             (submit("rename_column", say!(lang, settings::rename), false))
             div.row.end {
                 (tag(kind_words(lang, column.kind)))
@@ -448,13 +462,13 @@ fn column_row(
     }
 }
 
-fn new_column(lang: Language, change: Option<&Change>) -> Html {
+fn new_column(lang: Language, change: Option<&Change>, refused: Option<Refused>) -> Html {
     let (typed, chosen) = match change {
         Some(Change::CreateColumn { name, kind }) => (name.as_str(), kind.as_str()),
         _ => ("", Kind::Doing.as_str()),
     };
     html! {
-        (field(say!(lang, settings::name), None, name_input(None, typed, NAME_MAX)))
+        (field(say!(lang, settings::name), None, name_input(None, typed, NAME_MAX, refused)))
         (field(
             say!(lang, settings::kind),
             Some(say!(lang, settings::never_changes)),

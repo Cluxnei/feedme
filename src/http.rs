@@ -15,6 +15,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use futures_util::Stream;
 use tokio::sync::broadcast::error::RecvError;
+use tokio::time::MissedTickBehavior;
 use tower_http::trace::TraceLayer;
 use tracing::Span;
 
@@ -210,12 +211,31 @@ pub fn own_address(app: &App, headers: &HeaderMap, uri: &Uri) -> Option<String> 
     Some(format!("{}://{host}", if https { "https" } else { "http" }))
 }
 
-/// Between two keep-alives. Each also re-checks the credential, and looks whether another process (the admin commands)
-/// wrote to the workspace's file, which is not opened for that.
+/// Between two keep-alives. `assets/live.js` counts on it. Each also re-checks the credential, and looks
+/// whether another process (the admin commands) wrote to the workspace's file, which is not opened for that.
 const HEARTBEAT: Duration = Duration::from_secs(15);
 /// Until a stream looks again in a workspace that is busy or does not open now.
 const AGAIN: Duration = Duration::from_secs(2);
 const BATCH: usize = 200;
+
+/// What a stream says every `HEARTBEAT` when there is nothing to say.
+#[derive(Clone, Copy)]
+pub enum KeepAlive {
+    /// A comment, which clients of the API skip: some take every `data:` for an event of the workspace.
+    Comment,
+    /// An event named `ping`. A browser tells the page nothing of a comment, and the page has to know that the
+    /// connection lives. Pages of 2.0.3 and before do not listen for the name.
+    Event,
+}
+
+impl KeepAlive {
+    fn event(self) -> Event {
+        match self {
+            Self::Comment => Event::default().comment("ping"),
+            Self::Event => Event::default().event("ping").data("ping"),
+        }
+    }
+}
 
 /// The workspace's events as they happen, each with its id. Starts after `Last-Event-ID`, else
 /// after `since`, else now. Ends as soon as the credential or the access is gone.
@@ -225,6 +245,7 @@ pub async fn event_stream(
     slug: String,
     headers: &HeaderMap,
     since: Option<i64>,
+    alive: KeepAlive,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>> + use<>>> {
     let resume = match headers.get("last-event-id") {
         None => since,
@@ -267,7 +288,10 @@ pub async fn event_stream(
         let _stream = _stream;
         let mut seen = None;
         let mut heartbeat = tokio::time::interval(HEARTBEAT);
-        // The first tick is immediate, and sends the client its headers.
+        heartbeat.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        // The first tick is immediate, and sends the client its headers. It waits for what there is to say already, unless
+        // that cannot be read now.
+        let mut looked = false;
         while !*shutdown.borrow() {
             loop {
                 let (credential, slug) = (credential.clone(), slug.clone());
@@ -277,20 +301,36 @@ pub async fn event_stream(
                     let batch = events::news(app, &actor, &slug, last, BATCH, &mut look)?;
                     Ok((batch, look))
                 });
-                let batch = match operation::scope(operation, batch).await {
-                    Ok((batch, look)) => {
+                let batch = async {
+                    match operation::scope(operation, batch).await {
+                        // Whoever listens keeps their place meanwhile.
+                        Err(Error::WorkspaceBusy | Error::WorkspaceUnavailable(_)) => {
+                            tokio::time::sleep(AGAIN).await;
+                            None
+                        }
+                        batch => Some(batch),
+                    }
+                };
+                tokio::pin!(batch);
+                // However long it takes, whoever listens hears that the connection lives.
+                let batch = loop {
+                    tokio::select! {
+                        batch = &mut batch => break batch,
+                        _ = heartbeat.tick(), if looked => {}
+                    }
+                    yield Ok(alive.event());
+                };
+                let batch = match batch {
+                    Some(Ok((batch, look))) => {
                         seen = look;
                         batch
                     }
-                    // Whoever listens keeps their place meanwhile.
-                    Err(Error::WorkspaceBusy | Error::WorkspaceUnavailable(_)) => {
-                        tokio::time::sleep(AGAIN).await;
-                        if *shutdown.borrow() {
-                            return;
-                        }
+                    None if *shutdown.borrow() => return,
+                    None => {
+                        looked = true;
                         continue;
                     }
-                    Err(error) => {
+                    Some(Err(error)) => {
                         tracing::debug!(%error, "event stream closed");
                         return;
                     }
@@ -305,6 +345,7 @@ pub async fn event_stream(
                     break;
                 }
             }
+            looked = true;
             let beat = tokio::select! {
                 _ = heartbeat.tick() => true,
                 _ = shutdown.changed() => false,
@@ -314,7 +355,7 @@ pub async fn event_stream(
                 },
             };
             if beat {
-                yield Ok(Event::default().comment("ping"));
+                yield Ok(alive.event());
             }
         }
     }))

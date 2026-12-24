@@ -29,6 +29,7 @@ use crate::service::attachments::{self, Upload};
 use crate::service::board::comments;
 use crate::texts::say;
 use crate::ui::comment::{CommentForm, comment_form};
+use crate::ui::form::Refused;
 use crate::ui::shell::{Nav, page_header};
 use crate::{App, Error, Language, files};
 
@@ -93,7 +94,7 @@ pub(super) enum Back<'a> {
     /// that came with it are lost, too.
     Refused {
         text: &'a str,
-        why: &'a str,
+        why: Refused<'a>,
         lost_images: bool,
     },
 }
@@ -116,31 +117,31 @@ impl<'a> Back<'a> {
 }
 
 /// Why `error` kept a comment from being accepted, for the person who wrote it, if it is something
-/// that they can put right. `images`: whether the form takes them.
+/// that they can put right, and the field that it is about. `images`: whether the form takes them.
 pub(super) fn why_refused(
     lang: Language,
     error: &Error,
     body: &str,
     images: bool,
-) -> Option<&'static str> {
+) -> Option<(&'static str, Option<&'static str>)> {
     let field = match error {
         Error::Invalid { field, .. } => *field,
         Error::File(refusal) if refusal.code() == "infected" => {
-            return Some(say!(lang, comment::malware_in_image));
+            return Some((say!(lang, comment::malware_in_image), Some("images")));
         }
         Error::File(_) => "images",
-        Error::ScannerDown(_) => {
-            return Some(say!(lang, comment::antivirus_down));
-        }
+        // The image is as good as before, later.
+        Error::ScannerDown(_) => return Some((say!(lang, comment::antivirus_down), None)),
         _ => return None,
     };
     Some(match field {
-        "body" if body.trim().is_empty() && images => {
-            say!(lang, comment::write_something_or_choose_image)
-        }
-        "body" if body.trim().is_empty() => say!(lang, comment::write_something),
-        "body" => say!(lang, comment::comment_too_long_can_have),
-        "images" => say!(lang, comment::only_png_jpeg_webp_and),
+        "body" if body.trim().is_empty() && images => (
+            say!(lang, comment::write_something_or_choose_image),
+            Some("body"),
+        ),
+        "body" if body.trim().is_empty() => (say!(lang, comment::write_something), Some("body")),
+        "body" => (say!(lang, comment::comment_too_long_can_have), Some("body")),
+        "images" => (say!(lang, comment::only_png_jpeg_webp_and), Some("images")),
         _ => return None,
     })
 }
@@ -149,6 +150,8 @@ pub(super) fn why_refused(
 pub(super) struct NotTaken {
     pub status: StatusCode,
     pub why: String,
+    /// The field of the form that it is about.
+    pub field: Option<&'static str>,
     /// Whether the page has to say that the images are to be chosen again: `why` does not.
     pub lost_images: bool,
 }
@@ -158,6 +161,7 @@ impl NotTaken {
         Self {
             status,
             why: why.into(),
+            field: Some("images"),
             lost_images: true,
         }
     }
@@ -172,9 +176,11 @@ impl NotTaken {
                 say!(lang, comment::image_too_many_pixels),
             ));
         }
+        let (why, field) = why_refused(lang, error, "", true)?;
         Some(Self {
+            field,
             lost_images: false,
-            ..Self::new(status, why_refused(lang, error, "", true)?)
+            ..Self::new(status, why)
         })
     }
 }
@@ -676,12 +682,15 @@ async fn save(
         let action = edit_path(cx.slug(), &card, &comment);
         return Ok(posted(&app, &cx, &action, &to));
     };
-    let Some(why) = why_refused(cx.lang, &error, &body, false) else {
+    let Some((why, field)) = why_refused(cx.lang, &error, &body, false) else {
         return Err(error.into());
     };
     let back = Back::Refused {
         text: &body,
-        why,
+        why: Refused {
+            message: why,
+            field,
+        },
         lost_images: false,
     };
     let page = edit_page(&app, &cx, &card, &comment, Some(back)).await?;

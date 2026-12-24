@@ -152,7 +152,7 @@
   <div>
     <h3>1. Inicia el servidor y crea tu usuario</h3>
     <pre>docker run -d --name feedme -p 127.0.0.1:3000:3000 -v feedme:/data ghcr.io/cluxnei/feedme:latest</pre>
-    <pre>docker exec -it feedme /feedme admin init --username ana --workspace casa</pre>
+    <pre>docker exec -it feedme /feedme admin init --username ana --workspace casa --language es</pre>
     <p>El segundo comando te pide una contraseña.</p>
     <h3>2. Conecta tu agente</h3>
     <p>Entra en <code>http://localhost:3000</code>. feedme te pide un nombre para el agente y te muestra qué pegar en Claude Code, Codex, Cursor u otro cliente. La página te avisa cuando llega la primera llamada del agente.</p>

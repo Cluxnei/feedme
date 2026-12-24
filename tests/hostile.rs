@@ -367,6 +367,21 @@ fn no_markdown_becomes_markup_that_does_something() {
     assert!(cards > 500, "nor mention cards: {cards}");
 }
 
+/// As many as a page holds, under a heading that takes half of it, which each one's address is made of.
+#[test]
+fn a_page_of_nothing_but_folded_parts_is_shown() {
+    let part = "<details>\n\n</details>\n\n";
+    let text = format!("# {}\n\n{}", "x".repeat(256 * 1024), part.repeat(11_000));
+    let start = Instant::now();
+    let html = render(&text);
+    assert!(
+        start.elapsed() < Duration::from_secs(10),
+        "{:?}",
+        start.elapsed()
+    );
+    assert_eq!(html.matches("<details id=").count(), 11_000);
+}
+
 /// As many footnotes as a page holds.
 #[test]
 fn a_page_of_nothing_but_footnotes_is_shown() {

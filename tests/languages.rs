@@ -741,6 +741,7 @@ fn furnish(w: &World) -> Vec<String> {
         (Kind::Workspace, "loja", false),
     ] {
         let new = NewSuspension {
+            shown: None,
             reason: "zz why".into(),
             note: Some("zz note".into()),
             until: (!ban).then_some(feedme::time::Timestamp(4_000_000_000_000)),
@@ -748,7 +749,7 @@ fn furnish(w: &World) -> Vec<String> {
         };
         suspensions::suspend(app, root, Via::Cli, kind, name, new).unwrap();
     }
-    suspensions::reinstate(app, root, Via::Web, Kind::User, "outsider", "zz fine").unwrap();
+    suspensions::reinstate(app, root, Via::Web, Kind::User, "outsider", "zz fine", None).unwrap();
     let reported = {
         let send = |actor: &Actor, what, id: Option<&str>| {
             let new = NewReport {
@@ -929,6 +930,24 @@ fn left_over(html: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// What an update makes again (`ui::live_region`). An announced region has to be there from the start: one that comes with
+/// an update is read out once more, though it says what it did.
+fn live(html: &str) -> impl Iterator<Item = &str> {
+    html.match_indices(" data-live=\"").map(|(start, _)| {
+        let rest = &html[start..];
+        let (mut depth, mut at) = (1, 0);
+        while depth > 0 {
+            let open = rest[at..]
+                .find("<div")
+                .map_or(usize::MAX, |found| at + found);
+            let close = at + rest[at..].find("</div>").expect("a region that ends");
+            depth = if open < close { depth + 1 } else { depth - 1 };
+            at = open.min(close) + 4;
+        }
+        &rest[..at]
+    })
+}
+
 /// Follows a list to its second page, whose links differ.
 fn next_page(html: &str) -> Option<String> {
     let at = html.find("cursor=").or_else(|| html.find("?comments="))?;
@@ -993,6 +1012,11 @@ async fn every_page_is_whole_in_both_languages() {
             assert!(!status.is_server_error(), "{path}");
             if let Some(name) = left_over(&html) {
                 problems.insert(format!("{path}: {{{name}}} is still there"));
+            }
+            for name in ["aria-live", "role=\"status\"", "role=\"alert\""] {
+                if live(&html).any(|region| region.contains(name)) {
+                    problems.insert(format!("{path}: {name} in what an update replaces"));
+                }
             }
             assert!(
                 !html.starts_with("<!") || in_language(&html, code),
