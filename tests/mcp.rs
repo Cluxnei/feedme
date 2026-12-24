@@ -2017,9 +2017,12 @@ async fn an_agent_corrects_its_own_comment() {
         .await;
     // Across the lines, as get_card indents them.
     let words = "5\n  attempts";
-    assert_eq!(
-        bot.ok("comment_on_card", fix(words)).await,
-        "comment replaced"
+    // All of it is another text now, and what it was is said as it was written, to be sent back.
+    let answer = bot.ok("comment_on_card", fix(words)).await;
+    has(&answer, &["all of the comment was replaced"]);
+    assert!(
+        answer.ends_with("\nLimited to 5\nattempts a minute"),
+        "{answer}"
     );
     let card = bot.ok("get_card", json!({ "card": "CAS-1" })).await;
     has(

@@ -742,8 +742,9 @@ const SEARCH: &str = "WITH matches (id, rank) AS MATERIALIZED (
          FROM found WHERE :kind IS NULL OR kind = :kind
      ), page AS MATERIALIZED (
          -- A text takes long to read: only of what is shown.
-         SELECT kind, subject_id, id, rank, updated_at FROM best
-         WHERE n = 1 ORDER BY rank, id LIMIT :limit OFFSET :offset
+         SELECT kind, subject_id, id, rank, updated_at,
+                subject_id IS (SELECT id FROM cards WHERE project_id = :project AND key = :key) AS named
+         FROM best WHERE n = 1 ORDER BY named DESC, rank, id LIMIT :limit OFFSET :offset
      )
      SELECT p.kind, p.subject_id, s.title,
             (SELECT body FROM search_entries WHERE id = p.id),
@@ -751,9 +752,10 @@ const SEARCH: &str = "WITH matches (id, rank) AS MATERIALIZED (
             (SELECT slug FROM pages WHERE p.kind = 'page' AND id = p.subject_id)
      FROM page p JOIN search_entries s
        ON s.project_id = :project AND s.kind = p.kind AND s.subject_id = p.subject_id
-     ORDER BY p.rank, p.id";
+     ORDER BY p.named DESC, p.rank, p.id";
 
-/// Best match first. A query with no words finds nothing. Of a card and its comments, only the one that
+/// Best match first, but for a query that is a card's key, in any case: that card, and then the others that it matches,
+/// such as `LIV-35` for `LIV-3`. A query with no words finds nothing. Of a card and its comments, only the one that
 /// matches best, as the card.
 pub fn search(
     app: &App,
@@ -773,6 +775,7 @@ pub fn search(
                 SEARCH,
                 named_params! {
                     ":words": asked.words,
+                    ":key": query.trim().to_ascii_uppercase(),
                     ":project": access.project_id(),
                     ":kind": kind,
                     ":limit": page.fetch(),
@@ -806,6 +809,20 @@ mod tests {
         let page = plan.find("MATERIALIZE page").expect(&plan);
         let text = plan.find("CORRELATED SCALAR SUBQUERY").expect(&plan);
         assert!(page < text, "{plan}");
+    }
+
+    #[test]
+    fn the_card_of_a_key_is_looked_up_once() {
+        let plan = plan_of(SEARCH);
+        let lookup = "SEARCH cards USING INDEX sqlite_autoindex_cards_2 (project_id=? AND key=?)";
+        let (before, _) = plan.split_once(lookup).expect(&plan);
+        // Not again for each match.
+        let asked = before.trim_end().lines().last().unwrap();
+        assert!(
+            asked.contains("SCALAR SUBQUERY") && !asked.contains("CORRELATED"),
+            "{plan}"
+        );
+        assert!(!plan.contains("SCAN cards"), "{plan}");
     }
 
     fn words(query: &str) -> Option<String> {

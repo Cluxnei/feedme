@@ -397,6 +397,8 @@ A card and a page list theirs in `attachments`, without `sha256`, `author` and `
   for download. Other types are the usual ones, such as `application/json`, `text/html` or `video/mp4`, and
   `application/octet-stream` for what nobody recognises. New ones may come. Text is recognised in UTF-8, in UTF-16 with a
   byte order mark, and in Latin-1 (Windows-1252), and comes back byte for byte as it was sent.
+- **`name` loses what does not show**, since it can hide what a file is: control characters, and those that join letters or
+  turn the text around. So a joined emoji comes apart: `👩‍💻.txt` is kept as `👩💻.txt`.
 - **Some are refused** with a `422`, `invalid`, whose `field` is `file` and whose `reason` is a code, such as `program` or
   `macros`. The message says what to do instead. [The list](configuration.md#which-files-are-taken) also has what an
   instance can change: `type_not_allowed` is one that it does not take, and `infected` is what its antivirus found.
@@ -454,7 +456,7 @@ when one of the open ones is closed.
 
 Every word must match, the last one as a prefix, in any order. `snippet` is plain text, without the marks of
 markdown, around the words that were found. A comment finds its card, and is searched by itself: words match when one comment has them all, or the
-card's own title, description and labels do.
+card's own title, description and labels do. A `q` that is a card's key, in any case, has that card first: `fm-3` before `FM-35`.
 
 ```json
 { "kind": "page", "id": "0197…", "slug": "deploys", "title": "How we deploy", "snippet": "…", "updated_at": "…" }

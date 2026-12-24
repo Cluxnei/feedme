@@ -85,7 +85,7 @@ pub fn check_next(app: &App, place: &mut Checking) -> Result<bool> {
     let scan = scanner.is_some_and(|scanner| scanner.down_since().is_none());
     let waiting = upkeep::those(app, |waits| waits.to_check || scan && waits.to_scan)?;
     let mut found = None;
-    for workspace in waiting {
+    for workspace in upkeep::round(app, waiting) {
         if workspace < place.workspace {
             continue;
         }
@@ -200,7 +200,7 @@ pub fn tidy(app: &App) -> Result<()> {
         return Ok(());
     }
     // `to_scan` is of those that no antivirus ever saw, too: only the ones that wait are written to.
-    for workspace in upkeep::those(app, |waits| waits.to_scan)? {
+    for workspace in upkeep::round(app, upkeep::those(app, |waits| waits.to_scan)?) {
         let freed = app.upkeep_read(&workspace, |connection| {
             let sql = "SELECT EXISTS (SELECT 1 FROM attachments WHERE scan = 'waiting')";
             Ok(connection.query_row(sql, [], |row| row.get::<_, bool>(0))?)

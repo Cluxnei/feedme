@@ -137,6 +137,16 @@ counting. `admin overview` says so too if it has the same `FEEDME_OVERVIEW` as t
 
 [deploy/nginx/feedme.conf](../deploy/nginx/feedme.conf) does all of this for nginx behind Cloudflare.
 
+## Stopping it
+
+SIGTERM, which is what `docker stop` sends, or Ctrl+C. It takes no new requests, answers those under way, closes the
+databases and ends: in a second or two, however many workspaces there are. A request that takes longer than 10 seconds
+is cut off, such as a large file on a slow line, and all of it ends within 12. Leave it 15 before a kill, as
+`stop_grace_period` in [compose.yaml](../deploy/compose.yaml) does: `docker stop` alone waits 10 (`-t 15`).
+
+Nothing that was answered is lost, by a kill either: it is in SQLite's log, and the next start reads it. So a `-wal` beside a database
+of a server that is stopped has changes in it. Copy it along, and never delete it.
+
 ## On Windows
 
 `feedme serve` runs there too, and is tested there, on x86_64 and ARM64 ([installing](cli.md#setting-up)):

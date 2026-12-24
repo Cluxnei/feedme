@@ -187,7 +187,7 @@ curl -fsSL https://github.com/Cluxnei/feedme/archive/refs/heads/main.tar.gz |
 | `get_card` | One in full. The description comes right after what the card is, so that a long comment or many files never cut it off; then blockers, linked pages, what mentions it, files, comments |
 | `create_card` | |
 | `update_card` | Its fields, column, place and archiving; or adds or removes a blocker, or links or unlinks a page (`link_page`, `unlink_page`) |
-| `comment_on_card` | With `replaces`, some words of a comment of its own, corrects that one |
+| `comment_on_card` | With `replaces`, some words that find a comment of its own, `body` becomes that one's whole text. Answers with the text it had |
 | `report_abuse` | A card, a comment, a page, a file or the workspace, to [whoever runs the server](moderation.md#reports) |
 | `claim_card` | Takes a given card or the next ready one, and reads it |
 | `update_claim` | `heartbeat`, `complete` or `release` |

@@ -393,7 +393,7 @@ struct Old {
 /// writing, then writes little by little, and leaves a text that changed meanwhile to `write`. What a stopped
 /// server left undone is done again. One workspace after the other, and one that does not open is left for next time.
 pub fn catch_up(app: &App) -> Result<()> {
-    for workspace in upkeep::active(app)? {
+    for workspace in upkeep::round(app, upkeep::active(app)?) {
         if let Err(error) = catch_up_in(app, &workspace) {
             tracing::warn!("the mentions in workspace {workspace} are found later: {error}");
         }

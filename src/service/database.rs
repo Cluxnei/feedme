@@ -162,7 +162,7 @@ impl Report {
 /// How the databases are now, from the server that counts.
 pub fn report(app: &App, actor: &Actor) -> Result<Report> {
     app.platform_read(|connection| require_instance_admin(connection, actor))?;
-    take(app)
+    take(app, look_at_all(app)?)
 }
 
 /// The same for another process: the sizes as they are now, and the counts that the server last kept. Without
@@ -242,7 +242,36 @@ fn all_files(app: &App) -> Result<Vec<(String, Option<[String; 2]>)>> {
     Ok(platform.chain(workspaces).collect())
 }
 
-fn take(app: &App) -> Result<Report> {
+/// A file, the id and the address of its workspace, and how large a page of it is and how many are empty.
+type Looked = (String, Option<[String; 2]>, Result<(u64, u64)>);
+
+fn look_at_all(app: &App) -> Result<Vec<Looked>> {
+    let looked = |(name, workspace): (String, Option<[String; 2]>)| {
+        let pages = pages(app, &name, workspace.as_ref().map(|[id, _]| id.as_str()));
+        (name, workspace, pages)
+    };
+    Ok(all_files(app)?.into_iter().map(looked).collect())
+}
+
+/// `look_at_all`, for what the server does by itself. Once it stops this opens no more files: it goes by what was last
+/// seen of each, and gives None if there is one that it never saw.
+fn look_unless_stopping(app: &App) -> Result<Option<Vec<Looked>>> {
+    let mut all = Vec::new();
+    for (name, workspace) in all_files(app)? {
+        let id = workspace.as_ref().map(|[id, _]| id.as_str());
+        let pages = match id {
+            Some(id) if app.is_stopping() => match upkeep::last_seen(app, id) {
+                Some(waits) => Ok((waits.page_size, waits.free_pages)),
+                None => return Ok(None),
+            },
+            _ => pages(app, &name, id),
+        };
+        all.push((name, workspace, pages));
+    }
+    Ok(Some(all))
+}
+
+fn take(app: &App, all: Vec<Looked>) -> Result<Report> {
     let settings = app.watches().settings();
     let (tables, growth) = app.platform_read(|connection| {
         let before = last(connection)?;
@@ -257,9 +286,7 @@ fn take(app: &App) -> Result<Report> {
     let folder = app.home().folder();
     let disk_free = os::free_space(&folder).ok();
     let (mut files, mut found) = (Vec::new(), Vec::new());
-    for (name, workspace) in all_files(app)? {
-        let id = workspace.as_ref().map(|[id, _]| id.as_str());
-        let pages = pages(app, &name, id);
+    for (name, workspace, pages) in all {
         if let (Err(error), Some([_, slug])) = (&pages, &workspace)
             && let Some(why) = upkeep::why_closed(error)
         {
@@ -490,9 +517,12 @@ fn became_slow(lately: &Lately) -> bool {
 }
 
 /// Keeps the report for `kept`, and today's size. The server calls it every minute and as it stops. It acts
-/// for nobody, which is why it takes no actor.
+/// for nobody, which is why it takes no actor. A server that stops before it saw every file leaves the last report as it is.
 pub fn keep(app: &App) -> Result<()> {
-    let report = take(app)?;
+    let Some(all) = look_unless_stopping(app)? else {
+        return Ok(());
+    };
+    let report = take(app, all)?;
     let json = serde_json::to_string(&report).map_err(Error::internal)?;
     let today = today();
     let folder = app.home().folder();
@@ -535,7 +565,10 @@ pub fn size_tables(app: &App) -> Result<()> {
     let Some(tables) = tables(app, Some(SIZED_UP_TO))? else {
         return Ok(());
     };
-    let mut report = take(app)?;
+    let Some(all) = look_unless_stopping(app)? else {
+        return Ok(());
+    };
+    let mut report = take(app, all)?;
     (report.tables, report.tables_at) = (tables, Some(Timestamp::now().0));
     let json = serde_json::to_string(&report).map_err(Error::internal)?;
     app.platform_write(|tx| {
@@ -545,7 +578,8 @@ pub fn size_tables(app: &App) -> Result<()> {
 }
 
 /// The largest, by the pages that they have, added up over all files. One file after the other, each read whole. None
-/// if they are larger than `up_to`, all together. One that does not open is left out.
+/// if they are larger than `up_to`, all together, or if there is such a limit and the server stops meanwhile. One that
+/// does not open is left out.
 fn tables(app: &App, up_to: Option<u64>) -> Result<Option<Vec<Table>>> {
     let folder = app.home().folder();
     let sizes = all_files(app)?
@@ -562,6 +596,10 @@ fn tables(app: &App, up_to: Option<u64>) -> Result<Option<Vec<Table>>> {
     };
     add(app.platform_read(tables_of)?);
     for workspace in upkeep::active(app)? {
+        // The day's sizes can wait for the next start. Whoever asked for them gets them.
+        if up_to.is_some() && app.is_stopping() {
+            return Ok(None);
+        }
         match app.upkeep_read(&workspace, tables_of) {
             Ok(tables) => add(tables),
             Err(error) => tracing::debug!("workspace {workspace} is not sized: {error}"),

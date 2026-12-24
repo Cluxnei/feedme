@@ -1,12 +1,12 @@
   <p>Agentes em outras máquinas precisam de um endereço, e tokens não devem viajar em texto aberto. Esta é a configuração mais curta que conhecemos para ter as duas coisas: feedme e Caddy, que obtém e renova o certificado sozinho. Sem servidor de email e sem banco de dados à parte.</p>
-  <p class="checked">Executado em 22 de dezembro de 2026 com Docker 29.10 e Caddy 2, em uma imagem gerada a partir do código da 1.0.0. Como example.com não é nosso, o próprio Caddy assinou aquele certificado, em outras portas. O backup e a restauração abaixo foram feitos de verdade.</p>
+  <p class="checked">Todos os comandos daqui foram executados em 23 de dezembro de 2026 com Docker 29.10 e Caddy 2, no feedme 2.0.1. Como example.com não é nosso, o próprio Caddy assinou aquele certificado. O backup e a restauração abaixo foram feitos de verdade, também em um volume vazio.</p>
 </div>
 
 <section class="wrap part">
   <h2>Antes de começar</h2>
   <div>
     <ul>
-      <li>Um servidor Linux com Docker e Compose. A imagem do feedme tem cerca de 26 MB e existe para x86_64 e ARM.</li>
+      <li>Um servidor Linux com Docker e Compose. A imagem do feedme tem cerca de 33 MB e existe para x86_64 e ARM.</li>
       <li>Um domínio que aponte para o servidor, e as portas 80 e 443 abertas e livres. O Caddy precisa delas para obter o certificado.</li>
     </ul>
     <p>Só quer experimentar? No seu computador nada disso é necessário: use o <a href="{{home}}#como-rodar">início rápido</a>.</p>
@@ -51,7 +51,7 @@ docker compose exec feedme /feedme admin create-user --username rui --workspace 
 docker compose exec feedme /feedme admin backup --to "/data/backup-$day"
 docker compose cp "feedme:/data/backup-$day" .
 docker compose cp feedme:/data/files "backup-$day/"</pre>
-    <p>O primeiro comando faz as cópias e confere cada uma. O segundo tira as cópias do volume, e o terceiro leva os arquivos anexados. Coloque-os no cron e mande as cópias para outra máquina: um backup no mesmo disco some junto com o disco. Em <code>/data</code>, apague as antigas.</p>
+    <p>O primeiro comando faz as cópias e confere cada uma. O segundo tira as cópias do volume, e o terceiro leva os arquivos anexados: enquanto ninguém anexar um, ele não encontra essa pasta, e tudo bem. Coloque-os no cron e mande as cópias para outra máquina: um backup no mesmo disco some junto com o disco. Em <code>/data</code>, apague as antigas.</p>
   </div>
 </section>
 
@@ -62,7 +62,12 @@ docker compose cp feedme:/data/files "backup-$day/"</pre>
     <pre>docker compose stop feedme
 docker compose run --rm feedme admin restore --from /data/backup-2027-01-31-1315
 docker compose start feedme</pre>
-    <p>O feedme confere a cópia inteira antes de mudar qualquer coisa. Um card criado depois do backup some, como deve. Em outra máquina, primeiro leve a cópia de volta para o volume com <code>docker compose cp</code>.</p>
+    <p>O feedme confere a cópia inteira antes de mudar qualquer coisa. Um card criado depois do backup some, como deve.</p>
+    <p>Em outra máquina, com os dois arquivos e a cópia na pasta, primeiro leve a cópia para o volume novo. O feedme roda como o usuário 65532 e precisa conseguir lê-la. A última linha é para os arquivos anexados, se a cópia tiver algum:</p>
+    <pre>day=2027-01-31-1315
+docker compose up -d
+tar --owner=65532 --group=65532 -c "backup-$day" | docker compose cp - feedme:/data/
+tar --owner=65532 --group=65532 -C "backup-$day" -c files | docker compose cp - feedme:/data/</pre>
   </div>
 </section>
 
@@ -70,7 +75,7 @@ docker compose start feedme</pre>
   <h2>Atualizações, e o que saber</h2>
   <div>
     <pre>docker compose pull &amp;&amp; docker compose up -d</pre>
-    <p>Faça um backup antes. Uma versão nova atualiza o banco ao iniciar e não tem volta, então retornar à versão antiga significa restaurar a cópia. A tag <code>1</code> acompanha todas as versões 1.x. Escreva <code>1.0.0</code> para decidir você mesmo quando mudar.</p>
+    <p>Faça um backup antes. Uma versão nova atualiza o banco ao iniciar e não tem volta, então retornar à versão antiga significa restaurar a cópia. A tag <code>{{major}}</code> acompanha todas as versões {{major}}.x. Escreva <code>{{version}}</code> para decidir você mesmo quando mudar.</p>
     <ul>
       <li><strong>Um servidor para cada banco.</strong> O feedme não roda em várias cópias atrás de um balanceador.</li>
       <li><strong>Sem senha por email.</strong> Quem cuida do servidor troca a senha com <code>feedme admin reset-password</code>.</li>

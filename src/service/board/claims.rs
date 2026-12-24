@@ -418,7 +418,7 @@ pub(in crate::service) fn log_expired_in(tx: &WriteTx, project_id: &str) -> Resu
 /// acts for nobody, which is why it takes no actor.
 pub fn log_expired(app: &App) -> Result<usize> {
     let mut logged = 0;
-    for workspace in upkeep::due(app, What::Claims)? {
+    for workspace in upkeep::round(app, upkeep::due(app, What::Claims)?) {
         match app.upkeep_write(&workspace, |tx| log_expired_in(tx, &workspace)) {
             Ok(count) => logged += count,
             // The others' are logged all the same.

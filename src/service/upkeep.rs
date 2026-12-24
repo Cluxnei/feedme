@@ -2,7 +2,8 @@
 //! delete what was removed long ago. It acts for nobody.
 //!
 //! There may be a thousand workspaces, so it goes through them one at a time, in one file at once, and looks again only
-//! at the ones that were written to since (`Workspaces::stamp`) or whose time has come.
+//! at the ones that were written to since (`Workspaces::stamp`) or whose time has come. A server that stops waits for the
+//! one that it is at, and not for the others: every such loop is a `round`.
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
@@ -93,7 +94,7 @@ fn open_all(app: &App) -> Result<()> {
         let bad = at_fault || failed > opened;
         *lock(&app.upkeep().health) = if bad { Health::Bad } else { Health::Good };
     };
-    for (n, id) in ids.iter().enumerate() {
+    for (n, id) in round(app, &ids).enumerate() {
         if n == FIRST {
             judge(opened, failed, at_fault);
         }
@@ -163,6 +164,11 @@ pub(super) fn look(app: &App, id: &str) -> Result<Waits> {
     Ok(waits)
 }
 
+/// What `look` saw the last time, even if the file was written to since.
+pub(super) fn last_seen(app: &App, id: &str) -> Option<Waits> {
+    lock(&app.upkeep().seen).get(id).map(|seen| seen.waits)
+}
+
 pub(super) enum What {
     Claims,
     Files,
@@ -189,7 +195,13 @@ pub(super) fn those(app: &App, holds: impl Fn(&Waits) -> bool) -> Result<Vec<Str
             false
         }
     };
-    Ok(active(app)?.into_iter().filter(wanted).collect())
+    Ok(round(app, active(app)?).filter(wanted).collect())
+}
+
+/// Goes through `all`, of the workspaces, until the server is told to stop. What is left has its turn after the next
+/// start, so this is for what the server does by itself, and not for an answer, which would lack some.
+pub(super) fn round<T>(app: &App, all: impl IntoIterator<Item = T>) -> impl Iterator<Item = T> {
+    all.into_iter().take_while(|_| !app.is_stopping())
 }
 
 /// The ids of all workspaces.
@@ -261,4 +273,23 @@ pub fn status(app: &App) -> Result<Status> {
         late: tasks::late(app)?,
         strangers,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_round_ends_between_two_when_the_server_stops() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = App::open(crate::Config::new(folder.path().join("a.db"))).unwrap();
+        let mut done = Vec::new();
+        for n in round(&app, 0..1000) {
+            done.push(n);
+            if n == 1 {
+                app.shut_down();
+            }
+        }
+        assert_eq!(done, [0, 1]);
+    }
 }

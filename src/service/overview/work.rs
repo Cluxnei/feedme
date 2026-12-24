@@ -42,13 +42,13 @@ fn counted_to(connection: &Connection) -> Result<HashMap<String, i64>> {
     Ok(rows.into_iter().collect())
 }
 
-/// The workspaces with events that are not counted yet, and the last one that is. One whose file does not open is not
+/// Those with events that are not counted yet, and the last one that is. One whose file does not open is not
 /// among them.
-fn pending(app: &App) -> Result<Vec<(String, i64)>> {
+fn pending(app: &App, among: impl Iterator<Item = String>) -> Result<Vec<(String, i64)>> {
     let counted = app.platform_read(counted_to)?;
     let to = |id: &str| counted.get(id).copied().unwrap_or(0);
     let mut pending = Vec::new();
-    for id in upkeep::active(app)? {
+    for id in among {
         match upkeep::look(app, &id) {
             Ok(waits) if waits.last_event > to(&id) => pending.push((id.clone(), to(&id))),
             Ok(_) => {}
@@ -61,7 +61,7 @@ fn pending(app: &App) -> Result<Vec<(String, i64)>> {
 /// How many have more than the few that come between two times: a past that is still being counted.
 pub(super) fn far_behind(app: &App) -> Result<i64> {
     let mut found = 0;
-    for (id, counted) in pending(app)? {
+    for (id, counted) in pending(app, upkeep::active(app)?.into_iter())? {
         let more = app.upkeep_read(&id, |connection| {
             let sql = "SELECT EXISTS (SELECT 1 FROM events WHERE id > ?1 LIMIT 1 OFFSET ?2)";
             Ok(connection.query_row(sql, (counted, BATCH as i64), |row| row.get::<_, bool>(0))?)
@@ -94,7 +94,8 @@ pub fn tally(app: &App, mut rest: impl FnMut() -> bool) -> Result<()> {
     if !app.counting().is_on() {
         return Ok(());
     }
-    for (workspace, _) in &pending(app)? {
+    let pending = pending(app, upkeep::round(app, upkeep::active(app)?))?;
+    for (workspace, _) in upkeep::round(app, &pending) {
         while count_some(app, workspace)? {
             if !rest() {
                 return Ok(());
@@ -252,7 +253,12 @@ pub(super) fn tidy_at(app: &App, hour: i64) -> Result<()> {
         write_days(app, hour)?;
     }
     add_up_hours(app, hour)?;
-    let still: Vec<String> = pending(app)?.into_iter().map(|(id, _)| id).collect();
+    let still = pending(app, upkeep::round(app, upkeep::active(app)?))?;
+    if app.is_stopping() {
+        // Some may be missing there, and what is deleted below is what is not in it.
+        return Ok(());
+    }
+    let still: Vec<String> = still.into_iter().map(|(id, _)| id).collect();
     app.platform_write(|tx| {
         let day = hour.div_euclid(24);
         let (oldest, oldest_of_agents) = (day - DAYS_KEPT, day - AGENT_DAYS_KEPT);
