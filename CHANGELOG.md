@@ -3,6 +3,21 @@
 What changes for people who use feedme. Each [release](https://github.com/Cluxnei/feedme/releases) has the
 binaries, the image's digest and every pull request.
 
+## [2.0.2](https://github.com/Cluxnei/feedme/compare/v2.0.1...v2.0.2) (2026-12-24)
+
+
+### Fixed
+
+* A request that never ends no longer keeps the server from stopping: those under way have 10 seconds for their answers, and all of a stop takes 12 at most. Nothing that was answered is lost. ([a8143f1](https://github.com/Cluxnei/feedme/commit/a8143f17e8b6c33d2737d8b6952bcf0ac9f590b5f38d03ff9d3ac80a8e6bb6cf))
+* A search that is exactly a card's key, in any case, has that card first. ([2036a1b](https://github.com/Cluxnei/feedme/commit/2036a1bd4a9baff6bb8b82374d5419a3ea73f24fc70495459c58464c27c1a1be))
+* A server with many workspaces stops at once, also right after its start. With 1,000 it could take longer than the 15 seconds that Docker is told to wait, and be killed. ([a8143f1](https://github.com/Cluxnei/feedme/commit/a8143f17e8b6c33d2737d8b6952bcf0ac9f590b5f38d03ff9d3ac80a8e6bb6cf))
+* HEIC, AVIF and TIFF images lose their metadata too, such as where, when and with which camera they were taken, without a change of a pixel, their colours or how they are turned. The API's documentation lists which types of image do. Those attached before this version stay as they are: remove them and attach them again. ([930527f](https://github.com/Cluxnei/feedme/commit/930527f98a73b45ebc15ee5936479840ccc2d49f1c3b1e2c2490c41f1af71e51))
+* On a phone, the files' table at `/admin/database` shows two files beside the names of its rows. ([2036a1b](https://github.com/Cluxnei/feedme/commit/2036a1bd4a9baff6bb8b82374d5419a3ea73f24fc70495459c58464c27c1a1be))
+* The MCP tool `comment_on_card` says that `replaces` changes the whole comment, and its answer gives the text that was there before. ([2036a1b](https://github.com/Cluxnei/feedme/commit/2036a1bd4a9baff6bb8b82374d5419a3ea73f24fc70495459c58464c27c1a1be))
+* The site's self-hosting page uses the image of today's major version, so its backup and restore commands work. ([2036a1b](https://github.com/Cluxnei/feedme/commit/2036a1bd4a9baff6bb8b82374d5419a3ea73f24fc70495459c58464c27c1a1be))
+* The thumbnail inside a TIFF image loses its metadata too, however it is compressed. ([0ef9bfb](https://github.com/Cluxnei/feedme/commit/0ef9bfbeee47cda6a3d09633daed686262af68f1ce3c146550ef33dd06dbfc46))
+* The wide tables of `/admin` show that there is more to the side, and each cell draws its own row line. ([2036a1b](https://github.com/Cluxnei/feedme/commit/2036a1bd4a9baff6bb8b82374d5419a3ea73f24fc70495459c58464c27c1a1be))
+
 ## [2.0.1](https://github.com/Cluxnei/feedme/compare/v2.0.0...v2.0.1) (2026-12-23)
 
 
