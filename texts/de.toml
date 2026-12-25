@@ -2134,7 +2134,7 @@ de = "Gerade arbeitet kein Agent. Wer eine Karte übernimmt, erscheint hier, mit
 [agents.not_working_now]
 # Title, over the other agents
 en = "Not working now"
-de = "Gerade ohne Arbeit"
+de = "Gerade nicht am Arbeiten"
 
 [agents.claimed]
 # Of a card, after its key. {time} is like “5 min ago”
