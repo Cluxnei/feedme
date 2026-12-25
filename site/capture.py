@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pillow==13.0.0", "playwright==1.61.0"]
+# dependencies = ["fonttools[woff]==4.69.1", "pillow==13.0.0", "playwright==1.61.0"]
 # ///
 """Plays a short story on a real feedme and keeps what it showed, for the landing page.
 
@@ -9,13 +9,14 @@
 
 Agents act through the CLI and the person comments in the web UI. What is kept, in site/captured/:
 the board and the comments' HTML after each step, the activity feed, what the agent typed and read,
-the product's CSS, and screenshots. Nothing in there is written by hand: run this again when the
+the product's CSS and the letters of its font that all this has, and screenshots. Nothing in there is written by hand: run this again when the
 product's look changes. The server runs under libfaketime, so that a story of a day takes seconds. A
 static binary, as the released ones are, does not obey it, and the script stops.
 
 Needs Debian's `faketime`, `chromium` and `chromium-l10n`.
 """
 
+import html
 import json
 import os
 import re
@@ -210,8 +211,8 @@ class Story:
         (self.out / f"step-{step}.json").write_text(json.dumps(ran, ensure_ascii=False, indent=1) + "\n")
 
     def keep(self, name, path, selector):
-        html = self.browser.request.get(self.url + path).text()
-        clean = self.page.evaluate(CLEAN, [html, selector])
+        page = self.browser.request.get(self.url + path).text()
+        clean = self.page.evaluate(CLEAN, [page, selector])
         (self.out / f"{name}.html").write_text(clean + "\n")
 
     def keep_step(self, step, card):
@@ -326,8 +327,96 @@ class Story:
         self.keep_step(4, limit)
 
         self.at(0)
-        self.keep("activity", f"{self.base}/activity", ".activity-list")
+        self.keep("activity", f"{self.base}/activity", ".day")
         self.shoot(chromium, "wiki", f"{self.base}/pages/{slug}", (1120, 640), (390, 640))
+
+
+# Which of the selectors match something in the markup, as it is inside of `.app` on the page. None with a state, as
+# in `:hover`: there is nothing to press on the page, and it should not look as if there were.
+USED = """([html, selectors]) => {
+  document.body.innerHTML = '<div class="app">' + html + '</div>';
+  const app = document.querySelector('.app');
+  return selectors.map((selector) => {
+    if (/:root|(?<!:not\\():hover|:focus|:disabled|^\\.app|^::|\\[href\\]/.test(selector)) return false;
+    const plain = selector.replace(/::[\\w-]+/g, '');
+    try { return app.querySelector(plain) !== null; } catch { return false; }
+  });
+}"""
+
+
+def rules(css):
+    """The rules of a style sheet, as pairs of what is before the braces and in them."""
+    css, found, start, depth = re.sub(r"/\*.*?\*/", "", css, flags=re.S), [], 0, 0
+    for at, char in enumerate(css):
+        if char == "{":
+            depth += 1
+            if depth == 1:
+                opened = at
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                found.append((css[start:opened].strip(), css[opened + 1 : at].strip()))
+                start = at + 1
+    return found
+
+
+def selectors(prelude):
+    """The selectors of a rule, one by one. A link is a `span.link` on the page: site/build.py, `captured`."""
+    parts = re.split(r",\s*(?![^()]*(?:\([^()]*\)[^()]*)*\))", prelude)
+    return [re.sub(r"(?<![\w.#-])a(?![\w-])", ".link", part) for part in parts]
+
+
+def styles():
+    """Of the product's styles, the rules that something captured uses, and its tokens that those and style.css use."""
+    markup = "\n".join(path.read_text() for path in sorted(OUT.glob("*/*.html")))
+    markup = re.sub(r"<a>(.*?)</a>", r'<span class="link">\1</span>', markup)
+    sheets = ("10-base.css", "20-shell.css", "30-components.css", "40-board.css", "70-reading.css")
+    with sync_playwright() as driver:
+        chromium = driver.chromium.launch(executable_path="/usr/bin/chromium", args=["--no-sandbox", "--disable-gpu"])
+        page = chromium.new_page()
+
+        def used(css):
+            kept = []
+            for selector, body in rules(css):
+                if selector.startswith("@media"):
+                    # The page's own styles say how the board fits in a narrow frame.
+                    if "width" not in selector and (inner := used(body)):
+                        kept.append(f"{selector} {{\n{inner}\n}}")
+                elif not selector.startswith("@"):
+                    parts = selectors(selector)
+                    if found := [part for part, is_used in zip(parts, page.evaluate(USED, [markup, parts])) if is_used]:
+                        kept.append(f"{', '.join(found)} {{ {body} }}")
+            return "\n".join(kept)
+
+        kept = used("\n".join((ROOT / "assets/css" / name).read_text() for name in sheets))
+        chromium.close()
+    tokens = dict(re.findall(r"(--[\w-]+): ([^;]+);", rules((ROOT / "assets/css/00-tokens.css").read_text())[0][1]))
+    # style.css has them: the font is not the whole one there.
+    del tokens["--font"], tokens["--mono"]
+    # What the page's own styles say of the product's parts: in lines that name `.app`, and in the block of it, the last.
+    page_styles = (ROOT / "site/style.css").read_text()
+    kept_too = "".join(re.findall(r"(?m)^.* \.app .*$", page_styles)) + page_styles.split("\n.app {")[1]
+    wanted, new = set(), set(re.findall(r"var\((--[\w-]+)", kept + kept_too))
+    while new:
+        wanted |= new
+        new = {name for token in new for name in re.findall(r"var\((--[\w-]+)", tokens.get(token, ""))} - wanted
+    return "\n".join(f"{name}: {value};" for name, value in tokens.items() if name in wanted) + f"\n{kept}\n"
+
+
+def font():
+    """The product's font with only the characters captured, and without kerning: whole, it is over a page's budget."""
+    from fontTools import subset  # noqa: PLC0415
+    from fontTools.ttLib import TTFont  # noqa: PLC0415
+    from fontTools.varLib import instancer  # noqa: PLC0415
+
+    text = "".join(re.sub(r"<[^>]*>", "", path.read_text()) for path in OUT.glob("*/*.html"))
+    options = subset.Options(flavor="woff2", hinting=False, layout_features=[])
+    subsetter = subset.Subsetter(options)
+    subsetter.populate(text=html.unescape(text))
+    whole = TTFont(ROOT / "assets/brand/fonts/SchibstedGrotesk.ttf", recalcTimestamp=False)
+    small = instancer.instantiateVariableFont(whole, {"wght": (400, 700)})
+    subsetter.subset(small)
+    subset.save_font(small, OUT / "app.woff2", options)
 
 
 def play(lang):
@@ -345,5 +434,6 @@ if __name__ == "__main__":
     with ProcessPoolExecutor(max_workers=1) as pool:
         list(pool.map(play, STORIES))
     # The styles that go with the captured markup, so that a page never mixes two versions.
-    names = ("30-components.css", "40-board.css")
-    (OUT / "app.css").write_text("".join((ROOT / "assets/css" / name).read_text() for name in names))
+    with ProcessPoolExecutor(max_workers=1) as pool:
+        (OUT / "app.css").write_text(pool.submit(styles).result())
+    font()

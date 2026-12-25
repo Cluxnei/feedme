@@ -681,7 +681,7 @@ def captured(lang, name):
 def feed(lang):
     items = captured(lang, "activity")
     kept = re.findall(r'<li class="activity".*?</li>', items, re.S)[:FEED_LENGTH]
-    return f'<ol class="activity-list">{"".join(kept)}</ol>'
+    return f'<div class="day"><ol class="activity-list">{"".join(kept)}</ol></div>'
 
 
 def transcript(lang, name):
@@ -854,6 +854,7 @@ def css(*sheets):
     sheet = "\n".join((HERE / name).read_text() for name in sheets)
     if "guide.css" not in sheets:
         # The product's own styles, only for what is inside .app.
+        sheet += '\n@font-face { font-family: product; src: url("{{root}}product.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }'
         sheet += "\n.app {\n" + (HERE / "captured/app.css").read_text() + "\n}\n"
     sheet = re.sub(r"/\*.*?\*/", "", sheet, flags=re.S)
     return re.sub(r"\s*\n\s*", "\n", sheet).strip()
@@ -1045,6 +1046,9 @@ def main():
     font = (HERE / "fonts/heading.woff2").read_bytes()
     (DIST / "replay.js").write_bytes(script)
     (DIST / "heading.woff2").write_bytes(font)
+    # The product's, with the few letters that captured/ has: only the home page asks for it.
+    product = (HERE / "captured/app.woff2").read_bytes()
+    (DIST / "product.woff2").write_bytes(product)
     shutil.copy(HERE / "fonts/OFL.txt", DIST / "heading-OFL.txt")
     shutil.copytree(HERE / "og", DIST / "og")
     shutil.copytree(HERE / "posters", DIST / "posters")
@@ -1059,8 +1063,8 @@ def main():
             folder.mkdir(parents=True, exist_ok=True)
             html = render(name, lang).encode()
             (folder / "index.html").write_bytes(html)
-            # Only the home page has a script.
-            total = size(html) + len(font) + (size(script) if name == "home" else 0)
+            # Only the home page has a script, and the product's font.
+            total = size(html) + len(font) + (size(script) + len(product) if name == "home" else 0)
             over |= total > PAGE_BUDGET
             print(f"{total:>6} of {PAGE_BUDGET} bytes gzipped: /{page[lang]['path']}")
     for words in LANGUAGES.values():
