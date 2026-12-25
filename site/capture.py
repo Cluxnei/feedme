@@ -409,7 +409,10 @@ def font():
     from fontTools.ttLib import TTFont  # noqa: PLC0415
     from fontTools.varLib import instancer  # noqa: PLC0415
 
-    text = "".join(re.sub(r"<[^>]*>", "", path.read_text()) for path in OUT.glob("*/*.html"))
+    markup = "".join(path.read_text() for path in sorted(OUT.glob("*/*.html")))
+    # The styles write these in capitals: the initials of an avatar, and the first letter of `.says`.
+    capitals = re.findall(r'class="avatar[^>]*>([^<]*)', markup) + re.findall(r'class="says">(.)', markup)
+    text = re.sub(r"<[^>]*>", "", markup) + "".join(capitals).upper()
     options = subset.Options(flavor="woff2", hinting=False, layout_features=[])
     subsetter = subset.Subsetter(options)
     subsetter.populate(text=html.unescape(text))
