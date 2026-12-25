@@ -298,6 +298,11 @@ zh-Hant = "表單已過期。請再試一次。"
 en = "Too many attempts. Try again in {minutes}\u00a0min."
 zh-Hant = "嘗試次數過多。請在 {minutes}\u00a0分鐘後再試。"
 
+[login.tagline]
+# The tagline of the brand, large, beside its symbol
+en = "Agents run the workspace. You follow along."
+zh-Hant = "代理程式做事，你隨時掌握。"
+
 
 # ---- activity ----
 # What somebody did, in the feed. The sentence goes on after a name that is already on the screen, as in “codex-api
@@ -309,6 +314,16 @@ zh-Hant = "嘗試次數過多。請在 {minutes}\u00a0分鐘後再試。"
 # Title of the page with all that one person or agent did.
 en = "Activity of {name}"
 zh-Hant = "{name} 的動態"
+
+[activity.today]
+# Heading over what happened on this day. The date follows.
+en = "Today"
+zh-Hant = "今天"
+
+[activity.yesterday]
+# As today.
+en = "Yesterday"
+zh-Hant = "昨天"
 
 [activity.title]
 en = "Activity"
@@ -913,6 +928,31 @@ zh-Hant = "看板已封存"
 en = "Assignee"
 zh-Hant = "負責人"
 
+[board.details]
+# What a screen reader calls the box with the column, the priority, the labels and so on of a card.
+en = "Details"
+zh-Hant = "詳細資料"
+
+[board.labels]
+# Before the labels of a card, in its details.
+en = "Labels"
+zh-Hant = "標籤"
+
+[board.created]
+# Before when a card was created: "Created   3 d ago".
+en = "Created"
+zh-Hant = "建立"
+
+[board.updated]
+# Before when a card last changed.
+en = "Updated"
+zh-Hant = "更新"
+
+[board.path]
+# What a screen reader calls the way to a card: the name of its board and the key of the card.
+en = "Where this card is"
+zh-Hant = "這張卡片的位置"
+
 [board.claimed_by]
 # {since} and {sign} are relative times, such as “5 min ago” or “now”. {lease} is a length of time, such as “15 min”.
 # “Without one”: without another sign of life.
@@ -1015,9 +1055,19 @@ en = "card"
 zh-Hant = "卡片"
 
 [board.low_priority]
-# A tag on the page of a card.
+# Of an icon on a card, on hover and for screen readers.
 en = "low priority"
 zh-Hant = "低優先順序"
+
+[board.high_priority]
+# As low_priority.
+en = "high priority"
+zh-Hant = "高優先順序"
+
+[board.urgent_priority]
+# As low_priority.
+en = "urgent priority"
+zh-Hant = "緊急優先順序"
 
 [board.medium_priority]
 # As low_priority.
@@ -1678,6 +1728,16 @@ zh-Hant = "檔案"
 en = "Linked from"
 zh-Hant = "連結到此頁的頁面"
 
+[wiki.on_this_page]
+# Heading of the list of the sections of a page.
+en = "On this page"
+zh-Hant = "本頁內容"
+
+[wiki.about_this_page]
+# What a screen reader calls the box with who changed the page last, its versions and its labels.
+en = "About this page"
+zh-Hant = "關於這個頁面"
+
 [wiki.and_others]
 # At the end of that list, if it is long.
 en = "and others"
@@ -1804,6 +1864,11 @@ en.one = "Show the only line"
 en.other = "Show all {count} lines"
 zh-Hant = "顯示全部 {count} 行"
 
+[wiki.show_fewer_lines]
+# The same button once all of the code is shown.
+en = "Show fewer lines"
+zh-Hant = "顯示較少行"
+
 [wiki.diagram]
 # What a screen reader calls a diagram, and the title of the window that shows it large.
 en = "Diagram"
@@ -1855,6 +1920,37 @@ zh-Hant = "你想找什麼？"
 [search.search_covers_everything_in_this]
 en = "Search covers everything in this workspace."
 zh-Hant = "搜尋範圍涵蓋這個工作區的所有內容。"
+
+[search.how_to_search]
+en = "The start of a word is enough, and the key of a card finds the card."
+zh-Hant = "輸入詞語開頭即可，輸入卡片編號就能找到該卡片。"
+
+[search.kinds]
+# What a screen reader calls the four links that narrow the results: all, cards, pages, files.
+en = "Kind of result"
+zh-Hant = "結果類型"
+
+[search.all]
+# The first of those links.
+en = "All"
+zh-Hant = "全部"
+
+[search.cards]
+en = "Cards"
+zh-Hant = "卡片"
+
+[search.pages]
+en = "Pages"
+zh-Hant = "頁面"
+
+[search.files]
+en = "Files"
+zh-Hant = "檔案"
+
+[search.in_a_comment]
+# After the key of a card that was found by the words of one of its comments.
+en = "in a comment"
+zh-Hant = "在留言中"
 
 [search.nothing_found]
 en = "Nothing found"
@@ -2011,6 +2107,39 @@ zh-Hant = "撤銷 {name} 的 token {label}"
 en.one = "It has {count} other token, which goes on working."
 en.other = "It has {count} other tokens, which go on working."
 zh-Hant = "它還有 {count} 個 token，會繼續有效。"
+
+[agents.working_now]
+# Title, over the agents that hold a card
+en = "Working now"
+zh-Hant = "正在工作"
+
+[agents.nobody_works_now]
+en = "No agent is working right now. Who takes a card shows up here, with the card."
+zh-Hant = "目前沒有代理程式在工作。認領卡片後，會連同卡片顯示在這裡。"
+
+[agents.not_working_now]
+# Title, over the other agents
+en = "Not working now"
+zh-Hant = "目前未工作"
+
+[agents.claimed]
+# Of a card, after its key. {time} is like “5 min ago”
+en = "claimed {time}"
+zh-Hant = "認領於 {time}"
+
+[agents.access_tokens]
+# Title
+en = "Access tokens"
+zh-Hant = "存取 token"
+
+[agents.token_is_how_it_gets_in]
+en = "An agent gets in with its token. Replacing or revoking one cuts off whatever uses it, and a page asks before it does."
+zh-Hant = "代理程式憑 token 連入。更換或撤銷 token 會中斷所有使用它的連線，執行前會先有頁面請你確認。"
+
+[agents.new_token_for]
+# Read out for the button “New token”: begin with the same words
+en = "New token for {name}"
+zh-Hant = "產生新 token：{name}"
 
 
 # ---- connect ----
@@ -2200,6 +2329,10 @@ zh-Hant = "已有代理程式使用（或曾使用）這個名稱。請改用其
 [connect.that_agent_suspended_by_whoever]
 en = "That agent is suspended by whoever runs this server, and cannot connect until that ends. Choose another name."
 zh-Hant = "這個代理程式已被本伺服器的管理者停權，解除前無法連線。請改用其他名稱。"
+
+[connect.that_agent_deactivated_for_good]
+en = "An agent with this name was deactivated for good: it can never connect again, and its name stays its own. Choose another name."
+zh-Hant = "同名的代理程式已永久停用：它無法再次連線，名稱仍歸它所有。請換一個名稱。"
 
 [connect.skip_to_board]
 # Link that leaves the page for later.
@@ -2517,6 +2650,31 @@ zh-Hant = "將 {name} 下移"
 [settings.delete_column_name]
 en = "Delete the column {name}"
 zh-Hant = "刪除欄 {name}"
+
+[settings.rename_this_board]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename this board"
+zh-Hant = "重新命名這個看板"
+
+[settings.rename_column]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename the column {name}"
+zh-Hant = "重新命名欄位 {name}"
+
+[settings.restore_board]
+# Read out for the button “Restore”: begin with the same words
+en = "Restore the board {name}"
+zh-Hant = "取消封存看板 {name}"
+
+[settings.was_archived]
+# {name} is a board, just archived
+en = "{name} is archived now."
+zh-Hant = "{name} 已封存。"
+
+[settings.was_restored]
+# {name} is a board, just restored
+en = "{name} is back in the list of boards."
+zh-Hant = "{name} 已回到看板清單。"
 
 
 # ---- report ----
@@ -2952,6 +3110,11 @@ zh-Hant = "只有真人帳號可以封鎖。請改用沒有結束日期的停權
 en = "It is no longer suspended: it ended, or another admin ended it."
 zh-Hant = "停權已解除：可能已到期，或由另一位管理員解除。"
 
+[admin.changed_while_page_was_open]
+# In the form that suspends, bans or reinstates. What the page showed about it was no longer so.
+en = "What holds now is not what this page showed. Nothing was changed. This is how it is now: send it again if you still want to."
+zh-Hant = "目前的狀態與這個頁面顯示的不同。沒有任何變更。現在的狀態如下：若仍需要，請再送出一次。"
+
 [admin.this_agent_was_deactivated_and]
 en = "This agent was deactivated, and can never act again."
 zh-Hant = "這個代理程式已停用，無法再執行任何操作。"
@@ -3012,6 +3175,11 @@ zh-Hant = "歷史紀錄"
 # Label of a list: the people an agent answers to.
 en = "Answers to"
 zh-Hant = "負責的真人"
+
+[admin.no_longer_in_the_workspace]
+# Beside the name of the person an agent answers to, where their role would be.
+en = "no longer in the workspace"
+zh-Hant = "已不在工作區中"
 
 [admin.their_agents]
 # Label of a list: the agents of a person.

@@ -300,6 +300,11 @@ tr = "Formun süresi doldu. Yeniden deneyin."
 en = "Too many attempts. Try again in {minutes}\u00a0min."
 tr = "Çok fazla deneme yapıldı. {minutes}\u00a0dk sonra yeniden deneyin."
 
+[login.tagline]
+# The tagline of the brand, large, beside its symbol
+en = "Agents run the workspace. You follow along."
+tr = "Çalışma alanını ajanlar yürütür. Sen izlersin."
+
 
 # ---- activity ----
 # What somebody did, in the feed. The sentence goes on after a name that is already on the screen, as in “codex-api
@@ -311,6 +316,16 @@ tr = "Çok fazla deneme yapıldı. {minutes}\u00a0dk sonra yeniden deneyin."
 # Title of the page with all that one person or agent did.
 en = "Activity of {name}"
 tr = "Etkinlik: {name}"
+
+[activity.today]
+# Heading over what happened on this day. The date follows.
+en = "Today"
+tr = "Bugün"
+
+[activity.yesterday]
+# As today.
+en = "Yesterday"
+tr = "Dün"
 
 [activity.title]
 en = "Activity"
@@ -922,6 +937,31 @@ tr = "arşivdeki pano"
 en = "Assignee"
 tr = "Atanan"
 
+[board.details]
+# What a screen reader calls the box with the column, the priority, the labels and so on of a card.
+en = "Details"
+tr = "Ayrıntılar"
+
+[board.labels]
+# Before the labels of a card, in its details.
+en = "Labels"
+tr = "Etiketler"
+
+[board.created]
+# Before when a card was created: "Created   3 d ago".
+en = "Created"
+tr = "Oluşturulma"
+
+[board.updated]
+# Before when a card last changed.
+en = "Updated"
+tr = "Güncellenme"
+
+[board.path]
+# What a screen reader calls the way to a card: the name of its board and the key of the card.
+en = "Where this card is"
+tr = "Bu kartın yeri"
+
 [board.claimed_by]
 # {since} and {sign} are relative times, such as “5 min ago” or “now”. {lease} is a length of time, such as “15 min”.
 # “Without one”: without another sign of life.
@@ -1024,9 +1064,19 @@ en = "card"
 tr = "kart"
 
 [board.low_priority]
-# A tag on the page of a card.
+# Of an icon on a card, on hover and for screen readers.
 en = "low priority"
 tr = "düşük öncelik"
+
+[board.high_priority]
+# As low_priority.
+en = "high priority"
+tr = "yüksek öncelik"
+
+[board.urgent_priority]
+# As low_priority.
+en = "urgent priority"
+tr = "acil öncelik"
 
 [board.medium_priority]
 # As low_priority.
@@ -1688,6 +1738,16 @@ tr = "Dosyalar"
 en = "Linked from"
 tr = "Buraya bağlantı verenler"
 
+[wiki.on_this_page]
+# Heading of the list of the sections of a page.
+en = "On this page"
+tr = "Bu sayfada"
+
+[wiki.about_this_page]
+# What a screen reader calls the box with who changed the page last, its versions and its labels.
+en = "About this page"
+tr = "Bu sayfa hakkında"
+
 [wiki.and_others]
 # At the end of that list, if it is long.
 en = "and others"
@@ -1815,6 +1875,11 @@ en.other = "Show all {count} lines"
 tr.one = "Tek satırı göster"
 tr.other = "{count} satırın tümünü göster"
 
+[wiki.show_fewer_lines]
+# The same button once all of the code is shown.
+en = "Show fewer lines"
+tr = "Daha az satır göster"
+
 [wiki.diagram]
 # What a screen reader calls a diagram, and the title of the window that shows it large.
 en = "Diagram"
@@ -1866,6 +1931,37 @@ tr = "Ne arıyorsunuz?"
 [search.search_covers_everything_in_this]
 en = "Search covers everything in this workspace."
 tr = "Arama, bu çalışma alanındaki her şeyi kapsar."
+
+[search.how_to_search]
+en = "The start of a word is enough, and the key of a card finds the card."
+tr = "Bir sözcüğün başı yeter; bir kartın anahtarı da kartı bulur."
+
+[search.kinds]
+# What a screen reader calls the four links that narrow the results: all, cards, pages, files.
+en = "Kind of result"
+tr = "Sonuç türü"
+
+[search.all]
+# The first of those links.
+en = "All"
+tr = "Tümü"
+
+[search.cards]
+en = "Cards"
+tr = "Kartlar"
+
+[search.pages]
+en = "Pages"
+tr = "Sayfalar"
+
+[search.files]
+en = "Files"
+tr = "Dosyalar"
+
+[search.in_a_comment]
+# After the key of a card that was found by the words of one of its comments.
+en = "in a comment"
+tr = "bir yorumda"
 
 [search.nothing_found]
 en = "Nothing found"
@@ -2023,6 +2119,39 @@ en.one = "It has {count} other token, which goes on working."
 en.other = "It has {count} other tokens, which go on working."
 tr.one = "Çalışmaya devam eden {count} tokeni daha var."
 tr.other = "Çalışmaya devam eden {count} tokeni daha var."
+
+[agents.working_now]
+# Title, over the agents that hold a card
+en = "Working now"
+tr = "Şu an çalışanlar"
+
+[agents.nobody_works_now]
+en = "No agent is working right now. Who takes a card shows up here, with the card."
+tr = "Şu anda çalışan ajan yok. Bir kartı üstlenen, kartla birlikte burada görünür."
+
+[agents.not_working_now]
+# Title, over the other agents
+en = "Not working now"
+tr = "Şu an çalışmayanlar"
+
+[agents.claimed]
+# Of a card, after its key. {time} is like “5 min ago”
+en = "claimed {time}"
+tr = "üstlenildi: {time}"
+
+[agents.access_tokens]
+# Title
+en = "Access tokens"
+tr = "Erişim token’ları"
+
+[agents.token_is_how_it_gets_in]
+en = "An agent gets in with its token. Replacing or revoking one cuts off whatever uses it, and a page asks before it does."
+tr = "Bir ajan token’ı ile girer. Token’ı değiştirmek ya da iptal etmek onu kullanan her şeyin erişimini keser; bir sayfa önce onay ister."
+
+[agents.new_token_for]
+# Read out for the button “New token”: begin with the same words
+en = "New token for {name}"
+tr = "Yeni token: {name}"
 
 
 # ---- connect ----
@@ -2212,6 +2341,10 @@ tr = "Bu adda bir ajan var veya vardı. Başka bir ad seçin ya da Ajanlar sayfa
 [connect.that_agent_suspended_by_whoever]
 en = "That agent is suspended by whoever runs this server, and cannot connect until that ends. Choose another name."
 tr = "Bu ajan sunucunun yönetimi tarafından askıya alınmış; askı bitene kadar bağlanamaz. Başka bir ad seçin."
+
+[connect.that_agent_deactivated_for_good]
+en = "An agent with this name was deactivated for good: it can never connect again, and its name stays its own. Choose another name."
+tr = "Bu adda bir ajan kalıcı olarak devre dışı bırakıldı: bir daha asla bağlanamaz ve adı onda kalır. Başka bir ad seç."
 
 [connect.skip_to_board]
 # Link that leaves the page for later.
@@ -2531,6 +2664,31 @@ tr = "{name} sütununu aşağı taşı"
 [settings.delete_column_name]
 en = "Delete the column {name}"
 tr = "{name} sütununu sil"
+
+[settings.rename_this_board]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename this board"
+tr = "Adı değiştir: bu pano"
+
+[settings.rename_column]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename the column {name}"
+tr = "Adı değiştir: {name} sütunu"
+
+[settings.restore_board]
+# Read out for the button “Restore”: begin with the same words
+en = "Restore the board {name}"
+tr = "Geri yükle: {name} panosu"
+
+[settings.was_archived]
+# {name} is a board, just archived
+en = "{name} is archived now."
+tr = "{name} artık arşivde."
+
+[settings.was_restored]
+# {name} is a board, just restored
+en = "{name} is back in the list of boards."
+tr = "{name} pano listesine geri döndü."
 
 
 # ---- report ----
@@ -2966,6 +3124,11 @@ tr = "Yalnızca bir kişi yasaklanabilir. Bunun yerine bitiş tarihi vermeden as
 en = "It is no longer suspended: it ended, or another admin ended it."
 tr = "Artık askıda değil: askı süresi doldu veya başka bir yönetici kaldırdı."
 
+[admin.changed_while_page_was_open]
+# In the form that suspends, bans or reinstates. What the page showed about it was no longer so.
+en = "What holds now is not what this page showed. Nothing was changed. This is how it is now: send it again if you still want to."
+tr = "Şu an geçerli olan, bu sayfanın gösterdiği değil. Hiçbir şey değiştirilmedi. Güncel durum bu: hâlâ istiyorsan yeniden gönder."
+
 [admin.this_agent_was_deactivated_and]
 en = "This agent was deactivated, and can never act again."
 tr = "Bu ajan devre dışı bırakıldı ve bir daha hiçbir işlem yapamaz."
@@ -3026,6 +3189,11 @@ tr = "Geçmiş"
 # Label of a list: the people an agent answers to.
 en = "Answers to"
 tr = "Bağlı olduğu kişiler"
+
+[admin.no_longer_in_the_workspace]
+# Beside the name of the person an agent answers to, where their role would be.
+en = "no longer in the workspace"
+tr = "artık çalışma alanında değil"
 
 [admin.their_agents]
 # Label of a list: the agents of a person.

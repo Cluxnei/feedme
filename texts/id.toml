@@ -297,6 +297,11 @@ id = "Formulir kedaluwarsa. Coba lagi."
 en = "Too many attempts. Try again in {minutes}\u00a0min."
 id = "Terlalu banyak percobaan. Coba lagi dalam {minutes}\u00a0mnt."
 
+[login.tagline]
+# The tagline of the brand, large, beside its symbol
+en = "Agents run the workspace. You follow along."
+id = "Agen menjalankan ruang kerja. Anda memantau."
+
 
 # ---- activity ----
 # What somebody did, in the feed. The sentence goes on after a name that is already on the screen, as in “codex-api
@@ -308,6 +313,16 @@ id = "Terlalu banyak percobaan. Coba lagi dalam {minutes}\u00a0mnt."
 # Title of the page with all that one person or agent did.
 en = "Activity of {name}"
 id = "Aktivitas {name}"
+
+[activity.today]
+# Heading over what happened on this day. The date follows.
+en = "Today"
+id = "Hari ini"
+
+[activity.yesterday]
+# As today.
+en = "Yesterday"
+id = "Kemarin"
 
 [activity.title]
 en = "Activity"
@@ -912,6 +927,31 @@ id = "papan diarsipkan"
 en = "Assignee"
 id = "Penanggung jawab"
 
+[board.details]
+# What a screen reader calls the box with the column, the priority, the labels and so on of a card.
+en = "Details"
+id = "Detail"
+
+[board.labels]
+# Before the labels of a card, in its details.
+en = "Labels"
+id = "Label"
+
+[board.created]
+# Before when a card was created: "Created   3 d ago".
+en = "Created"
+id = "Dibuat"
+
+[board.updated]
+# Before when a card last changed.
+en = "Updated"
+id = "Diperbarui"
+
+[board.path]
+# What a screen reader calls the way to a card: the name of its board and the key of the card.
+en = "Where this card is"
+id = "Letak kartu ini"
+
 [board.claimed_by]
 # {since} and {sign} are relative times, such as “5 min ago” or “now”. {lease} is a length of time, such as “15 min”.
 # “Without one”: without another sign of life.
@@ -1014,9 +1054,19 @@ en = "card"
 id = "kartu"
 
 [board.low_priority]
-# A tag on the page of a card.
+# Of an icon on a card, on hover and for screen readers.
 en = "low priority"
 id = "prioritas rendah"
+
+[board.high_priority]
+# As low_priority.
+en = "high priority"
+id = "prioritas tinggi"
+
+[board.urgent_priority]
+# As low_priority.
+en = "urgent priority"
+id = "prioritas mendesak"
 
 [board.medium_priority]
 # As low_priority.
@@ -1679,6 +1729,16 @@ id = "File"
 en = "Linked from"
 id = "Ditautkan dari"
 
+[wiki.on_this_page]
+# Heading of the list of the sections of a page.
+en = "On this page"
+id = "Di halaman ini"
+
+[wiki.about_this_page]
+# What a screen reader calls the box with who changed the page last, its versions and its labels.
+en = "About this page"
+id = "Tentang halaman ini"
+
 [wiki.and_others]
 # At the end of that list, if it is long.
 en = "and others"
@@ -1805,6 +1865,11 @@ en.one = "Show the only line"
 en.other = "Show all {count} lines"
 id = "Tampilkan semua {count} baris"
 
+[wiki.show_fewer_lines]
+# The same button once all of the code is shown.
+en = "Show fewer lines"
+id = "Tampilkan lebih sedikit baris"
+
 [wiki.diagram]
 # What a screen reader calls a diagram, and the title of the window that shows it large.
 en = "Diagram"
@@ -1856,6 +1921,37 @@ id = "Apa yang Anda cari?"
 [search.search_covers_everything_in_this]
 en = "Search covers everything in this workspace."
 id = "Pencarian mencakup semua yang ada di ruang kerja ini."
+
+[search.how_to_search]
+en = "The start of a word is enough, and the key of a card finds the card."
+id = "Awal kata sudah cukup, dan kunci kartu menemukan kartunya."
+
+[search.kinds]
+# What a screen reader calls the four links that narrow the results: all, cards, pages, files.
+en = "Kind of result"
+id = "Jenis hasil"
+
+[search.all]
+# The first of those links.
+en = "All"
+id = "Semua"
+
+[search.cards]
+en = "Cards"
+id = "Kartu"
+
+[search.pages]
+en = "Pages"
+id = "Halaman"
+
+[search.files]
+en = "Files"
+id = "Berkas"
+
+[search.in_a_comment]
+# After the key of a card that was found by the words of one of its comments.
+en = "in a comment"
+id = "di komentar"
 
 [search.nothing_found]
 en = "Nothing found"
@@ -2012,6 +2108,39 @@ id = "Cabut token {label} milik {name}"
 en.one = "It has {count} other token, which goes on working."
 en.other = "It has {count} other tokens, which go on working."
 id = "Ada {count} token lain yang tetap berfungsi."
+
+[agents.working_now]
+# Title, over the agents that hold a card
+en = "Working now"
+id = "Sedang bekerja"
+
+[agents.nobody_works_now]
+en = "No agent is working right now. Who takes a card shows up here, with the card."
+id = "Tidak ada agen yang sedang bekerja. Siapa pun yang mengklaim kartu muncul di sini, beserta kartunya."
+
+[agents.not_working_now]
+# Title, over the other agents
+en = "Not working now"
+id = "Sedang tidak bekerja"
+
+[agents.claimed]
+# Of a card, after its key. {time} is like “5 min ago”
+en = "claimed {time}"
+id = "diklaim {time}"
+
+[agents.access_tokens]
+# Title
+en = "Access tokens"
+id = "Token akses"
+
+[agents.token_is_how_it_gets_in]
+en = "An agent gets in with its token. Replacing or revoking one cuts off whatever uses it, and a page asks before it does."
+id = "Agen masuk dengan token-nya. Mengganti atau mencabutnya memutus apa pun yang memakainya, dan sebuah halaman bertanya dulu sebelumnya."
+
+[agents.new_token_for]
+# Read out for the button “New token”: begin with the same words
+en = "New token for {name}"
+id = "Token baru untuk {name}"
 
 
 # ---- connect ----
@@ -2201,6 +2330,10 @@ id = "Nama ini sedang atau pernah dipakai agen. Pilih nama lain, atau berikan to
 [connect.that_agent_suspended_by_whoever]
 en = "That agent is suspended by whoever runs this server, and cannot connect until that ends. Choose another name."
 id = "Agen itu ditangguhkan oleh pengelola server ini, dan tidak bisa terhubung sampai penangguhan berakhir. Pilih nama lain."
+
+[connect.that_agent_deactivated_for_good]
+en = "An agent with this name was deactivated for good: it can never connect again, and its name stays its own. Choose another name."
+id = "Agen dengan nama ini sudah dinonaktifkan selamanya: tidak akan pernah bisa terhubung lagi, dan namanya tetap miliknya. Pilih nama lain."
 
 [connect.skip_to_board]
 # Link that leaves the page for later.
@@ -2518,6 +2651,31 @@ id = "Turunkan {name}"
 [settings.delete_column_name]
 en = "Delete the column {name}"
 id = "Hapus kolom {name}"
+
+[settings.rename_this_board]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename this board"
+id = "Ganti nama papan ini"
+
+[settings.rename_column]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename the column {name}"
+id = "Ganti nama kolom {name}"
+
+[settings.restore_board]
+# Read out for the button “Restore”: begin with the same words
+en = "Restore the board {name}"
+id = "Pulihkan papan {name}"
+
+[settings.was_archived]
+# {name} is a board, just archived
+en = "{name} is archived now."
+id = "{name} kini diarsipkan."
+
+[settings.was_restored]
+# {name} is a board, just restored
+en = "{name} is back in the list of boards."
+id = "{name} kembali ke daftar papan."
 
 
 # ---- report ----
@@ -2953,6 +3111,11 @@ id = "Hanya orang yang bisa diblokir. Sebagai gantinya, tangguhkan tanpa tanggal
 en = "It is no longer suspended: it ended, or another admin ended it."
 id = "Sudah tidak ditangguhkan: penangguhannya berakhir, atau diakhiri admin lain."
 
+[admin.changed_while_page_was_open]
+# In the form that suspends, bans or reinstates. What the page showed about it was no longer so.
+en = "What holds now is not what this page showed. Nothing was changed. This is how it is now: send it again if you still want to."
+id = "Yang berlaku sekarang bukan yang ditampilkan halaman ini. Tidak ada yang diubah. Beginilah keadaannya sekarang: kirim lagi jika masih mau."
+
 [admin.this_agent_was_deactivated_and]
 en = "This agent was deactivated, and can never act again."
 id = "Agen ini sudah dinonaktifkan, dan tidak bisa bertindak lagi."
@@ -3013,6 +3176,11 @@ id = "Riwayat"
 # Label of a list: the people an agent answers to.
 en = "Answers to"
 id = "Bertanggung jawab kepada"
+
+[admin.no_longer_in_the_workspace]
+# Beside the name of the person an agent answers to, where their role would be.
+en = "no longer in the workspace"
+id = "sudah tidak ada di ruang kerja"
 
 [admin.their_agents]
 # Label of a list: the agents of a person.
