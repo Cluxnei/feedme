@@ -304,8 +304,8 @@ fn a_folder_is_upgraded(release: &Release) {
             assert_sound(&db, name, (n > 0).then_some("search_words"));
             for (table, columns, was) in before {
                 let is = rows(&db, table, columns);
-                // A migration may add entries to the index.
-                if table == "search_entries" {
+                // A migration may add entries to the index, and is itself added to those that were applied.
+                if ["search_entries", "schema_migrations"].contains(&table.as_str()) {
                     assert!(was.iter().all(|row| is.contains(row)), "{name}: {table}");
                 } else {
                     assert_eq!(&is, was, "{name}: {table}");

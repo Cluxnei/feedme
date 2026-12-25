@@ -253,6 +253,8 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - What can cut off an agent at work asks first, on a page of its own (`ask` in `web/agents.rs`): no script needed.
 - A refusal that a person can meet is typed (`boards::Refusal`), so that the web UI and `advise` can each word it.
 - SQL is made of constants alone, and every value is a parameter: its text is shown at `/admin/database` and logged.
+- A new verb that `service/analytics.rs` counts goes in the condition of its index too (`events_counted`, a new migration):
+  SQLite takes a partial index only for a query that has its condition word for word.
 - What must stay fast has a test of its plan (`service::plan_of`). A CROSS JOIN or a unary `+` in SQL is there for one.
 - What is counted or logged by operation takes its name from `operation`, never from the request: that is what a client
   sent. A job of the server's own runs in `operation::scope`.

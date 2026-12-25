@@ -25,6 +25,11 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   tools. Cards and new agents are counted out of the events, a workspace at a time, into tables of the instance.
   `overview::forget` deletes what has the id of a workspace or an agent. Nothing of it leaves `platform.db`.
   [operations.md](operations.md#how-the-instance-is-used)
+- **Who did what in a workspace is counted when it is asked for** (`service/analytics.rs`, `/w/{ws}/analytics`), out of
+  the events, so it covers all that was done before there was a page for it. The index `events_counted` has only the
+  events that are counted, and SQLite takes it only for a query with the same condition, word for word. A card counts as
+  finished once: the first time ever that it got to a column of kind `done`, for who moved it there. An event names a
+  column by what it was called then, so what each name was for at the time is read from the events of the columns.
 - **A report of abuse carries a copy** of what it is about (`service/reports.rs`), so that judging it needs no way into
   the workspace: the instance's admins have none. Of a file it has the name, type, size
   and hash, never the bytes. Reading one is a write, since it is recorded.

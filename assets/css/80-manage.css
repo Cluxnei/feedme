@@ -48,7 +48,7 @@
 
 /* Forms: ui/form.rs. One subject after the other: what it is about, and its form on a sheet beside it. */
 /* The agents of a workspace need the room too, whoever of them is at work. */
-.app > main:has(.panel, .agents) { width: min(100%, 1040px); }
+.app > main:has(.panel, .agents, .analytics) { width: min(100%, 1040px); }
 .panel { display: grid; align-items: start; gap: var(--gap-m) var(--gap-xl); }
 .panel + .panel, .panel + div, div + .panel { margin-top: var(--gap-xl); }
 .panel > * { min-width: 0; }
@@ -205,7 +205,7 @@
 .days figcaption { font-weight: 600; }
 .figure { margin-top: var(--gap-s); }
 /* The change is below its number, as the page says of all of them. */
-.figure b { display: block; font-size: 34px; line-height: 1.2; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.figure b, .totals dd { display: block; font-size: 34px; line-height: 1.2; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .figure span { color: var(--muted); font-size: var(--small); }
 .days .hint { font-size: var(--small); }
 .days svg { display: block; width: 100%; height: 56px; margin-block: 10px 6px; border-bottom: 1px solid var(--edge); fill: var(--blue); }
@@ -226,6 +226,16 @@
 .figure .change::before { content: "· "; }
 .days dd .change { display: block; font-weight: 400; }
 .overview .sheet > .symbol { height: 48px; margin: 0 auto; }
+
+/* Who did what in a workspace: web/analytics.rs */
+.analytics .usage th:first-child { min-width: 124px; }
+.analytics .usage th .row { align-items: center; }
+.analytics .usage td { vertical-align: middle; }
+.totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: var(--gap-m) var(--gap-l); margin: 0; }
+.totals dt { color: var(--muted); font-size: var(--small); }
+.totals dd { margin: 0; font-weight: 700; }
+.usage [aria-sort] a { color: var(--text); font-weight: 600; text-decoration: none; }
+.usage [aria-sort] a::after { content: "\a0↓"; }
 .symbol + .empty { padding: 0; }
 .numbers { margin-top: var(--gap-xl); }
 .numbers h2 { margin-bottom: var(--gap-m); }

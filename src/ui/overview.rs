@@ -74,11 +74,25 @@ pub fn operation_name(name: &str) -> Html {
     }
 }
 
-/// The same frame as the table of usage. `title` names it for who does not see it.
-pub fn numbers_table(
+/// The heading of a column.
+#[derive(Clone)]
+pub struct Head<'a> {
+    pub words: &'a str,
+    /// Where the same table is with the most of this first, and whether it is already.
+    pub sort: Option<(String, bool)>,
+}
+
+impl<'a> From<&'a str> for Head<'a> {
+    fn from(words: &'a str) -> Self {
+        Self { words, sort: None }
+    }
+}
+
+/// The same frame as the table of usage. `title` names it for who does not see it. `heads` are words, or a `Head` each.
+pub fn numbers_table<'a>(
     lang: Language,
     title: &str,
-    heads: &[&str],
+    heads: &[impl Into<Head<'a>> + Clone],
     rows: &[(About, Vec<Cell>)],
 ) -> Html {
     html! {
@@ -86,7 +100,11 @@ pub fn numbers_table(
             table {
                 thead { tr {
                     @for (at, head) in heads.iter().enumerate() {
-                        th.number[at > 0] scope="col" { (head) }
+                        @let Head { words, sort } = head.clone().into();
+                        @let sorted = sort.as_ref().is_some_and(|(_, sorted)| *sorted);
+                        th.number[at > 0] scope="col" aria-sort=[sorted.then_some("descending")] {
+                            @if let Some((href, _)) = &sort { a href=(href) { (words) } } @else { (words) }
+                        }
                     }
                 } }
                 tbody {
@@ -109,12 +127,54 @@ pub fn numbers_table(
     }
 }
 
+/// What a bar is about: a day, or from one to another.
+#[derive(Clone, Copy)]
+pub struct Days {
+    pub first: Timestamp,
+    pub last: Timestamp,
+}
+
+impl From<Timestamp> for Days {
+    fn from(day: Timestamp) -> Self {
+        Self {
+            first: day,
+            last: day,
+        }
+    }
+}
+
+impl Days {
+    pub fn words(self, lang: Language) -> String {
+        let (first, last) = (self.first.date(lang), self.last.date(lang));
+        match first == last {
+            true => first,
+            false => say!(lang, overview::from_day_to_day, first = first, last = last),
+        }
+    }
+
+    /// What a chart says under its bars, for the highest bar.
+    fn at_most(self, lang: Language, most: i64) -> String {
+        let most = lang.number(most);
+        let (first, last) = (self.first.date(lang), self.last.date(lang));
+        match first == last {
+            true => say!(lang, overview::at_most, number = most, day = first),
+            false => say!(
+                lang,
+                overview::at_most_between,
+                number = most,
+                first = first,
+                last = last
+            ),
+        }
+    }
+}
+
 /// A measure: its number, large, with what it is of and its change; a bar for each day; and other numbers of it.
 pub struct Figure<'a> {
     pub title: &'a str,
     pub now: Cell,
     pub of: &'a str,
-    pub days: &'a [(Timestamp, i64)],
+    pub days: &'a [(Days, i64)],
     pub more: Vec<(&'a str, Cell)>,
 }
 
@@ -125,21 +185,47 @@ fn number(lang: Language, cell: &Cell) -> Html {
     }
 }
 
-/// The bars are in one colour: there is one measure to a chart. What it shows is in its label too, and
-/// the days are in a table beside it.
-pub fn figure(lang: Language, figure: &Figure) -> Html {
-    let (title, days) = (figure.title, figure.days);
+/// The bars of a chart, and what they show in words under them, which is in their label too.
+fn bars(lang: Language, title: &str, days: &[(Days, i64)]) -> Html {
     const WIDTH: usize = 8;
     const HEIGHT: i64 = 40;
     let most = days.iter().map(|(_, count)| *count).max().unwrap_or(0);
     let peak = days.iter().find(|(_, count)| *count == most && most > 0);
     let label = match peak {
-        Some((day, _)) => {
-            let (day, most) = (day.date(lang), lang.number(most));
-            say!(lang, overview::at_most, number = most, day = day)
-        }
+        Some((day, _)) => day.at_most(lang, most),
         None => say!(lang, overview::nothing_on_these_days).into(),
     };
+    html! {
+        svg viewBox={ "0 0 " (days.len() * WIDTH) " " (HEIGHT) } preserveAspectRatio="none" role="img"
+            aria-label=(say!(lang, overview::chart_label, title = title, summary = label)) {
+            @for (at, (day, count)) in days.iter().enumerate() {
+                // Never so low that it looks like none.
+                @let height = if *count == 0 { 0 } else { (count * HEIGHT / most).max(1) };
+                g {
+                    title { (say!(lang, overview::day_and_number, day = day.words(lang), number = lang.number(*count))) }
+                    rect.hit x=(at * WIDTH) y="0" width=(WIDTH) height=(HEIGHT) {}
+                    rect x=(at * WIDTH + 1) y=(HEIGHT - height) width=(WIDTH - 2) height=(height) {}
+                }
+            }
+        }
+        p.hint { (label) }
+    }
+}
+
+/// A chart alone, without the numbers of a `Figure`.
+pub fn days_chart(lang: Language, title: &str, days: &[(Days, i64)]) -> Html {
+    html! {
+        figure.days {
+            figcaption { (title) }
+            (bars(lang, title, days))
+        }
+    }
+}
+
+/// A bar for each day, or for as many as it is given together, in one colour: there is one measure to a chart. What it
+/// shows is in its label too, and the days are in a table beside it.
+pub fn figure(lang: Language, figure: &Figure) -> Html {
+    let title = figure.title;
     html! {
         figure.days {
             figcaption { (title) }
@@ -148,19 +234,7 @@ pub fn figure(lang: Language, figure: &Figure) -> Html {
                 span { (figure.of) }
                 @if let Some(change) = figure.now.change { " " span.change { (change_words(lang, change)) } }
             }
-            svg viewBox={ "0 0 " (days.len() * WIDTH) " " (HEIGHT) } preserveAspectRatio="none" role="img"
-                aria-label=(say!(lang, overview::chart_label, title = title, summary = label)) {
-                @for (at, (day, count)) in days.iter().enumerate() {
-                    // Never so low that it looks like none.
-                    @let height = if *count == 0 { 0 } else { (count * HEIGHT / most).max(1) };
-                    g {
-                        title { (say!(lang, overview::day_and_number, day = day.date(lang), number = lang.number(*count))) }
-                        rect.hit x=(at * WIDTH) y="0" width=(WIDTH) height=(HEIGHT) {}
-                        rect x=(at * WIDTH + 1) y=(HEIGHT - height) width=(WIDTH - 2) height=(height) {}
-                    }
-                }
-            }
-            p.hint { (label) }
+            (bars(lang, title, figure.days))
             dl { @for (name, cell) in &figure.more { div { dt { (name) } dd { (number(lang, cell)) } } } }
         }
     }
@@ -170,7 +244,12 @@ pub fn samples(lang: Language) -> Vec<Sample> {
     let days: Vec<_> = [3, 5, 4, 0, 1, 8, 6]
         .into_iter()
         .enumerate()
-        .map(|(at, count)| (Timestamp(1_797_379_200_000 + at as i64 * 86_400_000), count))
+        .map(|(at, count)| {
+            (
+                Timestamp(1_797_379_200_000 + at as i64 * 86_400_000).into(),
+                count,
+            )
+        })
         .collect();
     let row = |name: &str, tag, calls, change, refused, before| {
         let about = About {
