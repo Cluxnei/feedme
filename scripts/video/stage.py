@@ -285,11 +285,8 @@ class Stage:
         context.add_init_script("addEventListener('DOMContentLoaded', () => { document.documentElement.spellcheck = false; })")
         # In a scene that is played slower, it would blink faster than anybody's.
         context.add_init_script("addEventListener('DOMContentLoaded', () => document.documentElement.style.setProperty('caret-animation', 'manual'))")
-        self.page = page = context.new_page()
-        page.set_default_timeout(8000 * clock.slow)
-        session = context.new_cdp_session(page)
-        session.send("Animation.enable")
-        session.send("Animation.setPlaybackRate", {"playbackRate": 1 / clock.slow})
+        page = context.new_page()
+        self.follow(page)
         page.goto(self.url + "/login")
         page.fill("[name=username]", "ana")
         page.fill("[name=password]", PASSWORD)
@@ -316,6 +313,20 @@ class Stage:
         if shown[0] * scale < width - scale or shown[1] * scale < height - scale:
             raise SystemExit(f"the page is {shown} at {scale}, smaller than {width}x{height}")
         return (*self.origin, width, height)
+
+    def follow(self, page):
+        """This is the page that is seen from now on."""
+        self.page = page
+        page.set_default_timeout(8000 * clock.slow)
+        session = page.context.new_cdp_session(page)
+        session.send("Animation.enable")
+        session.send("Animation.setPlaybackRate", {"playbackRate": 1 / clock.slow})
+
+    def click_to_new_tab(self, target):
+        """A link that opens in a tab of its own, which the browser shows in the place of this one."""
+        with self.page.context.expect_page() as opened:
+            self.click(target)
+        self.follow(opened.value)
 
     def go(self, path):
         """Off camera. On camera, links are clicked."""
@@ -375,7 +386,11 @@ class Stage:
             before = self.page.evaluate("scrollY")
             self.xdo("click", button)
             clock.sleep(0.16)
-            if self.page.evaluate("scrollY") == before:
+            # On a busy machine the page takes a while to move.
+            end = time.monotonic() + 1
+            while (now := self.page.evaluate("scrollY")) == before and time.monotonic() < end:
+                time.sleep(0.05)
+            if now == before:
                 break  # The end of the page.
         clock.sleep(0.15)
 
@@ -396,6 +411,10 @@ class Stage:
     def click(self, target, across=0.5):
         self.point(target, across)
         clock.sleep(0.25)
+        # The bar at the top stays over what scrolls: a click on it would do something else.
+        at = [(place - origin) / self.scale for place, origin in zip(self.mouse_at, self.origin)]
+        if not self.page.locator(target).first.evaluate("(e, [x, y]) => e.contains(document.elementFromPoint(x, y))", at):
+            raise RuntimeError(f"something covers {target}")
         self.xdo("click", 1)
 
     def type(self, text):
