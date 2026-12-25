@@ -8,12 +8,13 @@ use serde::Deserialize;
 use super::WebResult;
 use super::admin::{Superadmin, Tab};
 use crate::operation::Surface;
-use crate::service::overview::{self, Active, Attention, DAYS, Number, OperationRow, Report};
+use crate::service::overview::{self, Attention, DAYS, Number, OperationRow, Report};
 use crate::service::usage;
 use crate::texts::{say, say_html};
 use crate::time::Timestamp;
+use crate::ui::brand::{State as Mood, symbol};
 use crate::ui::form::panel;
-use crate::ui::overview::{About, Cell, Change, days_chart, numbers_table, operation_name};
+use crate::ui::overview::{About, Cell, Change, Figure, figure, numbers_table, operation_name};
 use crate::ui::usage::size;
 use crate::ui::{empty_state, tag};
 use crate::{App, Language};
@@ -56,8 +57,8 @@ fn content(lang: Language, report: &Report) -> Html {
     };
     html! {
         div.overview {
-            p.notice { (say!(lang, overview::counts_only)) }
-            nav.tabs aria-label=(say!(lang, admin::period)) {
+            p.hint { (say!(lang, overview::counts_only)) }
+            nav.period aria-label=(say!(lang, admin::period)) {
                 @for days in DAYS {
                     a href={ "/admin/overview?days=" (days) } aria-current=[(days == report.days).then_some("true")] {
                         (period(days))
@@ -151,9 +152,10 @@ fn attention(lang: Language, report: &Report) -> Html {
         None,
         html! {
             @if report.attention.is_empty() {
+                (symbol(Mood::Satisfied))
                 (empty_state(say!(lang, overview::all_is_well), html! { (say!(lang, overview::nothing_needs_attention)) }))
             } @else {
-                ul.items { @for found in &report.attention { li { (one(lang, found)) } } }
+                ul.warnings { @for found in &report.attention { li { (one(lang, found)) } } }
             }
         },
     )
@@ -242,26 +244,6 @@ fn one(lang: Language, found: &Attention) -> Html {
 // ---- Who uses it ----
 
 fn who(lang: Language, report: &Report) -> Html {
-    let kind = |row: &Active| match row.kind {
-        "workspaces" => say!(lang, overview::workspaces),
-        "users" => say!(lang, overview::people),
-        _ => say!(lang, overview::agents),
-    };
-    let rows: Vec<_> = report
-        .active
-        .iter()
-        .map(|row| {
-            let today = Cell::words(lang.number(row.today));
-            let cells = vec![today, count(lang, row.week), count(lang, row.new)];
-            (about(html! { (kind(row)) }), cells)
-        })
-        .collect();
-    let heads = [
-        say!(lang, overview::active),
-        say!(lang, overview::today),
-        say!(lang, overview::in_seven_days),
-        say!(lang, overview::new_in_period),
-    ];
     let title = say!(lang, overview::who_uses_it);
 
     let of = |value: fn(&overview::Day) -> i64| -> Vec<_> {
@@ -292,6 +274,56 @@ fn who(lang: Language, report: &Report) -> Html {
         })
         .collect();
 
+    // Of who was active, more is known than of each day.
+    let active = |kind: &str| report.active.iter().find(|row| row.kind == kind);
+    let last_week = |value: fn(&overview::Day) -> i64| -> i64 {
+        report.by_day.iter().rev().take(7).map(value).sum()
+    };
+    let figures = charts
+        .iter()
+        .zip(["workspaces", "users", "agents", "calls"]);
+    let figures = figures.map(|((title, days), kind)| {
+        let (now, more) = match active(kind) {
+            Some(row) => (
+                count(lang, row.week),
+                vec![
+                    (
+                        say!(lang, overview::today),
+                        Cell::words(lang.number(row.today)),
+                    ),
+                    (say!(lang, overview::new_in_period), count(lang, row.new)),
+                ],
+            ),
+            None => {
+                let words = |number| Cell::words(lang.number(number));
+                (
+                    words(last_week(|day| day.calls)),
+                    vec![
+                        (
+                            say!(lang, overview::refused),
+                            words(last_week(|day| day.refused)),
+                        ),
+                        (
+                            say!(lang, overview::failed),
+                            words(last_week(|day| day.failed)),
+                        ),
+                    ],
+                )
+            }
+        };
+        let of = say!(lang, overview::in_seven_days);
+        figure(
+            lang,
+            &Figure {
+                title,
+                now,
+                of,
+                days,
+                more,
+            },
+        )
+    });
+
     let growth: Vec<_> = [
         (say!(lang, overview::texts_with_history), report.texts),
         (say!(lang, overview::files), report.files),
@@ -316,8 +348,7 @@ fn who(lang: Language, report: &Report) -> Html {
         title,
         None,
         html! {
-            (numbers_table(lang, title, &heads, &rows))
-            div.charts { @for (title, days) in &charts { (days_chart(lang, title, days)) } }
+            div.charts { @for figure in figures { (figure) } }
             details {
                 summary { (say!(lang, overview::day_by_day)) }
                 (numbers_table(lang, say!(lang, overview::day_by_day), &by_day_heads, &by_day))
@@ -415,7 +446,7 @@ fn tools(lang: Language, report: &Report) -> Html {
                     }
                 }
                 (slowest(lang, report))
-            (refusals(lang, report))
+                (refusals(lang, report))
                 (clients(lang, report))
                 (unused(lang, report))
             }

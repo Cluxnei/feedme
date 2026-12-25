@@ -32,6 +32,16 @@ pub fn lockup() -> Html {
     }
 }
 
+/// The name alone, for beside the symbol where that is large.
+pub fn wordmark() -> Html {
+    let (view_box, parts) = WORDMARK_LIGHT;
+    html! {
+        svg.wordmark viewBox=(view_box) role="img" aria-label=(PRODUCT) {
+            @for (part, outline) in parts { path class=(part) fill-rule="evenodd" d=(outline) {} }
+        }
+    }
+}
+
 /// The symbol alone. The words beside it say all, so it says nothing to a screen reader.
 pub fn symbol(state: State) -> Html {
     let (class, (view_box, parts)) = match state {

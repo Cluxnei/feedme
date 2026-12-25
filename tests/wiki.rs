@@ -1157,7 +1157,7 @@ async fn every_event_is_described() {
         ": Nome melhor",
         "restaurou a versão 1 de ",
         " de <em>a</em> para <em>z</em>",
-        " com <em>infra</em>",
+        " com <span class=\"label hue-7\">infra</span>",
         "arquivou ",
         " e uma página abaixo dela",
         "desarquivou ",

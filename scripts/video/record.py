@@ -69,7 +69,7 @@ class Layout:
 
 def main_layout(text):
     return Layout(
-        size=(1920, 1080), view=(0, 0, 1920, 948), caption=(60, 940, 1800, 132), caption_font=48, font=24, zoom=1.12, scale=1.75, closest=1.75,
+        size=(1920, 1080), view=(0, 0, 1920, 948), caption=(60, 940, 1800, 132), caption_font=48, font=24, zoom=1.08, scale=1.75, closest=1.75,
         windows=[
             Window(MAIN_AGENT, (40, 36, 740, 884), MAIN_AGENT, True, 46, 18),
             Window("browser", (804, 36, 1076, 884), text.YOU, False, 46),
@@ -78,11 +78,11 @@ def main_layout(text):
 
 def race_layout(text):
     return Layout(
-        size=(1080, 1920), view=(0, 0, 1080, 1920), caption=(72, 210, 850, 190), caption_font=62, font=28, zoom=1.9, caption_align="left",
+        size=(1080, 1920), view=(0, 0, 1080, 1920), caption=(72, 210, 850, 190), caption_font=62, font=28, zoom=1.53, caption_align="left",
         windows=[
-            Window("api-agent", (48, 420, 984, 364), "api-agent", True, 64, 20),
-            Window("web-agent", (48, 800, 984, 364), "web-agent", True, 64, 20),
-            Window("browser", (48, 1180, 984, 512), text.YOU, False, 64),
+            Window("api-agent", (48, 420, 984, 294), "api-agent", True, 56, 20),
+            Window("web-agent", (48, 726, 984, 294), "web-agent", True, 56, 20),
+            Window("browser", (48, 1032, 984, 668), text.YOU, False, 56),
         ], line=2, radius=20)  # fmt: skip
 
 
@@ -97,11 +97,11 @@ def reply_layout(text):
 
 def readme_layout(text):
     return Layout(
-        size=(1600, 1190), view=(0, 0, 1600, 1190), caption=(32, 0, 1536, 100), caption_font=46, font=27, zoom=2,
+        size=(1600, 1290), view=(0, 0, 1600, 1290), caption=(32, 0, 1536, 100), caption_font=46, font=26, zoom=1.55,
         windows=[
-            Window("browser", (32, 104, 1536, 652), text.YOU, False, 56),
-            Window("api-agent", (32, 780, 756, 378), "api-agent", True, 56, 18),
-            Window("web-agent", (812, 780, 756, 378), "web-agent", True, 56, 18),
+            Window("browser", (32, 104, 1536, 752), text.YOU, False, 56),
+            Window("api-agent", (32, 880, 756, 378), "api-agent", True, 56, 18),
+            Window("web-agent", (812, 880, 756, 378), "web-agent", True, 56, 18),
         ], line=2, radius=16)  # fmt: skip
 
 
@@ -189,7 +189,8 @@ def main_film(take):
     stage.type_in({agent: login}, pause=0.4, seconds=1.2)
     page.wait_for_selector(".wait.done")
     take.hold(0.8)
-    stage.click("main a.button[href$='/board']")
+    stage.click_to_new_tab("main a.button[href$='/board']")
+    page = stage.page
     page.wait_for_selector(".column")
 
     take.say(say["plan"])
@@ -236,11 +237,11 @@ def main_film(take):
     take.hold(2.4)
 
     take.look()
-    stage.click("nav a[href$='/board']")
+    stage.click(".shell nav a[href$='/board']")
     page.wait_for_selector(card(first))
     take.say(say["done"])
     stage.type_in({agent: f"feedme card done {first}"}, pause=0.4)
-    page.wait_for_selector(f".column:nth-child(3) {card(first)}")
+    page.wait_for_selector(f".column.done {card(first)}")
     take.hold(0.6)
     take.say(say["ready"])
     take.look_at_page()
@@ -271,6 +272,8 @@ def race_film(take):
     stage.sees(".card.working", 2)
     take.hold(1.2)
     take.say(say["board"])
+    # Both cards in sight, down to who has them.
+    stage.settle(".column.doing", under=".shell")
     take.hold(3.4)
 
 
@@ -328,18 +331,16 @@ class Film:
     story: object
     poster: tuple  # The poster frame: so many seconds after the caption of this number, -1 for the last.
     full: bool = True  # The card has a text, a label and a priority.
-    crop: tuple = None  # Instead of all the page: its width, and the elements that are shown.
     end: float = 3.5  # Seconds of the end card.
     themes: tuple = ("light",)
     sheet: dict = field(default_factory=dict)
 
 
-FIRST_TWO, ALL = ([f".column:nth-child({n})" for n in numbers] for numbers in ((1, 2), (1, 2, 3)))
 FILMS = {
     "main": Film(main_layout, main_film, (-1, 3), end=4, sheet={"columns": 4, "every": 3, "width": 480}),
-    "race": Film(race_layout, race_film, (1, 1.5), full=False, crop=(960, FIRST_TWO), end=3, sheet={"columns": 6, "every": 2, "width": 270}),
+    "race": Film(race_layout, race_film, (1, 1.5), full=False, end=3, sheet={"columns": 6, "every": 2, "width": 270}),
     "reply": Film(reply_layout, reply_film, (3, 4.6), end=3, sheet={"columns": 6, "every": 2, "width": 270}),
-    "readme": Film(readme_layout, readme_film, (1, 1), full=False, crop=(972, ALL), end=0, themes=("light", "dark")),
+    "readme": Film(readme_layout, readme_film, (1, 1), full=False, end=0, themes=("light", "dark")),
 }
 
 
@@ -363,25 +364,19 @@ def film(name, language, theme, feedme):
         zoom = layout.zoom * k
         agents = [window for window in layout.windows if window.agent]
         inside = [tuple(round(side * k) for side in window.inside) for window in agents]
-        page_width = round(recipe.crop[0] * zoom) if recipe.crop else width
         top = round(200 * zoom)  # The browser's own bars, which are not shown.
-        stage.open_display(-(-(page_width + 40 + max(w for w, _ in inside)) // 2) * 2, max(height + top, sum(h for _, h in inside) + 40) // 2 * 2)
+        stage.open_display(-(-(width + 40 + max(w for w, _ in inside)) // 2) * 2, max(height + top, sum(h for _, h in inside) + 40) // 2 * 2)
         y = min(top, stage.size[1] - sum(h + 20 for _, h in inside))
         for window, (w, h) in zip(agents, inside):
-            window.source = stage.open_terminal(window.name, page_width + 40, y, w, h, round(layout.font * k))
+            window.source = stage.open_terminal(window.name, width + 40, y, w, h, round(layout.font * k))
             y += h + 20
         path = board
         if name == "reply":
             stage.cli("api-agent", "card", "claim", stage.keys["first"])
             path = f"/w/{stage.workspace}/cards/{stage.keys['first']}"
-        x, y, _, _ = stage.open_browser(playwright, path, page_width, height, zoom)
-        if recipe.crop:
+        windows["browser"].source = stage.open_browser(playwright, path, width, height, zoom)
+        if name in ("race", "readme"):
             stage.leave()
-            boxes = [stage.box(target) for target in recipe.crop[1]]
-            left, right = min(b[0] for b in boxes), max(b[0] + b[2] for b in boxes)
-            x += round((left + right - width) / 2)
-            y += round(min(b[1] for b in boxes) - 12 * zoom)
-        windows["browser"].source = (x, y, width, height)
         stage.page.screenshot(path=work / "page.png")
 
         edit = Edit(layout)

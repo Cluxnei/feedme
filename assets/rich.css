@@ -16,7 +16,13 @@
 @media (hover: none) and (pointer: coarse) { .markdown .code pre { padding-top: 50px; } }
 /* 40 lines, until its button opens it. */
 .markdown .long:not(:has(> details[open])) pre { max-height: 720px; overflow: auto hidden; }
-.markdown .long summary { padding: 6px 10px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 4px 4px; background: var(--surface); color: var(--muted); font-size: 12px; cursor: pointer; }
+.markdown .long pre { border-end-start-radius: 0; border-end-end-radius: 0; }
+/* At the end of what is seen of open code, not of all of it: who opened it with the keyboard is still there. */
+.markdown .long details[open] { position: sticky; bottom: 0; }
+@media (max-width: 900px) { .app .markdown .long details { bottom: calc(60px + env(safe-area-inset-bottom)); } }
+.markdown .long summary { padding: 8px 14px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); background: var(--surface); color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
+.markdown .long summary span { color: inherit; font-style: normal; }
+.long [open] .s, .long :not([open]) > summary .c { display: none; }
 .code .c { color: var(--muted); font-style: italic; }
 .code .s, .code .i { color: var(--string); }
 .code .n { color: var(--number); }
@@ -38,7 +44,7 @@ mtd.bottom { border-bottom: 1px solid; }
 mtd.left { border-left: 1px solid; }
 mtd.right { border-right: 1px solid; }
 
-.markdown .alert { --kind: light-dark(#2a5a94, #93bdf0); padding: 8px 12px; border: 1px solid var(--line); border-inline-start: 3px solid var(--kind); border-radius: 4px; }
+.markdown .alert { --kind: light-dark(#2a5a94, #93bdf0); padding: 12px 16px; border-inline-start: 4px solid var(--kind); border-radius: var(--radius); background: color-mix(in srgb, var(--kind) 8%, var(--surface)); }
 .markdown .alert.tip { --kind: var(--ok); }
 .markdown .alert.important { --kind: light-dark(#6f42a8, #c7a5f2); }
 .markdown .alert.warning { --kind: light-dark(#8a5a00, #e5b95c); }
@@ -46,14 +52,14 @@ mtd.right { border-right: 1px solid; }
 .markdown .alert > * + * { margin-top: 6px; }
 .markdown .alert-title { color: var(--kind); font-weight: 600; }
 
-.markdown .footnotes { margin-top: 18px; padding-top: 9px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.markdown .footnotes { margin-top: 18px; padding-top: 9px; border-top: 1px solid var(--line); color: var(--muted); font-size: .85em; }
 .markdown sup { line-height: 0; }
 .markdown sup a { padding: 0 2px; }
 .markdown kbd { padding: 1px 5px; border: 1px solid var(--edge); border-bottom-width: 2px; border-radius: 4px; font: 11px var(--mono); }
 
 /* A diagram, over its text. assets/diagram/draw.js puts it there. */
 .markdown .diagram { position: relative; margin-inline: 0; }
-.markdown .diagram > .drawing { max-height: 80vh; overflow: auto; border: 1px solid var(--line); border-radius: 4px; background: light-dark(#fff, #231f1b); cursor: zoom-in; }
+.markdown .diagram > .drawing { max-height: 80vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: light-dark(#fff, #231f1b); cursor: zoom-in; }
 /* From its left in every language, as it was drawn. */
 :is(.drawing, .coming) { direction: ltr; }
 :is(.drawing, .coming) iframe { display: block; margin: auto; border: 0; pointer-events: none; color-scheme: auto; }

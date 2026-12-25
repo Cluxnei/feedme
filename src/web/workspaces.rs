@@ -7,6 +7,7 @@ use super::{Session, WebResult};
 use crate::page::PageRequest;
 use crate::service::{Actor, connect, workspaces};
 use crate::texts::{say, say_html};
+use crate::ui::brand::lockup;
 use crate::ui::empty_state;
 use crate::ui::layout::{Document, document};
 use crate::ui::shell::{csrf_field, language_switch};
@@ -89,7 +90,8 @@ pub async fn picker(
         Document::new(lang, say!(lang, workspaces::title)),
         html! {
             main.single {
-                div.picker {
+                div.sheet.alone.picker {
+                    (lockup())
                     h1 { (say!(lang, workspaces::title)) }
                     @if list.items.is_empty() {
                         (empty_state(
@@ -103,6 +105,7 @@ pub async fn picker(
                                     a href=(front(&workspace.slug)) {
                                         strong { (workspace.name) }
                                         @if workspace.slug != workspace.name { span.muted { (workspace.slug) } }
+                                        span.chevron aria-hidden="true" {}
                                     }
                                 }
                             }
@@ -114,8 +117,8 @@ pub async fn picker(
                         @if session.user.is_admin { a href="/admin" { (say!(lang, workspaces::administration)) } }
                         button.quiet { (say!(lang, workspaces::log_out)) }
                     }
-                    (language_switch(lang, &session.csrf, "/workspaces"))
                 }
+                (language_switch(lang, &session.csrf, "/workspaces"))
             }
         },
     ))

@@ -40,12 +40,12 @@ The symbol says what is going on where it is shown. One a screen, beside words t
 
 | State | Looks like | When |
 | --- | --- | --- |
-| Hungry | Mouth open, a dashed card in front of it | Waiting for the first card: a workspace that has none |
+| Hungry | Mouth open, a dashed card in front of it | Waiting for the first card or page: a workspace that has none |
 | Working | The symbol itself, a card in the mouth | The brand everywhere, and work under way |
 | Satisfied | Mouth shut | The work is done, and nothing is left to do |
-| Idle | Mouth shut, in grey (`#b9aea2`) | There is nothing here: error pages |
+| Idle | Mouth shut, in grey (`#b9aea2`) | There is nothing here: error pages, a search that finds nothing |
 
-In the web UI they are `ui::brand::symbol`, and all four are on `/design`. It shows hungry on an empty board and idle on error pages.
+In the web UI they are `ui::brand::symbol`, and all four are on `/design`. It shows hungry on an empty board and an empty wiki, idle on error pages and where a search finds nothing, and satisfied where the instance's admins would read of what needs attention, when nothing does. The login page is on the orange, with the symbol large, the name and the tagline.
 
 ## Colours
 
@@ -85,10 +85,11 @@ The tokens are in [`assets/css/00-tokens.css`](../assets/css/00-tokens.css), and
 | `--violet` | Of what is in progress | `#6f3ff5` (5.7:1) | `#7a4dff` (4.8:1) |
 | `--green` | Of what is done | `#0b7a4f` (5.4:1) | `#0d7f53` (5.0:1) |
 | `--yellow` | Blocked, ink on it | `#ffc02e` | `#ffc02e` |
+| `--danger` | What cuts off or takes away, and a refusal: a crimson, well apart from the orange | `#b3123f` (6.8:1 on white) | `#ff9aae` (7.7:1 on a card) |
 
 - The bar at the top is the orange, in both themes, with the lockup for the orange. The place one is in is ink with cream words; the field to search is cream.
 - The column heads are a little darker than the support colours, so that white words of 14 px pass AA on them.
-- On a card, the orange means one thing: an agent is at work on it. It has an edge in the orange of text and, along its end, a strip in the orange with the agent and its last sign of life. There the agent's square is filled with ink, as the symbol is on the orange.
+- On a card, the orange means one thing: an agent is at work on it. It has an edge in the orange of text and, along its end, a strip in the orange with the agent and its last sign of life. There the agent's square is filled with ink, as the symbol is on the orange. Among the agents, who works is shown in the same way, with its cards.
 - A label has one of eight soft colours, by its text: the same label looks the same everywhere, and nobody chooses it. None of them is the orange.
 - Things lie on the ground by a soft shadow, `--shadow`, and are lifted by `--shadow-high`: a menu, a card under the pointer. A line only separates what is in the same box.
 - Corners are of 6, 8 or 12 px, from the smallest things to columns and boxes.
@@ -97,7 +98,7 @@ The tokens are in [`assets/css/00-tokens.css`](../assets/css/00-tokens.css), and
 
 [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) (SIL Open Font License, [bundled](../assets/brand/fonts/OFL.txt)). The name is set in its weight 900, with a tracking of −0.03 em, and converted to outlines. The site's headings are the same.
 
-The web UI is set in it too, from 400 to 700, out of a file with the Latin letters alone. What the font lacks comes from the system's fonts: every other script, and all of Vietnamese, of which it has only some letters. Code is in the system's monospaced font. Text is of 14 px, and 15 px where one reads, in a card and its comments; what is said on the side is of 12, the heading of a section of 16, the title of a page of 22 and that of a card of 26.
+The web UI is set in it too, from 400 to 700, out of a file with the Latin letters alone. What the font lacks comes from the system's fonts: every other script, and all of Vietnamese, of which it has only some letters. Code is in the system's monospaced font. Text is of 14 px, and 15 px where one reads, in a card and its comments; what is said on the side is of 12, the heading of a section of 16, the title of a page of 22 and that of a card of 26. A page of the wiki is for reading at length: its text is of 16 px, in lines of up to 72 characters, under a title of 34 on a wide screen, and the sizes of the headings in it go with that of the text.
 
 ## Voice
 
