@@ -461,7 +461,9 @@ mod tests {
         // All but the moves of cards, for the name of the column, and nothing goes through all that there is.
         let plan = plan_of(AUTHORS);
         assert_eq!(plan.matches("e USING INDEX").count(), 1, "{plan}");
-        assert_eq!(plan.matches("created_at>?").count(), 5, "{plan}");
+        let counted = "e USING COVERING INDEX events_counted \
+                       (project_id=? AND subject_type=? AND verb=? AND created_at>?)";
+        assert_eq!(plan.matches(counted).count(), 5, "{plan}");
         assert!(
             !plan.contains("SCAN e") && !plan.contains("SCAN c\n"),
             "{plan}"

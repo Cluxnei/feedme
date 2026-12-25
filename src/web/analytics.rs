@@ -36,7 +36,7 @@ async fn show(State(app): State<App>, cx: Cx, Query(asked): Query<Asked>) -> Web
     let title = say!(cx.lang, analytics::title);
     let content = html! {
         (page_header(cx.lang, title, false))
-        div.overview.analytics { (content(&cx, asked, &report)) }
+        div.overview.wide.analytics { (content(&cx, asked, &report)) }
     };
     Ok(cx.page(title, Nav::Analytics, content))
 }
@@ -63,7 +63,7 @@ fn content(cx: &Cx, asked: Asked, report: &Report) -> Html {
         None => say!(lang, analytics::all_time).to_owned(),
     };
     html! {
-        nav.tabs aria-label=(say!(lang, admin::period)) {
+        nav.period aria-label=(say!(lang, admin::period)) {
             @for days in Period::EVERY {
                 a href=(address(cx, days, asked.sort)) aria-current=[(days == asked.days).then_some("true")] {
                     (period(days))
@@ -73,9 +73,11 @@ fn content(cx: &Cx, asked: Asked, report: &Report) -> Html {
         @if report.authors.is_empty() {
             (empty_state(say!(lang, admin::nothing_in_this_period), html! { (say!(lang, analytics::empty_hint)) }))
         } @else {
-            dl.totals {
-                @for measure in Measure::EVERY {
-                    div { dt { (label(lang, measure)) } dd { (lang.number(report.totals.of(measure))) } }
+            div.sheet {
+                dl.totals {
+                    @for measure in Measure::EVERY {
+                        div { dt { (label(lang, measure)) } dd { (lang.number(report.totals.of(measure))) } }
+                    }
                 }
             }
             (charts(lang, report))
