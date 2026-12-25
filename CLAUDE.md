@@ -159,7 +159,8 @@ should not need to change.
 5. **Live updates**: wrap what changes in `ui::live_region(url, &["card"], content)`, and serve the same
    markup at `url`. Give items a stable `id`. Keep forms outside the region.
 6. **Components**: `src/ui/<name>.rs` with `samples()`, listed in `ui::samples()` to be on /design. Styles
-   in `assets/css/40-board.css`, `50-wiki.css` or, for what manages, `80-manage.css`, using the tokens in `00-tokens.css`.
+   in `assets/css/40-board.css` or `50-wiki.css`, in `70-reading.css` for activity and search, or in `80-manage.css`
+   for what manages, using the tokens in `00-tokens.css`.
    A form that manages something: `ui::form` for the markup, one page that answers GET and POST, and refusals
    in the reader's language beside what they are about, as a `Refused` with its field, which the inputs of `ui::form` take, and
    `checked` or `beside` say right there. What cuts off or takes away is a `danger`, never a `submit`. `web/board_settings.rs` is the model.
@@ -272,6 +273,12 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   `live.js` keeps what is read in place in both.
 - A card's page is a grid on a wide screen, in which the facts and the links go beside the text. Their order in the markup is
   the one of a phone and of the keyboard: never `order` in CSS.
+- A page of the wiki is the same kind of grid (`.page`): what is about it and its sections go beside the text. What is drawn
+  behind a sheet (`::before`) has `overflow-anchor: none`, or the browser holds on to it when a diagram above is drawn.
+- What is `position: sticky` in a live region has no `id`, or `swap` takes it for the line that is being read. The button of
+  long code has one, and `swap` leaves it out (`.long > *`).
+- A column that an event or a result names is `ui::in_column`, in the colour of its state. An event has only its name:
+  `boards::kinds` says what that is for, once a page and not once an event.
 - `relative_time` counts in `ui/basics.rs` and in `assets/live.js`: change both. The words and the plurals are only in the first.
 - A change of `assets/live.js`, or of what it swaps, needs `tests/browser.rs`: what broke once is a scenario there.
 - An error of the web UI gets its page in `pages` (`web/error.rs`), which knows the reader's language.

@@ -7,6 +7,7 @@ use feedme::page::PageRequest;
 use feedme::service::board::cards::{self, NewCard};
 use feedme::service::board::comments;
 use feedme::service::{Role, agents, workspaces};
+use serde_json::json;
 
 /// A browser, as far as cookies and forms go.
 struct Browser<'w> {
@@ -241,7 +242,8 @@ async fn pages_show_only_ones_own_workspaces() {
     assert!(activity.contains("data-live=\"/w/casa/activity/feed?oldest="));
     // The live region swaps in exactly what the page rendered.
     let (_, feed) = browser.get("/w/casa/activity/feed").await;
-    assert!(feed.starts_with("<ol") && activity.contains(&feed));
+    assert!(feed.starts_with("<section class=\"day\"") && activity.contains(&feed));
+    assert!(feed.contains("<h2>Hoje <span"), "{feed}");
 
     let (_, found) = browser.get("/w/casa/search?q=cod").await;
     assert!(found.contains("codex"));
@@ -517,4 +519,58 @@ async fn people_correct_their_own_comments() {
         browser.log_in(username, PASSWORD, "/").await;
         assert_eq!(browser.get(&edit(&own)).await.0, status, "{username}");
     }
+}
+
+/// An event names a column, and the page shows what that column is for. So does the search, which also says what found a
+/// card and looks for one kind of thing alone.
+#[tokio::test]
+async fn columns_and_kinds_are_told_apart() {
+    let w = World::new();
+    let codex = w.agent("casa", "codex", Role::Member);
+    let api = async |path: &str, body| {
+        let path = format!("/workspaces/casa{path}");
+        w.api(&codex.token, "POST", &path, Some(body)).await.1
+    };
+    let new = json!({"title": "Slow <login>", "labels": ["api"]});
+    let card = api("/cards", new).await;
+    let key = card["key"].as_str().unwrap();
+    let claim = json!({ "card": key });
+    api("/cards/claim", claim).await;
+    let comment = json!({"body": "The login waits for the zebra."});
+    let path = format!("/cards/{key}/comments");
+    let comment = api(&path, comment).await;
+    let page = json!({"title": "Zebra", "body": "Stripes."});
+    api("/pages", page).await;
+
+    let mut browser = Browser::new(&w);
+    browser.log_in("ana", PASSWORD, "/").await;
+    let (_, activity) = browser.get("/w/casa/activity").await;
+    for kind in ["todo", "doing"] {
+        let column = format!("<em class=\"in-column {kind}\">");
+        assert!(activity.contains(&column), "{column} in {activity}");
+    }
+    // Its name now stands for nothing known.
+    w.raw_of("casa")
+        .execute(
+            "UPDATE board_columns SET name = 'Later' WHERE kind = 'todo'",
+            [],
+        )
+        .unwrap();
+    let (_, activity) = browser.get("/w/casa/activity").await;
+    assert!(activity.contains("<em class=\"in-column \">") && !activity.contains("in-column todo"));
+
+    let (_, all) = browser.get("/w/casa/search?q=zebra").await;
+    let found = format!(
+        "/cards/{}#comment-{}",
+        card["id"].as_str().unwrap(),
+        comment["id"].as_str().unwrap()
+    );
+    assert!(all.contains(&found), "{found} in {all}");
+    assert!(all.contains("Slow &lt;login&gt;</a>") && all.contains("em um comentário"));
+    assert!(all.contains("<mark>Zebra</mark>"));
+    let (_, cards) = browser.get("/w/casa/search?q=zebra&kind=card").await;
+    assert!(cards.contains(&found) && !cards.contains("<mark>Zebra</mark>"));
+    assert!(cards.contains("kind=card\" aria-current=\"page\""));
+    // The next search is in the same place.
+    assert!(cards.contains("name=\"kind\" value=\"card\""));
 }

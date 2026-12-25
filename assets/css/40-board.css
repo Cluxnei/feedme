@@ -107,8 +107,9 @@ main:has(.board) .live { color: inherit; }
   .card-page > *, .card-page > [data-live] > * { grid-column: 1; }
   .card-page .page-header { grid-column: 1 / -1; }
   .card-page :is(.comment-form, .activity-list) { max-width: none; }
-  /* The title and the text are on one sheet, drawn behind both: two that touch would show a line between them. */
-  .card-page::before { content: ""; grid-area: 2 / 1 / 5 / 2; border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow); }
+  /* The title and the text are on one sheet, drawn behind both: two that touch would show a line between them.
+     It moves for nothing in the text, so the browser must not hold on to it. */
+  .card-page::before { content: ""; overflow-anchor: none; grid-area: 2 / 1 / 5 / 2; border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow); }
   .card-heading { grid-row: 2; padding: 24px 28px 0; font-size: var(--headline); }
   .card-page .card-text { grid-row: 3 / span 2; margin: 0; padding: 14px 28px 24px; background: none; box-shadow: none; }
   .card-page .card-facts, .card-page .card-links { grid-column: 2; align-self: start; }

@@ -75,7 +75,7 @@
     const boxes = [place.popover ? place : root, ...region.querySelectorAll('.cards')].map((box) => {
       const lines = [];
       const edge = box.id && box.getBoundingClientRect().top;
-      for (const css of ['input:focus, textarea:focus', '.column:hover .card', '[id]:not(:has([id]))'].slice(0, box.scrollTop ? 3 : 1)) {
+      for (const css of ['input:focus, textarea:focus', '.column:hover .card', '[id]:not(:has([id]), .long > *)'].slice(0, box.scrollTop ? 3 : 1)) {
         for (const node of (box.id ? box : place).querySelectorAll(css)) {
           const { top, bottom, left } = node.getBoundingClientRect();
           const key = `${by(node.parentNode.closest('[id]').id)} ${by(node.id)}`;

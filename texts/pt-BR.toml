@@ -199,6 +199,14 @@ pt-BR = "Os agentes tocam o trabalho. Você acompanha."
 en = "Activity of {name}"
 pt-BR = "Atividade de {name}"
 
+[activity.today]
+en = "Today"
+pt-BR = "Hoje"
+
+[activity.yesterday]
+en = "Yesterday"
+pt-BR = "Ontem"
+
 [activity.title]
 en = "Activity"
 pt-BR = "Atividade"
@@ -1343,6 +1351,14 @@ pt-BR = "Arquivos"
 en = "Linked from"
 pt-BR = "Citada em"
 
+[wiki.on_this_page]
+en = "On this page"
+pt-BR = "Nesta página"
+
+[wiki.about_this_page]
+en = "About this page"
+pt-BR = "Sobre esta página"
+
 [wiki.and_others]
 en = "and others"
 pt-BR = "e outras"
@@ -1449,6 +1465,10 @@ en.other = "Show all {count} lines"
 pt-BR.one = "Mostrar a única linha"
 pt-BR.other = "Mostrar as {count} linhas"
 
+[wiki.show_fewer_lines]
+en = "Show fewer lines"
+pt-BR = "Mostrar menos linhas"
+
 [wiki.diagram]
 en = "Diagram"
 pt-BR = "Diagrama"
@@ -1488,6 +1508,34 @@ pt-BR = "O que você procura?"
 [search.search_covers_everything_in_this]
 en = "Search covers everything in this workspace."
 pt-BR = "A busca cobre tudo neste workspace."
+
+[search.how_to_search]
+en = "The start of a word is enough, and the key of a card finds the card."
+pt-BR = "O começo de uma palavra basta, e a chave de um card encontra o card."
+
+[search.kinds]
+en = "Kind of result"
+pt-BR = "Tipo de resultado"
+
+[search.all]
+en = "All"
+pt-BR = "Tudo"
+
+[search.cards]
+en = "Cards"
+pt-BR = "Cards"
+
+[search.pages]
+en = "Pages"
+pt-BR = "Páginas"
+
+[search.files]
+en = "Files"
+pt-BR = "Arquivos"
+
+[search.in_a_comment]
+en = "in a comment"
+pt-BR = "em um comentário"
 
 [search.nothing_found]
 en = "Nothing found"
