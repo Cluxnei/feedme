@@ -300,7 +300,7 @@ ko = "시도 횟수가 너무 많습니다. {minutes}분 후에 다시 시도하
 [login.tagline]
 # The tagline of the brand, large, beside its symbol
 en = "Agents run the workspace. You follow along."
-ko = "에이전트가 일하고, 당신은 지켜봅니다."
+ko = "에이전트가 일하고, 지켜보면 됩니다."
 
 
 # ---- activity ----

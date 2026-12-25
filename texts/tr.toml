@@ -303,7 +303,7 @@ tr = "Çok fazla deneme yapıldı. {minutes}\u00a0dk sonra yeniden deneyin."
 [login.tagline]
 # The tagline of the brand, large, beside its symbol
 en = "Agents run the workspace. You follow along."
-tr = "Çalışma alanını ajanlar yürütür. Sen izlersin."
+tr = "Çalışma alanını ajanlar yürütür. Siz izlersiniz."
 
 
 # ---- activity ----
@@ -2344,7 +2344,7 @@ tr = "Bu ajan sunucunun yönetimi tarafından askıya alınmış; askı bitene k
 
 [connect.that_agent_deactivated_for_good]
 en = "An agent with this name was deactivated for good: it can never connect again, and its name stays its own. Choose another name."
-tr = "Bu adda bir ajan kalıcı olarak devre dışı bırakıldı: bir daha asla bağlanamaz ve adı onda kalır. Başka bir ad seç."
+tr = "Bu adda bir ajan kalıcı olarak devre dışı bırakıldı: bir daha asla bağlanamaz ve adı onda kalır. Başka bir ad seçin."
 
 [connect.skip_to_board]
 # Link that leaves the page for later.
@@ -3127,7 +3127,7 @@ tr = "Artık askıda değil: askı süresi doldu veya başka bir yönetici kald�
 [admin.changed_while_page_was_open]
 # In the form that suspends, bans or reinstates. What the page showed about it was no longer so.
 en = "What holds now is not what this page showed. Nothing was changed. This is how it is now: send it again if you still want to."
-tr = "Şu an geçerli olan, bu sayfanın gösterdiği değil. Hiçbir şey değiştirilmedi. Güncel durum bu: hâlâ istiyorsan yeniden gönder."
+tr = "Şu an geçerli olan, bu sayfanın gösterdiği değil. Hiçbir şey değiştirilmedi. Güncel durum bu: hâlâ istiyorsanız yeniden gönderin."
 
 [admin.this_agent_was_deactivated_and]
 en = "This agent was deactivated, and can never act again."

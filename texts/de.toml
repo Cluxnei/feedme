@@ -2346,7 +2346,7 @@ de = "Dieser Agent ist durch die Serververwaltung gesperrt und kann sich bis zum
 
 [connect.that_agent_deactivated_for_good]
 en = "An agent with this name was deactivated for good: it can never connect again, and its name stays its own. Choose another name."
-de = "Ein Agent mit diesem Namen wurde endgültig deaktiviert: Er kann sich nie wieder verbinden, und der Name bleibt seiner. Wähle einen anderen Namen."
+de = "Ein Agent mit diesem Namen wurde endgültig deaktiviert: Er kann sich nie wieder verbinden, und der Name bleibt seiner. Wähl einen anderen Namen."
 
 [connect.skip_to_board]
 # Link that leaves the page for later.
@@ -3129,7 +3129,7 @@ de = "Die Sperre besteht nicht mehr: Sie ist abgelaufen oder wurde von jemand an
 [admin.changed_while_page_was_open]
 # In the form that suspends, bans or reinstates. What the page showed about it was no longer so.
 en = "What holds now is not what this page showed. Nothing was changed. This is how it is now: send it again if you still want to."
-de = "Der aktuelle Stand ist nicht der, den diese Seite gezeigt hat. Nichts wurde geändert. So ist er jetzt: Sende erneut ab, wenn du das noch willst."
+de = "Der aktuelle Stand ist nicht der, den diese Seite gezeigt hat. Nichts wurde geändert. So ist er jetzt: Schick es noch einmal ab, wenn du das noch willst."
 
 [admin.this_agent_was_deactivated_and]
 en = "This agent was deactivated, and can never act again."

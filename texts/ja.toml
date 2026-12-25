@@ -306,7 +306,7 @@ ja = "試行回数が多すぎます。{minutes}分後にもう一度お試し�
 [login.tagline]
 # The tagline of the brand, large, beside its symbol
 en = "Agents run the workspace. You follow along."
-ja = "運営はエージェント。あなたは見守る。"
+ja = "仕事はエージェント、見守りは人。"
 
 
 # ---- activity ----
