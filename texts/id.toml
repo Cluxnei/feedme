@@ -1946,7 +1946,7 @@ id = "Halaman"
 
 [search.files]
 en = "Files"
-id = "Berkas"
+id = "File"
 
 [search.in_a_comment]
 # After the key of a card that was found by the words of one of its comments.
