@@ -1687,7 +1687,7 @@ fn the_keyboard_reads_a_page_of_the_wiki() {
     }
 }
 
-/// However many pages there are, and whichever way the list is scrolled.
+/// However many pages there are, and whichever way the list is scrolled: neither out of the panel nor behind the places.
 #[test]
 #[ignore = "needs ChromeDriver"]
 fn the_open_page_is_in_sight_in_a_long_tree() {
@@ -1705,7 +1705,8 @@ fn the_open_page_is_in_sight_in_a_long_tree() {
     let seen = "(() => {
         const page = document.querySelector('.tree [aria-current]').getBoundingClientRect();
         const panel = document.querySelector('.wiki-side').getBoundingClientRect();
-        return page.height > 0 && page.top >= panel.top - 1 && page.bottom <= panel.bottom + 1;
+        const places = document.querySelector('.wiki-places').getBoundingClientRect();
+        return page.height > 0 && page.top >= panel.top - 1 && page.bottom <= places.top + 1 && places.bottom <= panel.bottom + 1;
     })()";
     for page in ["page-50", "page-52"] {
         browser.follow(&site.url(&format!("/w/casa/pages/{page}")));
@@ -1718,6 +1719,53 @@ fn the_open_page_is_in_sight_in_a_long_tree() {
             ));
             assert!(browser.holds(seen), "{page}, scrolled to {top}");
         }
+    }
+}
+
+/// The Wiki link leads to a page and not to a list, so what is read there stays: when its own text changes above it, and
+/// when another page becomes the first one.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_page_that_the_wiki_opens_on_stays_where_it_is_read() {
+    let site = Site::new();
+    let words = "Words to read.\n\n".repeat(12);
+    let body = format!("## Before\n\n{words}## What is read\n\n{words}{words}{words}");
+    let first = |title: &str| {
+        let new = json!({ "title": title, "body": body, "position": 0 });
+        site.agent("POST", "/pages", new)
+    };
+    first("Later");
+    let browser = Browser::of(&site);
+    for (width, title, slug) in [(1440, "Start", "start"), (390, "Guide", "guide")] {
+        let version = first(title)["version"].as_i64().unwrap();
+        browser.width(width);
+        browser.follow(&site.url("/w/casa/activity"));
+        browser.click("nav a[href=\"/w/casa/wiki\"]");
+        browser.wait(
+            "the first page",
+            &format!(
+                "location.pathname === '/w/casa/pages/{slug}' && document.documentElement.dataset.stream === 'on'"
+            ),
+        );
+        browser.mark();
+        let read = "#what-is-read";
+        scroll_to(&browser, read, 200);
+
+        let edit = json!({ "body": format!("## New\n\n{words}{body}"), "base_version": version });
+        site.agent("PATCH", &format!("/pages/{slug}"), edit);
+        browser.wait("the new text", "document.querySelector('#new')");
+        let now = top_of(&browser, read);
+        assert!((now - 200.0).abs() < 2.0, "{width}: at {now}");
+
+        first(&format!("Before {title}"));
+        let before = format!("document.querySelector('.tree a[href$=\"/before-{slug}\"]')");
+        browser.wait("the page before it", &before);
+        let now = top_of(&browser, read);
+        assert!(
+            (now - 200.0).abs() < 2.0,
+            "{width}: at {now}, no longer the first"
+        );
+        assert!(browser.is_marked(), "the page was loaded again");
     }
 }
 
