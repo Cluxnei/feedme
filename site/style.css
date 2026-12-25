@@ -102,17 +102,16 @@ code, pre { font-family: var(--mono); font-size: .86em; }
 .film video { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); }
 figcaption { margin-top: 10px; color: var(--muted); font-size: 14.5px; }
-/* The board fits its frame here rather than scrolling sideways, so that the card can be seen moving. */
-.step .app { container-type: inline-size; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); }
-.step .app .board { padding: 0; }
+/* The board fits its frame here rather than scrolling sideways, so that the card can be seen moving. Its ground goes to
+   the frame's edges, and the comments are under it, on the ground that a card's page has. */
+.step .app { container-type: inline-size; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-l); }
+.step .app .board { padding: 14px; overflow: visible; background: linear-gradient(165deg, var(--ground), var(--ground-end) 60%); }
 .step .app .column { flex: 1 1 0; min-width: 0; max-width: none; }
-/* Its columns are narrower than the product's: what does not fit in a footer goes to a second line, whole. */
-.step .app .card-foot { flex-wrap: wrap; }
-.step .app .card-foot > * { white-space: nowrap; }
+.step .app .card-section { margin: 0; padding: 14px; }
 @container (max-width: 520px) {
-  .step .app .board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .step .app .board { display: grid; grid-template-columns: minmax(0, 1fr); }
 }
-.sample { padding: 4px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.sample { border-radius: var(--radius-l); }
 
 .end { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 88px; padding: 28px 0 40px; border-top: 1px solid var(--line); font-size: 15px; }
 .end p { margin-right: auto; }
@@ -152,15 +151,13 @@ figcaption { margin-top: 10px; color: var(--muted); font-size: 14.5px; }
 .guides a { font-weight: 650; }
 .guides p { margin-top: 4px; }
 
-/* What the product's base styles give its parts. Its own components follow, from captured/app.css. */
+/* What the product gives to its page, and a link, which is a `span` here. The rest is in captured/app.css, with the
+   product's own tokens. Its font has only the letters that are used there, or it would be over the budget. */
 .app {
-  font-size: 13px;
-  line-height: 1.45;
-  h2 { font: 700 13px/1.45 system-ui, sans-serif; letter-spacing: 0; }
-  time { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .link { color: var(--accent); text-decoration: underline color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; }
-  em { font-style: normal; font-weight: 600; }
-  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .spacer { flex: 1; }
-  .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 product, system-ui, sans-serif;
+  word-spacing: .1em;
+  h2 { font-family: inherit; font-weight: 700; letter-spacing: 0; word-spacing: inherit; }
+  .link { text-decoration: underline; }
 }

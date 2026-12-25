@@ -19,7 +19,7 @@ python3 -m http.server -d site/dist 8080
 | `self-host/`, `handoff/` | The files that the guides on self-hosting and on handing work over show |
 | `press.py`, `press/`, `posters/` | The press kit's PNGs, and light pictures of them and of the videos for the pages |
 | `og.py`, `og/` | The image of each page when its link is shared |
-| `fonts/heading.woff2` | Schibsted Grotesk Black with only the characters that headings use |
+| `fonts/heading.woff2` | Schibsted Grotesk Black with only the characters that headings use. What the home page shows of the product has a font of its own, `captured/app.woff2`, which `capture.py` makes with the characters that are there |
 
 The budget is 30 KB for a page's HTML, CSS, JS and font, and 3 KB for JS, gzipped; and 32 KB for the poster of the
 home page's video.
@@ -40,8 +40,10 @@ cargo build && uv run site/capture.py && python3 site/capture_guides.py && uv ru
 python3 site/build.py --check
 ```
 
-Each of the three also takes the path of a feedme to use, such as the binary of a release. The browser says some words of
-its own, as in the button that chooses a file, and has them in Portuguese and Spanish only with Debian's `chromium-l10n`.
+In this order, as `capture.py` empties `captured/`, where the guides' output is as well. Each of the three also takes the
+path of a feedme to use, one that cargo built: a release's binary is static, and does not obey the story's clock. The
+browser says some words of its own, as in the button that chooses a file, and has them in Portuguese and Spanish only
+with Debian's `chromium-l10n`.
 
 **The videos** are not in git. [record.py](../scripts/video/README.md) films them, and the server has them in `media/`,
 under the names that `VIDEOS` in `build.py` gives them. After filming: their lengths in
