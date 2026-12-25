@@ -2,7 +2,7 @@
 
 use maud::{Html, html};
 
-use super::{Author, Sample, Who, relative_time, tag};
+use super::{Author, Sample, Who, label, relative_time, tag};
 use crate::Language;
 use crate::texts::say;
 use crate::time::Timestamp;
@@ -19,7 +19,30 @@ pub fn breadcrumb(lang: Language, steps: &[(&str, String)]) -> Html {
 /// Who did something to a page, and when. `what` continues the sentence.
 pub fn byline(lang: Language, by: &Author, what: Html, at: Timestamp) -> Html {
     html! {
-        span.byline { (by.avatar(lang)) span { (by.name()) " " (what) } (relative_time(lang, at)) }
+        span.byline { (by.avatar(lang)) span { strong { (by.name()) } " " (what) " " (relative_time(lang, at)) } }
+    }
+}
+
+/// The sections of a text: their level, title and anchor. Nothing if it has fewer than two.
+pub fn contents<'a>(
+    lang: Language,
+    headings: impl Iterator<Item = (u8, &'a str, &'a str)>,
+) -> Html {
+    let shown: Vec<_> = headings.filter(|(level, ..)| *level <= 3).collect();
+    let top = shown.iter().map(|(level, ..)| *level).min();
+    let title = say!(lang, wiki::on_this_page);
+    html! {
+        @if shown.len() > 1 {
+            nav.toc aria-label=(title) {
+                h2 { (title) }
+                // Without an id: live.js would take what is always on the screen for what is being read.
+                ol {
+                    @for (level, heading, anchor) in shown {
+                        li.deeper[Some(level) != top] { a href={ "#" (anchor) } { (heading) } }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -35,12 +58,12 @@ pub struct PageItem<'a> {
 
 pub fn page_list(lang: Language, items: &[PageItem]) -> Html {
     html! {
-        ul.page-list {
+        ul.page-list.items {
             @for item in items {
                 li id={ "page-" (item.id) } {
                     div.row {
                         a href=(item.href) { (item.title) }
-                        @for label in item.labels { (tag(label)) }
+                        @for text in item.labels { (label(text)) }
                     }
                     (byline(lang, &item.by, html! {}, item.at))
                 }
@@ -63,7 +86,7 @@ pub struct VersionItem<'a> {
 
 pub fn version_list(lang: Language, items: &[VersionItem]) -> Html {
     html! {
-        ol.version-list {
+        ol.version-list.items {
             @for item in items {
                 li id={ "version-" (item.number) } {
                     div.row {
@@ -101,6 +124,18 @@ pub fn samples(lang: Language) -> Vec<Sample> {
                     (byline(lang, &by(Who::Human("Ana Lima")), html! { (say!(lang, design::edited)) }, ago(5)))
                 }
             },
+        ),
+        (
+            say!(lang, wiki::on_this_page),
+            contents(
+                lang,
+                [
+                    (2, say!(lang, design::architecture), "a"),
+                    (3, say!(lang, design::authentication), "b"),
+                    (2, say!(lang, design::decisions), "c"),
+                ]
+                .into_iter(),
+            ),
         ),
         (
             say!(lang, design::list_pages),

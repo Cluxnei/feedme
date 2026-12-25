@@ -1,6 +1,6 @@
 [
  {
   "command": "feedme card claim --next",
-  "output": "CAS-4 Limitar los intentos de inicio de sesión por dirección\ncolumn: En curso (doing) of Tablero\nversion: 2\nready: true\npriority: high\nlabels: api, seguridad\nclaimed by: codex-api, until 2026-12-24T13:05:28Z\nblocks: CAS-5\n\n`POST /login` acepta tantos intentos como alguien quiera enviar.\n\n- Responder `429` con `Retry-After` al pasar el límite\n- Anotar los números en [[limites-de-inicio-de-sesion]]\n"
+  "output": "CAS-4 Limitar los intentos de inicio de sesión por dirección\ncolumn: En curso (doing) of Tablero\nversion: 2\nready: true\npriority: high\nlabels: api, seguridad\nclaimed by: codex-api, until 2026-12-25T02:34:43Z\nblocks: CAS-5\n\n`POST /login` acepta tantos intentos como alguien quiera enviar.\n\n- Responder `429` con `Retry-After` al pasar el límite\n- Anotar los números en [[limites-de-inicio-de-sesion]]\n"
  }
 ]

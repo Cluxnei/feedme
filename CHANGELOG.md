@@ -3,6 +3,34 @@
 What changes for people who use feedme. Each [release](https://github.com/Cluxnei/feedme/releases) has the
 binaries, the image's digest and every pull request.
 
+## [2.2.0](https://github.com/Cluxnei/feedme/compare/v2.1.0...v2.2.0) (2026-12-25)
+
+
+### New
+
+* A card's page has its text and comments on one side, and its column, claim, priority, labels, dates, blockers and pages on the other. ([9f81a35](https://github.com/Cluxnei/feedme/commit/9f81a3514c87ab52b9629edfa014e7a9d79dd6f973d2944677cb10b518993d50))
+* Activity is grouped by day, and shows columns and labels in their colours. ([1d4299d](https://github.com/Cluxnei/feedme/commit/1d4299d25e5fc844db879d4a770d118be9930b3fd21bd3e58c3030f6edb74f91))
+* Login, agents, board settings and the administration have the new look. ([d1cf85c](https://github.com/Cluxnei/feedme/commit/d1cf85c58dcb59cb7dd107396e44e668779672baf5805db2c199af7c44086d2e))
+* Long code that is shown whole can be folded again from anywhere in it. ([1d4299d](https://github.com/Cluxnei/feedme/commit/1d4299d25e5fc844db879d4a770d118be9930b3fd21bd3e58c3030f6edb74f91))
+* Search has a large field, looks for cards, pages or files alone, shows the key and the column of a card and whether a comment was what matched, and marks the words in titles too. ([1d4299d](https://github.com/Cluxnei/feedme/commit/1d4299d25e5fc844db879d4a770d118be9930b3fd21bd3e58c3030f6edb74f91))
+* The administration's overview has each measure as a large figure with its chart. ([d1cf85c](https://github.com/Cluxnei/feedme/commit/d1cf85c58dcb59cb7dd107396e44e668779672baf5805db2c199af7c44086d2e))
+* The agents page shows who is at work now, on which cards and since when, and follows it live. Tokens are a list of their own. ([d1cf85c](https://github.com/Cluxnei/feedme/commit/d1cf85c58dcb59cb7dd107396e44e668779672baf5805db2c199af7c44086d2e))
+* The new screens of the board, cards, wiki, search and agents are now translated in all of the web UI's languages. ([8ef08c1](https://github.com/Cluxnei/feedme/commit/8ef08c175c8d03837e35e5d35fd9260553747a20f963c33bc1b85b1308b1d472))
+* The web UI has a new look: a bar in the brand's orange with a search field, a board with coloured columns that scroll by themselves, labels in colours, priorities as icons, and a card that somebody works on in plain sight. ([9f81a35](https://github.com/Cluxnei/feedme/commit/9f81a3514c87ab52b9629edfa014e7a9d79dd6f973d2944677cb10b518993d50))
+* The wiki has a new look: the text on a sheet with larger type, the tree of pages in a panel that always shows the open page, and beside the text who changed it, its versions, its cards and its sections. ([1d4299d](https://github.com/Cluxnei/feedme/commit/1d4299d25e5fc844db879d4a770d118be9930b3fd21bd3e58c3030f6edb74f91))
+
+
+### Fixed
+
+* "Skip to content" on a page of the wiki goes past the tree of pages. ([1d4299d](https://github.com/Cluxnei/feedme/commit/1d4299d25e5fc844db879d4a770d118be9930b3fd21bd3e58c3030f6edb74f91))
+* A column's name of one long word is no longer written over the next column. ([9f81a35](https://github.com/Cluxnei/feedme/commit/9f81a3514c87ab52b9629edfa014e7a9d79dd6f973d2944677cb10b518993d50))
+* A live update no longer takes the focus of the keyboard from a Copy button or from the link to a card's column. ([9f81a35](https://github.com/Cluxnei/feedme/commit/9f81a3514c87ab52b9629edfa014e7a9d79dd6f973d2944677cb10b518993d50))
+* A refusal is shown right under the field that it is about. ([d1cf85c](https://github.com/Cluxnei/feedme/commit/d1cf85c58dcb59cb7dd107396e44e668779672baf5805db2c199af7c44086d2e))
+* Each Rename and Restore button says which board or column it is for to a screen reader, and names in Arabic or Hebrew are typed in their own direction. ([d1cf85c](https://github.com/Cluxnei/feedme/commit/d1cf85c58dcb59cb7dd107396e44e668779672baf5805db2c199af7c44086d2e))
+* Opening long code with the keyboard no longer leaves the focus far off the screen. ([1d4299d](https://github.com/Cluxnei/feedme/commit/1d4299d25e5fc844db879d4a770d118be9930b3fd21bd3e58c3030f6edb74f91))
+* Renaming, creating, archiving or restoring a board leaves the keyboard's focus on what says so, and not at the top of the page. ([d1cf85c](https://github.com/Cluxnei/feedme/commit/d1cf85c58dcb59cb7dd107396e44e668779672baf5805db2c199af7c44086d2e))
+* The tab of the open board is always in sight, however many boards there are. ([9f81a35](https://github.com/Cluxnei/feedme/commit/9f81a3514c87ab52b9629edfa014e7a9d79dd6f973d2944677cb10b518993d50))
+
 ## [2.1.0](https://github.com/Cluxnei/feedme/compare/v2.0.4...v2.1.0) (2026-12-24)
 
 

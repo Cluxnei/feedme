@@ -14,6 +14,8 @@ pub struct Document<'a> {
     pub theme: Option<&'a str>,
     /// The event stream that keeps the page's live regions fresh.
     pub events: Option<String>,
+    /// The top of the page is the brand's orange.
+    pub orange: bool,
 }
 
 impl<'a> Document<'a> {
@@ -24,6 +26,7 @@ impl<'a> Document<'a> {
             title,
             theme: None,
             events: None,
+            orange: false,
         }
     }
 }
@@ -37,8 +40,8 @@ pub fn document(document: Document, body: Html) -> Html {
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover";
                 title { (document.title) " · " (PRODUCT) }
-                // The bar at the top, on the pages that have it.
-                @if document.events.is_some() {
+                // Around the page, on a phone.
+                @if document.orange {
                     meta name="theme-color" content="#ff5b1f";
                 } @else {
                     meta name="theme-color" content="#fdf4ec" media="(prefers-color-scheme: light)";

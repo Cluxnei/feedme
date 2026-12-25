@@ -297,6 +297,11 @@ ko = "양식이 만료되었습니다. 다시 시도하세요."
 en = "Too many attempts. Try again in {minutes}\u00a0min."
 ko = "시도 횟수가 너무 많습니다. {minutes}분 후에 다시 시도하세요."
 
+[login.tagline]
+# The tagline of the brand, large, beside its symbol
+en = "Agents run the workspace. You follow along."
+ko = "에이전트가 일하고, 지켜보면 됩니다."
+
 
 # ---- activity ----
 # What somebody did, in the feed. The sentence goes on after a name that is already on the screen, as in “codex-api
@@ -308,6 +313,16 @@ ko = "시도 횟수가 너무 많습니다. {minutes}분 후에 다시 시도하
 # Title of the page with all that one person or agent did.
 en = "Activity of {name}"
 ko = "{name}의 활동"
+
+[activity.today]
+# Heading over what happened on this day. The date follows.
+en = "Today"
+ko = "오늘"
+
+[activity.yesterday]
+# As today.
+en = "Yesterday"
+ko = "어제"
 
 [activity.title]
 en = "Activity"
@@ -912,6 +927,31 @@ ko = "보관된 보드"
 en = "Assignee"
 ko = "담당자"
 
+[board.details]
+# What a screen reader calls the box with the column, the priority, the labels and so on of a card.
+en = "Details"
+ko = "세부 정보"
+
+[board.labels]
+# Before the labels of a card, in its details.
+en = "Labels"
+ko = "레이블"
+
+[board.created]
+# Before when a card was created: "Created   3 d ago".
+en = "Created"
+ko = "생성"
+
+[board.updated]
+# Before when a card last changed.
+en = "Updated"
+ko = "업데이트"
+
+[board.path]
+# What a screen reader calls the way to a card: the name of its board and the key of the card.
+en = "Where this card is"
+ko = "이 카드의 위치"
+
 [board.claimed_by]
 # {since} and {sign} are relative times, such as “5 min ago” or “now”. {lease} is a length of time, such as “15 min”.
 # “Without one”: without another sign of life.
@@ -1014,9 +1054,19 @@ en = "card"
 ko = "카드"
 
 [board.low_priority]
-# A tag on the page of a card.
+# Of an icon on a card, on hover and for screen readers.
 en = "low priority"
 ko = "우선순위 낮음"
+
+[board.high_priority]
+# As low_priority.
+en = "high priority"
+ko = "우선순위 높음"
+
+[board.urgent_priority]
+# As low_priority.
+en = "urgent priority"
+ko = "우선순위 긴급"
 
 [board.medium_priority]
 # As low_priority.
@@ -1678,6 +1728,16 @@ ko = "파일"
 en = "Linked from"
 ko = "이 페이지를 링크한 페이지"
 
+[wiki.on_this_page]
+# Heading of the list of the sections of a page.
+en = "On this page"
+ko = "이 페이지의 내용"
+
+[wiki.about_this_page]
+# What a screen reader calls the box with who changed the page last, its versions and its labels.
+en = "About this page"
+ko = "이 페이지 정보"
+
 [wiki.and_others]
 # At the end of that list, if it is long.
 en = "and others"
@@ -1804,6 +1864,11 @@ en.one = "Show the only line"
 en.other = "Show all {count} lines"
 ko = "{count}줄 모두 보기"
 
+[wiki.show_fewer_lines]
+# The same button once all of the code is shown.
+en = "Show fewer lines"
+ko = "줄 적게 보기"
+
 [wiki.diagram]
 # What a screen reader calls a diagram, and the title of the window that shows it large.
 en = "Diagram"
@@ -1855,6 +1920,37 @@ ko = "무엇을 찾으시나요?"
 [search.search_covers_everything_in_this]
 en = "Search covers everything in this workspace."
 ko = "이 워크스페이스의 모든 내용을 검색합니다."
+
+[search.how_to_search]
+en = "The start of a word is enough, and the key of a card finds the card."
+ko = "단어의 앞부분만으로 충분하고, 카드 키를 입력하면 그 카드를 찾습니다."
+
+[search.kinds]
+# What a screen reader calls the four links that narrow the results: all, cards, pages, files.
+en = "Kind of result"
+ko = "결과 종류"
+
+[search.all]
+# The first of those links.
+en = "All"
+ko = "전체"
+
+[search.cards]
+en = "Cards"
+ko = "카드"
+
+[search.pages]
+en = "Pages"
+ko = "페이지"
+
+[search.files]
+en = "Files"
+ko = "파일"
+
+[search.in_a_comment]
+# After the key of a card that was found by the words of one of its comments.
+en = "in a comment"
+ko = "댓글에서"
 
 [search.nothing_found]
 en = "Nothing found"
@@ -2011,6 +2107,39 @@ ko = "{name}의 {label} token 폐기"
 en.one = "It has {count} other token, which goes on working."
 en.other = "It has {count} other tokens, which go on working."
 ko = "다른 token {count}개는 계속 작동합니다."
+
+[agents.working_now]
+# Title, over the agents that hold a card
+en = "Working now"
+ko = "지금 작업 중"
+
+[agents.nobody_works_now]
+en = "No agent is working right now. Who takes a card shows up here, with the card."
+ko = "지금 작업 중인 에이전트가 없습니다. 카드를 맡으면 카드와 함께 여기에 표시됩니다."
+
+[agents.not_working_now]
+# Title, over the other agents
+en = "Not working now"
+ko = "지금 작업 중 아님"
+
+[agents.claimed]
+# Of a card, after its key. {time} is like “5 min ago”
+en = "claimed {time}"
+ko = "맡음: {time}"
+
+[agents.access_tokens]
+# Title
+en = "Access tokens"
+ko = "액세스 token"
+
+[agents.token_is_how_it_gets_in]
+en = "An agent gets in with its token. Replacing or revoking one cuts off whatever uses it, and a page asks before it does."
+ko = "에이전트는 자신의 token으로 접속합니다. token을 교체하거나 폐기하면 그것을 쓰는 모든 연결이 끊기며, 그 전에 확인 페이지가 먼저 묻습니다."
+
+[agents.new_token_for]
+# Read out for the button “New token”: begin with the same words
+en = "New token for {name}"
+ko = "새 token: {name}"
 
 
 # ---- connect ----
@@ -2200,6 +2329,10 @@ ko = "같은 이름의 에이전트가 있거나 있었습니다. 다른 이름�
 [connect.that_agent_suspended_by_whoever]
 en = "That agent is suspended by whoever runs this server, and cannot connect until that ends. Choose another name."
 ko = "서버 운영 측에서 정지한 에이전트라서 정지가 끝날 때까지 연결할 수 없습니다. 다른 이름을 선택하세요."
+
+[connect.that_agent_deactivated_for_good]
+en = "An agent with this name was deactivated for good: it can never connect again, and its name stays its own. Choose another name."
+ko = "이 이름의 에이전트는 영구적으로 비활성화되었습니다. 다시는 연결할 수 없고 이름은 계속 그 에이전트의 것입니다. 다른 이름을 고르세요."
 
 [connect.skip_to_board]
 # Link that leaves the page for later.
@@ -2517,6 +2650,31 @@ ko = "{name} 아래로 이동"
 [settings.delete_column_name]
 en = "Delete the column {name}"
 ko = "{name} 열 삭제"
+
+[settings.rename_this_board]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename this board"
+ko = "이름 변경: 이 보드"
+
+[settings.rename_column]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename the column {name}"
+ko = "이름 변경: {name} 열"
+
+[settings.restore_board]
+# Read out for the button “Restore”: begin with the same words
+en = "Restore the board {name}"
+ko = "복원: {name} 보드"
+
+[settings.was_archived]
+# {name} is a board, just archived
+en = "{name} is archived now."
+ko = "{name}: 이제 보관되었습니다."
+
+[settings.was_restored]
+# {name} is a board, just restored
+en = "{name} is back in the list of boards."
+ko = "{name}: 보드 목록에 다시 표시됩니다."
 
 
 # ---- report ----
@@ -2952,6 +3110,11 @@ ko = "영구 정지는 사람만 가능합니다. 대신 종료일 없이 정지
 en = "It is no longer suspended: it ended, or another admin ended it."
 ko = "이미 정지 상태가 아닙니다. 기간이 끝났거나 다른 관리자가 해제했습니다."
 
+[admin.changed_while_page_was_open]
+# In the form that suspends, bans or reinstates. What the page showed about it was no longer so.
+en = "What holds now is not what this page showed. Nothing was changed. This is how it is now: send it again if you still want to."
+ko = "지금 상태는 이 페이지에 표시된 것과 다릅니다. 아무것도 변경되지 않았습니다. 현재 상태는 다음과 같습니다. 여전히 원하면 다시 보내세요."
+
 [admin.this_agent_was_deactivated_and]
 en = "This agent was deactivated, and can never act again."
 ko = "비활성화된 에이전트이며 다시는 작동할 수 없습니다."
@@ -3012,6 +3175,11 @@ ko = "기록"
 # Label of a list: the people an agent answers to.
 en = "Answers to"
 ko = "책임자"
+
+[admin.no_longer_in_the_workspace]
+# Beside the name of the person an agent answers to, where their role would be.
+en = "no longer in the workspace"
+ko = "더 이상 워크스페이스에 없음"
 
 [admin.their_agents]
 # Label of a list: the agents of a person.
@@ -3673,21 +3841,6 @@ ko = "요청이 많은 곳 보기"
 # Heading.
 en = "Who uses it"
 ko = "이용자"
-
-[overview.active]
-# Heading of a column whose rows are workspaces, people and agents.
-en = "Active"
-ko = "활동"
-
-[overview.workspaces]
-# A row, beside a number.
-en = "Workspaces"
-ko = "워크스페이스"
-
-[overview.people]
-# A row, beside a number.
-en = "People"
-ko = "사람"
 
 [overview.agents]
 # A row or a heading of a column, beside numbers.

@@ -257,6 +257,11 @@ impl Browser {
         );
     }
 
+    /// Once the script has answered: if the page leaves before that, ChromeDriver runs it again, and goes back twice.
+    fn back(&self) {
+        self.run("setTimeout(() => history.back())");
+    }
+
     /// The value of an expression in the page.
     fn see(&self, expression: &str) -> Value {
         let script = format!("return ({expression})");
@@ -1116,7 +1121,7 @@ const POSTED: &str = "document.readyState === 'complete' && location.hash.starts
 /// Back to a form's answer that never came, and loads it again, which sends the form. Chrome may send it by
 /// itself on the way back, now that the server answers: then the comment is there already.
 fn send_again(browser: &Browser) {
-    browser.run("history.back()");
+    browser.back();
     let failed = "location.protocol === 'chrome-error:'";
     let settled = format!("{failed} || {POSTED}");
     browser.wait("the failure, or the comment", &settled);
@@ -1256,7 +1261,7 @@ fn a_form_on_its_way_is_not_sent_again() {
 
     // Back on the page, it can be sent once more.
     browser.slow(0);
-    browser.run("history.back()");
+    browser.back();
     browser.wait(
         "the form",
         &format!("location.pathname.endsWith('{board}') && document.readyState === 'complete'"),
@@ -1307,6 +1312,9 @@ fn the_administration_fits_a_phone() {
     ] {
         browser.open(&site.url(path));
         assert!(browser.holds(fits), "{path} is wider than the screen");
+        // Its box is in 80-manage.css: a ground of its own, with no edge.
+        let boxed = "[...document.querySelectorAll('.notice')].every((notice) => getComputedStyle(notice).backgroundColor !== 'rgba(0, 0, 0, 0)')";
+        assert!(browser.holds(boxed), "a notice of {path}");
         if path == report {
             continue;
         }
@@ -1346,6 +1354,8 @@ fn a_wide_table_of_the_administration_is_read_on_a_phone() {
     let table = "document.querySelector('.usage')";
     for path in ["/admin/usage", "/admin/overview", "/admin/database"] {
         browser.open(&site.url(path));
+        // The first of the overview is the one day by day.
+        browser.run("document.querySelectorAll('details').forEach((more) => more.open = true)");
         assert!(
             browser.holds(&format!("{table}.scrollWidth > {table}.clientWidth")),
             "{path} has nothing to scroll: this tests nothing"
@@ -1407,7 +1417,7 @@ fn a_row_of_a_table_that_scrolls_has_one_line() {
     assert!(rows > 100, "{rows} rows: this tests next to nothing");
 }
 
-/// Of the rows of a table that are on the screen, those without the same line under their first two cells: a row of
+/// Of the rows of a table that are on the screen, but for the last, those without the same line under their first two cells: a row of
 /// pixels that differs from the ground from end to end, and as much in the one as in the other.
 const LINES: &str = "(async () => {
     const bytes = Uint8Array.from(atob('SHOT'), (c) => c.charCodeAt());
@@ -1419,7 +1429,8 @@ const LINES: &str = "(async () => {
     const sides = box.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
     const from = sides.left + (rtl ? 20 : 0), to = sides.right - (rtl ? 0 : 20);
     let rows = 0;
-    for (const row of box.querySelectorAll('tr')) {
+    // The last one ends with the sheet, and has none.
+    for (const row of [...box.querySelectorAll('tr')].slice(0, -1)) {
         const [first, second] = [...row.children].map((cell) => cell.getBoundingClientRect());
         const top = Math.floor((first.bottom - 3) * ratio), high = Math.ceil(5 * ratio);
         if (!second || top < 0 || top + high > image.height) continue;
@@ -1628,8 +1639,86 @@ English with عربي in it.
     assert_eq!(browser.see("style(all('ol')[0]).direction"), "rtl");
     assert_eq!(
         browser.see("style(all('blockquote')[0]).borderRightWidth"),
-        "2px"
+        "3px"
     );
+}
+
+/// The way past the tree of pages, and the one through a long block of code.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_keyboard_reads_a_page_of_the_wiki() {
+    let site = Site::new();
+    let page = |title: &str, body: &str| {
+        site.agent("POST", "/pages", json!({ "title": title, "body": body }))
+    };
+    for n in 10..70 {
+        page(&format!("Page {n}"), "text");
+    }
+    let code = format!("Before\n\n```\n{}```\n\nAfter", "x\n".repeat(700));
+    page("Zebra", &code);
+    let browser = Browser::of(&site);
+    for width in [1440, 390] {
+        browser.width(width);
+        browser.follow(&site.url("/w/casa/pages/zebra"));
+        browser.press(TAB);
+        browser.run("document.activeElement.click()");
+        browser.press(TAB);
+        assert!(browser.holds("document.activeElement.closest('.wiki-main')"));
+
+        // On the screen, and not under the bar of a phone.
+        let button = "document.querySelector('.long summary')";
+        let seen = format!(
+            "(() => {{
+                const {{ left, top, bottom }} = {button}.getBoundingClientRect();
+                return document.activeElement === {button}
+                    && {button}.contains(document.elementFromPoint(left + 20, (top + bottom) / 2));
+            }})()"
+        );
+        browser.run(&format!("{button}.focus()"));
+        for what in ["Show fewer lines", "Show all 700 lines"] {
+            browser.run(&format!("{button}.click()"));
+            browser.wait(what, &format!("{button}.innerText === '{what}' && {seen}"));
+            if what == "Show fewer lines" {
+                assert!(browser.holds("document.querySelector('.long').offsetHeight > 5000"));
+                browser.run("scrollBy({ top: 3000, behavior: 'instant' })");
+                browser.wait("the button after scrolling", &seen);
+            }
+        }
+    }
+}
+
+/// However many pages there are, and whichever way the list is scrolled.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_open_page_is_in_sight_in_a_long_tree() {
+    let site = Site::new();
+    for n in 10..90 {
+        let new = json!({ "title": format!("Page {n}"), "body": "text\n\n".repeat(80) });
+        site.agent("POST", "/pages", new);
+    }
+    // One with pages under it, whose link is in the `summary` of a branch.
+    for n in 1..4 {
+        let new = json!({ "title": format!("Under {n}"), "body": "text", "parent": "page-52" });
+        site.agent("POST", "/pages", new);
+    }
+    let browser = Browser::of(&site);
+    let seen = "(() => {
+        const page = document.querySelector('.tree [aria-current]').getBoundingClientRect();
+        const panel = document.querySelector('.wiki-side').getBoundingClientRect();
+        return page.height > 0 && page.top >= panel.top - 1 && page.bottom <= panel.bottom + 1;
+    })()";
+    for page in ["page-50", "page-52"] {
+        browser.follow(&site.url(&format!("/w/casa/pages/{page}")));
+        assert!(browser.holds(seen), "{page}");
+        assert_eq!(browser.see("scrollY"), 0);
+        // Where the browser does not begin at it, the panel is at its top.
+        for top in [0, 5000] {
+            browser.run(&format!(
+                "document.querySelector('.wiki-side').scrollTop = {top}"
+            ));
+            assert!(browser.holds(seen), "{page}, scrolled to {top}");
+        }
+    }
 }
 
 /// What a list shows of a text is laid out as the text is: on the side of its paragraph, though it begins with a word of

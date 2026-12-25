@@ -1,5 +1,7 @@
 //! The board and the card pages. Reading, and commenting.
 
+use std::collections::HashMap;
+
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -29,8 +31,8 @@ use crate::ui::connect::first_cards;
 use crate::ui::form::Refused;
 use crate::ui::shell::{Nav, following, page_header_with};
 use crate::ui::{
-    Author, CardLink, Status, Who, card_link, label, listed, live_region, page_link, relative_time,
-    status, tag,
+    Author, CardLink, Status, Who, card_link, in_column, label, listed, live_region, page_link,
+    relative_time, status, tag,
 };
 use crate::{App, Error, Language, Result};
 
@@ -604,8 +606,11 @@ async fn history(app: &App, cx: &Cx, card: &Card) -> WebResult<Html> {
         subject_id: Some(card.id.clone()),
         ..Filter::default()
     };
-    let list = app
-        .call(move |app| events::list_joined(app, &actor, &slug, &filter, &PageRequest::default()))
+    let (list, columns) = app
+        .call(move |app| -> Result<_> {
+            let events = events::list_joined(app, &actor, &slug, &filter, &PageRequest::default())?;
+            Ok((events, boards::kinds(app, &actor, &slug)?))
+        })
         .await?;
     let pending = card
         .expired_claim
@@ -617,7 +622,7 @@ async fn history(app: &App, cx: &Cx, card: &Card) -> WebResult<Html> {
                 (activity_item(lang, 0, &holder(cx.slug(), claim, false), say_html!(lang, activity::this_card_expired), None, claim.expires_at))
             }
             @for event in &list.items {
-                @let what = describe_card(lang, cx.slug(), event, None);
+                @let what = describe_card(lang, cx.slug(), &columns, event, None);
                 (activity_item(lang, event.id, &activity::by(cx.slug(), event), what.unwrap_or_default(), activity::files_joined(event).as_ref(), event.created_at))
             }
         }))
@@ -724,15 +729,24 @@ macro_rules! of_card {
 
 fn link_to(ws: &str, event: &Event) -> Html {
     let text = |key: &str| event.payload[key].as_str().unwrap_or("?");
-    html! { a href=(card_path(ws, text("key"))) { (text("key")) " " (text("title")) } }
+    html! { a href=(card_path(ws, text("key"))) { span.key { (text("key")) } " " (text("title")) } }
 }
 
+/// What the columns are for, by their names: `boards::kinds`.
+pub type Columns = HashMap<String, Kind>;
+
 /// This module's events in the activity feed, continuing "<name> …". None if not its own.
-pub fn describe(lang: Language, ws: &str, event: &Event) -> Option<Html> {
-    let em = |key: &str| html! { em { (event.payload[key].as_str().unwrap_or("?")) } };
+pub fn describe(lang: Language, ws: &str, columns: &Columns, event: &Event) -> Option<Html> {
+    let em = |key: &str| {
+        let name = event.payload[key].as_str().unwrap_or("?");
+        match (event.subject.kind.as_str(), key) {
+            ("column", "name" | "from") => in_column(name, columns.get(name).copied()),
+            _ => html! { em { (name) } },
+        }
+    };
     let (name, from, board) = (em("name"), em("from"), em("board"));
     Some(match (event.subject.kind.as_str(), event.verb.as_str()) {
-        ("card", _) => return describe_card(lang, ws, event, Some(&link_to(ws, event))),
+        ("card", _) => return describe_card(lang, ws, columns, event, Some(&link_to(ws, event))),
         ("board", "created") => say_html!(lang, activity::created_board, name = name),
         ("board", "renamed") => say_html!(
             lang,
@@ -780,11 +794,18 @@ pub fn describe(lang: Language, ws: &str, event: &Event) -> Option<Html> {
 }
 
 /// A card's event, continuing "<name> …". Without its link on its own page.
-fn describe_card(lang: Language, ws: &str, event: &Event, card: Option<&Html>) -> Option<Html> {
+fn describe_card(
+    lang: Language,
+    ws: &str,
+    columns: &Columns,
+    event: &Event,
+    card: Option<&Html>,
+) -> Option<Html> {
     let payload = &event.payload;
     let text = |key: &str| payload[key].as_str().unwrap_or("?");
     let em = |key: &str| html! { em { (text(key)) } };
-    let (from, to, column) = (em("from"), em("to"), em("column"));
+    let place = |key: &str| in_column(text(key), columns.get(text(key)).copied());
+    let (from, to, column) = (place("from"), place("to"), place("column"));
     let agent = activity::named(ws, text("agent"), payload["agent_id"].as_str());
     Some(match event.verb.as_str() {
         "created" => of_card!(lang, card, card_created, this_card_created, column = column),

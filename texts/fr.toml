@@ -310,6 +310,11 @@ fr = "Le formulaire a expiré. Réessayez."
 en = "Too many attempts. Try again in {minutes}\u00a0min."
 fr = "Trop de tentatives. Réessayez dans {minutes}\u00a0min."
 
+[login.tagline]
+# The tagline of the brand, large, beside its symbol
+en = "Agents run the workspace. You follow along."
+fr = "Les agents font tourner l’espace de travail. Vous suivez."
+
 
 # ---- activity ----
 # What somebody did, in the feed. The sentence goes on after a name that is already on the screen, as in “codex-api
@@ -321,6 +326,16 @@ fr = "Trop de tentatives. Réessayez dans {minutes}\u00a0min."
 # Title of the page with all that one person or agent did.
 en = "Activity of {name}"
 fr = "Activité\u00a0: {name}"
+
+[activity.today]
+# Heading over what happened on this day. The date follows.
+en = "Today"
+fr = "Aujourd’hui"
+
+[activity.yesterday]
+# As today.
+en = "Yesterday"
+fr = "Hier"
 
 [activity.title]
 en = "Activity"
@@ -933,6 +948,31 @@ fr = "tableau archivé"
 en = "Assignee"
 fr = "Attribuée à"
 
+[board.details]
+# What a screen reader calls the box with the column, the priority, the labels and so on of a card.
+en = "Details"
+fr = "Détails"
+
+[board.labels]
+# Before the labels of a card, in its details.
+en = "Labels"
+fr = "Étiquettes"
+
+[board.created]
+# Before when a card was created: "Created   3 d ago".
+en = "Created"
+fr = "Créée"
+
+[board.updated]
+# Before when a card last changed.
+en = "Updated"
+fr = "Mise à jour"
+
+[board.path]
+# What a screen reader calls the way to a card: the name of its board and the key of the card.
+en = "Where this card is"
+fr = "Où se trouve cette carte"
+
 [board.claimed_by]
 # {since} and {sign} are relative times, such as “5 min ago” or “now”. {lease} is a length of time, such as “15 min”.
 # “Without one”: without another sign of life.
@@ -1035,9 +1075,19 @@ en = "card"
 fr = "carte"
 
 [board.low_priority]
-# A tag on the page of a card.
+# Of an icon on a card, on hover and for screen readers.
 en = "low priority"
 fr = "priorité basse"
+
+[board.high_priority]
+# As low_priority.
+en = "high priority"
+fr = "priorité haute"
+
+[board.urgent_priority]
+# As low_priority.
+en = "urgent priority"
+fr = "priorité urgente"
 
 [board.medium_priority]
 # As low_priority.
@@ -1701,6 +1751,16 @@ fr = "Fichiers"
 en = "Linked from"
 fr = "Pages qui renvoient ici"
 
+[wiki.on_this_page]
+# Heading of the list of the sections of a page.
+en = "On this page"
+fr = "Sur cette page"
+
+[wiki.about_this_page]
+# What a screen reader calls the box with who changed the page last, its versions and its labels.
+en = "About this page"
+fr = "À propos de cette page"
+
 [wiki.and_others]
 # At the end of that list, if it is long.
 en = "and others"
@@ -1828,6 +1888,11 @@ en.other = "Show all {count} lines"
 fr.one = "Afficher {count} ligne"
 fr.other = "Afficher les {count} lignes"
 
+[wiki.show_fewer_lines]
+# The same button once all of the code is shown.
+en = "Show fewer lines"
+fr = "Afficher moins de lignes"
+
 [wiki.diagram]
 # What a screen reader calls a diagram, and the title of the window that shows it large.
 en = "Diagram"
@@ -1879,6 +1944,37 @@ fr = "Que cherchez-vous\u00a0?"
 [search.search_covers_everything_in_this]
 en = "Search covers everything in this workspace."
 fr = "La recherche porte sur tout le contenu de cet espace de travail."
+
+[search.how_to_search]
+en = "The start of a word is enough, and the key of a card finds the card."
+fr = "Le début d’un mot suffit, et la clé d’une carte trouve la carte."
+
+[search.kinds]
+# What a screen reader calls the four links that narrow the results: all, cards, pages, files.
+en = "Kind of result"
+fr = "Type de résultat"
+
+[search.all]
+# The first of those links.
+en = "All"
+fr = "Tout"
+
+[search.cards]
+en = "Cards"
+fr = "Cartes"
+
+[search.pages]
+en = "Pages"
+fr = "Pages"
+
+[search.files]
+en = "Files"
+fr = "Fichiers"
+
+[search.in_a_comment]
+# After the key of a card that was found by the words of one of its comments.
+en = "in a comment"
+fr = "dans un commentaire"
 
 [search.nothing_found]
 en = "Nothing found"
@@ -2036,6 +2132,39 @@ en.one = "It has {count} other token, which goes on working."
 en.other = "It has {count} other tokens, which go on working."
 fr.one = "Il reste à cet agent {count} autre token, toujours valide."
 fr.other = "Il reste à cet agent {count} autres tokens, toujours valides."
+
+[agents.working_now]
+# Title, over the agents that hold a card
+en = "Working now"
+fr = "Au travail"
+
+[agents.nobody_works_now]
+en = "No agent is working right now. Who takes a card shows up here, with the card."
+fr = "Aucun agent ne travaille en ce moment. Quiconque prend une carte apparaît ici, avec la carte."
+
+[agents.not_working_now]
+# Title, over the other agents
+en = "Not working now"
+fr = "Pas au travail"
+
+[agents.claimed]
+# Of a card, after its key. {time} is like “5 min ago”
+en = "claimed {time}"
+fr = "prise en charge {time}"
+
+[agents.access_tokens]
+# Title
+en = "Access tokens"
+fr = "Tokens d’accès"
+
+[agents.token_is_how_it_gets_in]
+en = "An agent gets in with its token. Replacing or revoking one cuts off whatever uses it, and a page asks before it does."
+fr = "Un agent entre avec son token. Le remplacer ou le révoquer coupe tout ce qui l’utilise, et une page demande confirmation avant."
+
+[agents.new_token_for]
+# Read out for the button “New token”: begin with the same words
+en = "New token for {name}"
+fr = "Nouveau token pour {name}"
 
 
 # ---- connect ----
@@ -2225,6 +2354,10 @@ fr = "Un agent porte ce nom, ou l’a porté. Choisissez un autre nom, ou donnez
 [connect.that_agent_suspended_by_whoever]
 en = "That agent is suspended by whoever runs this server, and cannot connect until that ends. Choose another name."
 fr = "Cet agent est suspendu par l’administration de ce serveur et ne peut pas se connecter avant la fin de la suspension. Choisissez un autre nom."
+
+[connect.that_agent_deactivated_for_good]
+en = "An agent with this name was deactivated for good: it can never connect again, and its name stays its own. Choose another name."
+fr = "Un agent de ce nom a été désactivé définitivement : il ne pourra plus jamais se connecter, et son nom reste le sien. Choisissez un autre nom."
 
 [connect.skip_to_board]
 # Link that leaves the page for later.
@@ -2544,6 +2677,31 @@ fr = "Descendre {name}"
 [settings.delete_column_name]
 en = "Delete the column {name}"
 fr = "Supprimer la colonne {name}"
+
+[settings.rename_this_board]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename this board"
+fr = "Renommer ce tableau"
+
+[settings.rename_column]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename the column {name}"
+fr = "Renommer la colonne {name}"
+
+[settings.restore_board]
+# Read out for the button “Restore”: begin with the same words
+en = "Restore the board {name}"
+fr = "Restaurer le tableau {name}"
+
+[settings.was_archived]
+# {name} is a board, just archived
+en = "{name} is archived now."
+fr = "{name} est maintenant dans les archives."
+
+[settings.was_restored]
+# {name} is a board, just restored
+en = "{name} is back in the list of boards."
+fr = "{name} est de retour dans la liste des tableaux."
 
 
 # ---- report ----
@@ -2979,6 +3137,11 @@ fr = "Seule une personne peut être bannie. Suspendez plutôt sans date de fin."
 en = "It is no longer suspended: it ended, or another admin ended it."
 fr = "La suspension n’est plus en cours\u00a0: elle a expiré, ou un autre admin y a mis fin."
 
+[admin.changed_while_page_was_open]
+# In the form that suspends, bans or reinstates. What the page showed about it was no longer so.
+en = "What holds now is not what this page showed. Nothing was changed. This is how it is now: send it again if you still want to."
+fr = "Ce qui est en vigueur n’est pas ce que montrait cette page. Rien n’a été modifié. Voici l’état actuel : envoyez à nouveau si vous le voulez toujours."
+
 [admin.this_agent_was_deactivated_and]
 en = "This agent was deactivated, and can never act again."
 fr = "Cet agent a été désactivé et ne pourra plus jamais agir."
@@ -3039,6 +3202,11 @@ fr = "Historique"
 # Label of a list: the people an agent answers to.
 en = "Answers to"
 fr = "Sous la responsabilité de"
+
+[admin.no_longer_in_the_workspace]
+# Beside the name of the person an agent answers to, where their role would be.
+en = "no longer in the workspace"
+fr = "ne fait plus partie de l’espace de travail"
 
 [admin.their_agents]
 # Label of a list: the agents of a person.
@@ -3714,21 +3882,6 @@ fr = "Voir qui demande autant"
 # Heading.
 en = "Who uses it"
 fr = "Qui l’utilise"
-
-[overview.active]
-# Heading of a column whose rows are workspaces, people and agents.
-en = "Active"
-fr = "En activité"
-
-[overview.workspaces]
-# A row, beside a number.
-en = "Workspaces"
-fr = "Espaces de travail"
-
-[overview.people]
-# A row, beside a number.
-en = "People"
-fr = "Personnes"
 
 [overview.agents]
 # A row or a heading of a column, beside numbers.

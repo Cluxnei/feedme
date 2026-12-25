@@ -15,7 +15,7 @@ use crate::service::board::{cards, comments};
 use crate::service::reports::{self, NewReport, REASON_MAX, Receipt, What};
 use crate::service::wiki;
 use crate::texts::{say, say_html};
-use crate::ui::form::{Form, Refused, field, form, panel, select, submit, text_input};
+use crate::ui::form::{Form, Refused, checked, field, form, panel, select, submit, text_input};
 use crate::ui::shell::{Nav, page_header};
 use crate::{App, Error, Language};
 
@@ -160,11 +160,11 @@ async fn form_page(
         (page_header(lang, title(lang), false))
         (panel(say!(lang, report::what_wrong), Some(hint), form(&to, html! {
             (field(say!(lang, report::what_you_report), None, select("what", chosen, &options)))
-            (field(
+            (checked(to.error, "reason", field(
                 say!(lang, report::reason),
                 Some(say!(lang, report::spam_threats_somebodys_private_data)),
                 text_input("reason", typed, REASON_MAX, true, to.error),
-            ))
+            )))
             (submit("report", say!(lang, report::send_report), true))
         })))
     };

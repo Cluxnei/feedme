@@ -1,41 +1,48 @@
 use maud::{Html, html};
 
-use super::{Sample, relative_time, tag};
+use super::shell::{Nav, icon};
+use super::{Sample, in_column, relative_time};
 use crate::Language;
+use crate::service::board::Kind;
 use crate::service::search::{Direction, Piece, Snippet};
 use crate::texts::say;
 use crate::time::Timestamp;
 
-pub fn search_form(lang: Language, action: &str, query: &str) -> Html {
+/// `kind` is what it looks in alone, if not in everything.
+pub fn search_form(lang: Language, action: &str, query: &str, kind: Option<&str>) -> Html {
     let label = say!(lang, search::search);
     html! {
         form.search role="search" action=(action) {
+            (icon(lang, Nav::Search))
             input type="search" name="q" value=(query) placeholder=(label) aria-label=(label)
                   autofocus[query.is_empty()];
-            button { (label) }
+            @if let Some(kind) = kind { input type="hidden" name="kind" value=(kind); }
+            button.primary { (label) }
         }
     }
 }
 
-/// `kind` is the subject's type in words. Without a page to open, the title is not a link.
-pub fn search_result(
-    lang: Language,
-    href: Option<&str>,
-    title: &str,
-    kind: &str,
-    snippet: &Snippet,
-    at: Timestamp,
-) -> Html {
+pub struct SearchResult<'a> {
+    pub href: &'a str,
+    pub title: &'a Snippet,
+    /// The place that its kind is in, whose icon it gets.
+    pub icon: Nav,
+    /// Its kind in words, or what says as much: the key and the column of a card.
+    pub about: Html,
+    pub snippet: &'a Snippet,
+    pub at: Timestamp,
+}
+
+pub fn search_result(lang: Language, result: &SearchResult) -> Html {
+    let direction = result.snippet.direction();
     html! {
         li.result {
-            div.row {
-                @if let Some(href) = href { a href=(href) { (title) } } @else { strong { (title) } }
-                (tag(kind))
-                span.spacer {}
-                (relative_time(lang, at))
-            }
+            span.kind { (icon(lang, result.icon)) }
+            a href=(result.href) { (excerpt(result.title)) }
+            (relative_time(lang, result.at))
+            div.about { (result.about) }
             // Its paragraph's, of which it may be the middle: its own first letter does not tell.
-            p dir=(snippet.direction().map_or("auto", Direction::name)) { (excerpt(snippet)) }
+            p dir=(direction.map_or("auto", Direction::name)) { (excerpt(result.snippet)) }
         }
     }
 }
@@ -64,10 +71,24 @@ pub fn samples(lang: Language) -> Vec<Sample> {
     vec![(
         say!(lang, design::search_and_result),
         html! {
-            (search_form(lang, "#", "login"))
+            (search_form(lang, "#", "login", None))
             ol.results {
-                (search_result(lang, Some("#"), say!(lang, design::limit_login_attempts), "card", &card, now))
-                (search_result(lang, Some("#"), say!(lang, design::authentication), say!(lang, design::page), &page, now.plus_seconds(-90_000)))
+                (search_result(lang, &SearchResult {
+                    href: "#",
+                    title: &Snippet::sample(say!(lang, design::limit_login_attempts)),
+                    icon: Nav::Board,
+                    about: html! { span.key { "FEE-12" } (in_column(say!(lang, design::in_progress), Some(Kind::Doing))) },
+                    snippet: &card,
+                    at: now,
+                }))
+                (search_result(lang, &SearchResult {
+                    href: "#",
+                    title: &Snippet::sample(say!(lang, design::authentication)),
+                    icon: Nav::Wiki,
+                    about: html! { (say!(lang, design::page)) },
+                    snippet: &page,
+                    at: now.plus_seconds(-90_000),
+                }))
             }
         },
     )]

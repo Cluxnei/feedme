@@ -58,18 +58,6 @@
 .empty > .symbol { height: 48px; margin: 0 auto 16px; }
 .empty-title, .empty h1 { margin-bottom: 4px; color: var(--text); font-weight: 600; }
 
-.activity-list { max-width: 760px; }
-.activity { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; border-radius: var(--radius-s); }
-/* One line through all of them, from square to circle. */
-.activity:not(:last-child)::before { content: ""; position: absolute; inset-block: 35px -3px; inset-inline-start: 11.5px; border-inline-start: 1px solid var(--edge); opacity: .5; }
-.activity > div { flex: 1; min-width: 0; padding-top: 1px; overflow-wrap: anywhere; }
-.activity > time { padding-top: 2px; font-size: var(--small); }
-.activity .quote { margin-top: 2px; color: var(--muted); }
-/* A name moves to the next line whole rather than breaking at its hyphens. Not the titles in `em`: a line can
-   break after an inline-block, even before the comma that follows it. */
-.activity strong { display: inline-block; max-width: 100%; }
-.activity-list + p { margin-top: 12px; }
-
 .comment { display: flex; gap: var(--gap-m); max-width: 760px; }
 .comment + .comment { margin-top: var(--gap-m); }
 .comment .face .avatar { width: 32px; height: 32px; border-radius: var(--radius); font-size: 12px; }
@@ -78,133 +66,6 @@
 .comment header { margin-bottom: 4px; font-size: var(--small); }
 .comment header strong { margin-inline-end: 4px; font-size: var(--size); }
 .card-page .comment { max-width: none; }
-
-.search { display: flex; gap: 6px; max-width: 760px; margin-bottom: 8px; }
-.results { max-width: 760px; }
-.result { padding: 9px 4px; border-bottom: 1px solid var(--line); }
-.result a { min-width: 0; overflow-wrap: anywhere; }
-.result p { margin-top: 2px; color: var(--muted); overflow-wrap: anywhere; }
-.result mark { color: var(--text); }
-.results + p { margin-top: 12px; }
-
-.login { display: grid; gap: 12px; width: min(100%, 320px); padding: 24px; border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow); }
-.login h1 { display: flex; align-items: center; gap: 8px; }
-.login .lockup { height: 32px; margin-block: 2px 4px; }
-.login label { display: grid; gap: 4px; font-weight: 600; }
-.login input { font-weight: 400; }
-.error { padding: 8px 12px; border: 1px solid var(--accent); border-radius: var(--radius); color: var(--accent); }
-
-/* Its border is enough to show the focus that a refusal takes. */
-.error:focus-visible { outline: none; }
-
-/* Forms: ui/form.rs */
-.note { padding: 8px 12px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); text-wrap: pretty; }
-.panel { max-width: 640px; padding: 16px 0; border-top: 1px solid var(--line); }
-.panel > h2 { margin-bottom: 4px; }
-.panel > h2 ~ * { margin-top: 10px; }
-.panel > .hint { margin-top: 0; }
-.panel > .row + .hint { margin-top: 6px; }
-.hint, .notice { color: var(--muted); text-wrap: pretty; }
-.notice { max-width: 640px; margin-bottom: 12px; }
-.form { display: grid; justify-items: start; gap: 10px; }
-.form > .row { width: 100%; }
-.form .row > input { flex: 1 1 180px; width: auto; min-width: 0; }
-.field { display: grid; gap: 4px; width: 100%; font-weight: 600; }
-.field > * { font-weight: 400; }
-.items { border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow); }
-.items > li { padding: 10px 14px; }
-.items > li + li { border-top: 1px solid var(--line); }
-.items .end { margin-inline-start: auto; flex-wrap: nowrap; }
-.items a { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.report { margin-top: 24px; font-size: 12px; }
-.report a { color: var(--muted); }
-.reported { max-height: 420px; padding: 8px 10px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-
-.facts { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; }
-.admin { max-width: 672px; margin: 0 auto; padding: 20px 16px 48px; }
-.admin .page-header { flex-wrap: wrap; gap: 4px; }
-.admin h1 { margin-inline-end: auto; overflow-wrap: anywhere; }
-.admin .items p, .panel > p, .panel > .row strong { overflow-wrap: anywhere; }
-/* All of them in sight on a phone, the open one too. */
-:is(.admin, .analytics) .tabs { flex-wrap: wrap; }
-/* Wider than the rest of its page, and scrolls by itself on a narrow screen. */
-.usage {
-  overflow-x: auto;
-  /* A shade on the edge that more is behind. What covers it goes along with the table, and is there at its end. */
-  background:
-    linear-gradient(to var(--start), var(--bg) 50%, transparent) var(--end) / 48px 100% no-repeat local,
-    linear-gradient(to var(--start), color-mix(in srgb, var(--text) 24%, transparent), transparent) var(--end) / 18px 100% no-repeat;
-}
-.usage table { width: 100%; border-collapse: separate; border-spacing: 0; isolation: isolate; }
-/* One line a row, over its cells. One a cell is lost, or a pixel off, under the column that stays: that is rounded to pixels by itself. */
-.usage tr { position: relative; }
-.usage tr::after { content: ""; position: absolute; z-index: 1; inset: auto 0 0; border-bottom: 1px solid var(--line); }
-.usage th, .usage td { padding: 7px 8px 8px; text-align: start; vertical-align: top; }
-.usage th:first-child { position: sticky; inset-inline-start: 0; min-width: 150px; padding-inline-start: 0; background: var(--bg); overflow-wrap: anywhere; }
-.usage thead th { color: var(--muted); font-size: 12px; font-weight: 400; vertical-align: bottom; word-break: keep-all; }
-.usage .number { font-variant-numeric: tabular-nums; text-align: end; }
-.usage .unusual { max-width: 260px; color: var(--accent); font-size: 12px; font-weight: 400; }
-.admin.wide { max-width: 960px; }
-.usage code { font-weight: 400; overflow-wrap: anywhere; }
-.usage summary { cursor: pointer; }
-.warnings { padding: 0; list-style: none; }
-.warnings li { margin-bottom: 8px; padding-inline-start: 10px; border-inline-start: 3px solid var(--accent); overflow-wrap: anywhere; }
-.one-file table { table-layout: fixed; }
-.one-file td { overflow-wrap: anywhere; }
-.usage.many-files th:first-child { min-width: 112px; }
-.usage.many-files td.number { min-width: 115px; white-space: normal; }
-.statements th:first-child { min-width: min(260px, 50vw); }
-.statements details ul { padding-inline-start: 16px; }
-
-/* The agents of a workspace: web/agents.rs */
-.agents { max-width: 760px; }
-.agents .form { margin-top: 6px; padding-inline-start: 26px; }
-.agents .note, .error + .note { margin-top: 8px; }
-.agents code, .facts code, .hint code, .wait + details code { overflow-wrap: anywhere; }
-.hint .whole { white-space: nowrap; }
-
-/* Connecting an agent: ui/connect.rs */
-.copy { position: relative; }
-.copy pre {
-  max-height: 580px;
-  margin: 0;
-  padding: 10px 12px;
-  overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  font: 12px/1.5 var(--mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: all;
-}
-.copy button { margin-top: 6px; }
-:root:not([data-script]) .copy button { display: none; }
-.choice legend { padding: 0; font-weight: 600; }
-.picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
-.picks label { position: relative; padding: 5px 10px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
-.picks label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-.picks label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
-.picks input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.ways > div { display: grid; gap: 8px; }
-.ways > div > * { min-width: 0; }
-@supports selector(:has(a)) {
-  .choice:has(> .picks > :nth-child(1) > :checked) > .ways > :not(:nth-child(1)),
-  .choice:has(> .picks > :nth-child(2) > :checked) > .ways > :not(:nth-child(2)),
-  .choice:has(> .picks > :nth-child(3) > :checked) > .ways > :not(:nth-child(3)),
-  .choice:has(> .picks > :nth-child(4) > :checked) > .ways > :not(:nth-child(4)) { display: none; }
-}
-@media (pointer: coarse) { .picks label { padding: 10px 12px; } }
-.first { display: grid; gap: 8px; max-width: 640px; margin-bottom: 16px; padding: var(--gap-l) 20px; border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow); }
-.first > * { min-width: 0; }
-.first .symbol { height: 40px; }
-.first .copy pre { background: var(--bg); }
-.wait { min-height: 30px; }
-.wait.done { color: var(--ok); }
-.wait + details { margin-top: 6px; color: var(--muted); }
-.wait + details ul { display: grid; gap: 6px; margin-top: 6px; padding-inline-start: 16px; list-style: disc; }
-.wait + p { margin-top: 10px; }
-.button { display: inline-block; padding: 8px 16px; border-radius: var(--radius); background: var(--brand); box-shadow: inset 0 0 0 1px var(--accent); color: var(--on-brand); font-weight: 700; text-decoration: none; }
 
 .design { max-width: 960px; margin: 0 auto; padding: 20px 16px 48px; }
 .design > section { padding: 14px 0 18px; border-top: 1px solid var(--line); }
@@ -228,31 +89,4 @@
 .swatch.violet { --color: var(--violet); }
 .swatch.yellow { --color: var(--yellow); }
 .swatch.green { --color: var(--green); }
-
-/* How the instance is used: ui/overview.rs */
-.usage .change { display: block; color: var(--muted); font-size: 11px; white-space: nowrap; }
-.usage td.number { white-space: nowrap; }
-.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px 24px; margin: 14px 0; }
-.days figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; margin-bottom: 4px; font-size: 13px; }
-.days figcaption span { color: var(--muted); }
-.days svg { display: block; width: 100%; height: 48px; border-bottom: 1px solid var(--edge); fill: var(--muted); }
-.days .hit { fill: transparent; }
-.days g:hover .hit { fill: var(--hover); }
-.days { margin: 0; }
-.overview .panel { max-width: none; margin-top: 20px; }
-.overview .usage th:first-child { min-width: min(230px, 46vw); overflow-wrap: break-word; }
-.overview .usage th .row { flex-wrap: nowrap; align-items: baseline; }
-/* So that two tables of the same, one under the other, line up. */
-.overview .usage th.number { width: 92px; min-width: 76px; }
-.names { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 8px; }
-.overview h3 { margin: 16px 0 4px; font-size: 13px; }
-.overview details { margin-top: 8px; }
-/* Who did what in a workspace: web/analytics.rs */
-.analytics .usage th:first-child { min-width: 124px; }
-.analytics .usage th .row { align-items: center; }
-.analytics .usage td { vertical-align: middle; }
-.totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: var(--gap-m) var(--gap-l); margin: 0; }
-.totals dt { color: var(--muted); font-size: var(--small); }
-.totals dd { margin: 0; font-size: var(--title); font-weight: 600; }
-.usage [aria-sort] a { color: var(--text); font-weight: 600; text-decoration: none; }
-.usage [aria-sort] a::after { content: "\a0↓"; }
+.swatch.danger { --color: var(--danger); }

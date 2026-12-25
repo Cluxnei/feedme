@@ -17,17 +17,20 @@ use crate::service::attachments;
 use crate::service::board::cards::Link;
 use crate::service::board::mentions;
 use crate::service::events::Event;
-use crate::service::wiki::text::slugify;
+use crate::service::wiki::text::{Heading, outline, slugify};
 use crate::service::wiki::{
     self, Content, Filter, PageInfo, PageRef, PageView, Place, TreeNode, VersionInfo, View,
 };
 use crate::texts::{say, say_html};
+use crate::ui::brand::{self, symbol};
 use crate::ui::files::file_size;
 use crate::ui::markdown::{CitedCard, FileLink, PageLink, markdown_of_workspace};
-use crate::ui::shell::{Nav, page_header};
+use crate::ui::shell::{Nav, following, page_header};
 use crate::ui::tree::{Node, tree};
-use crate::ui::wiki::{PageItem, VersionItem, breadcrumb, byline, page_list, version_list};
-use crate::ui::{diff, empty_state, live_region, tag};
+use crate::ui::wiki::{
+    PageItem, VersionItem, breadcrumb, byline, contents, page_list, version_list,
+};
+use crate::ui::{diff, empty_state, label, live_region};
 use crate::{App, Error, Language, Result};
 
 pub fn router() -> Router<App> {
@@ -155,10 +158,18 @@ async fn frame(app: &App, cx: &Cx, title: &str, here: Here<'_>, content: Html) -
                     render_tree(cx, &pages, here),
                 ))
             }
-            div.wiki-main { (content) }
+            div.wiki-main id=(CONTENT) { (content) }
         }
     };
-    Ok(cx.page(title, Nav::Wiki, content))
+    Ok(cx.page_past(title, Nav::Wiki, CONTENT, content))
+}
+
+/// The id of what is beside the tree. No heading of a text has a colon in its own.
+const CONTENT: &str = "wiki:content";
+
+/// Where a page is, above it, and whether it follows events.
+fn path_row(lang: Language, path: Html, live: bool) -> Html {
+    html! { div.page-header { (path) @if live { (following(lang)) } } }
 }
 
 // ---- Lists ----
@@ -193,12 +204,13 @@ async fn load_recent(app: &App, cx: &Cx) -> WebResult<Html> {
     })
     .await?;
     Ok(if recent.items.is_empty() {
-        empty_state(
-            say!(cx.lang, wiki::wiki_still_empty),
-            html! {
-                (say!(cx.lang, wiki::pages_that_agents_write_appear))
-            },
-        )
+        let text = html! { (say!(cx.lang, wiki::pages_that_agents_write_appear)) };
+        html! {
+            div.sheet.blank {
+                (symbol(brand::State::Hungry))
+                (empty_state(say!(cx.lang, wiki::wiki_still_empty), text))
+            }
+        }
     } else {
         html! { h2.wiki-heading { (recent_changes(cx.lang)) } (render_list(cx, &recent.items)) }
     })
@@ -242,12 +254,14 @@ async fn loose(
     let base = cx.path("pages");
     let content = html! {
         @if pages.items.is_empty() {
-            (empty_state(
-                say!(lang, wiki::no_loose_pages),
-                html! {
-                    (say!(lang, wiki::reports_and_notes_that_not))
-                },
-            ))
+            div.sheet {
+                (empty_state(
+                    say!(lang, wiki::no_loose_pages),
+                    html! {
+                        (say!(lang, wiki::reports_and_notes_that_not))
+                    },
+                ))
+            }
         } @else {
             (render_list(&cx, &pages.items))
             (older(lang, &base, &pages))
@@ -262,7 +276,7 @@ async fn loose(
             (live_region(&format!("{base}?list=true"), &["page"], content))
         } @else {
             (content)
-            p { a href=(base) { (back_to_latest(lang)) } }
+            p.older { a href=(base) { (back_to_latest(lang)) } }
         }
     };
     frame(&app, &cx, loose_pages(lang), Here::Loose, content).await
@@ -287,6 +301,7 @@ struct Loaded {
     ancestors: Vec<PageRef>,
     backlinks: Page<PageRef>,
     body: Html,
+    headings: Vec<Heading>,
 }
 
 /// A text of the workspace as HTML, with its links to pages and cards and its images. Cards and comments use it too.
@@ -354,15 +369,16 @@ async fn load(app: &App, cx: &Cx, page: String) -> WebResult<Loaded> {
             limit: Some(100),
             cursor: None,
         };
-        let body = match &page.content {
-            Content::Body(body) => render_body(lang, app, actor, ws, "", body)?,
-            _ => html! {},
+        let (body, headings) = match &page.content {
+            Content::Body(body) => (render_body(lang, app, actor, ws, "", body)?, outline(body)),
+            _ => (html! {}, vec![]),
         };
         Ok(Loaded {
             ancestors: wiki::ancestors(app, actor, ws, id)?,
             backlinks: wiki::backlinks(app, actor, ws, id, &request)?,
             page,
             body,
+            headings,
         })
     })
     .await
@@ -385,28 +401,34 @@ fn render_page(cx: &Cx, loaded: &Loaded) -> Html {
     let info = &loaded.page.info;
     let url = page_url(cx.slug(), &info.slug);
     let backlinks = &loaded.backlinks;
+    let headings = loaded.headings.iter();
+    let headings = headings.map(|one| (one.level, one.heading.as_str(), one.anchor.as_str()));
+    // In the order of a narrow screen and of the keyboard. The stylesheet puts beside the text what is about it.
     html! {
-        (way(cx, info, &loaded.ancestors))
-        (page_header(lang, &info.title, true))
-        div.page-meta {
-            (byline(lang, &author(cx.slug(), &info.author), html! { (say!(lang, wiki::created)) }, info.created_at))
+        (path_row(lang, way(cx, info, &loaded.ancestors), true))
+        h1.page-heading { (info.title) }
+        section.page-meta aria-label=(say!(lang, wiki::about_this_page)) {
             @if info.version > 1 {
                 (byline(lang, &author(cx.slug(), &info.updated_by), html! { (say!(lang, wiki::edited)) }, info.updated_at))
             }
+            (byline(lang, &author(cx.slug(), &info.author), html! { (say!(lang, wiki::created)) }, info.created_at))
             a href={ (url) "/versions" } {
                 (say!(lang, wiki::version_count, count = info.version))
             }
-            @for label in &info.labels { (tag(label)) }
-        }
-        @if info.archived_at.is_some() {
-            p.notice {
-                (say!(lang, wiki::this_page_archived_out_tree))
+            @if !info.labels.is_empty() {
+                div.labels { @for text in &info.labels { (label(text)) } }
             }
         }
-        @if info.size == 0 { p.muted { (say!(lang, wiki::this_page_has_no_text)) } } @else { (loaded.body) }
-        @if !loaded.page.attachments.is_empty() {
-            section.around {
-                h2 { (say!(lang, wiki::files)) }
+        (contents(lang, headings))
+        div.sheet.page-text {
+            @if info.archived_at.is_some() {
+                p.notice {
+                    (say!(lang, wiki::this_page_archived_out_tree))
+                }
+            }
+            @if info.size == 0 { p.muted { (say!(lang, wiki::this_page_has_no_text)) } } @else { (loaded.body) }
+            @if !loaded.page.attachments.is_empty() {
+                h2.of-files { (say!(lang, wiki::files)) " " span.count { (loaded.page.attachments.len()) } }
                 (files::render(lang, cx.slug(), &loaded.page.attachments))
             }
         }
@@ -417,7 +439,7 @@ fn render_page(cx: &Cx, loaded: &Loaded) -> Html {
             render_cards(cx, &loaded.page),
         ))
         @if !backlinks.items.is_empty() {
-            section.around {
+            section.sheet.around {
                 h2 { (say!(lang, wiki::linked_from)) }
                 ul.inline {
                     @for page in &backlinks.items {
@@ -434,10 +456,10 @@ fn render_page(cx: &Cx, loaded: &Loaded) -> Html {
 fn render_cards(cx: &Cx, page: &PageView) -> Html {
     let lang = cx.lang;
     let mentions = &page.mentions[..page.mentions.len().min(MENTIONS)];
-    let section = |title: &str, cards: &[Link], more: bool| {
+    let section = |class: &str, title: &str, cards: &[Link], more: bool| {
         html! {
             @if !cards.is_empty() {
-                section.around {
+                section class={ "sheet around" (class) } {
                     h2 { (title) }
                     (board::card_links(lang, cx.slug(), cards))
                     @if more { p.muted { (say!(lang, wiki::and_other_cards)) } }
@@ -446,8 +468,8 @@ fn render_cards(cx: &Cx, page: &PageView) -> Html {
         }
     };
     html! {
-        (section(say!(lang, wiki::cards), &page.cards, false))
-        (section(say!(lang, wiki::mentioned_in_the_text), mentions, mentions.len() < page.mentions.len()))
+        (section(" linked", say!(lang, wiki::cards), &page.cards, false))
+        (section("", say!(lang, wiki::mentioned_in_the_text), mentions, mentions.len() < page.mentions.len()))
     }
 }
 
@@ -464,8 +486,10 @@ async fn show(
     }
     let url = format!("{}/content", page_url(cx.slug(), &info.id));
     let content = html! {
-        (live_region(&url, &["page"], render_page(&cx, &loaded)))
-        p.report { a href={ (cx.path("report")) "?page=" (info.slug) } { (say!(cx.lang, wiki::report_abuse)) } }
+        div.page {
+            (live_region(&url, &["page"], render_page(&cx, &loaded)))
+            p.report { a href={ (cx.path("report")) "?page=" (info.slug) } { (say!(cx.lang, wiki::report_abuse)) } }
+        }
     };
     let page = frame(&app, &cx, &info.title, Here::Page(&info.id), content).await?;
     Ok(page.into_response())
@@ -573,14 +597,14 @@ async fn versions(
     ancestors.push(info.into());
     let list = render_versions(&cx, &history);
     let content = html! {
-        (way(&cx, info, &ancestors))
-        (page_header(lang, say!(lang, wiki::versions), newest))
+        (path_row(lang, way(&cx, info, &ancestors), newest))
+        h1.page-heading { (say!(lang, wiki::versions)) }
         @if newest {
             @let url = format!("{}/versions/list", page_url(cx.slug(), &info.id));
             (live_region(&url, &["page"], list))
         } @else {
             (list)
-            p { a href={ (page_url(cx.slug(), &info.slug)) "/versions" } { (back_to_latest(lang)) } }
+            p.older { a href={ (page_url(cx.slug(), &info.slug)) "/versions" } { (back_to_latest(lang)) } }
         }
     };
     let title = say!(lang, wiki::versions_of, title = info.title);
@@ -614,25 +638,28 @@ async fn version(
     let url = page_url(cx.slug(), &info.slug);
     ancestors.push((&info).into());
     let content = html! {
-        (way(&cx, &info, &ancestors))
-        (page_header(lang, &version.title, false))
-        div.page-meta {
+        (path_row(lang, way(&cx, &info, &ancestors), false))
+        h1.page-heading { (version.title) }
+        section.page-meta aria-label=(say!(lang, wiki::about_this_page)) {
             (byline(lang, &author(cx.slug(), &version.author), say_html!(lang, wiki::saved_version, number = number), version.created_at))
             a href={ (url) "/versions" } { (say!(lang, wiki::all_versions)) }
             @if number > 1 { a href={ (url) "/diff?to=" (number) } { (say!(lang, wiki::what_changed)) } }
         }
-        @if number != info.version {
-            p.notice {
-                @let since = format!("{url}/diff?from={number}&to={}", info.version);
-                (say_html!(
-                    lang, wiki::old_version;
-                    current: |text| html! { a href=(url) { (text) } },
-                    since: |text| html! { a href=(since) { (text) } }
-                ))
+        div.sheet.page-text {
+            @if number != info.version {
+                p.notice {
+                    @let since = format!("{url}/diff?from={number}&to={}", info.version);
+                    (say_html!(
+                        lang, wiki::old_version;
+                        current: |text| html! { a href=(url) { (text) } },
+                        since: |text| html! { a href=(since) { (text) } }
+                    ))
+                }
             }
+            (body)
         }
-        (body)
     };
+    let content = html! { div.page { (content) } };
     let title = say!(
         lang,
         wiki::title_with_version,
@@ -677,8 +704,8 @@ async fn compare(
         _ => say!(lang, wiki::changes_between_versions, from = from, to = to),
     };
     let content = html! {
-        (way(&cx, &info, &ancestors))
-        (page_header(lang, &heading, false))
+        (path_row(lang, way(&cx, &info, &ancestors), false))
+        h1.page-heading { (heading) }
         div.page-meta {
             (byline(lang, &author(cx.slug(), &new.author), say_html!(lang, wiki::saved_version, number = html! { a href={ (url) "/versions/" (to) } { (to) } }), new.created_at))
             a href={ (url) "/versions" } { (say!(lang, wiki::all_versions)) }
@@ -753,7 +780,13 @@ pub fn describe(lang: Language, ws: &str, event: &Event) -> Option<Html> {
                 .flatten()
                 .filter_map(|label| label.as_str())
                 .collect();
-            let names = html! { em { (labels.join(", ")) } };
+            // Commas are for who does not see where one ends.
+            let names = html! {
+                @for (at, text) in labels.iter().enumerate() {
+                    @if at > 0 { span.unseen { "," } " " }
+                    (label(text))
+                }
+            };
             if labels.is_empty() {
                 say_html!(lang, activity::removed_labels, page = page)
             } else {

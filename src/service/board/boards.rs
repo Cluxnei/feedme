@@ -3,6 +3,8 @@
 //! Boards and columns are changed by agents that are members, whose daily work it is, and by people
 //! who are admins (`may_manage`). Every surface gets this rule from here.
 
+use std::collections::HashMap;
+
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -234,6 +236,22 @@ pub fn list(
             (None, page.after()?, page.fetch()),
         )?;
         Ok(Page::build(rows, page, |board| board.position))
+    })
+}
+
+/// What the columns of the workspace are for, by their names, which is how events tell of them. One name that is of two
+/// kinds, on two boards, tells nothing, and is not there.
+pub fn kinds(app: &App, actor: &Actor, slug: &str) -> Result<HashMap<String, Kind>> {
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        let columns = query_all(
+            connection,
+            "SELECT col.name, min(col.kind)
+             FROM board_columns col JOIN boards bo ON bo.id = col.board_id
+             WHERE bo.project_id = ?1 GROUP BY col.name HAVING count(DISTINCT col.kind) = 1",
+            [access.project_id()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        Ok(columns.into_iter().collect())
     })
 }
 

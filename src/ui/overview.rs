@@ -116,8 +116,7 @@ pub fn numbers_table<'a>(
                             } }
                             @for cell in cells {
                                 td.number {
-                                    (cell.words)
-                                    @if let Some(change) = cell.change { small.change { (change_words(lang, change)) } }
+                                    (number(lang, cell))
                                 }
                             }
                         }
@@ -153,7 +152,7 @@ impl Days {
         }
     }
 
-    /// What `days_chart` says beside its title, for the highest bar.
+    /// What a chart says under its bars, for the highest bar.
     fn at_most(self, lang: Language, most: i64) -> String {
         let most = lang.number(most);
         let (first, last) = (self.first.date(lang), self.last.date(lang));
@@ -170,9 +169,24 @@ impl Days {
     }
 }
 
-/// A bar for each day, or for as many as it is given together, in one colour: there is one measure to a chart. What it
-/// shows is in its label too, and the days are in a table beside it.
-pub fn days_chart(lang: Language, title: &str, days: &[(Days, i64)]) -> Html {
+/// A measure: its number, large, with what it is of and its change; a bar for each day; and other numbers of it.
+pub struct Figure<'a> {
+    pub title: &'a str,
+    pub now: Cell,
+    pub of: &'a str,
+    pub days: &'a [(Days, i64)],
+    pub more: Vec<(&'a str, Cell)>,
+}
+
+fn number(lang: Language, cell: &Cell) -> Html {
+    html! {
+        (cell.words)
+        @if let Some(change) = cell.change { " " small.change { (change_words(lang, change)) } }
+    }
+}
+
+/// The bars of a chart, and what they show in words under them, which is in their label too.
+fn bars(lang: Language, title: &str, days: &[(Days, i64)]) -> Html {
     const WIDTH: usize = 8;
     const HEIGHT: i64 = 40;
     let most = days.iter().map(|(_, count)| *count).max().unwrap_or(0);
@@ -182,20 +196,46 @@ pub fn days_chart(lang: Language, title: &str, days: &[(Days, i64)]) -> Html {
         None => say!(lang, overview::nothing_on_these_days).into(),
     };
     html! {
-        figure.days {
-            figcaption { strong { (title) } " " span { (label) } }
-            svg viewBox={ "0 0 " (days.len() * WIDTH) " " (HEIGHT) } preserveAspectRatio="none" role="img"
-                aria-label=(say!(lang, overview::chart_label, title = title, summary = label)) {
-                @for (at, (day, count)) in days.iter().enumerate() {
-                    // Never so low that it looks like none.
-                    @let height = if *count == 0 { 0 } else { (count * HEIGHT / most).max(1) };
-                    g {
-                        title { (say!(lang, overview::day_and_number, day = day.words(lang), number = lang.number(*count))) }
-                        rect.hit x=(at * WIDTH) y="0" width=(WIDTH) height=(HEIGHT) {}
-                        rect x=(at * WIDTH + 1) y=(HEIGHT - height) width=(WIDTH - 2) height=(height) {}
-                    }
+        svg viewBox={ "0 0 " (days.len() * WIDTH) " " (HEIGHT) } preserveAspectRatio="none" role="img"
+            aria-label=(say!(lang, overview::chart_label, title = title, summary = label)) {
+            @for (at, (day, count)) in days.iter().enumerate() {
+                // Never so low that it looks like none.
+                @let height = if *count == 0 { 0 } else { (count * HEIGHT / most).max(1) };
+                g {
+                    title { (say!(lang, overview::day_and_number, day = day.words(lang), number = lang.number(*count))) }
+                    rect.hit x=(at * WIDTH) y="0" width=(WIDTH) height=(HEIGHT) {}
+                    rect x=(at * WIDTH + 1) y=(HEIGHT - height) width=(WIDTH - 2) height=(height) {}
                 }
             }
+        }
+        p.hint { (label) }
+    }
+}
+
+/// A chart alone, without the numbers of a `Figure`.
+pub fn days_chart(lang: Language, title: &str, days: &[(Days, i64)]) -> Html {
+    html! {
+        figure.days {
+            figcaption { (title) }
+            (bars(lang, title, days))
+        }
+    }
+}
+
+/// A bar for each day, or for as many as it is given together, in one colour: there is one measure to a chart. What it
+/// shows is in its label too, and the days are in a table beside it.
+pub fn figure(lang: Language, figure: &Figure) -> Html {
+    let title = figure.title;
+    html! {
+        figure.days {
+            figcaption { (title) }
+            p.figure {
+                b { (figure.now.words) } " "
+                span { (figure.of) }
+                @if let Some(change) = figure.now.change { " " span.change { (change_words(lang, change)) } }
+            }
+            (bars(lang, title, figure.days))
+            dl { @for (name, cell) in &figure.more { div { dt { (name) } dd { (number(lang, cell)) } } } }
         }
     }
 }
@@ -248,7 +288,16 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         ),
         (
             say!(lang, design::chart_of_days),
-            days_chart(lang, say!(lang, overview::active_agents), &days),
+            html! { div.charts { (figure(lang, &Figure {
+                title: say!(lang, overview::active_agents),
+                now: Cell::count(lang, 11, Change::Percent(22)),
+                of: say!(lang, overview::in_seven_days),
+                days: &days,
+                more: vec![
+                    (say!(lang, overview::today), Cell::words("6")),
+                    (say!(lang, overview::new_in_period), Cell::count(lang, 2, Change::Before(1))),
+                ],
+            })) } },
         ),
     ]
 }

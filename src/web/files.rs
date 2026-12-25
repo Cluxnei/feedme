@@ -101,7 +101,7 @@ async fn about(
     let report = serde_urlencoded::to_string([from]).unwrap_or_default();
     let content = html! {
         (page_header(lang, &file.name, false))
-        section.panel {
+        section.sheet {
             div.facts {
                 span.muted { (say!(lang, files::what_it_is)) }
                 span { (type_words(lang, &file.kind)) " " code.muted { (file.kind) } }

@@ -11,10 +11,10 @@ cp target/video/feedme-readme-en-light.webp docs/images/demo-light.webp     # an
 
 | Film | | |
 |---|---|---|
-| `main` | 1920×1080, about 55 s | The landing page's story. You connect an agent with a one-time code; it plans cards, claims one, reads your comment, writes a wiki page, answers and completes; the blocked card is ready |
+| `main` | 1920×1080, about 50 s | The landing page's story. You connect an agent with a one-time code; it plans cards, claims one, reads your comment, writes a wiki page, answers and completes; the blocked card is ready |
 | `race` | 1080×1920, about 18 s | Two agents ask for the same card at the same moment |
-| `reply` | 1080×1920, 21 to 23 s | You comment, the agent answers |
-| `readme` | Animated WebP, 1600 px wide, about 13 s, light and dark | The README's animation |
+| `reply` | 1080×1920, about 21 s | You comment, the agent answers |
+| `readme` | Animated WebP, 1600 px wide, about 12 s, light and dark | The README's animation |
 
 Each is made in English, Portuguese and Spanish, in `target/video/`, which git ignores: the video, a poster and a
 contact sheet (not for `readme`). The site shows the MP4s from its server ([how](../../site/README.md)): commit only the README's animations:
@@ -30,7 +30,7 @@ contact sheet (not for `readme`). The site shows the MP4s from its server ([how]
 - `stage.py` starts a feedme server in a temporary directory, fills it with `scripts/seed-demo.py --small`
   (`main` begins with an empty workspace, on port 3000), and opens terminals and a browser on a virtual display of its own. Commands are typed in real shells, each with its
   agent's token, and what they print is what `feedme` printed. The browser is used with the display's mouse and
-  keyboard. Playwright only says where things are and when they have appeared, and in `reply` scrolls once, by
+  keyboard. Playwright only says where things are and when they have appeared, and in `race` and `reply` scrolls once, by
   less than the wheel can.
 - `record.py` has the stories, the layouts and when each caption is said. `texts/` has the words of each language.
 - `compose.py` lays the filmed windows out, moves the camera, and draws captions and the end card in the brand's

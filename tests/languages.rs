@@ -342,9 +342,15 @@ async fn the_login_says_what_went_wrong_in_the_language() {
 
 // ---- Every text ----
 
+/// What was searched for is marked inside of titles and texts, which are whole without it.
+fn without_marks(html: &str) -> String {
+    html.replace("<mark>", "").replace("</mark>", "")
+}
+
 /// What a page says: its texts, and the attributes that are read out or shown on hover. Without
 /// what is marked as being in a language of its own, as the switcher is.
 fn texts(html: &str) -> BTreeSet<String> {
+    let html = &without_marks(html);
     let mut found = BTreeSet::new();
     let mut own_language = false;
     for piece in html.split('<').skip(1) {
@@ -368,6 +374,7 @@ fn texts(html: &str) -> BTreeSet<String> {
 
 /// What a page in `en-XA` says outside of the texts' files, which come between `⟦` and `⟧` there.
 fn outside_the_files(html: &str) -> BTreeSet<String> {
+    let html = &without_marks(html);
     let mut found = BTreeSet::new();
     let mut inside = 0;
     let mut own_language = false;
@@ -707,6 +714,8 @@ fn furnish(w: &World) -> Vec<String> {
     for path in ["boards/", "board?board="] {
         paths.extend([&board, &away].map(|id| format!("/w/zz/{path}{id}")));
     }
+    paths.extend([&board, &away].map(|id| format!("/w/zz/boards/{id}?moved=true")));
+    paths.push("/w/zz/agents/now".into());
     for key in [&main, &base, &lost, &done, &kept] {
         for part in ["", "/content", "/history"] {
             paths.push(format!("/w/zz/cards/{key}{part}"));
@@ -891,6 +900,7 @@ fn furnish(w: &World) -> Vec<String> {
         "activity?actor=nobody",
         "analytics",
         "agents",
+        "agents/now",
         "connect",
     ] {
         paths.push(format!("/w/zz-bare/{path}"));
@@ -1108,9 +1118,11 @@ async fn design_shows_either_language() {
         "codex",
         "codex exec",
         "codex-api",
+        "danger",
         "Cursor",
         "default_tools_approval_mode = &quot;approve&quot;",
         "docker",
+        "FEE-12",
         "feedme serve",
         "green",
         "ground",

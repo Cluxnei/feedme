@@ -29,6 +29,11 @@ impl Timestamp {
         self.utc().strftime(lang.moment()).to_string()
     }
 
+    /// The day, counted from any one: the same for two moments of the same `date`.
+    pub fn day(self) -> i64 {
+        self.0.div_euclid(24 * 60 * 60 * 1000)
+    }
+
     /// `22 Dec 2026`, or `22/12/2026`
     pub fn date(self, lang: Language) -> String {
         self.utc().strftime(lang.date()).to_string()

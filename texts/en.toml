@@ -220,6 +220,10 @@ en = "The form expired. Try again."
 note = "{minutes} is any number: abbreviate the unit."
 en = "Too many attempts. Try again in {minutes}\u00a0min."
 
+[login.tagline]
+note = "The tagline of the brand, large, beside its symbol"
+en = "Agents run the workspace. You follow along."
+
 
 [activity]
 note = "What somebody did, in the feed. The sentence goes on after a name that is already on the screen, as in “codex-api moved FEE-12 Publish the image from To do to In progress”, so it has no subject, or refers to the name before it. The name can be of an agent, a man, a woman or neither. {card}, {page}, {board}, {column} and whatever is a name are written by people, in any language, and cannot be inflected."
@@ -227,6 +231,14 @@ note = "What somebody did, in the feed. The sentence goes on after a name that i
 [activity.activity_of]
 note = "Title of the page with all that one person or agent did."
 en = "Activity of {name}"
+
+[activity.today]
+note = "Heading over what happened on this day. The date follows."
+en = "Today"
+
+[activity.yesterday]
+note = "As today."
+en = "Yesterday"
 
 [activity.title]
 en = "Activity"
@@ -1336,6 +1348,14 @@ en = "Files"
 note = "Heading of a list of pages that link to this one."
 en = "Linked from"
 
+[wiki.on_this_page]
+note = "Heading of the list of the sections of a page."
+en = "On this page"
+
+[wiki.about_this_page]
+note = "What a screen reader calls the box with who changed the page last, its versions and its labels."
+en = "About this page"
+
 [wiki.and_others]
 note = "At the end of that list, if it is long."
 en = "and others"
@@ -1436,6 +1456,10 @@ note = "A button under code that shows only its first lines."
 en.one = "Show the only line"
 en.other = "Show all {count} lines"
 
+[wiki.show_fewer_lines]
+note = "The same button once all of the code is shown."
+en = "Show fewer lines"
+
 [wiki.diagram]
 note = "What a screen reader calls a diagram, and the title of the window that shows it large."
 en = "Diagram"
@@ -1477,6 +1501,30 @@ en = "What are you looking for?"
 
 [search.search_covers_everything_in_this]
 en = "Search covers everything in this workspace."
+
+[search.how_to_search]
+en = "The start of a word is enough, and the key of a card finds the card."
+
+[search.kinds]
+note = "What a screen reader calls the four links that narrow the results: all, cards, pages, files."
+en = "Kind of result"
+
+[search.all]
+note = "The first of those links."
+en = "All"
+
+[search.cards]
+en = "Cards"
+
+[search.pages]
+en = "Pages"
+
+[search.files]
+en = "Files"
+
+[search.in_a_comment]
+note = "After the key of a card that was found by the words of one of its comments."
+en = "in a comment"
 
 [search.nothing_found]
 en = "Nothing found"
@@ -1601,6 +1649,32 @@ en = "Revoke the token {label} of {name}"
 note = "About an agent. {count} does not include the token being revoked."
 en.one = "It has {count} other token, which goes on working."
 en.other = "It has {count} other tokens, which go on working."
+
+[agents.working_now]
+note = "Title, over the agents that hold a card"
+en = "Working now"
+
+[agents.nobody_works_now]
+en = "No agent is working right now. Who takes a card shows up here, with the card."
+
+[agents.not_working_now]
+note = "Title, over the other agents"
+en = "Not working now"
+
+[agents.claimed]
+note = "Of a card, after its key. {time} is like “5 min ago”"
+en = "claimed {time}"
+
+[agents.access_tokens]
+note = "Title"
+en = "Access tokens"
+
+[agents.token_is_how_it_gets_in]
+en = "An agent gets in with its token. Replacing or revoking one cuts off whatever uses it, and a page asks before it does."
+
+[agents.new_token_for]
+note = "Read out for the button “New token”: begin with the same words"
+en = "New token for {name}"
 
 
 [connect]
@@ -2000,6 +2074,26 @@ en = "Move {name} down"
 
 [settings.delete_column_name]
 en = "Delete the column {name}"
+
+[settings.rename_this_board]
+note = "Read out for the button “Rename”: begin with the same words"
+en = "Rename this board"
+
+[settings.rename_column]
+note = "Read out for the button “Rename”: begin with the same words"
+en = "Rename the column {name}"
+
+[settings.restore_board]
+note = "Read out for the button “Restore”: begin with the same words"
+en = "Restore the board {name}"
+
+[settings.was_archived]
+note = "{name} is a board, just archived"
+en = "{name} is archived now."
+
+[settings.was_restored]
+note = "{name} is a board, just restored"
+en = "{name} is back in the list of boards."
 
 
 [report]
@@ -2914,18 +3008,6 @@ en = "See who asks that much"
 note = "Heading."
 en = "Who uses it"
 
-[overview.active]
-note = "Heading of a column whose rows are workspaces, people and agents."
-en = "Active"
-
-[overview.workspaces]
-note = "A row, beside a number."
-en = "Workspaces"
-
-[overview.people]
-note = "A row, beside a number."
-en = "People"
-
 [overview.agents]
 note = "A row or a heading of a column, beside numbers."
 en = "Agents"
@@ -3512,6 +3594,15 @@ en = "Numbers with their change"
 [design.chart_of_days]
 note = "Title of a sample: a small chart with a bar for each day."
 en = "Days"
+
+[design.archive]
+en = "Archive"
+
+[design.delete]
+en = "Delete"
+
+[design.revoke_token]
+en = "Revoke token"
 
 [database]
 note = "What the database is doing: for whoever runs the server, who may know SQL. Few people see it."

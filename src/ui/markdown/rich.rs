@@ -362,7 +362,10 @@ impl<'a> Rich<'a> {
                 // The stylesheet shows all of the code while it is open.
                 @if long {
                     details id=(id) {
-                        summary { (say!(lang, wiki::show_all_lines, count = lines)) }
+                        summary {
+                            span.s { (say!(lang, wiki::show_all_lines, count = lines)) }
+                            span.c { (say!(lang, wiki::show_fewer_lines)) }
+                        }
                     }
                 }
             }

@@ -7,11 +7,11 @@ use std::collections::HashMap;
 
 use super::{Cx, WebResult, board, wiki};
 use crate::page::{MAX_LIMIT, Page, PageRequest};
-use crate::service::board::comments;
+use crate::service::board::{boards, comments};
 use crate::service::events::{self, Event, EventActor, Filter};
 use crate::service::search::Snippet;
 use crate::texts::{say, say_html};
-use crate::ui::activity::{activity_item, activity_list};
+use crate::ui::activity::{activity_item, day, whose_activity};
 use crate::ui::shell::{Nav, page_header_with};
 use crate::ui::{Author, Who, empty_state, live_region};
 use crate::{App, Language, Result};
@@ -39,7 +39,7 @@ async fn show(
         // An older page does not change.
         html! {
             (content)
-            p { a href=(feed_url(&cx, "activity", &filter, NEWEST)) { (back_to_latest(cx.lang)) } }
+            p.older { a href=(feed_url(&cx, "activity", &filter, NEWEST)) { (back_to_latest(cx.lang)) } }
         }
     };
     let whose = whose(&app, &cx, &filter).await?;
@@ -55,7 +55,13 @@ async fn show(
     Ok(cx.page(
         &title,
         Nav::Activity,
-        html! { (page_header_with(cx.lang, &title, newest, all)) (content) },
+        html! {
+            @match &whose {
+                Some(actor) => (whose_activity(cx.lang, author(cx.slug(), actor).who, &title, newest, all)),
+                None => (page_header_with(cx.lang, &title, newest, all)),
+            }
+            (content)
+        },
     ))
 }
 
@@ -100,6 +106,7 @@ async fn feed(
 struct Loaded {
     events: Page<Event>,
     quotes: HashMap<String, Snippet>,
+    columns: board::Columns,
 }
 
 async fn load(app: &App, cx: &Cx, filter: &Filter, page: PageRequest) -> WebResult<Loaded> {
@@ -110,7 +117,12 @@ async fn load(app: &App, cx: &Cx, filter: &Filter, page: PageRequest) -> WebResu
             let events = events::list_joined(app, &actor, &slug, &filter, &page)?;
             let ids: Vec<&str> = events.items.iter().filter_map(comment_id).collect();
             let quotes = comments::openings(app, &actor, &slug, &ids)?;
-            Ok(Loaded { events, quotes })
+            let columns = boards::kinds(app, &actor, &slug)?;
+            Ok(Loaded {
+                events,
+                quotes,
+                columns,
+            })
         })
         .await?)
 }
@@ -166,17 +178,22 @@ fn render(cx: &Cx, filter: &Filter, loaded: &Loaded) -> Html {
             },
         );
     }
+    let days = list
+        .items
+        .chunk_by(|a, b| a.created_at.day() == b.created_at.day());
     html! {
-        (activity_list(html! {
-            @for event in &list.items {
-                @let names = files_joined(event);
-                @let quote = comment_id(event).and_then(|id| loaded.quotes.get(id)).or(names.as_ref());
-                @let what = describe(lang, cx.slug(), event);
-                (activity_item(lang, event.id, &by(cx.slug(), event), what, quote, event.created_at))
-            }
-        }))
+        @for events in days {
+            (day(lang, events[0].created_at, html! {
+                @for event in events {
+                    @let names = files_joined(event);
+                    @let quote = comment_id(event).and_then(|id| loaded.quotes.get(id)).or(names.as_ref());
+                    @let what = describe(lang, cx.slug(), &loaded.columns, event);
+                    (activity_item(lang, event.id, &by(cx.slug(), event), what, quote, event.created_at))
+                }
+            }))
+        }
         @if let Some(cursor) = &list.next_cursor {
-            p { a href=(feed_url(cx, "activity", filter, ("cursor", Some(cursor)))) { (older(lang)) } }
+            p.older { a href=(feed_url(cx, "activity", filter, ("cursor", Some(cursor)))) { (older(lang)) } }
         }
     }
 }
@@ -225,8 +242,8 @@ pub fn named(ws: &str, name: &str, id: Option<&str>) -> Html {
 /// describes still shows, by its raw names.
 ///
 /// A sentence is written whole in each language: they differ in order, gender and prepositions.
-fn describe(lang: Language, ws: &str, event: &Event) -> Html {
-    board::describe(lang, ws, event)
+fn describe(lang: Language, ws: &str, columns: &board::Columns, event: &Event) -> Html {
+    board::describe(lang, ws, columns, event)
         .or_else(|| wiki::describe(lang, ws, event))
         .or_else(|| describe_admin(lang, ws, event))
         .unwrap_or_else(|| html! { (event.subject.kind) ": " (event.verb) })

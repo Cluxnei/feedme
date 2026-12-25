@@ -1,21 +1,32 @@
-.tree { max-width: 260px; }
-.tree ul ul { margin-inline-start: 9px; padding-inline-start: 9px; border-inline-start: 1px solid var(--line); }
-.tree a { display: block; padding: 3px 6px; border-radius: var(--radius-s); color: inherit; text-decoration: none; overflow-wrap: anywhere; }
-.tree a:hover { background: var(--hover); }
-.tree a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.tree li > a { margin-inline-start: 14px; }
-.tree summary { display: flex; align-items: center; cursor: pointer; }
+/* The pages of the wiki, in a panel beside the one that is open. */
+.tree a, .wiki-places a { display: block; padding: 5px 8px; border-radius: var(--radius-s); color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.tree a:hover, .wiki-places a:hover { background: var(--hover); }
+.tree a[aria-current], .wiki-places a[aria-current] { background: var(--text); color: var(--bg); font-weight: 600; }
+/* Always in sight: the panel begins there, where the browser can, and the page stays at the edge that it would scroll out of,
+   over the padding there. */
+.tree a[aria-current] { scroll-initial-target: nearest; }
+.tree :is(li, summary):has(> a[aria-current]) { position: sticky; z-index: 1; inset-block: -10px; background: var(--surface); }
+/* One with pages under it sticks among those beside it, and not only over its own. */
+.tree :is(li:has(> details > summary > a[aria-current]), details:has(> summary > a[aria-current])) { display: contents; }
+.tree ul ul { margin-inline-start: 11px; padding-inline-start: 6px; border-inline-start: 1px solid var(--line); }
+.tree li > a { margin-inline-start: 18px; }
+.tree summary { display: flex; border-radius: var(--radius-s); cursor: pointer; }
 .tree summary::-webkit-details-marker { display: none; }
-.tree summary::before { content: ""; flex: none; width: 5px; height: 5px; margin-inline: 4px 5px; border: solid var(--muted); border-width: 0 1px 1px 0; rotate: -45deg; }
+/* Beside the first line of a long title. */
+.tree summary::before { content: ""; flex: none; width: 6px; height: 6px; margin-block: 12px; margin-inline: 5px 7px; border: solid var(--muted); border-width: 0 2px 2px 0; rotate: -45deg; }
 [dir="rtl"] .tree summary::before { rotate: 135deg; }
 .tree [open] > summary::before, [dir="rtl"] .tree [open] > summary::before { rotate: 45deg; }
-.tree summary a { flex: 1; }
+.tree summary a { flex: 1; min-width: 0; }
 
+/* Its sizes go with the text around it: a page's is larger than a comment's. */
 .markdown { max-width: 72ch; overflow-wrap: anywhere; }
-.markdown > * + * { margin-top: 9px; }
-.markdown :is(h1, h2, h3, h4, h5, h6) { margin-block: 18px 0; line-height: 1.3; }
-.markdown :is(h3, h4, h5, h6) { font-size: inherit; }
+.markdown > * + * { margin-top: .75em; }
+.markdown :is(h1, h2, h3, h4, h5, h6) { margin-block: 1.4em 0; font-size: 1em; line-height: 1.3; }
+.markdown h1 { font-size: 1.6em; }
+.markdown h2 { font-size: 1.35em; }
+.markdown h3 { font-size: 1.15em; }
 .markdown :is(h5, h6) { color: var(--muted); }
+.markdown :is(h1, h2, h3, h4, h5, h6) + :not(h1, h2, h3, h4, h5, h6) { margin-top: .5em; }
 /* What has blocks of its own: paragraphs in it stay apart, and a short list stays close to its item. */
 .markdown :is(li, blockquote) > :is(p, pre, table, ul, ol, blockquote) + :is(p, pre, table, ul, ol, blockquote) { margin-top: 9px; }
 .markdown :is(li:has(> p, > pre) + li, li + li:has(> p)) { margin-top: 9px; }
@@ -25,27 +36,33 @@
 /* One name in a sentence does not turn the rest of it around. */
 :where(a, strong, em, .key) { unicode-bidi: isolate; }
 .markdown > :first-child { margin-top: 0; }
-.markdown h1 { font-size: 20px; }
-.markdown h2 { font-size: 17px; }
 .markdown em { font-style: italic; font-weight: inherit; }
-.markdown ul, .markdown ol { padding-inline-start: 20px; list-style: disc; }
+.markdown ul, .markdown ol { padding-inline-start: 1.5em; list-style: disc; }
 .markdown ol { list-style: decimal; }
-.markdown li:has(> input, > p:first-child > input) { list-style: none; margin-inline-start: -18px; }
+.markdown li::marker { color: var(--muted); }
+.markdown li:has(> input, > p:first-child > input) { list-style: none; margin-inline-start: -1.4em; }
 .markdown input { margin: 0; margin-inline-end: 4px; vertical-align: -2px; }
-.markdown blockquote { margin-inline: 0; padding-inline-start: 10px; border-inline-start: 2px solid var(--line); color: var(--muted); }
-.markdown code { padding: 1px 3px; border-radius: 3px; background: var(--hover); font: .9em var(--mono); }
-.markdown pre { margin-bottom: 0; padding: 9px 10px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); }
+.markdown blockquote { margin-inline: 0; padding-inline-start: 14px; border-inline-start: 3px solid var(--edge); color: var(--muted); }
+.markdown code { padding: 2px 4px; border-radius: 4px; background: var(--hover); font: .88em var(--mono); }
+.markdown pre { margin-bottom: 0; padding: 12px 14px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--list); font-size: 14px; }
 .markdown pre code { padding: 0; background: none; }
 .markdown table { display: block; overflow-x: auto; border-collapse: collapse; }
 /* Words stay whole: a wide table scrolls. */
-.markdown :is(th, td) { padding: 4px 8px; overflow-wrap: break-word; border: 1px solid var(--line); text-align: start; }
+.markdown :is(th, td) { padding: 6px 12px; overflow-wrap: break-word; border: 1px solid var(--line); text-align: start; }
+.markdown th { background: var(--list); }
 .markdown [align="center"] { text-align: center; }
 .markdown [align="right"] { text-align: right; }
-.markdown hr { border: 0; border-top: 1px solid var(--line); }
+.markdown hr { margin-block: 1.75em; border: 0; border-top: 1px solid var(--line); }
+/* A card by its key. The line through it says done, without its colour. */
+.markdown .cited { white-space: nowrap; }
+.markdown .cited.done { color: var(--muted); text-decoration: underline line-through; }
+.markdown .missing { color: var(--muted); border-bottom: 1px dashed currentColor; cursor: help; }
 
-.diff { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.diff table { width: 100%; word-spacing: 0; border-collapse: collapse; font: 12px/1.5 var(--mono); }
-.diff td { padding: 0 6px; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff { overflow: hidden; border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow); }
+.diff table { width: 100%; word-spacing: 0; border-collapse: collapse; font: 13px/1.6 var(--mono); }
+.diff td { padding: 1px 8px; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff tr:first-child td { padding-top: 8px; }
+.diff tr:last-child td { padding-bottom: 8px; }
 .diff .line { width: 1%; min-width: 26px; color: var(--muted); text-align: end; user-select: none; white-space: nowrap; }
 .diff .sign { width: 1%; }
 .diff .del { background: var(--accent-soft); }
@@ -53,12 +70,9 @@
 .diff .del mark { background: color-mix(in srgb, var(--accent) 28%, transparent); }
 .diff .ins mark { background: color-mix(in srgb, var(--ok) 32%, transparent); }
 .diff tbody + tbody td { border-top: 1px solid var(--line); }
-/* A card by its key. The line through it says done, without its colour. */
-.markdown .cited { white-space: nowrap; }
-.markdown .cited.done { color: var(--muted); text-decoration: underline line-through; }
-.markdown .missing { color: var(--muted); border-bottom: 1px dashed currentColor; cursor: help; }
 
-.wiki { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; gap: 24px; }
+.app > main:has(> .wiki) { width: min(100%, 1400px); }
+.wiki { display: grid; grid-template-columns: 248px minmax(0, 1fr); align-items: start; gap: 20px; }
 /* A popover on a narrow screen; here, an ordinary column. */
 .wiki-side {
   position: sticky;
@@ -68,40 +82,76 @@
   height: auto;
   max-height: calc(100dvh - var(--bar) - 32px);
   margin: 0;
-  padding: 0;
+  padding: 10px;
   overflow: auto;
   border: 0;
-  background: none;
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  box-shadow: var(--shadow);
   color: inherit;
 }
 .wiki-open { display: none; }
-.wiki-places { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-.wiki-places a { display: block; padding: 3px 6px; border-radius: var(--radius-s); color: var(--muted); text-decoration: none; }
-.wiki-places a:hover { background: var(--hover); }
-.wiki-places a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.wiki-heading { margin-bottom: 4px; }
+.wiki-places { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-weight: 600; }
 .wiki h1 { overflow-wrap: anywhere; }
-.wiki .page-header { margin-bottom: 6px; }
+.wiki-main .page-header { margin-bottom: var(--gap-m); }
+.crumbs + .live { margin-inline-start: auto; }
 
-.crumbs ol { display: flex; flex-wrap: wrap; gap: 2px 6px; margin-bottom: 6px; font-size: 12px; }
+.crumbs ol { display: flex; flex-wrap: wrap; gap: 2px 6px; font-weight: 600; }
 .crumbs li { overflow-wrap: anywhere; }
 .crumbs li + li::before { content: "/"; margin-inline-end: 6px; color: var(--muted); }
 .crumbs a { color: var(--muted); text-decoration: none; }
 .crumbs a:hover { text-decoration: underline; }
-.page-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; max-width: 760px; margin-bottom: 14px; color: var(--muted); }
-.retitled { margin-bottom: 14px; overflow-wrap: anywhere; }
-.byline { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.byline { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .notice { max-width: 72ch; margin-bottom: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.around { max-width: 72ch; margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); }
-.around h2 { margin-bottom: 4px; }
-.around .inline { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.page-text .notice { max-width: none; border: 0; padding: 10px 14px; background: color-mix(in srgb, var(--yellow) 22%, var(--surface)); color: inherit; }
+.page-text .notice a { color: inherit; }
+.retitled { margin-bottom: 12px; overflow-wrap: anywhere; }
+:is(.older, .activity-list + p) { margin-top: 12px; }
 
-.page-list, .version-list { max-width: 760px; }
-.page-list li, .version-list li { display: grid; gap: 4px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
-.page-list .row, .version-list .what { min-width: 0; overflow-wrap: anywhere; }
-.version-list .compare { display: flex; gap: 14px; margin-inline-start: auto; }
-.older { margin-top: 12px; }
+.page-list li, .version-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.page-list .row, .version-list .row { flex: 1 1 300px; min-width: 0; overflow-wrap: anywhere; }
+:is(.page-list, .version-list) .row a { flex: none; max-width: 100%; color: inherit; font-weight: 600; }
+.version-list .compare { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-inline-start: auto; }
+.version-list .row + .row { flex: 0 1 560px; }
 
+/* A page: its text on a sheet, and beside it, where there is room, what is known of it, the cards that somebody linked to it
+   and its sections. In the order of a narrow screen and of the keyboard, as on a card. */
+.page-heading { font-size: var(--headline); }
+.page-heading, .wiki-heading { margin-bottom: 12px; }
+.page-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
+.page-text .markdown { font-size: 16px; line-height: 1.65; }
+/* One line of them, that scrolls. */
+.toc h2, .toc .deeper { display: none; }
+.toc ol { display: flex; gap: 4px; margin-bottom: 12px; overflow-x: auto; scrollbar-width: none; }
+.toc a { display: block; unicode-bidi: plaintext; text-align: var(--start); max-width: 240px; overflow: hidden; padding: 5px 10px; border-radius: var(--radius-s); background: var(--hover); color: inherit; font-weight: 600; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.around { margin-top: 12px; }
+.around h2 { margin-bottom: 6px; font-size: var(--size); }
+.around a { color: inherit; font-weight: 500; }
+.around .inline { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+
+@media (min-width: 1200px) {
+  .page { display: grid; grid-template-columns: minmax(0, 1fr) 272px; grid-template-rows: repeat(4, auto) 1fr; column-gap: 20px; }
+  .page [data-live] { display: contents; }
+  .page > *, .page [data-live] > * { grid-column: 1; min-width: 0; }
+  .page .page-header { grid-column: 1 / -1; }
+  /* Behind the title and the text: 40-board.css has why. */
+  .page::before { content: ""; overflow-anchor: none; grid-area: 2 / 1 / 6 / 2; border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow); }
+  .page .page-heading { grid-row: 2; margin: 0; padding: 32px 48px 0; font-size: 34px; }
+  .page .page-text { grid-row: 3 / span 3; padding: 16px 48px 44px; background: none; box-shadow: none; }
+  .page :is(.page-meta, .linked, .toc) { grid-column: 2; align-self: start; }
+  .page .page-meta { grid-row: 2 / span 2; flex-direction: column; align-items: start; gap: 12px; margin: 0; padding: var(--gap-l); border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow); }
+  .page-meta .byline { align-items: start; }
+  .page .page-meta time { display: block; font-size: var(--small); }
+  .page .linked { grid-row: 4; }
+  .page .toc { grid-row: 5; position: sticky; top: calc(var(--bar) + 16px); max-height: calc(100dvh - var(--bar) - 32px); margin-top: 20px; overflow: auto; }
+  .page .toc h2 { display: block; padding-inline-start: 14px; font-size: var(--size); }
+  .page .toc ol { display: block; margin: 6px 0 0; overflow: visible; border-inline-start: 2px solid var(--line); scroll-target-group: auto; }
+  .page .toc a { max-width: none; margin-inline-start: -2px; padding: 4px 12px; border-inline-start: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
+  .page .toc a:hover { color: var(--text); }
+  /* The section that is being read, where the browser tells. */
+  .page .toc a:target-current { border-color: var(--text); color: var(--text); font-weight: 600; }
+  .page .toc .deeper { display: block; padding-inline-start: 14px; }
+}
 @media (max-width: 900px) {
   .wiki { display: block; }
   .wiki-side { position: static; max-height: none; margin-bottom: 16px; }
@@ -113,15 +163,14 @@
     width: min(85%, 320px);
     height: 100dvh;
     padding: 16px 12px;
-    border-inline-end: 1px solid var(--line);
-    background: var(--bg);
+    border-radius: 0;
   }
   .wiki-side::backdrop { background: rgb(0 0 0 / .35); }
-  .wiki-side .tree { max-width: none; }
-  .wiki-open { display: block; margin-bottom: 12px; }
+  .wiki-open { display: block; margin-bottom: 12px; font-weight: 600; }
 }
 @media (pointer: coarse) {
-  .tree a, .wiki-places a { padding-block: 7px; }
+  .tree a, .wiki-places a { padding-block: 8px; }
+  .tree summary::before { margin-block: 15px; }
 }
 
 /* Why a text is back in its box, or why to log in again: a line above it, not a box of its own. */

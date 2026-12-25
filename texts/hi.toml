@@ -301,6 +301,11 @@ hi = "फ़ॉर्म की अवधि खत्म हो गई। फ�
 en = "Too many attempts. Try again in {minutes}\u00a0min."
 hi = "बहुत ज़्यादा कोशिशें हुईं। {minutes}\u00a0मिनट बाद फिर से कोशिश करें।"
 
+[login.tagline]
+# The tagline of the brand, large, beside its symbol
+en = "Agents run the workspace. You follow along."
+hi = "वर्कस्पेस एजेंट चलाते हैं। आप नज़र रखें।"
+
 
 # ---- activity ----
 # What somebody did, in the feed. The sentence goes on after a name that is already on the screen, as in “codex-api
@@ -312,6 +317,16 @@ hi = "बहुत ज़्यादा कोशिशें हुईं। {
 # Title of the page with all that one person or agent did.
 en = "Activity of {name}"
 hi = "{name} की गतिविधि"
+
+[activity.today]
+# Heading over what happened on this day. The date follows.
+en = "Today"
+hi = "आज"
+
+[activity.yesterday]
+# As today.
+en = "Yesterday"
+hi = "कल"
 
 [activity.title]
 en = "Activity"
@@ -923,6 +938,31 @@ hi = "बोर्ड आर्काइव में"
 en = "Assignee"
 hi = "असाइनी"
 
+[board.details]
+# What a screen reader calls the box with the column, the priority, the labels and so on of a card.
+en = "Details"
+hi = "विवरण"
+
+[board.labels]
+# Before the labels of a card, in its details.
+en = "Labels"
+hi = "लेबल"
+
+[board.created]
+# Before when a card was created: "Created   3 d ago".
+en = "Created"
+hi = "बनाया गया"
+
+[board.updated]
+# Before when a card last changed.
+en = "Updated"
+hi = "अपडेट हुआ"
+
+[board.path]
+# What a screen reader calls the way to a card: the name of its board and the key of the card.
+en = "Where this card is"
+hi = "यह कार्ड कहाँ है"
+
 [board.claimed_by]
 # {since} and {sign} are relative times, such as “5 min ago” or “now”. {lease} is a length of time, such as “15 min”.
 # “Without one”: without another sign of life.
@@ -1025,9 +1065,19 @@ en = "card"
 hi = "कार्ड"
 
 [board.low_priority]
-# A tag on the page of a card.
+# Of an icon on a card, on hover and for screen readers.
 en = "low priority"
 hi = "कम प्राथमिकता"
+
+[board.high_priority]
+# As low_priority.
+en = "high priority"
+hi = "उच्च प्राथमिकता"
+
+[board.urgent_priority]
+# As low_priority.
+en = "urgent priority"
+hi = "अत्यावश्यक प्राथमिकता"
 
 [board.medium_priority]
 # As low_priority.
@@ -1691,6 +1741,16 @@ hi = "फ़ाइलें"
 en = "Linked from"
 hi = "इनमें इसका लिंक है"
 
+[wiki.on_this_page]
+# Heading of the list of the sections of a page.
+en = "On this page"
+hi = "इस पेज पर"
+
+[wiki.about_this_page]
+# What a screen reader calls the box with who changed the page last, its versions and its labels.
+en = "About this page"
+hi = "इस पेज के बारे में"
+
 [wiki.and_others]
 # At the end of that list, if it is long.
 en = "and others"
@@ -1818,6 +1878,11 @@ en.other = "Show all {count} lines"
 hi.one = "{count} लाइन दिखाएँ"
 hi.other = "सभी {count} लाइनें दिखाएँ"
 
+[wiki.show_fewer_lines]
+# The same button once all of the code is shown.
+en = "Show fewer lines"
+hi = "कम लाइनें दिखाएँ"
+
 [wiki.diagram]
 # What a screen reader calls a diagram, and the title of the window that shows it large.
 en = "Diagram"
@@ -1870,6 +1935,37 @@ hi = "आपको क्या चाहिए?"
 [search.search_covers_everything_in_this]
 en = "Search covers everything in this workspace."
 hi = "खोज इस वर्कस्पेस की हर चीज़ में होती है।"
+
+[search.how_to_search]
+en = "The start of a word is enough, and the key of a card finds the card."
+hi = "शब्द की शुरुआत काफ़ी है, और कार्ड की कुंजी से कार्ड मिल जाता है।"
+
+[search.kinds]
+# What a screen reader calls the four links that narrow the results: all, cards, pages, files.
+en = "Kind of result"
+hi = "नतीजे का प्रकार"
+
+[search.all]
+# The first of those links.
+en = "All"
+hi = "सभी"
+
+[search.cards]
+en = "Cards"
+hi = "कार्ड"
+
+[search.pages]
+en = "Pages"
+hi = "पेज"
+
+[search.files]
+en = "Files"
+hi = "फ़ाइलें"
+
+[search.in_a_comment]
+# After the key of a card that was found by the words of one of its comments.
+en = "in a comment"
+hi = "एक कमेंट में"
 
 [search.nothing_found]
 en = "Nothing found"
@@ -2027,6 +2123,39 @@ en.one = "It has {count} other token, which goes on working."
 en.other = "It has {count} other tokens, which go on working."
 hi.one = "इसका {count} और token है, जो काम करता रहेगा।"
 hi.other = "इसके {count} और token हैं, जो काम करते रहेंगे।"
+
+[agents.working_now]
+# Title, over the agents that hold a card
+en = "Working now"
+hi = "अभी काम पर"
+
+[agents.nobody_works_now]
+en = "No agent is working right now. Who takes a card shows up here, with the card."
+hi = "अभी कोई एजेंट काम नहीं कर रहा। जो कार्ड क्लेम करेगा, वह कार्ड के साथ यहाँ दिखेगा।"
+
+[agents.not_working_now]
+# Title, over the other agents
+en = "Not working now"
+hi = "अभी काम पर नहीं"
+
+[agents.claimed]
+# Of a card, after its key. {time} is like “5 min ago”
+en = "claimed {time}"
+hi = "क्लेम: {time}"
+
+[agents.access_tokens]
+# Title
+en = "Access tokens"
+hi = "ऐक्सेस token"
+
+[agents.token_is_how_it_gets_in]
+en = "An agent gets in with its token. Replacing or revoking one cuts off whatever uses it, and a page asks before it does."
+hi = "एजेंट अपने token से अंदर आता है। उसे बदलने या रद्द करने पर उसे इस्तेमाल करने वाली हर चीज़ कट जाती है, और पहले एक पेज पूछता है।"
+
+[agents.new_token_for]
+# Read out for the button “New token”: begin with the same words
+en = "New token for {name}"
+hi = "नया token: {name}"
 
 
 # ---- connect ----
@@ -2216,6 +2345,10 @@ hi = "इस नाम का एजेंट मौजूद है, या प
 [connect.that_agent_suspended_by_whoever]
 en = "That agent is suspended by whoever runs this server, and cannot connect until that ends. Choose another name."
 hi = "उस एजेंट को इस सर्वर के संचालकों ने निलंबित किया है, और निलंबन खत्म होने तक कनेक्शन संभव नहीं। कोई दूसरा नाम चुनें।"
+
+[connect.that_agent_deactivated_for_good]
+en = "An agent with this name was deactivated for good: it can never connect again, and its name stays its own. Choose another name."
+hi = "इस नाम का एक एजेंट हमेशा के लिए निष्क्रिय किया जा चुका है: वह दोबारा कभी नहीं जुड़ सकता, और नाम उसी का रहता है। कोई दूसरा नाम चुनें।"
 
 [connect.skip_to_board]
 # Link that leaves the page for later.
@@ -2535,6 +2668,31 @@ hi = "{name} को नीचे ले जाएं"
 [settings.delete_column_name]
 en = "Delete the column {name}"
 hi = "कॉलम {name} मिटाएं"
+
+[settings.rename_this_board]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename this board"
+hi = "नाम बदलें: यह बोर्ड"
+
+[settings.rename_column]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename the column {name}"
+hi = "नाम बदलें: कॉलम {name}"
+
+[settings.restore_board]
+# Read out for the button “Restore”: begin with the same words
+en = "Restore the board {name}"
+hi = "बहाल करें: बोर्ड {name}"
+
+[settings.was_archived]
+# {name} is a board, just archived
+en = "{name} is archived now."
+hi = "{name} अब आर्काइव में है।"
+
+[settings.was_restored]
+# {name} is a board, just restored
+en = "{name} is back in the list of boards."
+hi = "{name} बोर्डों की सूची में वापस है।"
 
 
 # ---- report ----
@@ -2971,6 +3129,11 @@ hi = "सिर्फ़ व्यक्ति को बैन किया ज
 en = "It is no longer suspended: it ended, or another admin ended it."
 hi = "निलंबन अब लागू नहीं है: या तो अवधि खत्म हो गई, या किसी दूसरे एडमिन ने इसे हटा दिया।"
 
+[admin.changed_while_page_was_open]
+# In the form that suspends, bans or reinstates. What the page showed about it was no longer so.
+en = "What holds now is not what this page showed. Nothing was changed. This is how it is now: send it again if you still want to."
+hi = "अभी जो लागू है, वह नहीं है जो इस पेज ने दिखाया था। कुछ नहीं बदला गया। अभी स्थिति यह है: अब भी चाहें तो दोबारा भेजें।"
+
 [admin.this_agent_was_deactivated_and]
 en = "This agent was deactivated, and can never act again."
 hi = "यह एजेंट निष्क्रिय किया जा चुका है, और अब कभी कोई काम नहीं कर सकता।"
@@ -3031,6 +3194,11 @@ hi = "इतिहास"
 # Label of a list: the people an agent answers to.
 en = "Answers to"
 hi = "जवाबदेही इनके प्रति"
+
+[admin.no_longer_in_the_workspace]
+# Beside the name of the person an agent answers to, where their role would be.
+en = "no longer in the workspace"
+hi = "अब वर्कस्पेस में नहीं"
 
 [admin.their_agents]
 # Label of a list: the agents of a person.
@@ -3705,21 +3873,6 @@ hi = "देखें सबसे ज़्यादा अनुरोध क�
 # Heading.
 en = "Who uses it"
 hi = "कौन इस्तेमाल करता है"
-
-[overview.active]
-# Heading of a column whose rows are workspaces, people and agents.
-en = "Active"
-hi = "सक्रिय"
-
-[overview.workspaces]
-# A row, beside a number.
-en = "Workspaces"
-hi = "वर्कस्पेस"
-
-[overview.people]
-# A row, beside a number.
-en = "People"
-hi = "लोग"
 
 [overview.agents]
 # A row or a heading of a column, beside numbers.

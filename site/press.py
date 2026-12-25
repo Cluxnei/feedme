@@ -89,12 +89,15 @@ def shoot(lang):
                 assert page.goto(self.url + paths[shot]).ok, shot
                 for theme in ("light", "dark"):
                     page.emulate_media(color_scheme=theme)
-                    # Flat colours: a palette is a third of the size, with nothing to see.
-                    image = Image.open(BytesIO(page.screenshot())).convert("RGB").quantize(192)
-                    image.save(PRESS / f"feedme-{shot}-{theme}.{lang}.png", optimize=True)
+                    # A palette is a third of the size. This way to choose it loses no small patch of a colour of its own.
+                    # The ground of the board has more shades than fit in one: they would show as bands.
+                    image = Image.open(BytesIO(page.screenshot())).convert("RGB")
+                    palette = {"method": Image.Quantize.MAXCOVERAGE, "dither": Image.Dither.NONE}
+                    flat = image if shot == "board" else image.quantize(256, **palette)
+                    flat.save(PRESS / f"feedme-{shot}-{theme}.{lang}.png", optimize=True)
                     report(PRESS / f"feedme-{shot}-{theme}.{lang}.png")
                     # What the press page itself shows.
-                    small = image.convert("RGB").resize((800, 500), Image.LANCZOS)
+                    small = image.resize((800, 500), Image.LANCZOS)
                     small.save(HERE / f"posters/feedme-{shot}-{theme}.{lang}.webp", quality=70, method=6)
 
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as driver:

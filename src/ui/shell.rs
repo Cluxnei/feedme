@@ -62,6 +62,12 @@ impl Nav {
     }
 }
 
+/// The icon of a place, which is also the one of what is in it.
+pub(super) fn icon(lang: Language, of: Nav) -> Html {
+    let (_, _, outline) = of.parts(lang);
+    html! { svg viewBox="0 0 16 16" aria-hidden="true" { path d=(outline) {} } }
+}
+
 pub struct Shell<'a> {
     pub lang: Language,
     pub workspace: (&'a str, &'a str),
