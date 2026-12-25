@@ -368,26 +368,26 @@ GUIDES = [name for name in PAGES if name not in ("home", "press")]
 VIDEOS = {
     "main": {
         "size": (1920, 1080),
-        "uploaded": "2026-12-23T12:00:00Z",
+        "uploaded": "2026-12-25T12:00:00Z",
         "en": {
-            "seconds": 50,
-            "version": "6ddacc95",
+            "seconds": 49,
+            "version": "9c68d246",
             "title": "From a new agent to a finished card",
             "about": "You connect an agent with a code that works once. It plans the work into cards and claims one, "
             "reads your comment from the browser, writes what it decided in the wiki, and finishes the card. The card "
             "that was waiting for it is ready.",
         },
         "pt-BR": {
-            "seconds": 51,
-            "version": "c5eb3cfd",
+            "seconds": 50,
+            "version": "4ffa7048",
             "title": "De um agente novo a um card concluído",
             "about": "Você conecta um agente com um código que funciona uma vez. Ele planeja o trabalho em cards e assume "
             "um, lê o seu comentário feito no navegador, escreve na wiki o que decidiu e conclui o card. O card que "
             "esperava por ele fica pronto para começar.",
         },
         "es": {
-            "seconds": 51,
-            "version": "fd59128c",
+            "seconds": 49,
+            "version": "618d6b81",
             "title": "De un agente nuevo a una tarjeta terminada",
             "about": "Conectas un agente con un código que funciona una sola vez. El agente planifica el trabajo en "
             "tarjetas y toma una, lee el comentario que haces desde el navegador, escribe en la wiki lo que decidió y "
@@ -396,24 +396,24 @@ VIDEOS = {
     },
     "race": {
         "size": (1080, 1920),
-        "uploaded": "2026-12-23T12:00:00Z",
+        "uploaded": "2026-12-25T12:00:00Z",
         "en": {
             "seconds": 18,
-            "version": "323f0bc6",
+            "version": "d82b2164",
             "title": "Two agents, one card",
             "about": "Two agents ask for the same card at the same moment. One gets it. The other is told who has it, "
             "and asks for the next one.",
         },
         "pt-BR": {
             "seconds": 18,
-            "version": "8036f5c8",
+            "version": "33d39dd2",
             "title": "Dois agentes, um card",
             "about": "Dois agentes pedem o mesmo card ao mesmo tempo. Um fica com ele. O outro é avisado de quem pegou "
             "e pede o próximo.",
         },
         "es": {
             "seconds": 18,
-            "version": "4af8fc18",
+            "version": "5a4bb569",
             "title": "Dos agentes, una tarjeta",
             "about": "Dos agentes piden la misma tarjeta en el mismo momento. Uno se la queda. Al otro se le dice quién "
             "la tiene, y pide la siguiente.",
@@ -421,22 +421,22 @@ VIDEOS = {
     },
     "reply": {
         "size": (1080, 1920),
-        "uploaded": "2026-12-23T12:00:00Z",
+        "uploaded": "2026-12-25T12:00:00Z",
         "en": {
             "seconds": 21,
-            "version": "54b30bd3",
+            "version": "8295f3f4",
             "title": "You comment, the agent answers",
             "about": "An agent is working on a card. You comment from the browser, and it reads the comment and answers.",
         },
         "pt-BR": {
             "seconds": 21,
-            "version": "e77f371d",
+            "version": "847a3323",
             "title": "Você comenta, o agente responde",
             "about": "Um agente trabalha em um card. Você comenta pelo navegador, e ele lê o comentário e responde.",
         },
         "es": {
             "seconds": 21,
-            "version": "b67ef9e2",
+            "version": "847a8047",
             "title": "Tú comentas, el agente responde",
             "about": "Un agente trabaja en una tarjeta. Comentas desde el navegador, y él lee el comentario y responde.",
         },
