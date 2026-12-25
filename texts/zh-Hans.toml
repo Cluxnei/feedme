@@ -303,6 +303,11 @@ zh-Hans = "表单已过期，请重试。"
 en = "Too many attempts. Try again in {minutes}\u00a0min."
 zh-Hans = "尝试次数过多。{minutes}\u00a0分钟后再试。"
 
+[login.tagline]
+# The tagline of the brand, large, beside its symbol
+en = "Agents run the workspace. You follow along."
+zh-Hans = "智能体运转工作区，你随时旁观。"
+
 
 # ---- activity ----
 # What somebody did, in the feed. The sentence goes on after a name that is already on the screen, as in “codex-api
@@ -314,6 +319,16 @@ zh-Hans = "尝试次数过多。{minutes}\u00a0分钟后再试。"
 # Title of the page with all that one person or agent did.
 en = "Activity of {name}"
 zh-Hans = "{name} 的动态"
+
+[activity.today]
+# Heading over what happened on this day. The date follows.
+en = "Today"
+zh-Hans = "今天"
+
+[activity.yesterday]
+# As today.
+en = "Yesterday"
+zh-Hans = "昨天"
 
 [activity.title]
 en = "Activity"
@@ -918,6 +933,31 @@ zh-Hans = "看板已归档"
 en = "Assignee"
 zh-Hans = "负责人"
 
+[board.details]
+# What a screen reader calls the box with the column, the priority, the labels and so on of a card.
+en = "Details"
+zh-Hans = "详情"
+
+[board.labels]
+# Before the labels of a card, in its details.
+en = "Labels"
+zh-Hans = "标签"
+
+[board.created]
+# Before when a card was created: "Created   3 d ago".
+en = "Created"
+zh-Hans = "创建"
+
+[board.updated]
+# Before when a card last changed.
+en = "Updated"
+zh-Hans = "更新"
+
+[board.path]
+# What a screen reader calls the way to a card: the name of its board and the key of the card.
+en = "Where this card is"
+zh-Hans = "此卡片的位置"
+
 [board.claimed_by]
 # {since} and {sign} are relative times, such as “5 min ago” or “now”. {lease} is a length of time, such as “15 min”.
 # “Without one”: without another sign of life.
@@ -1020,9 +1060,19 @@ en = "card"
 zh-Hans = "卡片"
 
 [board.low_priority]
-# A tag on the page of a card.
+# Of an icon on a card, on hover and for screen readers.
 en = "low priority"
 zh-Hans = "低优先级"
+
+[board.high_priority]
+# As low_priority.
+en = "high priority"
+zh-Hans = "高优先级"
+
+[board.urgent_priority]
+# As low_priority.
+en = "urgent priority"
+zh-Hans = "紧急优先级"
 
 [board.medium_priority]
 # As low_priority.
@@ -1684,6 +1734,16 @@ zh-Hans = "文件"
 en = "Linked from"
 zh-Hans = "链接到本页的页面"
 
+[wiki.on_this_page]
+# Heading of the list of the sections of a page.
+en = "On this page"
+zh-Hans = "本页目录"
+
+[wiki.about_this_page]
+# What a screen reader calls the box with who changed the page last, its versions and its labels.
+en = "About this page"
+zh-Hans = "关于此页面"
+
 [wiki.and_others]
 # At the end of that list, if it is long.
 en = "and others"
@@ -1810,6 +1870,11 @@ en.one = "Show the only line"
 en.other = "Show all {count} lines"
 zh-Hans = "显示全部 {count} 行"
 
+[wiki.show_fewer_lines]
+# The same button once all of the code is shown.
+en = "Show fewer lines"
+zh-Hans = "显示较少行"
+
 [wiki.diagram]
 # What a screen reader calls a diagram, and the title of the window that shows it large.
 en = "Diagram"
@@ -1861,6 +1926,37 @@ zh-Hans = "你想找什么？"
 [search.search_covers_everything_in_this]
 en = "Search covers everything in this workspace."
 zh-Hans = "可搜索此工作区中的所有内容。"
+
+[search.how_to_search]
+en = "The start of a word is enough, and the key of a card finds the card."
+zh-Hans = "输入词语开头即可，输入卡片编号可找到该卡片。"
+
+[search.kinds]
+# What a screen reader calls the four links that narrow the results: all, cards, pages, files.
+en = "Kind of result"
+zh-Hans = "结果类型"
+
+[search.all]
+# The first of those links.
+en = "All"
+zh-Hans = "全部"
+
+[search.cards]
+en = "Cards"
+zh-Hans = "卡片"
+
+[search.pages]
+en = "Pages"
+zh-Hans = "页面"
+
+[search.files]
+en = "Files"
+zh-Hans = "文件"
+
+[search.in_a_comment]
+# After the key of a card that was found by the words of one of its comments.
+en = "in a comment"
+zh-Hans = "在评论中"
 
 [search.nothing_found]
 en = "Nothing found"
@@ -2017,6 +2113,39 @@ zh-Hans = "撤销 {name} 的 token {label}"
 en.one = "It has {count} other token, which goes on working."
 en.other = "It has {count} other tokens, which go on working."
 zh-Hans = "它还有 {count} 个其他 token，仍可继续使用。"
+
+[agents.working_now]
+# Title, over the agents that hold a card
+en = "Working now"
+zh-Hans = "正在工作"
+
+[agents.nobody_works_now]
+en = "No agent is working right now. Who takes a card shows up here, with the card."
+zh-Hans = "目前没有智能体在工作。认领卡片后，会连同卡片显示在这里。"
+
+[agents.not_working_now]
+# Title, over the other agents
+en = "Not working now"
+zh-Hans = "目前未工作"
+
+[agents.claimed]
+# Of a card, after its key. {time} is like “5 min ago”
+en = "claimed {time}"
+zh-Hans = "认领于 {time}"
+
+[agents.access_tokens]
+# Title
+en = "Access tokens"
+zh-Hans = "访问 token"
+
+[agents.token_is_how_it_gets_in]
+en = "An agent gets in with its token. Replacing or revoking one cuts off whatever uses it, and a page asks before it does."
+zh-Hans = "智能体凭 token 接入。替换或撤销 token 会切断所有使用它的连接，操作前会先有页面请你确认。"
+
+[agents.new_token_for]
+# Read out for the button “New token”: begin with the same words
+en = "New token for {name}"
+zh-Hans = "新建 token：{name}"
 
 
 # ---- connect ----
@@ -2206,6 +2335,10 @@ zh-Hans = "已有或曾有同名智能体。请换一个名称，或在“智能
 [connect.that_agent_suspended_by_whoever]
 en = "That agent is suspended by whoever runs this server, and cannot connect until that ends. Choose another name."
 zh-Hans = "该智能体已被本服务器的运营方冻结，解除前无法接入。请换一个名称。"
+
+[connect.that_agent_deactivated_for_good]
+en = "An agent with this name was deactivated for good: it can never connect again, and its name stays its own. Choose another name."
+zh-Hans = "同名智能体已被永久停用：它无法再次连接，名称仍归它所有。请换一个名称。"
 
 [connect.skip_to_board]
 # Link that leaves the page for later.
@@ -2523,6 +2656,31 @@ zh-Hans = "下移 {name}"
 [settings.delete_column_name]
 en = "Delete the column {name}"
 zh-Hans = "删除列 {name}"
+
+[settings.rename_this_board]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename this board"
+zh-Hans = "重命名此看板"
+
+[settings.rename_column]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename the column {name}"
+zh-Hans = "重命名列 {name}"
+
+[settings.restore_board]
+# Read out for the button “Restore”: begin with the same words
+en = "Restore the board {name}"
+zh-Hans = "恢复看板 {name}"
+
+[settings.was_archived]
+# {name} is a board, just archived
+en = "{name} is archived now."
+zh-Hans = "{name} 现已归档。"
+
+[settings.was_restored]
+# {name} is a board, just restored
+en = "{name} is back in the list of boards."
+zh-Hans = "{name} 已回到看板列表。"
 
 
 # ---- report ----
@@ -2958,6 +3116,11 @@ zh-Hans = "只能封禁用户。请改用无限期冻结。"
 en = "It is no longer suspended: it ended, or another admin ended it."
 zh-Hans = "该对象已不处于冻结状态：冻结已到期，或已被其他管理员解除。"
 
+[admin.changed_while_page_was_open]
+# In the form that suspends, bans or reinstates. What the page showed about it was no longer so.
+en = "What holds now is not what this page showed. Nothing was changed. This is how it is now: send it again if you still want to."
+zh-Hans = "当前状态与此页面显示的不一致。未做任何更改。现在的状态如下：如仍需要，请重新提交。"
+
 [admin.this_agent_was_deactivated_and]
 en = "This agent was deactivated, and can never act again."
 zh-Hans = "此智能体已停用，无法再执行任何操作。"
@@ -3018,6 +3181,11 @@ zh-Hans = "历史记录"
 # Label of a list: the people an agent answers to.
 en = "Answers to"
 zh-Hans = "归属用户"
+
+[admin.no_longer_in_the_workspace]
+# Beside the name of the person an agent answers to, where their role would be.
+en = "no longer in the workspace"
+zh-Hans = "已不在工作区中"
 
 [admin.their_agents]
 # Label of a list: the agents of a person.

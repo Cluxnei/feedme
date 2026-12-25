@@ -304,6 +304,11 @@ ru = "Срок действия формы истёк. Повторите поп
 en = "Too many attempts. Try again in {minutes}\u00a0min."
 ru = "Слишком много попыток. Повторите через {minutes}\u00a0мин."
 
+[login.tagline]
+# The tagline of the brand, large, beside its symbol
+en = "Agents run the workspace. You follow along."
+ru = "Агенты ведут пространство. Вы следите."
+
 
 # ---- activity ----
 # What somebody did, in the feed. The sentence goes on after a name that is already on the screen, as in “codex-api
@@ -315,6 +320,16 @@ ru = "Слишком много попыток. Повторите через {m
 # Title of the page with all that one person or agent did.
 en = "Activity of {name}"
 ru = "Активность: {name}"
+
+[activity.today]
+# Heading over what happened on this day. The date follows.
+en = "Today"
+ru = "Сегодня"
+
+[activity.yesterday]
+# As today.
+en = "Yesterday"
+ru = "Вчера"
 
 [activity.title]
 en = "Activity"
@@ -933,6 +948,31 @@ ru = "доска в архиве"
 en = "Assignee"
 ru = "Исполнитель"
 
+[board.details]
+# What a screen reader calls the box with the column, the priority, the labels and so on of a card.
+en = "Details"
+ru = "Подробности"
+
+[board.labels]
+# Before the labels of a card, in its details.
+en = "Labels"
+ru = "Метки"
+
+[board.created]
+# Before when a card was created: "Created   3 d ago".
+en = "Created"
+ru = "Создана"
+
+[board.updated]
+# Before when a card last changed.
+en = "Updated"
+ru = "Обновлена"
+
+[board.path]
+# What a screen reader calls the way to a card: the name of its board and the key of the card.
+en = "Where this card is"
+ru = "Где эта карточка"
+
 [board.claimed_by]
 # {since} and {sign} are relative times, such as “5 min ago” or “now”. {lease} is a length of time, such as “15 min”.
 # “Without one”: without another sign of life.
@@ -1035,9 +1075,19 @@ en = "card"
 ru = "карточка"
 
 [board.low_priority]
-# A tag on the page of a card.
+# Of an icon on a card, on hover and for screen readers.
 en = "low priority"
 ru = "низкий приоритет"
+
+[board.high_priority]
+# As low_priority.
+en = "high priority"
+ru = "высокий приоритет"
+
+[board.urgent_priority]
+# As low_priority.
+en = "urgent priority"
+ru = "срочный приоритет"
 
 [board.medium_priority]
 # As low_priority.
@@ -1700,6 +1750,16 @@ ru = "Файлы"
 en = "Linked from"
 ru = "Ссылки на эту страницу"
 
+[wiki.on_this_page]
+# Heading of the list of the sections of a page.
+en = "On this page"
+ru = "На этой странице"
+
+[wiki.about_this_page]
+# What a screen reader calls the box with who changed the page last, its versions and its labels.
+en = "About this page"
+ru = "Об этой странице"
+
 [wiki.and_others]
 # At the end of that list, if it is long.
 en = "and others"
@@ -1828,6 +1888,11 @@ ru.one = "Показать все строки ({count})"
 ru.few = "Показать все {count} строки"
 ru.many = "Показать все {count} строк"
 
+[wiki.show_fewer_lines]
+# The same button once all of the code is shown.
+en = "Show fewer lines"
+ru = "Показать меньше строк"
+
 [wiki.diagram]
 # What a screen reader calls a diagram, and the title of the window that shows it large.
 en = "Diagram"
@@ -1879,6 +1944,37 @@ ru = "Что вы ищете?"
 [search.search_covers_everything_in_this]
 en = "Search covers everything in this workspace."
 ru = "Поиск идёт по всему этому рабочему пространству."
+
+[search.how_to_search]
+en = "The start of a word is enough, and the key of a card finds the card."
+ru = "Достаточно начала слова, а ключ карточки находит карточку."
+
+[search.kinds]
+# What a screen reader calls the four links that narrow the results: all, cards, pages, files.
+en = "Kind of result"
+ru = "Тип результата"
+
+[search.all]
+# The first of those links.
+en = "All"
+ru = "Все"
+
+[search.cards]
+en = "Cards"
+ru = "Карточки"
+
+[search.pages]
+en = "Pages"
+ru = "Страницы"
+
+[search.files]
+en = "Files"
+ru = "Файлы"
+
+[search.in_a_comment]
+# After the key of a card that was found by the words of one of its comments.
+en = "in a comment"
+ru = "в комментарии"
 
 [search.nothing_found]
 en = "Nothing found"
@@ -2037,6 +2133,39 @@ en.other = "It has {count} other tokens, which go on working."
 ru.one = "Остальные token продолжат работать (всего: {count})."
 ru.few = "Остальные token продолжат работать (всего: {count})."
 ru.many = "Остальные token продолжат работать (всего: {count})."
+
+[agents.working_now]
+# Title, over the agents that hold a card
+en = "Working now"
+ru = "Сейчас работают"
+
+[agents.nobody_works_now]
+en = "No agent is working right now. Who takes a card shows up here, with the card."
+ru = "Сейчас ни один агент не работает. Кто возьмёт карточку, появится здесь вместе с ней."
+
+[agents.not_working_now]
+# Title, over the other agents
+en = "Not working now"
+ru = "Сейчас не работают"
+
+[agents.claimed]
+# Of a card, after its key. {time} is like “5 min ago”
+en = "claimed {time}"
+ru = "взята {time}"
+
+[agents.access_tokens]
+# Title
+en = "Access tokens"
+ru = "Токены доступа"
+
+[agents.token_is_how_it_gets_in]
+en = "An agent gets in with its token. Replacing or revoking one cuts off whatever uses it, and a page asks before it does."
+ru = "Агент входит по своему token. Замена или отзыв отключает всё, что его использует, и сначала отдельная страница просит подтверждения."
+
+[agents.new_token_for]
+# Read out for the button “New token”: begin with the same words
+en = "New token for {name}"
+ru = "Новый token: {name}"
 
 
 # ---- connect ----
@@ -2226,6 +2355,10 @@ ru = "Агент с таким именем есть или был. Выбери
 [connect.that_agent_suspended_by_whoever]
 en = "That agent is suspended by whoever runs this server, and cannot connect until that ends. Choose another name."
 ru = "Этот агент приостановлен администрацией сервера и не может подключиться, пока приостановка действует. Выберите другое имя."
+
+[connect.that_agent_deactivated_for_good]
+en = "An agent with this name was deactivated for good: it can never connect again, and its name stays its own. Choose another name."
+ru = "Агент с таким именем деактивирован навсегда: он больше не сможет подключиться, а имя остаётся за ним. Выберите другое имя."
 
 [connect.skip_to_board]
 # Link that leaves the page for later.
@@ -2547,6 +2680,31 @@ ru = "Переместить колонку {name} ниже"
 [settings.delete_column_name]
 en = "Delete the column {name}"
 ru = "Удалить колонку {name}"
+
+[settings.rename_this_board]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename this board"
+ru = "Переименовать эту доску"
+
+[settings.rename_column]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename the column {name}"
+ru = "Переименовать колонку {name}"
+
+[settings.restore_board]
+# Read out for the button “Restore”: begin with the same words
+en = "Restore the board {name}"
+ru = "Восстановить доску {name}"
+
+[settings.was_archived]
+# {name} is a board, just archived
+en = "{name} is archived now."
+ru = "{name}: теперь в архиве."
+
+[settings.was_restored]
+# {name} is a board, just restored
+en = "{name} is back in the list of boards."
+ru = "{name}: снова в списке досок."
 
 
 # ---- report ----
@@ -2982,6 +3140,11 @@ ru = "Заблокировать навсегда можно только чел
 en = "It is no longer suspended: it ended, or another admin ended it."
 ru = "Приостановка уже не действует: она истекла или её снял другой администратор."
 
+[admin.changed_while_page_was_open]
+# In the form that suspends, bans or reinstates. What the page showed about it was no longer so.
+en = "What holds now is not what this page showed. Nothing was changed. This is how it is now: send it again if you still want to."
+ru = "То, что действует сейчас, отличается от показанного на этой странице. Ничего не изменено. Вот как есть сейчас: отправьте ещё раз, если всё ещё нужно."
+
 [admin.this_agent_was_deactivated_and]
 en = "This agent was deactivated, and can never act again."
 ru = "Этот агент деактивирован и больше никогда не будет работать."
@@ -3042,6 +3205,11 @@ ru = "История"
 # Label of a list: the people an agent answers to.
 en = "Answers to"
 ru = "Ответственные"
+
+[admin.no_longer_in_the_workspace]
+# Beside the name of the person an agent answers to, where their role would be.
+en = "no longer in the workspace"
+ru = "больше не в рабочем пространстве"
 
 [admin.their_agents]
 # Label of a list: the agents of a person.
