@@ -80,9 +80,10 @@
 .wiki { scrollbar-color: color-mix(in srgb, var(--muted) 50%, transparent) transparent; }
 .wiki * { scrollbar-width: thin; }
 .wiki :is(.wiki-side, .toc, pre, table, .math, .drawing):is(:hover, :focus-within) { scrollbar-color: var(--muted) transparent; }
-/* A popover on a narrow screen; here, an ordinary column. Its scrollbar has room of its own, in the padding. */
+/* A popover on a narrow screen; here, an ordinary column. Its scrollbar has room of its own, and the other side as much.
+   How high the places are follows the size of the text: a line each, and what is around them. */
 .wiki-side {
-  --places: 81px;
+  --places: calc(39px + 2lh);
   position: sticky;
   inset: calc(var(--bar) + 16px) auto auto;
   display: block;
@@ -90,10 +91,9 @@
   height: auto;
   max-height: calc(100dvh - var(--bar) - 32px);
   margin: 0;
-  padding: 10px 10px 0;
-  padding-inline-end: 5px;
+  padding: 10px 5px 0;
   overflow: auto;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: stable both-edges;
   scroll-padding-bottom: var(--places);
   border: 0;
   border-radius: var(--radius-l);
@@ -104,6 +104,7 @@
 .wiki-open { display: none; }
 /* After the tree, and in sight however long that is. */
 .wiki-places { position: sticky; z-index: 2; bottom: 0; margin-top: 8px; padding-block: 8px 10px; border-top: 1px solid var(--line); background: var(--surface); font-weight: 600; }
+.wiki-places a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wiki h1 { overflow-wrap: anywhere; }
 .wiki-main .page-header { margin-bottom: var(--gap-m); }
 .crumbs + .live { margin-inline-start: auto; }
@@ -181,7 +182,7 @@
   .wiki-open { display: block; margin-bottom: 12px; font-weight: 600; }
 }
 @media (pointer: coarse) {
-  .wiki-side { --places: 93px; }
+  .wiki-side { --places: calc(51px + 2lh); }
   .tree a, .wiki-places a { padding-block: 8px; }
   .tree summary::before { margin-block: 15px; }
 }

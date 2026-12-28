@@ -1708,16 +1708,35 @@ fn the_open_page_is_in_sight_in_a_long_tree() {
         const places = document.querySelector('.wiki-places').getBoundingClientRect();
         return page.height > 0 && page.top >= panel.top - 1 && page.bottom <= places.top + 1 && places.bottom <= panel.bottom + 1;
     })()";
-    for page in ["page-50", "page-52"] {
+    for (coarse, page) in [(false, "page-50"), (false, "page-52"), (true, "page-50")] {
+        browser.chrome(
+            "Emulation.setTouchEmulationEnabled",
+            json!({ "enabled": coarse }),
+        );
         browser.follow(&site.url(&format!("/w/casa/pages/{page}")));
+        assert_eq!(
+            browser.see("matchMedia('(pointer: coarse)').matches"),
+            coarse
+        );
         assert!(browser.holds(seen), "{page}");
         assert_eq!(browser.see("scrollY"), 0);
-        // Where the browser does not begin at it, the panel is at its top.
-        for top in [0, 5000] {
+        // The text alone, as some browsers and extensions enlarge it: the page's own sizes in pixels stay.
+        for (percent, times) in [(100, 1.0), (110, 1.1), (200, 200.0 / 110.0)] {
             browser.run(&format!(
-                "document.querySelector('.wiki-side').scrollTop = {top}"
+                "const all = [...document.querySelectorAll('body, body *')];
+                 const sizes = all.map((one) => parseFloat(getComputedStyle(one).fontSize));
+                 all.forEach((one, at) => one.style.fontSize = sizes[at] * {times} + 'px');"
             ));
-            assert!(browser.holds(seen), "{page}, scrolled to {top}");
+            // Where the browser does not begin at it, the panel is at its top.
+            for top in [0, 5000] {
+                browser.run(&format!(
+                    "document.querySelector('.wiki-side').scrollTop = {top}"
+                ));
+                assert!(
+                    browser.holds(seen),
+                    "{page}, scrolled to {top}, text at {percent}%, coarse pointer: {coarse}"
+                );
+            }
         }
     }
 }
