@@ -648,7 +648,8 @@ async fn edit_page(
         p { a href=(path) { (card.key) " " (card.title) } }
         (comment_form(lang, &form))
     };
-    Ok(cx.page(&format!("{title} · {}", card.key), Nav::Board, content))
+    let title = format!("{title} · {}", card.key);
+    Ok(cx.page_in(&card.project, &title, Nav::Board, content))
 }
 
 type At = Path<(String, String, String)>;

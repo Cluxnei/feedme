@@ -63,6 +63,8 @@ fn means(name: &str) -> Option<Means> {
         "project" => Is(&["project", "project_id", "archived_project"]),
         // Where a board goes.
         "board move.to" => Is(&["project", "project_id", "archived_project"]),
+        // What was just done to a project.
+        "GET /w/{ws}/projects.done" => Text("renamed"),
         // What was just moved.
         "earlier" | "later" | "named" => Is(&["column"]),
         "comment" | "edit" => Is(&["comment"]),

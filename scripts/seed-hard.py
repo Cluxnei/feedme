@@ -12,6 +12,8 @@ a local server:
     cargo run -- serve &
     scripts/seed-hard.py                              # FEEDME_URL is http://localhost:3000 unless set
 
+The last things it writes are more projects. With `--one-project` there are none, and nothing on any page says that there could be.
+
 `--write` goes on after that, a change every second or so, to look at the UI while an agent is writing.
 FEEDME_BIN is the command line to use [default: target/debug/feedme].
 """
@@ -491,19 +493,48 @@ def write_ordinary(mcp, count):
             mcp("create_page", title=f"Ordinary page {number}", body=f"See [[ordinary-page-{number - 2}]].", card=key)
 
 
-def keep_writing(mcp, card):
+def write_projects(admin, cli):
+    """More projects, last: from then on, whoever creates something has to say in which."""
+    first = cli("project", "list")["items"][0]["slug"]
+    cli("project", "create", "Site")
+    cli("project", "create", "Aplicativo para celular e tablet da Livraria Horizonte Azul", "--slug", "app")
+    cli("project", "create", "مشروع <b>right to left</b>", "--slug", "rtl")
+    cli("project", "create", "Nothing in it yet", "--slug", "empty")
+    cli("project", "create", "Done with", "--slug", "old")
+    for project in ("site", "app", "rtl", "old"):
+        for number in range(12):
+            title = f"{project}: card {number} " + "with a longer title " * (number % 4)
+            key = cli("card", "create", title, "--project", project, "--labels", project)["key"]
+            if number % 4 == 1 and project != "old":
+                cli("card", "claim", key)
+        parent = cli("page", "create", f"How {project} works", "--project", project, "--body", f"Its first card is {key}.")
+        cli("page", "create", f"Decisions of {project}", "--project", project, "--parent", parent["slug"], "--body", "[[home]]")
+        cli("page", "create", f"Notes of {project}", "--project", project, "--loose", "--body", "Loose.")
+    # Everything that moves from one to another.
+    cli("board", "create", "Second board", "--project", "site")
+    cli("board", "create", "Goes to the site", "--project", first)
+    cli("board", "move", "Goes to the site", "--to", "site")
+    cli("card", "move", cli("card", "list", "--project", "rtl")["items"][0]["key"], "--project", "site")
+    cli("page", "move", "notes-of-rtl", "--project", "site")
+    cli("page", "move", "decisions-of-app", "--parent", "how-site-works")
+    cli("project", "rename", "rtl", "--slug", "right-to-left")
+    admin("PATCH", "/projects/old", {"archived": True})
+
+
+def keep_writing(mcp, card, projects):
     print("writing until you stop it: ctrl-c")
     number = 0
     while True:
         number += 1
         mcp("comment_on_card", card=card, body=f"Still at it, {number}.")
-        mcp("create_card", title=f"Written while you look, {number}")
+        mcp("create_card", title=f"Written while you look, {number}", project=projects[number % len(projects)])
         time.sleep(1)
 
 
 def main():
     parser = argparse.ArgumentParser(description="Fills a workspace with everything that is hard to show.")
     parser.add_argument("--write", action="store_true", help="only go on writing, in a workspace that this filled")
+    parser.add_argument("--one-project", action="store_true", help="leave the workspace with the one project it has")
     arguments = parser.parse_args()
     token, password = os.environ.get("FEEDME_TOKEN"), os.environ.get("FEEDME_PASSWORD")
     if not token or not password:
@@ -515,7 +546,8 @@ def main():
     filled = admin("GET", "/cards?limit=1")["items"]
     if arguments.write:
         try:
-            return keep_writing(Mcp(token), filled[0]["key"])
+            projects = [project["slug"] for project in admin("GET", "/projects")["items"]]
+            return keep_writing(Mcp(token), filled[0]["key"], projects)
         except KeyboardInterrupt:
             return None
     if filled:
@@ -540,6 +572,8 @@ def main():
         jobs += [together.submit(write_text, mcp, cli, web, number, *text) for number, text in enumerate(TEXTS.items())]
     for job in jobs:
         job.result()
+    if not arguments.one_project:
+        write_projects(admin, cli)
     print(f"{workspace}: filled. {BASE}/w/{workspace}/")
     return None
 

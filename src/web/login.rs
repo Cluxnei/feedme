@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use axum::extract::{Query, RawForm, State};
 use axum::http::{Extensions, HeaderMap, StatusCode};
 use axum::response::{AppendHeaders, IntoResponse, Redirect, Response};
@@ -42,7 +44,7 @@ pub(super) fn cookie(
     app: &App,
     name: &'static str,
     value: String,
-    path: &'static str,
+    path: impl Into<Cow<'static, str>>,
     same_site: SameSite,
 ) -> Cookie<'static> {
     Cookie::build((name, value))

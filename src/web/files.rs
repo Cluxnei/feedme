@@ -135,7 +135,7 @@ async fn about(
             p.hint { a href={ (cx.path("report")) "?" (report) } { (say!(lang, files::report_abuse)) } }
         }
     };
-    Ok(cx.page(&file.name, nav, content))
+    Ok(cx.page_in(&found.project, &file.name, nav, content))
 }
 
 /// From a file, as the search finds it, to the card or page that it is on.

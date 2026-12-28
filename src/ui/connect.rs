@@ -24,8 +24,9 @@ pub fn copyable(lang: Language, label: &str, text: &str) -> Html {
     }
 }
 
-/// Over the columns of a workspace without cards: where they come from, and the next step.
-pub fn first_cards(lang: Language, connected: bool, connect: &str) -> Html {
+/// Over the columns of a workspace without cards: where they come from, and the next step. `project` is the slug of the
+/// one that has none, if there are several.
+pub fn first_cards(lang: Language, connected: bool, connect: &str, project: Option<&str>) -> Html {
     html! {
         section.first {
             (symbol(State::Hungry))
@@ -33,6 +34,7 @@ pub fn first_cards(lang: Language, connected: bool, connect: &str) -> Html {
             @if connected {
                 p { (say!(lang, connect::agent_connected_ask_for_first)) }
                 (copyable(lang, say!(lang, connect::what_to_ask), say!(lang, connect::ask_for_first_cards)))
+                @if let Some(project) = project { p { (which_project(lang, project)) } }
                 p.hint { (say!(lang, connect::they_show_up_here_as)) }
             } @else {
                 p { (say!(lang, connect::they_write_work_down_here)) }
@@ -40,6 +42,15 @@ pub fn first_cards(lang: Language, connected: bool, connect: &str) -> Html {
             }
         }
     }
+}
+
+/// For a person to tell an agent. Not in what they copy, which has nothing that people wrote, as a slug may be.
+pub fn which_project(lang: Language, slug: &str) -> Html {
+    say_html!(
+        lang,
+        connect::say_which_project,
+        project = html! { code { (slug) } }
+    )
 }
 
 /// Up to four ways to do something, one shown at a time. Radio buttons, so that it needs no script; the
@@ -66,6 +77,8 @@ pub struct Access<'a> {
     pub exposed: bool,
     pub token: &'a str,
     pub code: &'a str,
+    /// The workspace has more than one project in use, and an agent has to say which.
+    pub several_projects: bool,
 }
 
 /// What to do with a token and a code, for each client.
@@ -161,12 +174,19 @@ pub fn instructions(lang: Language, access: &Access) -> String {
     let login = format!("feedme login --url {url}{allow} --code {code}");
     // What a translation says ends up in an agent's conversation: all that can be run comes from here, or is held to
     // the English by the build.
+    let (of_project, projects) = match access.several_projects {
+        true => (
+            " --project PROJECT",
+            say!(lang, connect::for_the_agent_projects),
+        ),
+        false => ("", ""),
+    };
     let create = format!(
-        "feedme card create \"{}\" --body \"{}\"",
+        "feedme card create \"{}\" --body \"{}\"{of_project}",
         say!(lang, connect::example_title),
         say!(lang, connect::example_text)
     );
-    say!(
+    let whole = say!(
         lang,
         connect::for_the_agent,
         url = url,
@@ -178,7 +198,11 @@ pub fn instructions(lang: Language, access: &Access) -> String {
         unix_config = "~/.config/feedme/config.json",
         windows_config = r"$env:LOCALAPPDATA\feedme\config.json",
         create = create
-    )
+    );
+    match projects {
+        "" => whole,
+        projects => format!("{whole}\n\n{projects}"),
+    }
 }
 
 /// Before the first call, with what may be wrong if it does not come.
@@ -217,6 +241,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         exposed: false,
         token: "fdm_…",
         code: "fdc_…",
+        several_projects: false,
     };
     vec![
         (
@@ -232,7 +257,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         ),
         (
             say!(lang, design::board_without_cards),
-            html! { (first_cards(lang, false, "#")) (first_cards(lang, true, "#")) },
+            html! { (first_cards(lang, false, "#", None)) (first_cards(lang, true, "#", Some("site"))) },
         ),
     ]
 }

@@ -1,5 +1,5 @@
-//! A board's settings, for admins: its name, its columns, archiving it, and the other boards. Every
-//! change is a plain form posted to this same page, which shows a refusal beside what it is about.
+//! A board's settings, for admins: its name, its columns, its project, archiving it, and the other boards of
+//! that. Every change is a plain form posted to this same page, which shows a refusal beside what it is about.
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -8,10 +8,10 @@ use axum::{Router, routing::get};
 use maud::{Html, html};
 use serde::Deserialize;
 
-use super::{CsrfForm, Cx, WebResult};
+use super::{CsrfForm, Cx, WebResult, board::board_path, projects};
 use crate::page::PageRequest;
 use crate::service::board::boards::{
-    self, Board, Column, ColumnPatch, NAME_MAX, NewColumn, Refusal,
+    self, Board, Column, ColumnPatch, NAME_MAX, NewBoard, NewColumn, Refusal, Which,
 };
 use crate::service::board::{Kind, Place};
 use crate::texts::{say, say_html};
@@ -45,6 +45,11 @@ enum Change {
         board: String,
     },
     CreateBoard {
+        name: String,
+    },
+    /// To another project, by its id, where it is called `name`.
+    MoveBoard {
+        project: String,
         name: String,
     },
     CreateColumn {
@@ -99,11 +104,15 @@ struct After {
     /// The board was just archived, or restored.
     #[serde(default)]
     moved: bool,
+    /// The board was just moved to another project.
+    #[serde(default)]
+    sent: bool,
 }
 
 /// Where the focus goes on the next page: `After`.
 const RENAMED: &str = "?renamed=true";
 const MOVED: &str = "?moved=true";
+const SENT: &str = "?sent=true";
 
 async fn show(
     State(app): State<App>,
@@ -143,8 +152,18 @@ async fn change(
                     next.1 = MOVED.into();
                 }
                 Change::CreateBoard { name } => {
-                    next.0 = boards::create(app, &actor, &slug, &name)?.id;
+                    // Beside this one.
+                    let project = boards::get(app, &actor, &slug, Some(&board))?.project.id;
+                    let new = NewBoard {
+                        name,
+                        project: Some(project),
+                    };
+                    next.0 = boards::create(app, &actor, &slug, new)?.id;
                     next.1 = RENAMED.into();
+                }
+                Change::MoveBoard { project, name } => {
+                    boards::move_to(app, &actor, &slug, &board, &project, Some(&name))?;
+                    next.1 = SENT.into();
                 }
                 Change::CreateColumn { name, kind } => {
                     let now = boards::get(app, &actor, &slug, Some(&board))?;
@@ -227,6 +246,7 @@ fn neighbour(columns: &[Column], id: &str, by: isize) -> Result<Option<String>, 
 fn explain(lang: Language, error: &Error) -> Option<(String, Option<&'static str>)> {
     let refusal = match error {
         Error::Board(refusal) => refusal,
+        Error::Project(refusal) => return Some(projects::why(lang, refusal)),
         Error::Invalid { field: "name", .. } => {
             let words = say!(lang, settings::write_name, max = NAME_MAX);
             return Some((words, Some("name")));
@@ -291,11 +311,17 @@ async fn page(
                 limit: Some(100),
                 cursor: None,
             };
-            Ok((
-                boards::get(app, &actor, &slug, Some(&board))?,
-                boards::list(app, &actor, &slug, false, &all)?.items,
-                boards::list(app, &actor, &slug, true, &all)?.items,
-            ))
+            let board = boards::get(app, &actor, &slug, Some(&board))?;
+            // Those of the same project.
+            let list = |archived| {
+                let which = Which {
+                    project: Some(board.project.id.clone()),
+                    archived,
+                };
+                boards::list(app, &actor, &slug, which, &all)
+            };
+            let (active, archived) = (list(false)?.items, list(true)?.items);
+            Ok((board, active, archived))
         })
         .await?;
     let lang = cx.lang;
@@ -324,9 +350,11 @@ async fn page(
     let name_label = say!(lang, settings::name);
     let board_name = html! { strong { (board.name) } };
     let title = say!(lang, settings::board_settings);
+    let project = &board.project;
+    let others = projects::others(cx, project);
     let content = html! {
         (page_header_with(lang, title, false, html! {
-            a.action href={ (cx.path("board")) "?board=" (board.id) } { (say!(lang, settings::back_to_board)) }
+            a.action href=(board_path(cx, project, &board.id)) { (say!(lang, settings::back_to_board)) }
         }))
         @if active.len() > 1 || is_archived {
             nav.tabs aria-label=(say!(lang, settings::boards)) {
@@ -340,7 +368,18 @@ async fn page(
         @if after.moved && !is_archived {
             (focused_note(say_html!(lang, settings::was_restored, name = board_name)))
         }
-        @if is_archived {
+        @if after.sent && !is_archived {
+            @let project = html! { strong { (project.name) } };
+            (focused_note(say_html!(lang, settings::was_moved, name = board_name, project = project)))
+        }
+        @if project.archived {
+            (panel(&board.name, None, html! {
+                p {
+                    (say!(lang, settings::project_archived, project = project.name)) " "
+                    a href=(projects::path(cx)) { (say!(lang, settings::to_the_projects)) }
+                }
+            }))
+        } @else if is_archived {
             (panel(
                 &board.name,
                 Some(say!(lang, settings::this_board_archived_restore_to)),
@@ -382,13 +421,20 @@ async fn page(
                 Some(say!(lang, settings::goes_after_last_one_kind)),
                 post(&|refused| new_column(lang, change, refused), &|change| matches!(change, Change::CreateColumn { .. })),
             ))
+            @if !others.is_empty() {
+                (panel(
+                    say!(lang, settings::move_board),
+                    Some(say!(lang, settings::cards_go_with_it)),
+                    post(&|refused| move_board(lang, &board, &others, change, refused), &|change| matches!(change, Change::MoveBoard { .. })),
+                ))
+            }
             (panel(
                 say!(lang, settings::archive_this_board),
                 Some(say!(lang, settings::leaves_list_boards_and_agents)),
                 post(&|_| danger("archive", say!(lang, settings::archive), false), &|change| matches!(change, Change::Archive)),
             ))
         }
-        (panel(
+        @if !project.archived { (panel(
             say!(lang, settings::new_board),
             Some(say!(lang, settings::starts_with_column_each_kind)),
             html! {
@@ -405,15 +451,15 @@ async fn page(
                     (beside(refused, "name"))
                 }))
             },
-        ))
-        @if archived.iter().any(|other| other.id != board.id) {
+        )) }
+        @if !project.archived && archived.iter().any(|other| other.id != board.id) {
             (panel(say!(lang, settings::archived_boards), None, html! {
                 ul.items {
                     @for other in archived.iter().filter(|other| other.id != board.id) {
                         li {
                             (post(&|_| html! {
                                 div.row {
-                                    a href={ (cx.path("board")) "?board=" (other.id) } { (other.name) }
+                                    a href=(board_path(cx, project, &other.id)) { (other.name) }
                                     (restore(lang, other))
                                 }
                             }, &|_| false))
@@ -423,7 +469,31 @@ async fn page(
             }))
         }
     };
-    Ok(cx.page(&format!("{title}: {}", board.name), Nav::Board, content))
+    let title = format!("{title}: {}", board.name);
+    Ok(cx.page_in(project, &title, Nav::Board, content))
+}
+
+/// Every project begins with a board of the same name, so the form also takes what it is to be called there.
+fn move_board(
+    lang: Language,
+    board: &Board,
+    others: &[(&str, &str)],
+    change: Option<&Change>,
+    refused: Option<Refused>,
+) -> Html {
+    let (chosen, typed) = match change {
+        Some(Change::MoveBoard { project, name }) => (project.as_str(), name.as_str()),
+        _ => ("", board.name.as_str()),
+    };
+    html! {
+        (checked(refused, "project", field(say!(lang, settings::project), None, select("project", chosen, others))))
+        (checked(refused, "name", field(
+            say!(lang, settings::name_there),
+            Some(say!(lang, settings::another_if_taken)),
+            name_input(None, typed, NAME_MAX, refused),
+        )))
+        (submit("move_board", say!(lang, settings::move_it), false))
+    }
 }
 
 fn restore(lang: Language, board: &Board) -> Html {

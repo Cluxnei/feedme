@@ -208,6 +208,7 @@ sqlite3 -readonly data/workspaces/<id>.db "SELECT key, title FROM cards LIMIT 10
 
 The version after 2.2.0 lets a workspace have several [projects](api.md#projects). **There is nothing to do**: what a workspace has becomes
 its first project, with the same keys, addresses and history, and everything goes on as before until somebody creates a second one.
+From then on, old addresses of its board and its wiki lead to where those are now.
 The change itself takes a moment, however large a file is. Before it, each file is copied to `data/undo/<version>/`, which takes as
 long and as much room as copying it.
 

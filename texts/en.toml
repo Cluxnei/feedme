@@ -194,6 +194,20 @@ en = "Change the language"
 note = "Name of the list of languages, for screen readers."
 en = "Language"
 
+[shell.projects_page]
+note = "Link to the page with the projects of a workspace, in a menu."
+max = "24"
+en = "Projects"
+
+[shell.all_projects]
+note = "Chosen in the place of one project: the page shows what is of any."
+max = "24"
+en = "All projects"
+
+[shell.change_project]
+note = "The button that opens the list of projects, for screen readers and on hover."
+en = "Change the project"
+
 
 [login]
 note = "The page to log in."
@@ -610,6 +624,54 @@ en.other = "unarchived {page} and {count} pages below it"
 note = "In the audit log. {kind} is a type, such as Web page, and {subject} a workspace."
 en = "removed a file ({kind}) from {subject}"
 
+[activity.created_project]
+en = "created the project {name}"
+
+[activity.renamed_project]
+en = "renamed the project from {from} to {name}"
+
+[activity.changed_slug_of_project]
+note = "The address of a project is a short name, such as site."
+en = "changed the address of the project {name} from {from} to {to}"
+
+[activity.changed_prefix_of_project]
+note = "{name} is a project. The prefix is the FEE in FEE-12."
+en = "changed the prefix of the cards of {name} from {from} to {prefix}"
+
+[activity.archived_project]
+en = "archived the project {name}"
+
+[activity.restored_project]
+en = "restored the project {name} from the archive"
+
+[activity.moved_board_to_project]
+note = "{from} and {to} are projects."
+en = "moved the board {name} from the project {from} to {to}"
+
+[activity.card_moved_to_project]
+note = "{from} and {to} are columns, {from_project} and {to_project} are projects."
+en = "moved {card} from {from} in the project {from_project} to {to} in {to_project}"
+
+[activity.this_card_moved_to_project]
+note = "As card_moved_to_project."
+en = "moved the card from {from} in the project {from_project} to {to} in {to_project}"
+
+[activity.card_completed_in_project]
+note = "As card_moved_to_project."
+en = "completed {card} and moved it from {from} in the project {from_project} to {to} in {to_project}"
+
+[activity.this_card_completed_in_project]
+note = "As card_moved_to_project."
+en = "completed the card and moved it from {from} in the project {from_project} to {to} in {to_project}"
+
+[activity.moved_page_to_project]
+note = "{from} and {to} are projects."
+en = "moved {page} from the project {from} to {to}"
+
+[activity.moved_page_to_project_under]
+note = "{from} and {to} are projects, and {parent} is the page that it is under now."
+en = "moved {page} from the project {from} to {to}, in <em>{parent}</em>"
+
 
 [board]
 note = "The board, and the page of a card."
@@ -816,6 +878,10 @@ en = "urgent priority"
 [board.medium_priority]
 note = "As low_priority."
 en = "medium priority"
+
+[board.project_archived_cards_stay]
+note = "As this_board_archived_cards_stay."
+en = "This project is archived. Its cards stay here to be read, and agents are not handed any of them."
 
 
 [comment]
@@ -1487,6 +1553,14 @@ en = "This is an old version. <current>See the current one</current> or <since>c
 [wiki.title_changed]
 en = "The title changed from <em>{from}</em> to <em>{to}</em>."
 
+[wiki.project_archived_pages_stay]
+note = "Above a list of the project's pages."
+en = "This project is archived. Its pages stay here to be read, and take no changes."
+
+[wiki.project_archived_page_stays]
+note = "Above the text of a page."
+en = "The project of this page is archived: the page is out of the tree and the search, and takes no changes."
+
 
 [search]
 note = "The search."
@@ -1909,6 +1983,14 @@ en = "What and why"
 note = "{minutes} is any number: abbreviate the unit."
 en = "Too many tokens in a short time. Try again in {minutes}\u00a0min."
 
+[connect.say_which_project]
+note = "Beside what a person asks their agent for, on the empty board or wiki of a project. {project} is its short name, such as site."
+en = "This workspace has several projects: tell your agent that it is for {project}."
+
+[connect.for_the_agent_projects]
+note = "Goes after for_the_agent, in a paragraph of its own, if the workspace has several projects. “I” is the person who pastes it."
+en = "The workspace has several projects, and nothing guesses which one is meant. `feedme project list` shows them. Give yours with `--project PROJECT` to see only its cards, to create a card or a page, and to claim the next card. If you cannot tell which one we are working on, ask me."
+
 
 [settings]
 note = "The settings of a board and its columns, for the admins of a workspace."
@@ -2094,6 +2176,42 @@ en = "{name} is archived now."
 [settings.was_restored]
 note = "{name} is a board, just restored"
 en = "{name} is back in the list of boards."
+
+[settings.move_board]
+note = "A board, with its columns and cards."
+en = "Move to another project"
+
+[settings.cards_go_with_it]
+en = "Its columns and cards go with it. The keys of the cards, their addresses and their history stay."
+
+[settings.project]
+note = "Label of the choice of a project."
+en = "Project"
+
+[settings.name_there]
+note = "Label of a field: what the board is called in the other project."
+en = "Name there"
+
+[settings.another_if_taken]
+note = "Under name_there."
+en = "Each project has one board of a name."
+
+[settings.move_it]
+note = "A button."
+max = "18"
+en = "Move"
+
+[settings.was_moved]
+note = "{name} is a board, just moved."
+en = "{name} is in the project {project} now."
+
+[settings.project_archived]
+note = "About a board."
+en = "Its project, {project}, is archived, and this board with it. Restore the project to change it."
+
+[settings.to_the_projects]
+note = "A link, after project_archived."
+en = "See the projects"
 
 
 [report]
@@ -3604,6 +3722,15 @@ en = "Delete"
 [design.revoke_token]
 en = "Revoke token"
 
+[design.garden]
+note = "A project in an example."
+en = "Garden"
+
+[design.projects_filter]
+note = "Title of a component."
+en = "A list narrowed to a project"
+
+
 [database]
 note = "What the database is doing: for whoever runs the server, who may know SQL. Few people see it."
 
@@ -3892,3 +4019,155 @@ en = "These are the first {shown} of {total}."
 [analytics.empty_hint]
 note = "Under “Nothing in this period”."
 en = "What agents and humans do with cards, pages and comments is counted here."
+
+
+[projects]
+note = "A workspace is divided into projects, each with its boards, its wiki and its cards. This is the page where admins manage them."
+
+[projects.projects]
+note = "Title of the page."
+max = "24"
+en = "Projects"
+
+[projects.project]
+note = "Read out before the name of the project that something is of."
+en = "Project"
+
+[projects.what_they_are]
+en = "Each project has its own boards, wiki and prefix of cards. Whoever is in the workspace sees all of them."
+
+[projects.what_changes_do]
+note = "After what_they_are, for who changes them."
+en = "Agents call a project by its address, and a former one stops working. A new prefix is for new cards. Archiving takes a project's boards and pages out of the lists, and agents are not handed its cards; nothing is deleted."
+
+[projects.name]
+note = "Label of a field."
+en = "Name"
+
+[projects.slug]
+note = "Label of a field: the short name of a project in web addresses, such as site."
+en = "Address"
+
+[projects.prefix]
+note = "Label of a field: the FEE in FEE-12."
+en = "Prefix of the cards"
+
+[projects.made_from_name]
+note = "Under the prefix of a new project."
+en = "Left empty, it is made from the name. It can be changed later."
+
+[projects.rename]
+note = "A button."
+max = "18"
+en = "Rename"
+
+[projects.change]
+note = "A button, beside the address or the prefix."
+max = "18"
+en = "Change"
+
+[projects.rename_project]
+note = "Read out for the button “Rename”: begin with the same words"
+en = "Rename the project {name}"
+
+[projects.change_slug]
+note = "Read out for the button “Change”: begin with the same words"
+en = "Change the address of {name}"
+
+[projects.change_prefix]
+note = "Read out for the button “Change”: begin with the same words"
+en = "Change the prefix of {name}"
+
+[projects.archive]
+note = "A button."
+max = "18"
+en = "Archive"
+
+[projects.open_board]
+note = "A link to the project's board."
+en = "Open the board"
+
+[projects.new_project]
+en = "New project"
+
+[projects.starts_with_board]
+en = "It starts with one board and an empty wiki."
+
+[projects.create_project]
+en = "Create project"
+
+[projects.archived_projects]
+en = "Archived projects"
+
+[projects.archived_can_be_read]
+en = "Their cards and pages can still be read."
+
+[projects.restore]
+note = "A button: the opposite of archive."
+max = "18"
+en = "Restore"
+
+[projects.restore_project]
+note = "Read out for the button “Restore”: begin with the same words"
+en = "Restore the project {name}"
+
+[projects.tag_archived]
+note = "Beside the name of a project."
+max = "14"
+en = "archived"
+
+[projects.was_created]
+note = "{name} is a project, just created. {key} is such as SIT-1."
+en = "{name} is ready. Its first card will be {key}."
+
+[projects.was_archived]
+note = "{name} is a project, just archived."
+en = "{name} is archived now."
+
+[projects.was_restored]
+note = "{name} is a project, just restored."
+en = "{name} is back, with its boards and pages."
+
+[projects.write_name]
+en = "Write a name of up to {max}\u00a0characters."
+
+[projects.write_slug]
+en = "Use up to {max}\u00a0lowercase letters without accents, digits, hyphens or underscores, beginning with a letter or a digit."
+
+[projects.write_prefix]
+en = "Use up to {max}\u00a0letters without accents or digits, beginning with a letter."
+
+[projects.slug_taken]
+en = "Another project has this address. Choose another one."
+
+[projects.prefix_taken]
+note = "{project} is its address, such as site."
+en = "The prefix {prefix} belongs to the project {project}. Choose another one."
+
+[projects.only_project]
+en = "This is the only project in use. Create or restore another one before you archive it."
+
+[projects.only_board]
+note = "About a board that somebody wants to archive or to move away. {project} is the address of its project, such as site."
+en = "This is the only board of the project {project}. Create another one there first."
+
+[projects.agents_working]
+note = "{cards} is a list of keys such as FEE-12, FEE-13."
+en = "Agents are working on {cards}. Archive the project when they finish."
+
+[projects.is_archived]
+note = "{project} is the address of a project, such as site."
+en = "The project {project} is archived. Restore it first."
+
+[projects.too_many]
+en = "A workspace can have up to {most}\u00a0projects, archived ones included, and this one has them all."
+
+[projects.say_which]
+en = "This workspace has several projects now. Choose one of them."
+
+[projects.several_boards]
+en = "Several boards have this name now. Open the one you mean, and try again there."
+
+[projects.is_elsewhere]
+note = "About a board. {project} is the address of a project, such as site."
+en = "It is in the project {project} now. Load the page again."

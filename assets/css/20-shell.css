@@ -35,6 +35,8 @@
 .shell > button:hover, .shell .language > button:not(:disabled):hover, .shell nav a:hover { background: rgb(29 26 22 / .12); color: inherit; }
 .shell > .switcher { anchor-name: --switcher; flex: 0 1 auto; min-width: 0; max-width: 240px; background: rgb(29 26 22 / .1); }
 .shell > .switcher:hover { background: rgb(29 26 22 / .18); }
+/* The project beside the workspace that it is in. */
+.shell > .project-switcher { anchor-name: --project; margin-inline-start: -4px; }
 .chevron { flex: none; width: 7px; height: 7px; margin-block: -4px 0; margin-inline: auto 2px; border: solid; border-width: 0 2px 2px 0; rotate: 45deg; }
 .menu {
   min-width: 184px;
@@ -48,6 +50,7 @@
 .menu :focus-visible { outline-color: var(--accent); }
 @supports (position-area: bottom) {
   .menu { position-anchor: --switcher; position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; margin: 6px 0; }
+  .projects-menu { position-anchor: --project; }
   .languages { position-anchor: --language; }
   .shell .languages, .account-menu { position-area: block-end span-inline-start; }
   .account-menu { position-anchor: --account; }
@@ -55,6 +58,7 @@
 .menu a, .menu .logout button { display: flex; align-items: center; gap: var(--gap); width: 100%; padding: 7px 10px; border-radius: var(--radius-s); color: inherit; text-decoration: none; }
 .menu a:hover { background: var(--hover); }
 .menu a[aria-current] { font-weight: 700; }
+.projects-menu { max-width: min(320px, 100vw - 16px); max-height: min(70dvh, 460px); overflow: auto; overflow-wrap: anywhere; }
 /* Nineteen names, each as wide as it is. */
 .languages { max-height: min(70dvh, 460px); overflow-y: auto; }
 .languages:popover-open { display: grid; grid-template-columns: repeat(2, auto); }
@@ -100,6 +104,10 @@
 /* And so do the six words here, beside the field to search and a long name of a workspace. */
 @media (min-width: 901px) and (max-width: 1200px) {
   .shell nav svg { display: none; }
+}
+/* However long the name of the other, there is something to read in both the workspace and its project. */
+@media (max-width: 1200px) {
+  .shell:has(.project-switcher) > .switcher { min-width: 76px; }
 }
 @media (min-width: 901px) and (max-width: 1100px) {
   .shell nav a { padding-inline: 8px; }

@@ -9,7 +9,7 @@ use maud::{Html, html};
 use serde::Deserialize;
 
 use super::activity::{author, back_to_latest};
-use super::{Cx, WebResult, activity, board, files};
+use super::{Cx, View as Shown, WebResult, activity, board, files};
 use crate::http::segment;
 use crate::page::{Page, PageRequest};
 use crate::service::Actor;
@@ -17,12 +17,14 @@ use crate::service::attachments;
 use crate::service::board::cards::Link;
 use crate::service::board::mentions;
 use crate::service::events::Event;
+use crate::service::projects::ProjectRef;
 use crate::service::wiki::text::{Heading, outline, slugify};
 use crate::service::wiki::{
     self, Content, Filter, PageInfo, PageRef, PageView, Place, TreeNode, VersionInfo, View,
 };
 use crate::texts::{say, say_html};
 use crate::ui::brand::{self, symbol};
+use crate::ui::connect::which_project;
 use crate::ui::files::file_size;
 use crate::ui::markdown::{CitedCard, FileLink, PageLink, markdown_of_workspace};
 use crate::ui::shell::{Nav, following, page_header};
@@ -39,7 +41,12 @@ pub fn router() -> Router<App> {
         .route("/w/{ws}/wiki/recent", get(home_recent))
         .route("/w/{ws}/wiki/changes", get(changes))
         .route("/w/{ws}/wiki/tree", get(side_tree))
+        .route("/w/{ws}/p/{project}/wiki", get(home))
+        .route("/w/{ws}/p/{project}/wiki/recent", get(home_recent))
+        .route("/w/{ws}/p/{project}/wiki/changes", get(changes))
+        .route("/w/{ws}/p/{project}/wiki/tree", get(side_tree))
         .route("/w/{ws}/pages", get(loose))
+        .route("/w/{ws}/p/{project}/pages", get(loose))
         .route("/w/{ws}/pages/{page}", get(show))
         .route("/w/{ws}/pages/{page}/content", get(show_content))
         .route("/w/{ws}/pages/{page}/cards", get(show_cards))
@@ -118,10 +125,38 @@ async fn side_tree(
     State(app): State<App>,
     cx: Cx,
     Query(Current { current }): Query<Current>,
-) -> WebResult<Html> {
-    let pages = call(&app, &cx, wiki::tree).await?;
+) -> WebResult<Response> {
+    let mut project = cx.asked_or_first().clone();
+    // A page may be moved to another project while it is read.
+    if let Some(id) = current.clone().filter(|_| cx.has_several()) {
+        let page = id.clone();
+        let now = call(&app, &cx, move |app, actor, ws| {
+            match wiki::project_of(app, actor, ws, &page) {
+                Err(Error::NotFound(_)) => Ok(None),
+                found => found.map(Some),
+            }
+        })
+        .await?;
+        match now {
+            Some(now) if cx.asked().is_some_and(|asked| asked.id != now.id) => {
+                // The script loads the page again for a redirect, and the bar says where it is now.
+                return Ok(Redirect::temporary(&page_url(cx.slug(), &id)).into_response());
+            }
+            Some(now) => project = now,
+            None => {}
+        }
+    }
+    let pages = load_tree(&app, &cx, &project).await?;
     let here = current.as_deref().map_or(Here::Home, Here::Page);
-    Ok(render_tree(&cx, &pages, here))
+    Ok(render_tree(&cx, &pages, here).into_response())
+}
+
+async fn load_tree(app: &App, cx: &Cx, project: &ProjectRef) -> WebResult<Vec<TreeNode>> {
+    let project = project.id.clone();
+    call(app, cx, move |app, actor, ws| {
+        wiki::tree_of(app, actor, ws, Some(&project))
+    })
+    .await
 }
 
 fn recent_changes(lang: Language) -> &'static str {
@@ -135,9 +170,16 @@ fn loose_pages(lang: Language) -> &'static str {
 
 /// A page of the wiki: `content` with the tree beside it. On a narrow screen the tree opens over
 /// the content, except at the wiki's home, where it comes first.
-async fn frame(app: &App, cx: &Cx, title: &str, here: Here<'_>, content: Html) -> WebResult<Html> {
+async fn frame(
+    app: &App,
+    cx: &Cx,
+    project: &ProjectRef,
+    title: &str,
+    here: Here<'_>,
+    content: Html,
+) -> WebResult<Html> {
     let lang = cx.lang;
-    let pages = call(app, cx, wiki::tree).await?;
+    let pages = load_tree(app, cx, project).await?;
     let query = match here {
         Here::Page(id) => format!("?current={id}"),
         _ => String::new(),
@@ -151,20 +193,26 @@ async fn frame(app: &App, cx: &Cx, title: &str, here: Here<'_>, content: Html) -
                 button.wiki-open type="button" popovertarget="wiki-side" { (say!(lang, wiki::pages)) }
             }
             div.wiki-side #wiki-side popover {
-                (live_region(
-                    &cx.path(&format!("wiki/tree{query}")),
+                (cx.live_in(
+                    project,
+                    &format!("wiki/tree{query}"),
                     &["page"],
                     render_tree(cx, &pages, here),
                 ))
                 ul.wiki-places {
-                    li { a href=(cx.path("wiki/changes")) aria-current=[current(Here::Changes).or(current(Here::Home))] { (recent_changes(lang)) } }
-                    li { a href=(cx.path("pages")) aria-current=[current(Here::Loose)] { (loose_pages(lang)) } }
+                    li { a href=(cx.place(project, "wiki/changes")) aria-current=[current(Here::Changes).or(current(Here::Home))] { (recent_changes(lang)) } }
+                    li { a href=(cx.place(project, "pages")) aria-current=[current(Here::Loose)] { (loose_pages(lang)) } }
                 }
             }
             div.wiki-main id=(CONTENT) { (content) }
         }
     };
-    Ok(cx.page_past(title, Nav::Wiki, CONTENT, content))
+    let view = Shown {
+        skip: CONTENT,
+        project: Some(project),
+        ..Shown::new(title, Nav::Wiki)
+    };
+    Ok(cx.show(&view, content))
 }
 
 /// The id of what is beside the tree. No heading of a text has a colon in its own.
@@ -197,8 +245,12 @@ fn render_list(cx: &Cx, pages: &[PageInfo]) -> Html {
     page_list(cx.lang, &items)
 }
 
-fn empty_wiki(lang: Language) -> Html {
-    let text = html! { (say!(lang, wiki::pages_that_agents_write_appear)) };
+/// Of a new project, or of a workspace.
+fn empty_wiki(lang: Language, project: &ProjectRef) -> Html {
+    let text = html! {
+        (say!(lang, wiki::pages_that_agents_write_appear))
+        @if let Some(slug) = project.told() { " " (which_project(lang, slug)) }
+    };
     html! {
         div.sheet.blank {
             (symbol(brand::State::Hungry))
@@ -207,38 +259,64 @@ fn empty_wiki(lang: Language) -> Html {
     }
 }
 
-async fn load_recent(app: &App, cx: &Cx) -> WebResult<Html> {
-    let recent = call(app, cx, |app, actor, ws| {
+/// Over the pages of a project that is archived, which are archived with it.
+fn archived_project(lang: Language, project: &ProjectRef) -> Html {
+    html! {
+        @if project.archived { p.notice { (say!(lang, wiki::project_archived_pages_stay)) } }
+    }
+}
+
+async fn load_recent(app: &App, cx: &Cx, project: &ProjectRef) -> WebResult<Html> {
+    let filter = pages_of(project, None);
+    let recent = call(app, cx, move |app, actor, ws| {
         let request = PageRequest {
             limit: Some(20),
             cursor: None,
         };
-        wiki::list(app, actor, ws, &Filter::default(), &request)
+        wiki::list(app, actor, ws, &filter, &request)
     })
     .await?;
-    Ok(if recent.items.is_empty() {
-        empty_wiki(cx.lang)
-    } else {
-        html! { h2.wiki-heading { (recent_changes(cx.lang)) } (render_list(cx, &recent.items)) }
+    let lang = cx.lang;
+    Ok(html! {
+        (archived_project(lang, project))
+        @if !recent.items.is_empty() {
+            h2.wiki-heading { (recent_changes(lang)) } (render_list(cx, &recent.items))
+        } @else if !project.archived {
+            (empty_wiki(lang, project))
+        }
     })
+}
+
+/// What a list of a project's pages shows. Of one that is archived, its pages, which are archived too.
+fn pages_of(project: &ProjectRef, place: Option<Place>) -> Filter {
+    Filter {
+        project: Some(project.id.clone()),
+        place,
+        archived: project.archived,
+        ..Filter::default()
+    }
 }
 
 /// The first page of the tree. Without one, what changed.
 async fn home(State(app): State<App>, cx: Cx) -> WebResult<Response> {
-    if let Some(first) = call(&app, &cx, wiki::tree).await?.first() {
-        // Not a permanent redirect: another page may come before it.
-        return Ok(Redirect::temporary(&page_url(cx.slug(), &first.slug)).into_response());
+    let project = cx.asked_or_first();
+    if !cx.is_at(project) {
+        return Ok(cx.to_place(project, "wiki"));
     }
-    let recent = load_recent(&app, &cx).await?;
-    let content = html! {
-        (live_region(&cx.path("wiki/recent"), &["page"], recent))
-    };
-    let page = frame(&app, &cx, say!(cx.lang, shell::wiki), Here::Home, content).await?;
-    Ok(page.into_response())
+    if let Some(first) = load_tree(&app, &cx, project).await?.first() {
+        // Not a permanent redirect: another page may come before it.
+        let to = Redirect::temporary(&page_url(cx.slug(), &first.slug));
+        return Ok(cx.answer_in(&app, project, to));
+    }
+    let recent = load_recent(&app, &cx, project).await?;
+    let content = cx.live_in(project, "wiki/recent", &["page"], recent);
+    let title = say!(cx.lang, shell::wiki);
+    let page = frame(&app, &cx, project, title, Here::Home, content).await?;
+    Ok(cx.answer_in(&app, project, page))
 }
 
 async fn home_recent(State(app): State<App>, cx: Cx) -> WebResult<Html> {
-    load_recent(&app, &cx).await
+    load_recent(&app, &cx, cx.asked_or_first()).await
 }
 
 #[derive(Deserialize)]
@@ -253,8 +331,8 @@ async fn changes(
     cx: Cx,
     Query(request): Query<PageRequest>,
     Query(Fragment { list }): Query<Fragment>,
-) -> WebResult<Html> {
-    let empty = empty_wiki(cx.lang);
+) -> WebResult<Response> {
+    let empty = empty_wiki(cx.lang, cx.asked_or_first());
     listed(&app, &cx, Here::Changes, request, list, empty).await
 }
 
@@ -263,7 +341,7 @@ async fn loose(
     cx: Cx,
     Query(request): Query<PageRequest>,
     Query(Fragment { list }): Query<Fragment>,
-) -> WebResult<Html> {
+) -> WebResult<Response> {
     let empty = html! {
         div.sheet {
             (empty_state(
@@ -285,42 +363,48 @@ async fn listed(
     request: PageRequest,
     list: bool,
     empty: Html,
-) -> WebResult<Html> {
+) -> WebResult<Response> {
     let lang = cx.lang;
-    let (title, base, place) = match here {
-        Here::Loose => (loose_pages(lang), cx.path("pages"), Some(Place::Loose)),
-        _ => (recent_changes(lang), cx.path("wiki/changes"), None),
+    let project = cx.asked_or_first();
+    let (title, rest, place) = match here {
+        Here::Loose => (loose_pages(lang), "pages", Some(Place::Loose)),
+        _ => (recent_changes(lang), "wiki/changes", None),
     };
+    let base = cx.place(project, rest);
     let newest = request.cursor.is_none();
+    // The list alone, and an older part of it, are answered where they are asked for: a page from before there were
+    // several projects does.
+    if !list && newest && !cx.is_at(project) {
+        return Ok(cx.to_place(project, rest));
+    }
+    let filter = pages_of(project, place);
     let pages = call(app, cx, move |app, actor, ws| {
-        let filter = Filter {
-            place,
-            ..Filter::default()
-        };
         wiki::list(app, actor, ws, &filter, &request)
     })
     .await?;
     let content = html! {
-        @if pages.items.is_empty() {
-            (empty)
-        } @else {
+        (archived_project(lang, project))
+        @if !pages.items.is_empty() {
             (render_list(cx, &pages.items))
             (older(lang, &base, &pages))
+        } @else if !project.archived {
+            (empty)
         }
     };
     if list {
-        return Ok(content);
+        return Ok(content.into_response());
     }
     let content = html! {
         (page_header(lang, title, newest))
         @if newest {
-            (live_region(&format!("{base}?list=true"), &["page"], content))
+            (cx.live_in(project, &format!("{rest}?list=true"), &["page"], content))
         } @else {
             (content)
             p.older { a href=(base) { (back_to_latest(lang)) } }
         }
     };
-    frame(app, cx, title, here, content).await
+    let page = frame(app, cx, project, title, here, content).await?;
+    Ok(cx.answer_in(app, project, page))
 }
 
 fn older<T>(lang: Language, base: &str, page: &Page<T>) -> Html {
@@ -428,8 +512,8 @@ async fn load(app: &App, cx: &Cx, page: String) -> WebResult<Loaded> {
 /// The way to a page: down the tree, or from the loose pages.
 fn way(cx: &Cx, info: &PageInfo, ancestors: &[PageRef]) -> Html {
     let mut steps = match info.place {
-        Place::Wiki => vec![(say!(cx.lang, shell::wiki), cx.path("wiki"))],
-        Place::Loose => vec![(loose_pages(cx.lang), cx.path("pages"))],
+        Place::Wiki => vec![(say!(cx.lang, shell::wiki), cx.place(&info.project, "wiki"))],
+        Place::Loose => vec![(loose_pages(cx.lang), cx.place(&info.project, "pages"))],
     };
     for page in ancestors {
         steps.push((&page.title, page_url(cx.slug(), &page.slug)));
@@ -462,7 +546,9 @@ fn render_page(cx: &Cx, loaded: &Loaded) -> Html {
         }
         (contents(lang, headings))
         div.sheet.page-text {
-            @if info.archived_at.is_some() {
+            @if info.project.archived {
+                p.notice { (say!(lang, wiki::project_archived_page_stays)) }
+            } @else if info.archived_at.is_some() {
                 p.notice {
                     (say!(lang, wiki::this_page_archived_out_tree))
                 }
@@ -528,11 +614,19 @@ async fn show(
     let url = format!("{}/content", page_url(cx.slug(), &info.id));
     let content = html! {
         div.page {
-            (live_region(&url, &["page"], render_page(&cx, &loaded)))
+            (cx.live(&url, &["page"], render_page(&cx, &loaded)))
             p.report { a href={ (cx.path("report")) "?page=" (info.slug) } { (say!(cx.lang, wiki::report_abuse)) } }
         }
     };
-    let page = frame(&app, &cx, &info.title, Here::Page(&info.id), content).await?;
+    let page = frame(
+        &app,
+        &cx,
+        &info.project,
+        &info.title,
+        Here::Page(&info.id),
+        content,
+    )
+    .await?;
     Ok(page.into_response())
 }
 
@@ -649,7 +743,15 @@ async fn versions(
         }
     };
     let title = say!(lang, wiki::versions_of, title = info.title);
-    frame(&app, &cx, &title, Here::Page(&info.id), content).await
+    frame(
+        &app,
+        &cx,
+        &info.project,
+        &title,
+        Here::Page(&info.id),
+        content,
+    )
+    .await
 }
 
 async fn versions_list(
@@ -707,7 +809,15 @@ async fn version(
         title = version.title,
         number = number
     );
-    frame(&app, &cx, &title, Here::Page(&info.id), content).await
+    frame(
+        &app,
+        &cx,
+        &info.project,
+        &title,
+        Here::Page(&info.id),
+        content,
+    )
+    .await
 }
 
 #[derive(Deserialize)]
@@ -762,7 +872,15 @@ async fn compare(
         (changes)
     };
     let title = format!("{heading} · {}", info.title);
-    frame(&app, &cx, &title, Here::Page(&info.id), content).await
+    frame(
+        &app,
+        &cx,
+        &info.project,
+        &title,
+        Here::Page(&info.id),
+        content,
+    )
+    .await
 }
 
 // ---- In the feed and the search ----
@@ -837,7 +955,28 @@ pub fn describe(lang: Language, ws: &str, event: &Event) -> Option<Html> {
         "moved" => {
             let (from, to) = (&payload["from"], &payload["to"]);
             let same_parent = from["parent"]["id"] == to["parent"]["id"];
-            if to["place"] == "loose" {
+            let name =
+                |place: &serde_json::Value| place["project"].as_str().unwrap_or("?").to_owned();
+            if from["project"] != to["project"] {
+                let (from, there) = (html! { em { (name(from)) } }, html! { em { (name(to)) } });
+                match to["parent"]["title"].as_str() {
+                    Some(parent) => say_html!(
+                        lang,
+                        activity::moved_page_to_project_under,
+                        page = page,
+                        from = from,
+                        to = there,
+                        parent = parent
+                    ),
+                    None => say_html!(
+                        lang,
+                        activity::moved_page_to_project,
+                        page = page,
+                        from = from,
+                        to = there
+                    ),
+                }
+            } else if to["place"] == "loose" {
                 say_html!(lang, activity::moved_out_of_tree, page = page)
             } else if from["place"] == to["place"] && same_parent {
                 say_html!(lang, activity::reordered_in_tree, page = page)
