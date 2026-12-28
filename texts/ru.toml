@@ -222,7 +222,8 @@ ru = "Активность"
 # In the navigation. The page with how much each human and agent did.
 # At most 12 characters.
 en = "Analytics"
-ru = "Аналитика"
+ru = "Отчёты"
+why = "Not “Аналитика”: at 901 px the bar then has no room for the whole name of the workspace"
 
 [shell.agents]
 # In the navigation.
@@ -4700,7 +4701,8 @@ ru = "индекс таблицы {table}"
 [analytics.title]
 # Heading of a page: how much each human and agent did in a workspace.
 en = "Analytics"
-ru = "Аналитика"
+ru = "Отчёты"
+why = "Not “Аналитика”: at 901 px the bar then has no room for the whole name of the workspace"
 
 [analytics.all_time]
 # A period to choose, in a tab beside “30 days”.
