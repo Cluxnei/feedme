@@ -2,7 +2,8 @@
 .app { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 100dvh; }
 .app > main { --gutter: var(--gap-xl); width: min(100%, 808px); min-width: 0; margin-inline: auto; padding: var(--gap-xl) var(--gutter) 48px; }
 .app > main:has(> .wiki, > .card-page) { width: min(100%, 1200px); }
-.shell { position: relative; display: flex; align-items: center; gap: var(--gap); height: var(--bar); padding-inline: var(--gap-l); background: var(--brand); color: var(--on-brand); }
+/* Never wider than the screen, whatever is in it: the name of the workspace is cut first. */
+.shell { position: relative; display: flex; min-width: 0; align-items: center; gap: var(--gap); height: var(--bar); padding-inline: var(--gap-l); background: var(--brand); color: var(--on-brand); }
 .app > .shell { position: sticky; top: 0; z-index: 3; }
 .shell :focus-visible { outline-color: var(--on-brand); }
 .shell .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -65,12 +66,13 @@
 .menu .apart { margin-top: var(--gap-s); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-s) var(--radius-s); }
 .shell > .account { anchor-name: --account; padding: 0 var(--gap-s); }
 .shell .account .avatar { width: 30px; height: 30px; background: var(--on-brand); color: var(--cream); font-size: 12px; }
-.shell nav { display: flex; gap: 2px; margin-inline-end: auto; }
+.shell nav { flex: none; display: flex; gap: 2px; margin-inline-end: auto; }
 .shell nav a[aria-current] { background: var(--on-brand); color: var(--cream); }
 .shell nav svg, .find svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 /* The field of the bar does it, where there is room for it. */
 .shell nav a.finds:not([aria-current]) { display: none; }
-.find { position: relative; flex: 0 9 300px; min-width: 120px; }
+/* It gives way before the name of the workspace does. */
+.find { position: relative; flex: 0 9999 300px; min-width: 120px; }
 .find svg { position: absolute; inset-block-start: 10px; inset-inline-start: 11px; color: #675c51; }
 .shell .find input { height: 36px; padding-inline: 34px 10px; border-color: transparent; background: var(--cream); color: var(--on-brand); }
 .find input::placeholder { color: #675c51; }
@@ -95,6 +97,13 @@
 @media (max-width: 1100px) {
   .shell > .lockup { width: 25px; margin-inline: 2px 0; }
 }
+/* And so do the six words here, beside the field to search and a long name of a workspace. */
+@media (min-width: 901px) and (max-width: 1200px) {
+  .shell nav svg { display: none; }
+}
+@media (min-width: 901px) and (max-width: 1100px) {
+  .shell nav a { padding-inline: 8px; }
+}
 @media (max-width: 900px) {
   html { scroll-padding-bottom: 76px; }
   .app { display: block; }
@@ -102,7 +111,8 @@
   .shell { padding-inline: var(--gap-m) var(--gap); }
   .shell .find { display: none; }
   .shell > .language { margin-inline-start: auto; }
-  .shell nav { display: grid; grid-template-columns: repeat(5, 1fr); }
+  /* As wide as each word, so that two long ones side by side stay apart in every language. */
+  .shell nav { display: grid; grid-template-columns: repeat(6, auto); }
   .app > .shell nav {
     position: fixed;
     inset: auto 0 0;

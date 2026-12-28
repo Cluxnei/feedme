@@ -47,3 +47,28 @@ pub(super) fn columns(language: Language) -> [(&'static str, Kind); 3] {
     let [todo, doing, done] = names(language).2;
     [(todo, Kind::Todo), (doing, Kind::Doing), (done, Kind::Done)]
 }
+
+/// What a column is for that a new board has under this name, in any language: for one that is gone.
+pub(in crate::service) fn kind_of(name: &str) -> Option<Kind> {
+    let kinds = [Kind::Todo, Kind::Doing, Kind::Done];
+    let columns = NAMES
+        .iter()
+        .flat_map(|(_, _, names)| names.iter().zip(kinds));
+    let mut found = columns.filter(|(known, _)| **known == name);
+    found.next().map(|(_, kind)| kind)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_is_for_the_same_in_every_language() {
+        for (_, _, names) in NAMES {
+            for (name, kind) in names.iter().zip([Kind::Todo, Kind::Doing, Kind::Done]) {
+                assert_eq!(kind_of(name), Some(kind), "{name}");
+            }
+        }
+        assert_eq!(kind_of("Review"), None);
+    }
+}

@@ -10,15 +10,17 @@ pub enum Nav {
     Board,
     Wiki,
     Activity,
+    Analytics,
     Agents,
     Search,
 }
 
 impl Nav {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Board,
         Self::Wiki,
         Self::Activity,
+        Self::Analytics,
         Self::Agents,
         Self::Search,
     ];
@@ -40,6 +42,11 @@ impl Nav {
                 say!(lang, shell::activity),
                 "activity",
                 "M1.5 8.5h3l2-5 3 9 2-4h3",
+            ),
+            Self::Analytics => (
+                say!(lang, shell::analytics),
+                "analytics",
+                "M2.5 8.5h3v5h-3zM6.5 2.5h3v11h-3zM10.5 5.5h3v8h-3z",
             ),
             Self::Agents => (
                 say!(lang, shell::agents),

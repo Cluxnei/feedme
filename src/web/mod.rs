@@ -7,6 +7,7 @@ mod activity;
 mod admin;
 mod admin_overview;
 mod agents;
+mod analytics;
 mod assets;
 mod board;
 mod board_settings;
@@ -49,6 +50,7 @@ pub fn router() -> Router<App> {
         .merge(connect::router())
         .merge(wiki::router())
         .merge(activity::router())
+        .merge(analytics::router())
         .merge(search::router())
         .merge(files::router())
         .merge(report::router())

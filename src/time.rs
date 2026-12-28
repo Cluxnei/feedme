@@ -38,6 +38,11 @@ impl Timestamp {
     pub fn date(self, lang: Language) -> String {
         self.utc().strftime(lang.date()).to_string()
     }
+
+    /// From 1.
+    pub fn day_of_month(self) -> i64 {
+        self.utc().to_zoned(jiff::tz::TimeZone::UTC).day().into()
+    }
 }
 
 impl Serialize for Timestamp {
