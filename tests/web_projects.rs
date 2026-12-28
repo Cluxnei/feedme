@@ -475,6 +475,24 @@ async fn pages_of_no_project_lead_back_to_the_last_one() {
     for part in ["Path=/w/casa", "HttpOnly", "SameSite=Lax"] {
         assert!(board.cookie.contains(part), "{}", board.cookie);
     }
+    // Whatever is opened in a project counts, also straight from a search.
+    let there = site.page("casa", "Guide").slug;
+    let card = site.card("casa", "At home").key;
+    let first = projects::get(&site.w.app, &site.w.root, "casa", "casa")
+        .unwrap()
+        .id;
+    for path in [
+        format!("pages/{there}"),
+        format!("pages/{there}/versions"),
+        format!("pages/{there}/versions/1"),
+        format!("pages/{there}/diff"),
+        format!("cards/{card}"),
+        "p/casa/wiki/changes".into(),
+    ] {
+        let page = site.see(&format!("/w/casa/{path}")).await;
+        let kept = format!("feedme_project={first};");
+        assert!(page.cookie.starts_with(&kept), "{path}: {}", page.cookie);
+    }
     let way = |cookie: String| {
         let site = &site;
         async move {
@@ -714,6 +732,10 @@ async fn admins_manage_projects_and_everybody_else_reads_them() {
 
     site.project("Old");
     site.archive("old");
+    // It is no place of the navigation.
+    let page = site.ask(ROOT, here, "", None).await;
+    let nav = page.between("<nav aria-label=\"Main\">", "</nav>");
+    assert!(!nav.contains("aria-current"), "{nav}");
     for who in [ANA, RUI] {
         let page = site.ask(who, here, "", None).await;
         page.has("Loja")

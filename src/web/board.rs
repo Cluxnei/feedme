@@ -401,18 +401,19 @@ async fn show_card(
     cx: Cx,
     Path((_, reference)): Path<(String, String)>,
     Query(older): Query<Older>,
-) -> WebResult<Html> {
-    card_page(&app, &cx, &reference, older.comments, None).await
+) -> WebResult<Response> {
+    let (project, page) = card_page(&app, &cx, &reference, older.comments, None).await?;
+    Ok(cx.answer_in(&app, &project, page))
 }
 
-/// `back` is a comment to put back in its box: see `web::comments`.
+/// With the project it is in. `back` is a comment to put back in its box: see `web::comments`.
 pub(super) async fn card_page(
     app: &App,
     cx: &Cx,
     reference: &str,
     older: Option<String>,
     back: Option<Back<'_>>,
-) -> WebResult<Html> {
+) -> WebResult<(ProjectRef, Html)> {
     let lang = cx.lang;
     let latest = older.is_none();
     let loaded = load_card(app, cx, reference, older).await?;
@@ -443,7 +444,8 @@ pub(super) async fn card_page(
         }
     };
     let title = format!("{} {}", card.key, card.title);
-    Ok(cx.page_in(&card.project, &title, Nav::Board, content))
+    let page = cx.page_in(&card.project, &title, Nav::Board, content);
+    Ok((card.project.clone(), page))
 }
 
 async fn card_content(
@@ -743,7 +745,7 @@ async fn post_comment(
             text: &body,
             lost_images,
         };
-        let page = card_page(&app, &cx, &reference, None, Some(back)).await?;
+        let (_, page) = card_page(&app, &cx, &reference, None, Some(back)).await?;
         return Ok(page.into_response());
     }
     let path = card_path(cx.slug(), &reference);
@@ -784,7 +786,7 @@ async fn post_comment(
         },
         lost_images: refused.lost_images,
     };
-    let page = card_page(&app, &cx, &reference, None, Some(back)).await?;
+    let (_, page) = card_page(&app, &cx, &reference, None, Some(back)).await?;
     Ok((refused.status, page).into_response())
 }
 

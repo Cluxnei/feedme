@@ -627,7 +627,7 @@ async fn show(
         content,
     )
     .await?;
-    Ok(page.into_response())
+    Ok(cx.answer_in(&app, &info.project, page))
 }
 
 async fn show_content(
@@ -723,7 +723,7 @@ async fn versions(
     cx: Cx,
     Path((_, page)): Path<(String, String)>,
     Query(request): Query<PageRequest>,
-) -> WebResult<Html> {
+) -> WebResult<Response> {
     let lang = cx.lang;
     let newest = request.cursor.is_none();
     let history = load_versions(&app, &cx, page, request).await?;
@@ -743,7 +743,7 @@ async fn versions(
         }
     };
     let title = say!(lang, wiki::versions_of, title = info.title);
-    frame(
+    let page = frame(
         &app,
         &cx,
         &info.project,
@@ -751,7 +751,8 @@ async fn versions(
         Here::Page(&info.id),
         content,
     )
-    .await
+    .await?;
+    Ok(cx.answer_in(&app, &info.project, page))
 }
 
 async fn versions_list(
@@ -767,7 +768,7 @@ async fn version(
     State(app): State<App>,
     cx: Cx,
     Path((_, page, version)): Path<(String, String, String)>,
-) -> WebResult<Html> {
+) -> WebResult<Response> {
     let lang = cx.lang;
     let number: i64 = version.parse().map_err(|_| Error::NotFound("version"))?;
     let (info, mut ancestors, version, body) = call(&app, &cx, move |app, actor, ws| {
@@ -809,7 +810,7 @@ async fn version(
         title = version.title,
         number = number
     );
-    frame(
+    let page = frame(
         &app,
         &cx,
         &info.project,
@@ -817,7 +818,8 @@ async fn version(
         Here::Page(&info.id),
         content,
     )
-    .await
+    .await?;
+    Ok(cx.answer_in(&app, &info.project, page))
 }
 
 #[derive(Deserialize)]
@@ -831,7 +833,7 @@ async fn compare(
     cx: Cx,
     Path((_, page)): Path<(String, String)>,
     Query(Range { from, to }): Query<Range>,
-) -> WebResult<Html> {
+) -> WebResult<Response> {
     let lang = cx.lang;
     let (info, mut ancestors, found, changes) = call(&app, &cx, move |app, actor, ws| {
         let info = wiki::get(app, actor, ws, &page, View::Outline)?.info;
@@ -872,7 +874,7 @@ async fn compare(
         (changes)
     };
     let title = format!("{heading} · {}", info.title);
-    frame(
+    let page = frame(
         &app,
         &cx,
         &info.project,
@@ -880,7 +882,8 @@ async fn compare(
         Here::Page(&info.id),
         content,
     )
-    .await
+    .await?;
+    Ok(cx.answer_in(&app, &info.project, page))
 }
 
 // ---- In the feed and the search ----

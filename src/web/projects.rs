@@ -19,7 +19,7 @@ use crate::ui::form::{
     Form, Refused, beside, checked, danger, field, focused_note, form, name_input, name_input_with,
     panel, refusal, submit, submit_one, text_input, text_input_with,
 };
-use crate::ui::shell::{Nav, page_header};
+use crate::ui::shell::page_header;
 use crate::ui::tag;
 use crate::{App, Error, Language, Result};
 
@@ -268,11 +268,11 @@ async fn page(app: &App, cx: &Cx, after: &After, refused: Option<Rejected>) -> W
         @if boards::may_manage(&cx.access) {
             (managed(cx, &active, &archived, after, refused.as_ref()))
         } @else {
-            p.notice { (say!(lang, projects::what_they_are)) }
+            p.notice.intro { (say!(lang, projects::what_they_are)) }
             ul.items.projects { @for project in active.iter().chain(&archived) { li { (row(cx, project)) } } }
         }
     };
-    Ok(cx.page(title, Nav::Board, content))
+    Ok(cx.page(title, None, content))
 }
 
 /// What there is to know of a project, and the way to its board.
@@ -325,7 +325,7 @@ fn managed(
     };
     html! {
         @if let Some(refused) = said.filter(|_| astray) { (refusal(refused.message)) }
-        p.notice { (say!(lang, projects::what_they_are)) " " (say!(lang, projects::what_changes_do)) }
+        p.notice.intro { (say!(lang, projects::what_they_are)) " " (say!(lang, projects::what_changes_do)) }
         @for project in active {
             (panel(&project.name, None, one(cx, project, after, change, &post)))
         }

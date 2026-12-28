@@ -605,7 +605,10 @@ pub(super) async fn resume(
         lost_images: unsent.lost_images.is_some(),
     });
     let page = match comment {
-        None => card_page(app, &cx, card, None, back).await,
+        None => {
+            let page = card_page(app, &cx, card, None, back).await;
+            page.map(|(_, page)| page)
+        }
         Some(id) => edit_page(app, &cx, card, id, back).await,
     };
     page.ok()

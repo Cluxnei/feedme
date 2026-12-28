@@ -165,7 +165,7 @@ that people have installed reads that of `attachments`.
   parts of a list, are answered where they are asked for, so that a tab from before the second project goes on. A region asks by the project's
   id, which stays when its slug changes. If what it shows was moved to another project, it is redirected, for which `live.js` loads the page
   again, and the bar is right.
-- **What is of no project** (activity, search, analytics, agents) leads back to the project whose board or wiki was opened last, by its
+- **What is of no project** (activity, search, analytics, agents) leads back to the project whose board, wiki, card or page was opened last, by its
   id in the cookie `feedme_project`. No address means something else because of it, only those links do.
 - **An archived project is one date**, and nothing is written on its boards and pages. Every query that asks whether one of them is
   archived does it with `board_archived_at!` or `page_archived_at!`.

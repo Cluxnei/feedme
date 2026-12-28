@@ -31,7 +31,7 @@ use crate::{App, Error, Language};
 
 pub const COOKIE: &str = "feedme_session";
 
-/// The project whose board or wiki was opened last in a workspace with several, by its id. What is of no project, such as
+/// The project that something was opened in last, in a workspace with several, by its id. What is of no project, such as
 /// the activity, leads back to it.
 const PROJECT_COOKIE: &str = "feedme_project";
 
@@ -286,7 +286,7 @@ impl Cx {
         live_region(url, &on, content)
     }
 
-    /// The answer with a project's board or wiki, to which the pages of no project lead back from now on.
+    /// The answer with something in a project, to which the pages of no project lead back from now on.
     pub fn answer_in(
         &self,
         app: &App,
@@ -308,7 +308,7 @@ impl Cx {
         if !self.has_several() {
             return None;
         }
-        let place = if view.nav == Nav::Wiki {
+        let place = if view.nav == Some(Nav::Wiki) {
             "wiki"
         } else {
             "board"
@@ -346,7 +346,7 @@ impl Cx {
     // ---- Pages ----
 
     /// The full page: the navigation around `content`, following the workspace's events.
-    pub fn page(&self, title: &str, nav: Nav, content: Html) -> Html {
+    pub fn page(&self, title: &str, nav: impl Into<Option<Nav>>, content: Html) -> Html {
         self.show(&View::new(title, nav), content)
     }
 
@@ -411,7 +411,8 @@ type Address<'a> = dyn Fn(Option<&str>) -> String + 'a;
 /// What a page is, for what is around it.
 pub struct View<'a> {
     pub title: &'a str,
-    pub nav: Nav,
+    /// None if it is no place of the navigation.
+    pub nav: Option<Nav>,
     /// The id of what "Skip to content" leads to, where there is more to skip than the bar.
     pub skip: &'a str,
     /// What the page is in. None if it is of the whole workspace.
@@ -421,10 +422,10 @@ pub struct View<'a> {
 }
 
 impl<'a> View<'a> {
-    pub fn new(title: &'a str, nav: Nav) -> Self {
+    pub fn new(title: &'a str, nav: impl Into<Option<Nav>>) -> Self {
         Self {
             title,
-            nav,
+            nav: nav.into(),
             skip: "main",
             project: None,
             filter: None,

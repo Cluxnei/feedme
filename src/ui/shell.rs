@@ -84,7 +84,8 @@ pub struct Shell<'a> {
     /// All that the person did here.
     pub user_href: &'a str,
     pub csrf: &'a str,
-    pub current: Nav,
+    /// None on a page that is no place of the navigation.
+    pub current: Option<Nav>,
     /// The page's own address, to come back to in another language.
     pub here: &'a str,
 }
@@ -158,14 +159,14 @@ pub fn navigation(shell: &Shell) -> Html {
                         _ => format!("/w/{slug}/{path}"),
                     };
                     a.finds[item == Nav::Search] href=(href)
-                      aria-current=[(item == shell.current).then_some("page")] {
+                      aria-current=[(Some(item) == shell.current).then_some("page")] {
                         svg viewBox="0 0 16 16" aria-hidden="true" { path d=(icon) {} }
                         (label)
                     }
                 }
             }
             // The page of the search has its own.
-            @if shell.current != Nav::Search {
+            @if shell.current != Some(Nav::Search) {
                 @let (label, path, icon) = Nav::Search.parts(lang);
                 form.find role="search" action={ "/w/" (slug) "/" (path) } {
                     svg viewBox="0 0 16 16" aria-hidden="true" { path d=(icon) {} }
@@ -263,7 +264,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         is_admin: false,
         user_href: "#",
         csrf: "",
-        current: Nav::Board,
+        current: Some(Nav::Board),
         here: "/design",
     };
     vec![(
