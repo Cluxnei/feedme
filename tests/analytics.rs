@@ -11,6 +11,7 @@ use feedme::service::board::boards::{self, ColumnPatch, NewColumn};
 use feedme::service::board::cards::{self, CardPatch, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
 use feedme::service::board::{Kind, comments};
+use feedme::service::projects::{self, NewProject};
 use feedme::service::wiki::{self, Edit, NewPage, Restore};
 use feedme::service::{Actor, Role, members};
 use feedme::time::Timestamp;
@@ -397,4 +398,72 @@ async fn the_page_has_its_periods_and_orders_in_its_address() {
         let (status, _) = get(&format!("/w/casa/analytics?{wrong}")).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
     }
+}
+
+#[test]
+fn moving_between_projects_changes_no_number() {
+    let w = World::new();
+    let board = |name: &str| boards::create(&w.app, &w.root, "casa", name).unwrap().id;
+    let (a, b) = (board("A"), board("B"));
+    // The same names, for opposite things: only the board tells which it was.
+    column(&w, &a, "Ready", Kind::Done);
+    column(&w, &a, "Shipped", Kind::Todo);
+    column(&w, &b, "Ready", Kind::Todo);
+    column(&w, &b, "Shipped", Kind::Done);
+    let on = |title: &str, column: &str| {
+        let new = NewCard {
+            title: title.into(),
+            board: Some(a.clone()),
+            column: Some(column.into()),
+            ..NewCard::default()
+        };
+        cards::create(&w.app, &w.ana, "casa", new).unwrap().key
+    };
+    let finished = on("finished", "A fazer");
+    let (open, born_done) = (on("open", "A fazer"), on("born done", "Ready"));
+    put(&w, &w.ana, &finished, "Ready");
+    put(&w, &w.ana, &open, "Shipped");
+    page(&w, &w.ana, "guide");
+    let before = all(&w);
+    assert_eq!(ranking(&before), [("ana", [3, 1, 1, 0, 0])]);
+
+    let site = NewProject {
+        name: "Site".into(),
+        ..NewProject::default()
+    };
+    projects::create(&w.app, &w.root, "casa", site).unwrap();
+    let same = |what: &str| {
+        let now = all(&w);
+        assert_eq!(ranking(&now), ranking(&before), "{what}");
+        assert_eq!(now.spans, before.spans, "{what}");
+    };
+    same("a new project");
+    boards::move_to(&w.app, &w.root, "casa", &b, "site", None).unwrap();
+    same("a board moved");
+    // Each to a column of the same kind, by somebody else.
+    for card in [&finished, &open, &born_done] {
+        let patch = CardPatch {
+            board: Some(b.clone()),
+            ..CardPatch::default()
+        };
+        cards::update(&w.app, &w.root, "casa", card, patch).unwrap();
+        same(card);
+    }
+    wiki::move_to(
+        &w.app,
+        &w.root,
+        "casa",
+        "guide",
+        wiki::Move {
+            project: Some("site".into()),
+            ..wiki::Move::default()
+        },
+    )
+    .unwrap();
+    same("a page moved");
+
+    // What is finished in a later project counts as it does in the first.
+    put(&w, &w.root, &open, "Shipped");
+    let now = all(&w);
+    assert_eq!(counts(|measure| now.totals.of(measure)), [3, 2, 1, 0, 0]);
 }

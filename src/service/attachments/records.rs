@@ -346,7 +346,7 @@ pub(in crate::service) fn remove_in(
     };
     let target = Target::find_any(tx, access, &owner)?;
     tx.execute("DELETE FROM attachments WHERE id = ?1", [id])?;
-    cleaning::queue_for(tx, keep_days, access.project_id(), id, found.file.size)?;
+    cleaning::queue_for(tx, keep_days, access.workspace_id(), id, found.file.size)?;
     tx.unindex(access, "attachment", id)?;
     target.record(tx, access, "file_removed", &found.file)
 }

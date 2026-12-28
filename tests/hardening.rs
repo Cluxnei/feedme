@@ -276,6 +276,7 @@ fn a_bounded_part_of_the_wiki_is_archived_at_once() {
     assert_eq!(code(wiki::unarchive(&w.app, &w.ana, "casa", "root")), "ok");
     // The order is as it was, and moving one keeps it.
     let to = wiki::Move {
+        project: None,
         place: wiki::Place::Wiki,
         parent: Some("root".into()),
         position: Some(0),

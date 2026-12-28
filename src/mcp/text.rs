@@ -18,6 +18,7 @@ use crate::service::board::comments::Comment;
 use crate::service::board::mentions::Mention;
 use crate::service::events::Event;
 use crate::service::members::Member;
+use crate::service::projects::{Project, ProjectRef};
 use crate::service::usage::{Allowance, Standing};
 use crate::service::wiki::{PageInfo, PageRef, TreeNode, VersionInfo, text::Heading};
 use crate::time::Timestamp;
@@ -136,10 +137,11 @@ fn priority(priority: Priority) -> &'static str {
 pub fn column(card: &Card) -> String {
     let (column, board) = (&card.column, &card.board);
     format!(
-        "{} / {} ({})",
+        "{} / {} ({}){}",
         board.name,
         column.name,
-        column.kind.as_str()
+        column.kind.as_str(),
+        in_project(&card.project)
     )
 }
 
@@ -191,6 +193,25 @@ pub fn backlinks(pages: &[PageRef]) -> String {
     lines.collect()
 }
 
+/// ` in site`, where there are several projects.
+pub fn in_project(project: &ProjectRef) -> String {
+    let told = project.told().map(|slug| format!(" in {slug}"));
+    told.unwrap_or_default()
+}
+
+/// One line: `project site — Site, cards SITE-…`
+pub fn project(project: &Project) -> String {
+    let archived = match project.archived_at {
+        Some(_) => " (archived)",
+        None => "",
+    };
+    let (slug, prefix) = (&project.slug, &project.card_prefix);
+    format!(
+        "project {slug}{archived} — {}, cards {prefix}-…",
+        project.name
+    )
+}
+
 /// One line: `Board: To do (todo) 3 | …`
 pub fn board(board: &Board) -> String {
     let columns = board.columns.iter().map(|column| {
@@ -202,7 +223,8 @@ pub fn board(board: &Board) -> String {
         Some(_) => " (archived)",
         None => "",
     };
-    format!("{}{archived}: {columns}", board.name)
+    let project = in_project(&board.project);
+    format!("{}{project}{archived}: {columns}", board.name)
 }
 
 /// One line: `FM-12 rev 3 high ready [api] @ana — Limit login attempts`
@@ -443,6 +465,9 @@ pub fn page_line(page: &PageInfo, out: &mut String) {
     } else if let Some(parent) = &page.parent {
         write!(out, ", under {parent}").unwrap();
     }
+    if let Some(project) = page.project.told() {
+        write!(out, ", in {project}").unwrap();
+    }
     let (by, at) = (&page.updated_by.name, time(page.updated_at));
     write!(out, ", {by} {at} — {}", page.title).unwrap();
 }
@@ -472,9 +497,15 @@ pub fn page_cards(out: &mut String, title: &str, cards: &[Link]) {
     }
 }
 
-/// A line for each page of the tree, indented by its level.
+/// A line for each page of the tree, indented by its level. Where there are several projects, one with its slug comes
+/// before the pages of each.
 pub fn tree(nodes: &[TreeNode], level: usize, lines: &mut Vec<String>) {
+    let mut last = None;
     for node in nodes {
+        if let Some(project) = node.project.as_deref().filter(|now| last != Some(*now)) {
+            lines.push(format!("# {project}"));
+            last = Some(project);
+        }
         lines.push(format!(
             "{}{} — {}",
             "  ".repeat(level),
@@ -543,6 +574,13 @@ pub fn event(event: &Event, out: &mut String) {
         .collect();
     if !details.is_empty() {
         write!(out, " ({})", clip(&details.join(", "), 300)).unwrap();
+    }
+    if let Some(project) = event
+        .project
+        .as_ref()
+        .filter(|_| event.subject.kind != "project")
+    {
+        out.push_str(&in_project(project));
     }
 }
 

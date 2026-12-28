@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::{ApiResult, Body, Caller, OptionalBody};
 use crate::page::{Page, PageRequest};
-use crate::service::board::boards::{self, Board, Column, ColumnPatch, NewColumn};
+use crate::service::board::boards::{self, Board, Column, ColumnPatch, NewBoard, NewColumn, Which};
 use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard, Summary};
 use crate::service::board::claims::{self, Claim, ClaimRequest};
 use crate::service::board::comments::{self, Comment};
@@ -69,28 +69,16 @@ pub fn router() -> Router<App> {
         )
 }
 
-#[derive(Deserialize)]
-struct Named {
-    name: String,
-}
-
-#[derive(Deserialize)]
-struct WhichBoards {
-    /// The archived ones instead.
-    #[serde(default)]
-    archived: bool,
-}
-
 async fn list_boards(
     State(app): State<App>,
     Caller {
         actor,
-        query: (WhichBoards { archived }, page),
+        query: (which, page),
         ..
-    }: Caller<(WhichBoards, PageRequest)>,
+    }: Caller<(Which, PageRequest)>,
     Path(ws): Path<String>,
 ) -> ApiResult<Json<Page<Board>>> {
-    let list = app.call(move |app| boards::list(app, &actor, &ws, archived, &page));
+    let list = app.call(move |app| boards::list(app, &actor, &ws, which, &page));
     Ok(Json(list.await?))
 }
 
@@ -98,18 +86,23 @@ async fn create_board(
     State(app): State<App>,
     caller: Caller,
     Path(ws): Path<String>,
-    Body(body): Body<Named>,
+    Body(new): Body<NewBoard>,
 ) -> ApiResult<(StatusCode, Json<Board>)> {
-    let created = app.call(move |app| boards::create(app, &caller.actor, &ws, &body.name));
+    let created = app.call(move |app| boards::create(app, &caller.actor, &ws, new));
     Ok((StatusCode::CREATED, Json(created.await?)))
 }
 
 async fn show_board(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (Of { project },),
+        ..
+    }: Caller<(Of,)>,
     Path((ws, board)): Path<(String, String)>,
 ) -> ApiResult<Json<Board>> {
-    let found = app.call(move |app| boards::get(app, &caller.actor, &ws, Some(&board)));
+    let found =
+        app.call(move |app| boards::get_in(app, &actor, &ws, project.as_deref(), Some(&board)));
     Ok(Json(found.await?))
 }
 
@@ -118,6 +111,8 @@ async fn show_board(
 struct BoardPatch {
     name: Option<String>,
     archived: Option<bool>,
+    /// To move it to, with what it is called there if `name` is given too.
+    project: Option<String>,
 }
 
 async fn update_board(
@@ -126,11 +121,14 @@ async fn update_board(
     Path((ws, board)): Path<(String, String)>,
     Body(patch): Body<BoardPatch>,
 ) -> ApiResult<Json<Board>> {
-    let updated = app.call(move |app| match (patch.name, patch.archived) {
-        (Some(name), None) => boards::rename(app, &caller.actor, &ws, &board, &name),
-        (None, Some(archived)) => boards::set_archived(app, &caller.actor, &ws, &board, archived),
+    let updated = app.call(move |app| match (patch.name, patch.archived, patch.project) {
+        (name, None, Some(project)) => {
+            boards::move_to(app, &caller.actor, &ws, &board, &project, name.as_deref())
+        }
+        (Some(name), None, None) => boards::rename(app, &caller.actor, &ws, &board, &name),
+        (None, Some(archived), None) => boards::set_archived(app, &caller.actor, &ws, &board, archived),
         _ => Err(Error::BadRequest(
-            "give name or archived, one at a time".into(),
+            "give name or archived, one at a time, or project, with a name if it needs another there".into(),
         )),
     });
     Ok(Json(updated.await?))
@@ -167,18 +165,29 @@ async fn delete_column(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The project whose prefix or board it is, for where there are several.
+#[derive(Deserialize)]
+struct Of {
+    project: Option<String>,
+}
+
 async fn show_prefix(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (Of { project },),
+        ..
+    }: Caller<(Of,)>,
     Path(ws): Path<String>,
 ) -> ApiResult<Json<Value>> {
-    let prefix = app.call(move |app| boards::card_prefix(app, &caller.actor, &ws));
+    let prefix = app.call(move |app| boards::card_prefix_of(app, &actor, &ws, project.as_deref()));
     Ok(Json(json!({ "prefix": prefix.await? })))
 }
 
 #[derive(Deserialize)]
 struct Prefix {
     prefix: String,
+    project: Option<String>,
 }
 
 async fn set_prefix(
@@ -187,7 +196,10 @@ async fn set_prefix(
     Path(ws): Path<String>,
     Body(body): Body<Prefix>,
 ) -> ApiResult<Json<Value>> {
-    let set = app.call(move |app| boards::set_card_prefix(app, &caller.actor, &ws, &body.prefix));
+    let set = app.call(move |app| {
+        let project = body.project.as_deref();
+        boards::set_card_prefix_of(app, &caller.actor, &ws, project, &body.prefix)
+    });
     Ok(Json(json!({ "prefix": set.await? })))
 }
 

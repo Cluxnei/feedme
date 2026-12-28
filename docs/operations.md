@@ -204,6 +204,22 @@ sqlite3 -readonly data/platform.db "SELECT id, slug, name FROM workspaces"
 sqlite3 -readonly data/workspaces/<id>.db "SELECT key, title FROM cards LIMIT 10"
 ```
 
+### To the version with projects
+
+The version after 2.2.0 lets a workspace have several [projects](api.md#projects). **There is nothing to do**: what a workspace has becomes
+its first project, with the same keys, addresses and history, and everything goes on as before until somebody creates a second one.
+The change itself takes a moment, however large a file is. Before it, each file is copied to `data/undo/<version>/`, which takes as
+long and as much room as copying it.
+
+2.2.0 does not open the files afterwards. To go back to it, stop the server and put back what it left, or a backup. What was written since
+is lost:
+
+```sh
+cp data/undo/<version>/workspaces/*.db data/workspaces/     # and delete each -wal and -shm beside them
+```
+
+`data/undo/<version>/` can be deleted when you are sure.
+
 ### From 1.x to 2
 
 2.0.0 keeps each workspace in a file of its own, where 1.x had one database for everything. The first start converts it:
@@ -244,7 +260,8 @@ feedme admin split undo          # with 2.x, and then start 1.2.0
 ```
 
 It writes one database of 1.x as `feedme.db`, compares every row again, and moves what 2.x had to `undone/`. If it is cut short, run it
-again. It refuses if a workspace's file does not open or a server runs. Agents that follow a workspace's events are sent
+again. It refuses if a workspace's file does not open, if a server runs, or if a workspace has more than one project, which 1.x has no place for.
+The name and the slug of an only project are lost, if it has others than its workspace. Agents that follow a workspace's events are sent
 the ones since the conversion once more, because 1.x numbers them again. Going back only to what 1.x had, without what was
 written since, is putting `feedme.v1.db` back under its name, with `platform.db` and `workspaces/` moved away.
 

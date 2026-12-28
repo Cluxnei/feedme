@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use super::failure::{Failure, Result};
 use super::http::{Client, Paging};
 use super::output::{Output, text, when};
+use super::project::Of;
 use super::show_list;
 use crate::os;
 
@@ -32,6 +33,8 @@ pub enum Command {
         #[arg(long)]
         page: Option<String>,
         #[command(flatten)]
+        of: Of,
+        #[command(flatten)]
         paging: Paging,
     },
     /// Download a file, by its id
@@ -54,13 +57,21 @@ pub enum Command {
 
 pub fn run(command: Command, client: &Client, output: Output) -> Result<()> {
     match command {
-        Command::List { card, page, paging } => {
+        Command::List {
+            card,
+            page,
+            of,
+            paging,
+        } => {
             let path = match (&card, &page) {
                 (Some(card), _) => vec!["cards", card, "attachments"],
                 (None, Some(page)) => vec!["pages", page, "attachments"],
                 (None, None) => vec!["attachments"],
             };
-            let list = client.list(&path, &[], &paging)?;
+            // What a card or a page has is in its project.
+            let project = of.wanted().filter(|_| card.is_none() && page.is_none());
+            let query: Vec<_> = project.map(|one| ("project", one)).into_iter().collect();
+            let list = client.list(&path, &query, &paging)?;
             show_list(output, &list, "no files", |file| {
                 let on = [text(file, "/card"), text(file, "/page")].concat();
                 let (by, at) = (text(file, "/author/name"), when(file, "/created_at"));

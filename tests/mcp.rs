@@ -1461,7 +1461,7 @@ async fn definitions_are_strict_annotated_and_small() {
     }
     // Every session of every agent pays for this: some 4 characters a token.
     let size = tools.to_string().len();
-    assert!(size < 13_600, "tools/list has {size} bytes");
+    assert!(size < 14_300, "tools/list has {size} bytes");
 }
 
 /// Follows the cursors to the end, and returns the lines of every answer.
@@ -2068,4 +2068,92 @@ async fn what_links_to_a_page_and_what_a_person_did() {
     let why = ["not found", "overview people=true"];
     bot.refused("activity", json!({ "agent": "outsider" }), &why)
         .await;
+}
+
+#[tokio::test]
+async fn an_agent_is_told_of_projects_where_there_are_several() {
+    let s = serve().await;
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    let alone = bot.ok("overview", json!({})).await;
+    assert!(!alone.contains("project"), "{alone}");
+    let organize = async |arguments: Value| bot.ok("organize_board", arguments).await;
+    let made = organize(json!({ "action": "create_project", "name": "Site" })).await;
+    has(&made, &["project site — Site, cards SIT-…"]);
+
+    bot.refused(
+        "create_card",
+        json!({ "title": "x" }),
+        &["casa, site", "`board`"],
+    )
+    .await;
+    bot.refused("claim_card", json!({}), &["casa, site"]).await;
+    let page = json!({ "title": "Guide", "body": "zebra" });
+    bot.refused("create_page", page, &["casa, site"]).await;
+    let card = json!({ "title": "There", "project": "site" });
+    has(&bot.ok("create_card", card).await, &["SIT-1", " in site"]);
+    let page = json!({ "title": "Guide", "body": "zebra", "project": "site" });
+    has(&bot.ok("create_page", page).await, &["guide", ", in site"]);
+    has(
+        &bot.ok("overview", json!({})).await,
+        &[
+            "projects",
+            "\n  site — Site, cards SIT-…, 1 ready",
+            "Board in site: ",
+        ],
+    );
+    for (tool, mut arguments, there) in [
+        ("list_cards", json!({}), "SIT-1"),
+        ("list_pages", json!({}), "guide"),
+        ("search", json!({ "query": "zebra" }), "guide"),
+        ("activity", json!({}), "page guide"),
+    ] {
+        for (project, shown) in [("site", true), ("casa", false)] {
+            arguments["project"] = project.into();
+            let answer = bot.ok(tool, arguments.clone()).await;
+            assert_eq!(answer.contains(there), shown, "{tool} {project}: {answer}");
+        }
+    }
+    has(&bot.ok("list_pages", json!({})).await, &["# site\nguide"]);
+
+    // Boards by their names, in a project, and moves.
+    let rename = json!({ "action": "rename_board", "board": "Board", "name": "Work" });
+    bot.refused("organize_board", rename.clone(), &["several boards"])
+        .await;
+    let mut there = rename;
+    there["project"] = "site".into();
+    has(&organize(there).await, &["Work in site"]);
+    let last = json!({ "action": "move_board", "board": "Work", "project": "casa" });
+    bot.refused(
+        "organize_board",
+        last.clone(),
+        &["make another board there first"],
+    )
+    .await;
+    organize(json!({ "action": "create_board", "name": "New", "project": "site" })).await;
+    has(&organize(last).await, &["Work in casa"]);
+    let back = json!({ "card": "SIT-1", "project": "site" });
+    has(&bot.ok("update_card", back).await, &["New / ", " in site"]);
+    let away = json!({ "page": "guide", "project": "casa" });
+    has(&bot.ok("organize_page", away).await, &["in casa"]);
+
+    let project = |action: &str| json!({ "action": action, "project": "site" });
+    has(&organize(project("archive_project")).await, &["(archived)"]);
+    let card = json!({ "title": "x", "project": "site" });
+    bot.refused("create_card", card, &["restore_project"]).await;
+    organize(project("restore_project")).await;
+    let mut rename = project("rename_project");
+    rename["slug"] = "shop".into();
+    has(&organize(rename).await, &["project shop — Site"]);
+    let lab = json!({ "action": "create_project", "name": "Lab", "card_prefix": "exp" });
+    has(&organize(lab).await, &["project lab — Lab, cards EXP-…"]);
+    let vague = json!({ "action": "create_board", "name": "x", "card_prefix": "Y" });
+    bot.refused("organize_board", vague, &["create_board takes"])
+        .await;
+    let vague = json!({ "action": "archive_project", "project": "shop", "name": "x" });
+    bot.refused(
+        "organize_board",
+        vague,
+        &["nothing was changed", "takes project"],
+    )
+    .await;
 }

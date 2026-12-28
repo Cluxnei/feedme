@@ -1,10 +1,11 @@
 //! The append-only event log: what the activity feed, live updates and history are made of.
 
-use rusqlite::{Connection, OptionalExtension, Row};
+use rusqlite::{Connection, OptionalExtension, Row, ToSql};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::access::{Access, Actor, Role};
+use super::projects::{ProjectRef, Projects, project_of_card};
 use super::{directory, query_all, workspaces};
 use crate::db::workspaces::Stamp;
 use crate::db::{PlatformTx, WriteTx};
@@ -19,6 +20,8 @@ pub struct Event {
     /// Past tense: `created`, `moved`.
     pub verb: String,
     pub subject: Subject,
+    /// Where the subject is now. None of what is in no project, a member say, or of a column that is gone.
+    pub project: Option<ProjectRef>,
     /// What a reader needs to understand the event without looking the subject up.
     pub payload: Value,
     pub created_at: Timestamp,
@@ -52,7 +55,7 @@ impl WriteTx<'_> {
     pub fn record(&self, access: &Access, event: NewEvent) -> Result<i64> {
         let id = append(
             self,
-            access.project_id(),
+            access.workspace_id(),
             &access.actor,
             event,
             Timestamp::now(),
@@ -109,14 +112,42 @@ pub(super) fn append_of_account(tx: &PlatformTx, actor: &Actor, event: NewEvent)
     Ok(())
 }
 
-const SELECT: &str = "
+/// The id of the project that an event, `e`, is about.
+const PROJECT: &str = concat!(
+    "(CASE e.subject_type
+          WHEN 'card' THEN ",
+    project_of_card!("e.subject_id"),
+    "     WHEN 'page' THEN (SELECT project_id FROM pages WHERE id = e.subject_id)
+          WHEN 'board' THEN (SELECT project_id FROM boards WHERE id = e.subject_id)
+          WHEN 'column' THEN (SELECT pb.project_id FROM board_columns pl JOIN boards pb ON pb.id = pl.board_id
+                              WHERE pl.id = e.subject_id)
+          WHEN 'project' THEN e.subject_id END)"
+);
+
+/// Everything in a project that events are about, `?7` being its id. With `only`, that kind of event: the first project has
+/// the workspace's id, and what is told of the workspace is of no project.
+const SUBJECTS: &str = "
+    SELECT c.id, NULL AS only FROM boards bo JOIN board_columns col ON col.board_id = bo.id
+                JOIN cards c ON c.column_id = col.id WHERE bo.project_id = ?7
+    UNION ALL SELECT col.id, NULL FROM boards bo JOIN board_columns col ON col.board_id = bo.id
+              WHERE bo.project_id = ?7
+    UNION ALL SELECT id, NULL FROM boards WHERE project_id = ?7
+    UNION ALL SELECT id, NULL FROM pages WHERE project_id = ?7
+    UNION ALL SELECT ?7, 'project'";
+
+const COLUMNS: &str = "
     SELECT e.id, e.actor_kind, e.actor_id,
            coalesce(a.name, 'system') AS actor_name,
-           e.verb, e.subject_type, e.subject_id, e.payload, e.created_at
-    FROM events e LEFT JOIN actors a ON a.id = e.actor_id";
+           e.verb, e.subject_type, e.subject_id, e.payload, e.created_at";
 
-fn from_row(row: &Row) -> rusqlite::Result<Event> {
+/// All there is to say of the events, `e`, of a source.
+fn select(source: &str) -> String {
+    format!("{COLUMNS}, {PROJECT} FROM {source} e LEFT JOIN actors a ON a.id = e.actor_id")
+}
+
+fn from_row(row: &Row, projects: &Projects) -> rusqlite::Result<Event> {
     let payload: String = row.get(7)?;
+    let project: Option<String> = row.get(9)?;
     Ok(Event {
         id: row.get(0)?,
         actor: EventActor {
@@ -129,6 +160,7 @@ fn from_row(row: &Row) -> rusqlite::Result<Event> {
             kind: row.get(5)?,
             id: row.get(6)?,
         },
+        project: project.and_then(|id| projects.named(&id)),
         payload: serde_json::from_str(&payload).unwrap_or_default(),
         created_at: row.get(8)?,
     })
@@ -137,6 +169,8 @@ fn from_row(row: &Row) -> rusqlite::Result<Event> {
 /// Narrows a listing. A subject id needs no type: ids are unique across types.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Filter {
+    /// About what is in this project now, by id or slug.
+    pub project: Option<String>,
     pub actor: Option<String>,
     pub subject_type: Option<String>,
     pub subject_id: Option<String>,
@@ -145,6 +179,14 @@ pub struct Filter {
 /// The query of `list`. Only with the conditions that are asked for: SQLite takes no index for one that
 /// may turn out not to be, and would read the whole log.
 fn narrowed(filter: &Filter, after: bool) -> String {
+    let conditions = conditions(filter, after);
+    format!(
+        "{} WHERE e.project_id = ?1{conditions} ORDER BY e.id DESC LIMIT ?6",
+        select("events")
+    )
+}
+
+fn conditions(filter: &Filter, after: bool) -> String {
     let conditions = [
         (after, " AND e.id < ?2"),
         (filter.actor.is_some(), " AND e.actor_id = ?3"),
@@ -153,11 +195,77 @@ fn narrowed(filter: &Filter, after: bool) -> String {
         // Told in the history of the card that is cited. Here, the text that cites it is told already.
         (filter.subject_id.is_none(), " AND e.verb <> 'mentioned'"),
     ];
-    let asked: String = conditions
+    conditions
         .into_iter()
         .filter_map(|(asked, condition)| asked.then_some(condition))
-        .collect();
-    format!("{SELECT} WHERE e.project_id = ?1{asked} ORDER BY e.id DESC LIMIT ?6")
+        .collect()
+}
+
+/// How many of the newest events are looked through for those of one project.
+const NEWEST: i64 = 2000;
+
+/// `narrowed`, of the project `?7` among the newest events that the filter lets through. The last column is how many
+/// were looked at.
+fn newest_of_project(filter: &Filter, after: bool) -> String {
+    let conditions = conditions(filter, after);
+    format!(
+        "WITH newest AS MATERIALIZED (
+             SELECT * FROM events e WHERE e.project_id = ?1{conditions} ORDER BY e.id DESC LIMIT {NEWEST}
+         ) {} WHERE {PROJECT} = ?7 ORDER BY e.id DESC LIMIT ?6",
+        select("newest")
+    )
+}
+
+/// The same among all events, starting from what there is in the project: from each subject only as many as are asked
+/// for, by its own index. What it takes depends on the project, however long the log of the others is.
+fn all_of_project(filter: &Filter, after: bool) -> String {
+    let conditions = conditions(filter, after);
+    format!(
+        "WITH found AS MATERIALIZED (
+             SELECT n.id FROM ({SUBJECTS}) s CROSS JOIN events n ON n.id IN (
+                 SELECT e.id FROM events e WHERE e.project_id = ?1 AND e.subject_id = s.id
+                     AND (s.only IS NULL OR e.subject_type = s.only){conditions}
+                 ORDER BY e.id DESC LIMIT ?6)
+             ORDER BY n.id DESC LIMIT ?6 + 1
+         ) {} WHERE e.id IN (SELECT id FROM found) AND {PROJECT} = ?7 ORDER BY e.id DESC LIMIT ?6",
+        select("events")
+    )
+}
+
+/// The newest events that a filter lets through, at most `limit`.
+fn read(
+    connection: &Connection,
+    access: &Access,
+    filter: &Filter,
+    after: Option<i64>,
+    limit: i64,
+) -> Result<Vec<Event>> {
+    let projects = Projects::of(connection, access)?;
+    let project = projects.filter(filter.project.as_deref())?;
+    let ask = |sql: &str| {
+        let mut statement = connection.prepare_cached(sql)?;
+        // Each query is given the parameters that it has.
+        let given: [&dyn ToSql; 7] = [
+            &access.workspace_id(),
+            &after,
+            &filter.actor,
+            &filter.subject_type,
+            &filter.subject_id,
+            &limit,
+            &project,
+        ];
+        let count = statement.parameter_count();
+        let rows = statement.query_map(&given[..count], |row| from_row(row, &projects))?;
+        Ok::<_, Error>(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    };
+    if project.is_none() {
+        return ask(&narrowed(filter, after.is_some()));
+    }
+    let newest = ask(&newest_of_project(filter, after.is_some()))?;
+    if newest.len() as i64 >= limit {
+        return Ok(newest);
+    }
+    ask(&all_of_project(filter, after.is_some()))
 }
 
 /// Newest first.
@@ -170,19 +278,7 @@ pub fn list(
 ) -> Result<Page<Event>> {
     app.read(actor, slug, Role::Viewer, |connection, access| {
         let after = page.after::<i64>()?;
-        let rows = query_all(
-            connection,
-            &narrowed(filter, after.is_some()),
-            (
-                access.project_id(),
-                after,
-                &filter.actor,
-                &filter.subject_type,
-                &filter.subject_id,
-                page.fetch(),
-            ),
-            from_row,
-        )?;
+        let rows = read(connection, access, filter, after, page.fetch())?;
         Ok(Page::build(rows, page, |event| event.id))
     })
 }
@@ -206,26 +302,42 @@ pub fn list_joined(
 ) -> Result<Page<Event>> {
     app.read(actor, slug, Role::Viewer, |connection, access| {
         let after = page.after::<i64>()?;
+        let projects = Projects::of(connection, access)?;
+        // Read as it is gone through, but for one project, where finding them is what takes long: fewer, then.
+        let (most, mut found) = match filter.project {
+            None => (JOINED_MOST, Vec::new()),
+            Some(_) => {
+                let most = 4 * page.fetch();
+                (most, read(connection, access, filter, after, most + 1)?)
+            }
+        };
+        found.reverse();
         let mut statement = connection.prepare_cached(&narrowed(filter, after.is_some()))?;
-        let mut rows = statement.query((
-            access.project_id(),
-            after,
-            &filter.actor,
-            &filter.subject_type,
-            &filter.subject_id,
-            JOINED_MOST + 1,
-        ))?;
+        let mut rows = match filter.project {
+            Some(_) => None,
+            None => Some(statement.query((
+                access.workspace_id(),
+                after,
+                &filter.actor,
+                &filter.subject_type,
+                &filter.subject_id,
+                JOINED_MOST + 1,
+            ))?),
+        };
+        let mut next = || match &mut rows {
+            None => Ok(found.pop()),
+            Some(rows) => rows.next()?.map(|row| from_row(row, &projects)).transpose(),
+        };
         let (mut items, mut read, mut more) = (Vec::<Event>::new(), 0, false);
         // When the oldest file of the last line was attached.
         let mut before = Timestamp(0);
-        while let Some(row) = rows.next()? {
-            let event = from_row(row)?;
+        while let Some(event) = next()? {
             read += 1;
             let at = event.created_at;
             let joins = items
                 .last()
                 .is_some_and(|last| follows(last, &event) && before.0 - at.0 <= APART);
-            if read > JOINED_MOST || (!joins && items.len() == page.limit()) {
+            if read > most || (!joins && items.len() == page.limit()) {
                 more = true;
                 break;
             }
@@ -283,7 +395,7 @@ pub fn find_actor(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<Opti
                 .query_row(
                     "SELECT kind, name FROM actors WHERE id = ?2
                          AND EXISTS (SELECT 1 FROM events WHERE project_id = ?1 AND actor_id = ?2)",
-                    (access.project_id(), id),
+                    (access.workspace_id(), id),
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .optional()?,
@@ -309,11 +421,15 @@ fn since_in(
     after: i64,
     limit: usize,
 ) -> Result<Vec<Event>> {
+    let projects = Projects::of(connection, access)?;
     query_all(
         connection,
-        &format!("{SELECT} WHERE e.project_id = ?1 AND e.id > ?2 ORDER BY e.id LIMIT ?3"),
-        (access.project_id(), after, limit as i64),
-        from_row,
+        &format!(
+            "{} WHERE e.project_id = ?1 AND e.id > ?2 ORDER BY e.id LIMIT ?3",
+            select("events")
+        ),
+        (access.workspace_id(), after, limit as i64),
+        |row| from_row(row, &projects),
     )
 }
 
@@ -345,7 +461,7 @@ pub fn latest_id(app: &App, actor: &Actor, slug: &str) -> Result<i64> {
         connection
             .query_row(
                 "SELECT coalesce(max(id), 0) FROM events WHERE project_id = ?1",
-                [access.project_id()],
+                [access.workspace_id()],
                 |row| row.get(0),
             )
             .map_err(Error::from)
@@ -355,7 +471,7 @@ pub fn latest_id(app: &App, actor: &Actor, slug: &str) -> Result<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::service::plan;
+    use crate::service::{plan, plan_of};
 
     #[test]
     fn a_narrowed_list_reads_only_what_it_is_about() {
@@ -385,6 +501,27 @@ mod tests {
                 "{subject}"
             );
             assert!(!subject.contains("TEMP B-TREE"), "{subject}");
+        }
+    }
+
+    #[test]
+    fn a_project_s_events_are_found_among_the_newest_or_by_its_own_subjects() {
+        let filter = Filter::default();
+        let newest = plan_of(&newest_of_project(&filter, true));
+        assert!(
+            newest.contains("SEARCH e USING INDEX events_by_project (project_id=? AND id<?)"),
+            "{newest}"
+        );
+        let all = plan_of(&all_of_project(&filter, true));
+        assert!(
+            all.contains("events_by_subject (project_id=? AND subject_id=? AND id<?)"),
+            "{all}"
+        );
+        for step in ["SCAN e", "SCAN n", "SCAN c", "SCAN events"] {
+            assert!(
+                !all.lines().any(|line| line.trim() == step),
+                "{step}: {all}"
+            );
         }
     }
 }

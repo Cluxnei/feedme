@@ -178,7 +178,7 @@ pub fn openings(
             "SELECT cc.id, substr(cc.body, 1, 2000)
              FROM card_comments cc JOIN cards c ON c.id = cc.card_id
              WHERE c.project_id = ?1 AND cc.id IN (SELECT value FROM json_each(?2))",
-            (access.project_id(), json!(ids).to_string()),
+            (access.workspace_id(), json!(ids).to_string()),
             |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
         )?;
         let openings = rows

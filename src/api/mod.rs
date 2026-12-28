@@ -6,6 +6,7 @@ mod attachments;
 mod board;
 mod events;
 mod params;
+mod projects;
 mod reports;
 mod search;
 mod wiki;
@@ -22,6 +23,7 @@ use serde_json::{Value, json};
 use self::params::{Asks, Params};
 use crate::http::client_address;
 use crate::service::overview::{Asker, Found};
+use crate::service::projects::Refusal;
 use crate::service::{Actor, auth, auth::Credential};
 use crate::{App, Error};
 
@@ -37,6 +39,7 @@ pub fn router() -> Router<App> {
         .merge(events::router())
         .merge(search::router())
         .merge(reports::router())
+        .merge(projects::router())
         .merge(board::router())
         .merge(wiki::router())
         .merge(attachments::router())
@@ -54,7 +57,8 @@ pub fn router() -> Router<App> {
 
 pub type ApiResult<T> = Result<T, ApiError>;
 
-/// `{"error": {"code", "message", "field"?, "current_version"?, "suspension"?}}` with the matching status.
+/// `{"error": {"code", "message", "field"?, "current_version"?, "suspension"?, "reason"?, "projects"?,
+/// "boards"?}}` with the matching status.
 pub struct ApiError(pub Error);
 
 impl From<Error> for ApiError {
@@ -89,17 +93,30 @@ impl IntoResponse for ApiError {
             Error::File(_) => Some(("field", json!("file"))),
             Error::Stale { current, .. } => Some(("current_version", json!(current))),
             Error::Suspended(notice) => Some(("suspension", json!(notice))),
+            Error::Project(refusal) => refusal.field().map(|field| ("field", json!(field))),
             _ => None,
         };
         // Why, where a program may want to do something about it.
         let reason = match &error {
             Error::File(refusal) => Some(refusal.code()),
             Error::Withheld(why) => Some(why.as_str()),
+            Error::Project(refusal) => Some(refusal.name()),
             _ => None,
+        };
+        // What there is to choose from.
+        let (projects, boards) = match &error {
+            Error::Project(Refusal::WhichProject { projects, boards }) => (
+                Some(projects),
+                Some(boards).filter(|boards| !boards.is_empty()),
+            ),
+            Error::Project(Refusal::WhichBoard(boards)) => (None, Some(boards)),
+            _ => (None, None),
         };
         let details = detail
             .into_iter()
-            .chain(reason.map(|reason| ("reason", json!(reason))));
+            .chain(reason.map(|reason| ("reason", json!(reason))))
+            .chain(projects.map(|projects| ("projects", json!(projects))))
+            .chain(boards.map(|boards| ("boards", json!(boards))));
         let mut response = error_response(status, error.code(), &error.to_string(), details);
         response.extensions_mut().insert(error.reason());
         let headers = response.headers_mut();

@@ -146,7 +146,7 @@ fn change_as<T>(
     f: impl FnOnce(&WriteTx, &Access) -> Result<T>,
 ) -> Result<T> {
     app.write(actor, slug, needed, |tx, access| {
-        claims::log_expired_in(tx, access.project_id())?;
+        claims::log_expired_in(tx, access.workspace_id())?;
         f(tx, access)
     })
 }

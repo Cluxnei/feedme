@@ -23,6 +23,7 @@ use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
 use crate::service::events::{self, NewEvent};
+use crate::service::projects::page_archived_at;
 use crate::service::query_all;
 use crate::service::upkeep;
 use crate::service::wiki::{PageRef, text::OPTIONS};
@@ -137,7 +138,7 @@ pub fn cited_cards(
         if keys.is_empty() {
             return Ok(HashMap::new());
         }
-        let params = (access.project_id(), json!(keys).to_string());
+        let params = (access.workspace_id(), json!(keys).to_string());
         let cards = query_all(connection, CITED, params, |row| {
             Ok(Cited {
                 key: row.get(0)?,
@@ -177,7 +178,7 @@ pub fn places(
     cards: &[&str],
 ) -> Result<HashMap<String, InColumn>> {
     app.read(actor, slug, Role::Viewer, |connection, access| {
-        let params = (access.project_id(), json!(cards).to_string());
+        let params = (access.workspace_id(), json!(cards).to_string());
         let places = query_all(connection, PLACES, params, |row| {
             let (key, column, kind) = (row.get(1)?, row.get(2)?, row.get(3)?);
             Ok((row.get(0)?, InColumn { key, column, kind }))
@@ -243,7 +244,7 @@ pub(in crate::service) fn write(
     before: &str,
     after: &str,
 ) -> Result<()> {
-    let project = access.project_id();
+    let project = access.workspace_id();
     let cites = |text| {
         let mut keys = cited(text);
         if let Where::Card(card) = source.place {
@@ -326,17 +327,21 @@ impl Mention {
 }
 
 /// By place, not by text. The last one is before the cursor, and ids are lowercase.
-const OF_CARD: &str = "
+const OF_CARD: &str = concat!(
+    "
     SELECT m.place_id, json_group_array(DISTINCT m.source_kind), c.key, c.title, col.kind = 'done',
            p.slug, v.title
     FROM card_mentions m
     LEFT JOIN cards c ON c.id = m.place_id AND c.archived_at IS NULL
     LEFT JOIN board_columns col ON col.id = c.column_id
-    LEFT JOIN pages p ON p.id = m.place_id AND p.archived_at IS NULL
+    LEFT JOIN pages p ON p.id = m.place_id AND ",
+    page_archived_at!(),
+    " IS NULL
     LEFT JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
     WHERE m.project_id = ?1 AND m.card_key = ?2 AND m.place_id < ?3
       AND (c.id IS NOT NULL OR p.id IS NOT NULL)
-    GROUP BY m.place_id ORDER BY m.place_id DESC LIMIT ?4";
+    GROUP BY m.place_id ORDER BY m.place_id DESC LIMIT ?4"
+);
 
 fn mention_from_row(row: &Row) -> rusqlite::Result<Mention> {
     let id = row.get(0)?;
@@ -379,7 +384,7 @@ pub fn of_card(
         let rows = query_all(
             connection,
             OF_CARD,
-            (access.project_id(), &card.key, before, page.fetch()),
+            (access.workspace_id(), &card.key, before, page.fetch()),
             mention_from_row,
         )?;
         Ok(Page::build(rows, page, |mention| mention.id().to_owned()))

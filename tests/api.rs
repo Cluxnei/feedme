@@ -213,3 +213,91 @@ async fn members_are_read_by_all_and_changed_by_admins() {
     assert_eq!(w.api(&boss, "PATCH", root, role("viewer")).await.0, 403);
     assert_eq!(events(), before + 1);
 }
+
+#[tokio::test]
+async fn a_refusal_lists_the_projects_and_boards_there_are() {
+    let w = World::new();
+    let bot = w.agent("casa", "bot", Role::Member);
+    let ask = async |method: &str, path: &str, body: Option<Value>| {
+        w.api(&bot.token, method, &format!("/workspaces/casa{path}"), body)
+            .await
+    };
+    let (status, all) = ask("GET", "/projects", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(all["items"][0]["slug"], "casa");
+    // With one, compact cards and the tree say nothing of it.
+    ask("POST", "/cards", Some(json!({ "title": "One" }))).await;
+    let page = json!({ "title": "Home" });
+    ask("POST", "/pages", Some(page)).await;
+    assert!(ask("GET", "/cards", None).await.1["items"][0]["project"].is_null());
+    assert!(ask("GET", "/tree", None).await.1["items"][0]["project"].is_null());
+
+    let (status, site) = ask("POST", "/projects", Some(json!({ "name": "Site" }))).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(
+        ask("GET", "/cards", None).await.1["items"][0]["project"],
+        "casa"
+    );
+    assert_eq!(
+        ask("GET", "/tree", None).await.1["items"][0]["project"],
+        "casa"
+    );
+
+    let (status, refused) = ask("POST", "/cards", Some(json!({ "title": "x" }))).await;
+    let error = &refused["error"];
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        (&error["code"], &error["field"], &error["reason"]),
+        (
+            &json!("invalid"),
+            &json!("project"),
+            &json!("which_project")
+        )
+    );
+    assert_eq!(error["projects"][1]["slug"], "site");
+    // What a client of 2.2.0 can do with it.
+    let board = &error["boards"][1];
+    assert_eq!(board["project"], "site");
+    let new = json!({ "title": "x", "board": board["id"] });
+    let (status, card) = ask("POST", "/cards", Some(new)).await;
+    assert_eq!(
+        (status, &card["key"]),
+        (StatusCode::CREATED, &json!("SIT-1"))
+    );
+    assert_eq!(card["project"]["id"], site["id"]);
+
+    let (status, refused) = ask("GET", "/boards/Board", None).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(refused["error"]["reason"], "which_board");
+    assert_eq!(refused["error"]["boards"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        ask("GET", "/boards/Board?project=site", None).await.0,
+        StatusCode::OK
+    );
+    for (method, body) in [("GET", None), ("PUT", Some(json!({ "prefix": "X" })))] {
+        let boss = w.agent(
+            "casa",
+            &format!("boss-{}", method.to_lowercase()),
+            Role::Admin,
+        );
+        let path = "/workspaces/casa/card-prefix";
+        let (status, refused) = w.api(&boss.token, method, path, body).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(refused["error"]["reason"], "which_project");
+    }
+    let (_, prefix) = ask("GET", "/card-prefix?project=site", None).await;
+    assert_eq!(prefix, json!({ "prefix": "SIT" }));
+
+    // One change at a time, and what archiving refuses.
+    let id = board["id"].as_str().unwrap();
+    let both = json!({ "project": "casa", "archived": true });
+    let (status, _) = ask("PATCH", &format!("/boards/{id}"), Some(both)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let archive = || Some(json!({ "archived": true }));
+    let (status, gone) = ask("PATCH", "/projects/site", archive()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(gone["archived_at"].is_string());
+    let (status, last) = ask("PATCH", "/projects/casa", archive()).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(last["error"]["reason"], "only_project");
+}

@@ -39,6 +39,7 @@ python3 scripts/texts.py                                  # the UI's languages: 
 scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 18 KB, gzipped; the font ≤ 40 KB
 scripts/test-s3.sh                                        # the tests of files again, on a real S3 service
 docker build -t feedme . && scripts/smoke-test-image.sh feedme
+scripts/test-upgrade.py                                   # the last release's own folder and command line, on today's code, and back
 scripts/check-links.py                                    # links in docs and the built site lead somewhere
 scripts/guard.sh staged                                   # what the hooks and the check `leaks` look for; its tests: scripts/test-guard.py
 python3 site/build.py --check                             # the public site, its own rules in site/README.md
@@ -138,7 +139,7 @@ should not need to change.
    ```rust
    pub fn create(app: &App, actor: &Actor, slug: &str, new: NewCard) -> Result<Card> {
        app.write(actor, slug, Role::Member, |tx, access| {       // the only way to a workspace's file
-           // … SQL, scoped by access.project_id(), never by an id the caller sent …
+           // … SQL, scoped by access.workspace_id(), never by an id the caller sent …
            tx.index(access, Entry { kind: "card", … })?;         // if it can be searched
            tx.record(access, NewEvent { verb: "created", subject_type: "card", … })?;
            Ok(card)
@@ -190,6 +191,11 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   (`db::name_of_workspace`, `split::check_kept_as`): a backup may come from anywhere.
 - deploy/bin/sqlite-tool.py writes down a move of databases before it does it (`moving.json`), and each command first ends one that was
   cut short. A new one goes through `move`, and gets its line in scripts/test-sqlite-tool.py, which kills it at each moment.
+- `project_id` is a project in `boards`, `pages` and `board_settings`, and the workspace in every other table (docs/architecture.md).
+  The first project has the workspace's id, so a query that mistakes them works until there is a second: `tests/files.rs` looks for it.
+- Whether a board or a page is archived is `board_archived_at!` or `page_archived_at!` in SQL (`service/projects.rs`), never its own
+  `archived_at`: it may be its project that is.
+- What creates or chooses in a workspace takes a project, and refuses to guess (`Projects::for_new`, `to_put_in`).
 - No query of one workspace needs another's file, and no workspace's file says who may do what. Inside `app.read` and
   `app.write` the platform may be read (`service/directory.rs`), and nothing else: not written to, and no other workspace.
 - `app.upkeep_read` and `upkeep_write` open a file for nobody. They are for the server's own rounds, listed in

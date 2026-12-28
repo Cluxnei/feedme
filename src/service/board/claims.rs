@@ -13,6 +13,7 @@ use super::{Kind, boards, change};
 use crate::db::WriteTx;
 use crate::service::access::{Access, Actor, Role};
 use crate::service::events::{NewEvent, append};
+use crate::service::projects::{self, Projects};
 use crate::service::query_all;
 use crate::service::upkeep::{self, What};
 use crate::time::Timestamp;
@@ -63,9 +64,11 @@ fn agent_id(actor: &Actor) -> Result<&str> {
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClaimRequest {
-    /// This card. None takes the next ready one, which `label` and `board` narrow.
+    /// This card. None takes the next ready one, which `label`, `project` and `board` narrow.
     pub card: Option<String>,
     pub label: Option<String>,
+    /// By id or slug. With several projects, this or `board` has to be given to be handed a card.
+    pub project: Option<String>,
     pub board: Option<String>,
     pub lease_seconds: Option<i64>,
 }
@@ -79,9 +82,10 @@ pub fn claim(app: &App, actor: &Actor, slug: &str, request: ClaimRequest) -> Res
         let lease = check_lease(request.lease_seconds.unwrap_or(DEFAULT_LEASE))?;
         let card = match &request.card {
             Some(card) => {
-                if request.label.is_some() || request.board.is_some() {
+                if request.label.is_some() || request.project.is_some() || request.board.is_some() {
                     return Err(Error::BadRequest(
-                        "label and board choose the next card: leave them out with card".into(),
+                        "label, project and board choose the next card: leave them out with card"
+                            .into(),
                     ));
                 }
                 let card = cards::find(tx, access, card)?;
@@ -97,12 +101,22 @@ pub fn claim(app: &App, actor: &Actor, slug: &str, request: ClaimRequest) -> Res
                 card
             }
             None => {
-                let board = match &request.board {
-                    None => None,
-                    Some(board) => Some(boards::find(tx, access, Some(board))?.id),
+                let projects = Projects::of(tx, access)?;
+                let project = request.project.as_deref();
+                let (project, board) = match &request.board {
+                    None => {
+                        let choices = || boards::choices(tx, &projects);
+                        (Some(projects.to_put_in(project, choices)?.id), None)
+                    }
+                    Some(board) => {
+                        let project = project.map(|one| projects.find(one)).transpose()?;
+                        let board = boards::find(tx, &projects, project.as_ref(), board)?;
+                        (None, Some(board.id))
+                    }
                 };
+                let from = (project.as_deref(), board.as_deref());
                 let label = request.label.as_deref();
-                match cards::next_ready(app, tx, access, agent, board.as_deref(), label)? {
+                match cards::next_ready(app, tx, access, agent, from, label)? {
                     None => return Ok(None),
                     Some(id) => cards::find(tx, access, &id)?,
                 }
@@ -157,6 +171,8 @@ fn check_claimable(card: &Card) -> Result<()> {
         held_by(card, claim)
     } else if let Some(over) = over(card) {
         over
+    } else if card.project.archived {
+        return Err(projects::Refusal::Archived(card.project.slug.clone()).into());
     } else if card.board_archived {
         return Err(boards::Refusal::BoardArchived.into());
     } else if !card.ready {
@@ -272,7 +288,7 @@ const LAST_PLACED: &str = "
 fn put_back(tx: &WriteTx, access: &Access, card: &Card, claim: &Claim) -> Result<Option<Column>> {
     let last = tx
         .prepare_cached(LAST_PLACED)?
-        .query_row((access.project_id(), &card.id), |row| {
+        .query_row((access.workspace_id(), &card.id), |row| {
             Ok((
                 row.get::<_, Option<String>>(0)?,
                 row.get::<_, Option<String>>(1)?,
@@ -287,7 +303,7 @@ fn put_back(tx: &WriteTx, access: &Access, card: &Card, claim: &Claim) -> Result
     if by != claim.agent.id || to != card.column.id {
         return Ok(None);
     }
-    let column = match boards::find_column(tx, access, &card.board.id, &from) {
+    let column = match boards::find_column(tx, &card.board.id, &from) {
         Ok(column) if column.id == from && column.kind == Kind::Todo => column,
         Ok(_) | Err(Error::NotFound(_) | Error::Invalid { .. }) => return Ok(None),
         Err(error) => return Err(error),
@@ -341,7 +357,7 @@ fn keys_held(connection: &Connection, access: &Access, agent_id: &str) -> Result
         connection,
         "SELECT c.key FROM card_claims cl JOIN cards c ON c.id = cl.card_id
          WHERE c.project_id = ?1 AND cl.agent_id = ?2 AND cl.expires_at > ?3 ORDER BY c.id",
-        (access.project_id(), agent_id, Timestamp::now()),
+        (access.workspace_id(), agent_id, Timestamp::now()),
         |row| row.get(0),
     )
 }
@@ -375,7 +391,7 @@ const WORKING: &str =
 /// What the agents of a workspace are working on now, the longest held first. The first `limit` of it.
 pub fn working(app: &App, actor: &Actor, slug: &str, limit: usize) -> Result<Vec<Working>> {
     app.read(actor, slug, Role::Viewer, |connection, access| {
-        let of = (Timestamp::now(), access.project_id(), limit as i64);
+        let of = (Timestamp::now(), access.workspace_id(), limit as i64);
         query_all(connection, WORKING, of, |row| {
             Ok(Working {
                 agent: Named {
@@ -409,7 +425,7 @@ pub(in crate::service) fn release_all(
 /// For before the card's claim is deleted: it may have run out after `open` logged the others.
 fn log_lapsed(tx: &WriteTx, access: &Access, card: &Card) -> Result<()> {
     if card.expired_claim.is_some() {
-        log_expired_in(tx, access.project_id())?;
+        log_expired_in(tx, access.workspace_id())?;
     }
     Ok(())
 }

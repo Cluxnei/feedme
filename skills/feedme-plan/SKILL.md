@@ -11,7 +11,7 @@ so and offer to connect (skill `feedme-connect`); do not write the plan to a fil
 
 ## 1. Look before you write
 
-- `overview` has the boards and columns. `list_cards` shows the labels in use and how cards are written here.
+- `overview` has the boards and columns, and the projects if there are several: then pass `project` where you create or list. `list_cards` shows the labels in use and how cards are written here.
 - Read enough of the code, and of the wiki, to name real files, limits and risks.
 - For each piece of work, `search` with two or three different words for it: a card's title is rarely the one you would
   choose. If a card already covers it, use that one: add what is missing with `comment_on_card`, or `update_card` if its

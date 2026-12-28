@@ -9,6 +9,7 @@ use super::failure::{Failure, Result};
 use super::http::{Client, Paging};
 use super::input::{Body, either, labels};
 use super::output::{Output, text, when, words};
+use super::project::{Of, put};
 use super::{attachment, show_list};
 
 /// How often to redo an edit that others keep getting ahead of.
@@ -27,7 +28,10 @@ pub struct Saving {
 #[derive(clap::Subcommand)]
 pub enum Command {
     /// Print the wiki's tree: slugs and titles
-    Tree,
+    Tree {
+        #[command(flatten)]
+        of: Of,
+    },
     /// List pages, the latest change first
     List {
         /// Only the pages outside the tree
@@ -39,6 +43,8 @@ pub enum Command {
         /// The archived pages instead
         #[arg(long)]
         archived: bool,
+        #[command(flatten)]
+        of: Of,
         #[command(flatten)]
         paging: Paging,
     },
@@ -70,7 +76,9 @@ pub enum Command {
         /// Separated by commas
         #[arg(long, value_delimiter = ',')]
         labels: Vec<String>,
-        /// Put it under this page [default: at the top of the tree]
+        #[command(flatten)]
+        of: Of,
+        /// Put it under this page, in its project [default: at the top of the tree]
         #[arg(long, value_name = "PAGE")]
         parent: Option<String>,
         /// Keep it out of the tree: a report or a note
@@ -143,7 +151,7 @@ pub enum Command {
     /// Set a page's labels, replacing the ones it has. None clears them
     Label { page: String, labels: Vec<String> },
     /// Move a page, with what is under it
-    #[command(group(clap::ArgGroup::new("to").args(["parent", "top_level", "loose"])))]
+    #[command(group(clap::ArgGroup::new("to").args(["parent", "top_level", "loose", "project"])))]
     Move {
         page: String,
         /// Under this page
@@ -152,6 +160,9 @@ pub enum Command {
         /// To the top of the tree, under no page
         #[arg(long)]
         top_level: bool,
+        /// To the top of the tree of another project, by slug or id
+        #[arg(long)]
+        project: Option<String>,
         /// Out of the tree
         #[arg(long, conflicts_with = "position")]
         loose: bool,
@@ -200,8 +211,13 @@ pub fn run(command: Command, client: &Client, output: Output) -> Result<()> {
         Command::Attach { page, files } => {
             return attachment::attach(client, output, ["pages", &page], files);
         }
-        Command::Tree => {
-            let tree = client.fetch(&["tree"])?;
+        Command::Tree { of } => {
+            let query: Vec<_> = of
+                .wanted()
+                .map(|one| ("project", one))
+                .into_iter()
+                .collect();
+            let tree = client.ask(Method::GET, &["tree"], &query, None)?;
             output.show(&tree, |tree| {
                 let mut text = String::new();
                 branch(&tree["items"], 0, &mut text);
@@ -216,12 +232,14 @@ pub fn run(command: Command, client: &Client, output: Output) -> Result<()> {
             loose,
             label,
             archived,
+            of,
             paging,
         } => {
             let mut query = Vec::new();
             query.extend(loose.then(|| ("place", "loose".into())));
             query.extend(label.map(|label| ("label", label)));
             query.extend(archived.then(|| ("archived", "true".into())));
+            query.extend(of.wanted().map(|project| ("project", project)));
             let list = client.list(&["pages"], &query, &paging)?;
             show_list(output, &list, "no pages", line);
             return Ok(());
@@ -238,12 +256,18 @@ pub fn run(command: Command, client: &Client, output: Output) -> Result<()> {
             body,
             slug,
             labels: with,
+            of,
             parent,
             loose,
             position,
             card,
         } => {
-            let new = json!({
+            // A page goes where its parent is.
+            let project = match &parent {
+                Some(_) => of.given(),
+                None => of.wanted(),
+            };
+            let mut new = json!({
                 "title": title,
                 "body": body.read()?.unwrap_or_default(),
                 "slug": slug,
@@ -253,6 +277,7 @@ pub fn run(command: Command, client: &Client, output: Output) -> Result<()> {
                 "position": position,
                 "card": card,
             });
+            put(&mut new, project);
             let page = client.send(Method::POST, &["pages"], new)?;
             if let Some(card) = &card {
                 output.note(&format!("linked to {card}"));
@@ -333,11 +358,14 @@ pub fn run(command: Command, client: &Client, output: Output) -> Result<()> {
             page,
             parent,
             top_level,
+            project,
             loose,
             position,
         } => {
             let to = if loose {
                 json!({ "place": "loose" })
+            } else if project.is_some() {
+                json!({ "place": "wiki", "project": project, "position": position })
             } else if parent.is_some() || top_level {
                 json!({ "place": "wiki", "parent": parent, "position": position })
             } else if position.is_some() {
@@ -345,7 +373,7 @@ pub fn run(command: Command, client: &Client, output: Output) -> Result<()> {
                 json!({ "place": "wiki", "parent": parent, "position": position })
             } else {
                 return Err(Failure::usage(
-                    "where to? Give --parent, --top-level, --loose or --position",
+                    "where to? Give --parent, --top-level, --project, --loose or --position",
                 ));
             };
             client.send(Method::POST, &["pages", &page, "move"], to)?
@@ -589,7 +617,14 @@ fn line(page: &Value) -> String {
 }
 
 fn branch(nodes: &Value, depth: usize, into: &mut String) {
+    let mut last = None;
     for node in nodes.as_array().into_iter().flatten() {
+        // Said where there are several.
+        let project = node["project"].as_str();
+        if let Some(project) = project.filter(|_| project != last) {
+            *into += &format!("# {project}\n");
+            last = Some(project);
+        }
         let indent = "  ".repeat(depth);
         *into += &format!(
             "{indent}{}: {}\n",

@@ -25,6 +25,7 @@ use feedme::Error;
 use feedme::service::attachments::{self, Owner, Upload};
 use feedme::service::board::cards::{self, CardPatch};
 use feedme::service::board::{boards, claims, comments};
+use feedme::service::projects;
 use feedme::service::wiki::{self, Edit};
 use feedme::service::{Actor, Role, agents, auth, members, tokens};
 use http_body_util::BodyExt;
@@ -450,7 +451,7 @@ fn the_last_one_is_counted_on_each_side() {
     claims::release(app, admin, ws, own.id("held")).unwrap();
     boards::set_archived(app, admin, ws, own.id("board"), true).unwrap();
     let left = boards::set_archived(app, admin, ws, own.id("first_board"), true);
-    let refused = matches!(left, Err(Error::Board(boards::Refusal::OnlyBoard)));
+    let refused = matches!(left, Err(Error::Project(projects::Refusal::OnlyBoard(_))));
     assert!(refused, "{left:?}");
 
     for other_admin in ["founder", "asleep"] {

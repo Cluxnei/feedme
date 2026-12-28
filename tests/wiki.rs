@@ -93,6 +93,7 @@ impl Wiki {
 
     fn put(&self, page: &str, parent: Option<&str>, position: Option<usize>) -> Result<PageInfo> {
         let to = Move {
+            project: None,
             place: Place::Wiki,
             parent: parent.map(Into::into),
             position,
@@ -102,6 +103,7 @@ impl Wiki {
 
     fn loosen(&self, page: &str) -> Result<PageInfo> {
         let to = Move {
+            project: None,
             place: Place::Loose,
             parent: None,
             position: None,
@@ -173,6 +175,7 @@ fn writes(w: &World, actor: &Actor, ws: &str) -> Vec<(&'static str, &'static str
         ..Edit::default()
     };
     let to = Move {
+        project: None,
         place: Place::Loose,
         parent: None,
         position: None,
@@ -710,6 +713,7 @@ fn pages_go_loose_and_back() {
     assert_eq!(t.tree(), "a");
     assert_eq!(code(t.put("a", Some("note"), None)), "invalid");
     let bad = Move {
+        project: None,
         place: Place::Loose,
         parent: Some("a".into()),
         position: None,

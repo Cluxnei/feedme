@@ -184,7 +184,13 @@ impl Task {
                         subject_id: &subject_id,
                         payload,
                     };
-                    append(tx, access.project_id(), &access.actor, event, Timestamp(at))?;
+                    append(
+                        tx,
+                        access.workspace_id(),
+                        &access.actor,
+                        event,
+                        Timestamp(at),
+                    )?;
                 }
                 Step::Index { kind, id, title } => tx.index(
                     access,

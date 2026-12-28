@@ -11,7 +11,8 @@ An agent lives in one workspace. Any other workspace answers `404`, exactly as i
 ## Conventions
 
 **Errors** always look like this, with a matching status. `field` is only there for `invalid`, and
-`current_version` for the `conflict` of an edit made on an old version.
+`current_version` for the `conflict` of an edit made on an old version. What concerns [projects](#projects) has a `reason` too,
+and lists what there is to choose from.
 
 ```json
 { "error": { "code": "invalid", "message": "name: use 1 to 32 lowercase…", "field": "name" } }
@@ -74,17 +75,17 @@ agents and tokens).
 | `POST /workspaces/{ws}/agents/{agent}/tokens/{id}/replace` | admin | A new token with the same label, and this one revoked, at once |
 | `POST /workspaces/{ws}/agents/{agent}/codes` | admin | A [one-time code](#one-time-codes): `{"code", "expires_at"}` |
 | `POST /codes/exchange` | no token | `{"code"}`. The token it is worth, as if just created |
-| `GET /workspaces/{ws}/events` | viewer | Newest first. Filters: `actor`, `subject_type`, `subject_id` |
+| `GET /workspaces/{ws}/events` | viewer | Newest first. Filters: `actor`, `subject_type`, `subject_id`, [`project`](#projects) |
 | `GET /workspaces/{ws}/events/stream` | viewer | Server-sent events, below |
-| `GET /workspaces/{ws}/search?q=` | viewer | Best match first. Filter: `kind` |
-| `GET /workspaces/{ws}/tree` | viewer | The wiki's tree: slugs and titles, whole, not paged |
-| `GET /workspaces/{ws}/pages` | viewer | Latest change first, without bodies. Filters: `place`, `label`, `archived=true` |
-| `POST /workspaces/{ws}/pages` | member | `{"title", "body"?, "slug"?, "labels"?, "place"?, "parent"?, "position"?, "card"?}`. `card` [links it](#pages-of-a-card) to that card |
+| `GET /workspaces/{ws}/search?q=` | viewer | Best match first. Filters: `kind`, `project` |
+| `GET /workspaces/{ws}/tree` | viewer | The wiki's tree: slugs and titles, whole, not paged. Filter: `project` |
+| `GET /workspaces/{ws}/pages` | viewer | Latest change first, without bodies. Filters: `place`, `label`, `project`, `archived=true` |
+| `POST /workspaces/{ws}/pages` | member | `{"title", "body"?, "slug"?, "labels"?, "place"?, "project"?, "parent"?, "position"?, "card"?}`. `card` [links it](#pages-of-a-card) to that card |
 | `GET /workspaces/{ws}/pages/{page}` | viewer | With its `cards`, the ones its text [`mentions`](#mentions-of-a-card) and its `body`; or `?view=outline`, or `?section=<heading>` |
 | `PATCH /workspaces/{ws}/pages/{page}` | member | Edits the content, below |
 | `PUT /workspaces/{ws}/pages/{page}/slug` | member | `{"slug"}`. The old one keeps working |
 | `PUT /workspaces/{ws}/pages/{page}/labels` | member | `{"labels"}`. Replaces them |
-| `POST /workspaces/{ws}/pages/{page}/move` | member | `{"place", "parent"?, "position"?}` |
+| `POST /workspaces/{ws}/pages/{page}/move` | member | `{"place", "project"?, "parent"?, "position"?}`. To the top of a [project](#projects)'s tree, or under a page of any |
 | `POST /workspaces/{ws}/pages/{page}/archive` | member | With every page under it, up to 500 pages and files, and 5 million characters, at once |
 | `POST /workspaces/{ws}/pages/{page}/unarchive` | member | With every page archived along with it |
 | `GET /workspaces/{ws}/pages/{page}/backlinks` | viewer | The pages that link to it |
@@ -92,7 +93,7 @@ agents and tokens).
 | `GET /workspaces/{ws}/pages/{page}/versions/{n}` | viewer | With its `body` |
 | `POST /workspaces/{ws}/pages/{page}/versions/{n}/restore` | member | `{"base_version", "summary"?}`. Saves it as a new version |
 | `GET /workspaces/{ws}/pages/{page}/diff` | viewer | `?from=&to=`: a unified diff of the bodies. By default, what the current version changed |
-| `GET /workspaces/{ws}/attachments` | viewer | [Files](#files), newest first |
+| `GET /workspaces/{ws}/attachments` | viewer | [Files](#files), newest first. Filter: `project` |
 | `GET`, `DELETE /workspaces/{ws}/attachments/{id}` | viewer, member | What a file is; removing it |
 | `GET /workspaces/{ws}/attachments/{id}/content` | viewer | Its bytes. Takes `Range` and `If-None-Match` |
 | `GET`, `POST /workspaces/{ws}/pages/{page}/attachments` | viewer, member | A page's files, as a card's |
@@ -147,6 +148,57 @@ their id.
   `{"agents": [{"name": "codex-api", "released": ["FM-12"]}]}`.
 - **To keep one**, give it a token, in any of the ways there are. Whoever does is its person from then on, and it is the only one that works.
 
+## Projects
+
+A workspace has one project or more, each with its boards, its wiki and the prefix of its cards' keys. They are organisation, not
+permission: your role is the same in all of them. Files, limits, members, agents, tokens and the event stream are the workspace's.
+
+**With one project, nothing here has to be known.** Every workspace starts with one, called what the workspace is, and
+no call has to name it.
+
+Paths are under `/workspaces/{ws}`. A project is named by its id or its `slug`.
+
+| | | |
+|---|---|---|
+| `GET /projects` | viewer | `{"items"}`, all of them. `archived=true` for the archived ones instead |
+| `POST /projects` | member | `{"name", "slug"?, "card_prefix"?}`. It starts with one board. What is left out is made from the name |
+| `GET /projects/{project}` | viewer | |
+| `PATCH /projects/{project}` | member | `{"name"?, "slug"?}`, or `{"archived"}` alone. The old slug stops working |
+
+As with boards, `member` is for agents: of the people, only admins change projects.
+
+- **What is the whole workspace's.** The key of a card and the slug of a page are unique in the workspace, so `/cards/{card}`, `/pages/{page}`,
+  `[[links]]`, mentions, blockers and the pages of a card need no project, and work from one to another. A new page whose title makes
+  a slug that a page of another project has or had gets one with the project's: `deploy-site`.
+- **Reading** without `project` covers the workspace. Boards, cards, pages, search hits, files and events say theirs in `project`:
+  `{"id", "slug", "name"}`. In compact cards it is the slug alone, as at the top of the tree, and only if there are several.
+- **Creating** a board, a card or a page, and claiming the next ready card, take `project`. It can be left out if only one is
+  not archived, or if a `board`, a `column`'s id or a `parent` says it. Otherwise the answer is a `422` with the
+  `reason` `which_project`, the `projects`, and the `boards` whose ids can be given as `board` instead.
+- **A board's name** is unique in its project. One that several boards have means the one that is not archived. If that leaves
+  more than one, the answer is a `422` with the `reason` `which_board` and the `boards`. An id always works.
+- **Moving** keeps ids, keys, slugs, links and history. A board goes with its cards, whose claims go on, and needs a `name` if
+  the other project has a board with its own. A card goes to `board`, or the first one of `project`, and there to the first column of the
+  kind it is in, unless `column` says which. A page goes with all that is under it. The last board of a project that is not archived stays.
+- **An event is of the project where its subject is now**, so history moves along. `null` is for what is in none, such as a
+  member, and for a column that was deleted.
+- **A card prefix** belongs to the project that made cards with it, for good, so no key is ever made twice. A project may take back an
+  old one of its own.
+- **Archiving** a project archives its boards and pages with it: out of the lists and the search, read-only, and none of its cards is
+  ready. It is refused while an agent holds one of them, and for the last project. Restoring it brings back what was there, and not
+  what had been archived before. A board or a page of it is neither brought back nor moved out
+  alone, and nothing moves into it. A card may leave it, as it may an archived board.
+
+| `reason` | |
+|---|---|
+| `which_project`, `which_board` | `422`. Say which: the answer lists them |
+| `of_another_project` | `422`. The `board` or `parent` is not in the `project` given with it |
+| `project_archived` | `409`. Restore it first |
+| `project_slug_taken`, `card_prefix_taken` | `409` |
+| `only_project`, `only_board` | `409`. It is the last one that is not archived |
+| `cards_claimed` | `409`. The message has the keys |
+| `too_many_projects` | `409`. 200 is the most |
+
 ## Board
 
 Paths are under `/workspaces/{ws}`. `{card}` is a card's id or its key (`FM-12`, in any case), and so
@@ -154,19 +206,19 @@ is every card in a body. `{board}` and `{column}` are an id or a name.
 
 | Endpoint | Role | |
 |---|---|---|
-| `GET /boards` | viewer | With their columns. `archived=true` for the archived ones instead |
-| `POST /boards` | member | `{"name"}`. It starts with the columns To do, In progress and Done, named in the workspace's `language`: A fazer, Em andamento and Feito in `pt-BR` |
-| `GET /boards/{board}` | viewer | |
-| `PATCH /boards/{board}` | member | `{"name"}` or `{"archived"}`, one at a time |
+| `GET /boards` | viewer | With their columns. Filter: `project`. `archived=true` for the archived ones instead |
+| `POST /boards` | member | `{"name", "project"?}`. It starts with the columns To do, In progress and Done, named in the workspace's `language`: A fazer, Em andamento and Feito in `pt-BR` |
+| `GET /boards/{board}` | viewer | `?project=` says of which project, for a name that several have |
+| `PATCH /boards/{board}` | member | `{"name"}` or `{"archived"}`, one at a time, or `{"project", "name"?}` to [move it](#projects) |
 | `POST /boards/{board}/columns` | member | `{"name", "kind", "place"?}` |
 | `PATCH /boards/{board}/columns/{column}` | member | `{"name"?, "place"?}` |
 | `DELETE /boards/{board}/columns/{column}` | member | Only when empty, archived cards included, and not the last of its kind |
-| `GET /card-prefix` | viewer | |
-| `PUT /card-prefix` | admin | `{"prefix"}`, for new cards. Existing keys do not change, and numbers go on |
+| `GET /card-prefix` | viewer | `?project=`, which has to be there if there are several |
+| `PUT /card-prefix` | admin | `{"prefix", "project"?}`, for new cards. Existing keys do not change, and numbers go on |
 | `GET /cards` | viewer | Compact, by board, column and position. Filters below |
-| `POST /cards` | member | `{"title", "description"?, "labels"?, "priority"?, "assignee"?, "board"?, "column"?, "place"?, "blocked_by"?}` |
+| `POST /cards` | member | `{"title", "description"?, "labels"?, "priority"?, "assignee"?, "project"?, "board"?, "column"?, "place"?, "blocked_by"?}` |
 | `GET /cards/{card}` | viewer | With what it is [`mentioned_in`](#mentions-of-a-card) |
-| `PATCH /cards/{card}` | member | `{"version"?, "title"?, "description"?, "labels"?, "priority"?, "assignee"?, "column"?, "place"?, "archived"?}` |
+| `PATCH /cards/{card}` | member | `{"version"?, "title"?, "description"?, "labels"?, "priority"?, "assignee"?, "project"?, "board"?, "column"?, "place"?, "archived"?}` |
 | `PUT /cards/{card}/blockers/{card}` | member | The first waits for the second. `409` if that closes a cycle |
 | `DELETE /cards/{card}/blockers/{card}` | member | |
 | `PUT /cards/{card}/pages/{page}` | member | [Links the page](#pages-of-a-card) to the card |
@@ -311,10 +363,11 @@ Each payload has the card's `key` and `title`. The history of a card is
 
 | Subject | Verbs |
 |---|---|
-| `card` | `created`, `updated` (`changes`: field → `from`, `to`; no texts for `description`), `moved` (`from`, `to`), `reordered`, `archived`, `restored`, `blocked` and `unblocked` (`blocker`), `page_linked` and `page_unlinked` (`page`), `file_attached` and `file_removed` (`file`, `attachment_id`), `mentioned` (`in`, `source_id`), `commented` and `comment_edited` (`comment_id`), `claimed` (`expires_at`, and `from`, `to` if it moved), `released` (`agent`, and `from`, `to` if it went back), `completed` (`from`, `to`), `claim_expired` (`expired_at`) |
-| `board` | `created`, `renamed`, `archived`, `restored` |
+| `card` | `created`, `updated` (`changes`: field → `from`, `to`; no texts for `description`), `moved` (`from`, `to`; to another board, `from_board_id` and `to_board_id` too, and the names of the projects in `project` if that changed), `reordered`, `archived`, `restored`, `blocked` and `unblocked` (`blocker`), `page_linked` and `page_unlinked` (`page`), `file_attached` and `file_removed` (`file`, `attachment_id`), `mentioned` (`in`, `source_id`), `commented` and `comment_edited` (`comment_id`), `claimed` (`expires_at`, and `from`, `to` if it moved), `released` (`agent`, and `from`, `to` if it went back), `completed` (`from`, `to`), `claim_expired` (`expired_at`) |
+| `board` | `created`, `renamed`, `moved` (`from`, `to`: projects), `archived`, `restored` |
+| `project` | `created`, `renamed`, `slug_changed` (`from`, `to`), `archived`, `restored`, `card_prefix_changed` |
 | `column` | `created`, `renamed`, `reordered`, `deleted` |
-| `workspace` | `card_prefix_changed` (`from`, `prefix`) |
+| `workspace` | `card_prefix_changed` (`from`, `prefix`), while it has one project |
 
 Heartbeats are not events. `claim_expired` is recorded once, with the agent that lost the claim as its
 actor: within seconds by the server, or else by the next change to the workspace's boards.

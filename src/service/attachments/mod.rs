@@ -32,6 +32,7 @@ use serde_json::json;
 use super::access::{Access, Actor, Role};
 use super::board::cards::{self, Card};
 use super::board::{self, Person};
+use super::projects::{ProjectRef, Projects, project_of_card};
 use super::search::Entry;
 use super::wiki::{self, PageRef};
 use super::{new_id, query_all};
@@ -73,6 +74,8 @@ pub struct Attachment {
     /// The slug of the page it is on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub page: Option<String>,
+    /// Its card's or page's.
+    pub project: ProjectRef,
     pub author: Person,
     pub created_at: Timestamp,
 }
@@ -165,15 +168,25 @@ pub(super) fn of_page(connection: &Connection, page_id: &str) -> Result<Vec<File
     serde_json::from_str(&json).map_err(Error::internal)
 }
 
-const SELECT: &str = "
+const PROJECT: &str = concat!(
+    "coalesce(p.project_id, ",
+    project_of_card!("f.card_id"),
+    ")"
+);
+
+const SELECT: &str = concat!(
+    "
     SELECT f.id, f.name, f.type, f.size, f.width, f.height, f.thumbnail IS NOT NULL, f.sha256,
            c.key, p.slug, f.author_kind, f.author_id, a.name, f.created_at,
-           f.marks, f.scan
+           f.marks, f.scan, coalesce(p.project_id, ",
+    project_of_card!("f.card_id"),
+    ")
     FROM attachments f JOIN actors a ON a.id = f.author_id
     LEFT JOIN cards c ON c.id = f.card_id
-    LEFT JOIN pages p ON p.id = f.page_id";
+    LEFT JOIN pages p ON p.id = f.page_id"
+);
 
-fn from_row(row: &Row) -> rusqlite::Result<Attachment> {
+fn from_row(row: &Row, projects: &Projects) -> rusqlite::Result<Attachment> {
     Ok(Attachment {
         file: FileRef {
             id: row.get(0)?,
@@ -189,6 +202,7 @@ fn from_row(row: &Row) -> rusqlite::Result<Attachment> {
         sha256: row.get(7)?,
         card: row.get(8)?,
         page: row.get(9)?,
+        project: projects.of_row(&row.get::<_, String>(16)?)?,
         author: Person {
             kind: row.get(10)?,
             id: row.get(11)?,
@@ -200,9 +214,10 @@ fn from_row(row: &Row) -> rusqlite::Result<Attachment> {
 
 /// The workspace's file with this id. Every way to a file goes through here.
 fn find(connection: &Connection, access: &Access, id: &str) -> Result<Attachment> {
+    let projects = Projects::of(connection, access)?;
     connection
         .prepare_cached(&format!("{SELECT} WHERE f.project_id = ?1 AND f.id = ?2"))?
-        .query_row((access.project_id(), id), from_row)
+        .query_row((access.workspace_id(), id), |row| from_row(row, &projects))
         .optional()?
         .ok_or(Error::NotFound("attachment"))
 }
@@ -230,15 +245,35 @@ fn check_readable(app: &App, file: &FileRef) -> Result<()> {
     }
 }
 
-/// Newest first: of a card, of a page, or all of the workspace's.
-pub fn list(
+/// Whose files to list: of a card, of a page, of a project, or all of the workspace's.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Of<'a> {
+    pub owner: Option<&'a Owner>,
+    /// By id or slug.
+    pub project: Option<&'a str>,
+}
+
+impl<'a> From<Option<&'a Owner>> for Of<'a> {
+    fn from(owner: Option<&'a Owner>) -> Self {
+        Self {
+            owner,
+            project: None,
+        }
+    }
+}
+
+/// Newest first.
+pub fn list<'a>(
     app: &App,
     actor: &Actor,
     slug: &str,
-    owner: Option<&Owner>,
+    of: impl Into<Of<'a>>,
     page: &PageRequest,
 ) -> Result<Page<Attachment>> {
+    let Of { owner, project } = of.into();
     app.read(actor, slug, Role::Viewer, |connection, access| {
+        let projects = Projects::of(connection, access)?;
+        let project = projects.filter(project)?;
         let (card, wiki_page) = match owner {
             None => (None, None),
             Some(Owner::Card(card)) => (Some(cards::find(connection, access, card)?.id), None),
@@ -249,16 +284,18 @@ pub fn list(
             &format!(
                 "{SELECT} WHERE f.project_id = ?1 AND (?2 IS NULL OR f.card_id = ?2)
                    AND (?3 IS NULL OR f.page_id = ?3) AND (?4 IS NULL OR f.id < ?4)
+                   AND (?6 IS NULL OR {PROJECT} = ?6)
                  ORDER BY f.id DESC LIMIT ?5"
             ),
             (
-                access.project_id(),
+                access.workspace_id(),
                 card,
                 wiki_page,
                 page.after::<String>()?,
                 page.fetch(),
+                project,
             ),
-            from_row,
+            |row| from_row(row, &projects),
         )?;
         Ok(Page::build(rows, page, |found| found.file.id.clone()))
     })
@@ -273,9 +310,10 @@ enum Target {
 impl Target {
     fn find(connection: &Connection, access: &Access, owner: &Owner) -> Result<Self> {
         match Self::find_any(connection, access, owner)? {
-            Self::Page(page) if page.archived => Err(Error::Conflict(
-                "this page is archived: unarchive it first".into(),
-            )),
+            Self::Page(page) => {
+                wiki::must_be_active(connection, access, &page)?;
+                Ok(Self::Page(page))
+            }
             target => Ok(target),
         }
     }
@@ -357,7 +395,7 @@ pub struct Room {
 pub(super) fn room(connection: &Connection, app: &App, access: &Access) -> Result<Room> {
     let sum = |table: &str| -> Result<u64> {
         let sql = format!("SELECT coalesce(sum(size), 0) FROM {table} WHERE project_id = ?1");
-        let sum: i64 = connection.query_row(&sql, [access.project_id()], |row| row.get(0))?;
+        let sum: i64 = connection.query_row(&sql, [access.workspace_id()], |row| row.get(0))?;
         Ok(sum as u64)
     };
     Ok(Room {
@@ -518,7 +556,7 @@ pub(super) fn store<'a>(
     let workspace_id = app.write(actor, slug, Role::Member, |tx, access| {
         let size = upload.bytes.len();
         check_room(tx, app, access, size as u64)?;
-        cleaning::begin(tx, app, access.project_id(), &id, size as i64)?;
+        cleaning::begin(tx, app, access.workspace_id(), &id, size as i64)?;
         Ok(access.workspace.id.clone())
     })?;
     let stored = Stored {
@@ -681,7 +719,7 @@ fn attach_in(
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
         rusqlite::params![
             &stored.id,
-            access.project_id(),
+            access.workspace_id(),
             card,
             page,
             &upload.name,
@@ -711,14 +749,14 @@ pub fn remove(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<()> {
         let found = find(tx, access, id)?;
         let owner = match (found.card, found.page) {
             (Some(card), _) => {
-                board::claims::log_expired_in(tx, access.project_id())?;
+                board::claims::log_expired_in(tx, access.workspace_id())?;
                 Owner::Card(card)
             }
             (None, page) => Owner::Page(page.unwrap_or_default()),
         };
         let target = Target::find(tx, access, &owner)?;
         tx.execute("DELETE FROM attachments WHERE id = ?1", [id])?;
-        cleaning::queue(tx, app, access.project_id(), id, found.file.size)?;
+        cleaning::queue(tx, app, access.workspace_id(), id, found.file.size)?;
         tx.unindex(access, "attachment", id)?;
         target.record(tx, access, "file_removed", &found.file)
     })
@@ -756,7 +794,7 @@ pub fn content(
 ) -> Result<Vec<u8>> {
     let key = app.read(actor, slug, Role::Viewer, |connection, access| {
         check_readable(app, &find(connection, access, id)?.file)?;
-        Ok(key(access.project_id(), id))
+        Ok(key(access.workspace_id(), id))
     })?;
     app.store().get(&key, range).map_err(store_error)
 }
@@ -768,7 +806,7 @@ fn find_thumbnail(app: &App, actor: &Actor, slug: &str, id: &str) -> Result<(Str
         let sql = "SELECT thumbnail FROM attachments WHERE id = ?1";
         let kind: Option<String> = connection.query_row(sql, [id], |row| row.get(0))?;
         let kind = kind.ok_or(Error::NotFound("thumbnail"))?;
-        Ok((kind, thumbnail_key(access.project_id(), id)))
+        Ok((kind, thumbnail_key(access.workspace_id(), id)))
     })
 }
 
@@ -806,13 +844,14 @@ pub fn mentioned(
         })
         .collect();
     app.read(actor, slug, Role::Viewer, |connection, access| {
+        let projects = Projects::of(connection, access)?;
         let rows = query_all(
             connection,
             &format!(
                 "{SELECT} WHERE f.project_id = ?1 AND f.id IN (SELECT value FROM json_each(?2))"
             ),
-            (access.project_id(), json!(ids).to_string()),
-            from_row,
+            (access.workspace_id(), json!(ids).to_string()),
+            |row| from_row(row, &projects),
         )?;
         let files = rows.into_iter().map(|found| found.file);
         Ok(files.map(|file| (file.id.clone(), file)).collect())

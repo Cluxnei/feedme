@@ -5,7 +5,7 @@ use serde::Deserialize;
 use super::{ApiResult, Caller};
 use crate::App;
 use crate::page::{Page, PageRequest};
-use crate::service::search::{self, Hit};
+use crate::service::search::{self, Hit, Narrow};
 
 pub fn router() -> Router<App> {
     Router::new().route("/workspaces/{ws}/search", get(find))
@@ -15,6 +15,7 @@ pub fn router() -> Router<App> {
 struct Query {
     q: String,
     kind: Option<String>,
+    project: Option<String>,
 }
 
 async fn find(
@@ -27,8 +28,11 @@ async fn find(
     Path(ws): Path<String>,
 ) -> ApiResult<Json<Page<Hit>>> {
     let found = app.call(move |app| {
-        let kind = query.kind.as_deref();
-        search::search(app, &actor, &ws, &query.q, kind, &page)
+        let narrow = Narrow {
+            kind: query.kind.as_deref(),
+            project: query.project.as_deref(),
+        };
+        search::search(app, &actor, &ws, &query.q, narrow, &page)
     });
     Ok(Json(found.await?))
 }
