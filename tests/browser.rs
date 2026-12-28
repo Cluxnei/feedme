@@ -703,6 +703,202 @@ fn the_bar_has_room_for_a_long_name() {
     }
 }
 
+impl Site {
+    /// With a second project, whose name has these words.
+    fn project(&self, name: &str) -> String {
+        let made = self.agent("POST", "/projects", json!({ "name": name }));
+        made["slug"].as_str().unwrap().to_owned()
+    }
+
+    /// A new card of a project, by its id.
+    fn card_in(&self, project: &str, title: &str) -> String {
+        let card = json!({ "title": title, "project": project });
+        self.agent("POST", "/cards", card)["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+}
+
+/// The names of a workspace and of its project share what there is: both can be told, in every language, and the bar is
+/// never wider than the screen.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_bar_has_room_for_a_project_too() {
+    let site = Site::new();
+    let browser = Browser::of(&site);
+    browser.chrome("Network.enable", json!({}));
+    let long = "Livraria Horizonte Azul e Papelaria do Centro Antigo";
+    let slug = site.project(&format!("App {long}"));
+    let fits = "document.documentElement.scrollWidth <= innerWidth";
+    // How much of each name can be seen, and nothing over another thing.
+    let names = "[...document.querySelectorAll('.switcher .name')].map((name) => name.clientWidth)";
+    let apart =
+        "[...document.querySelectorAll('.shell > :is(button, .find, .language), .shell > nav')]
+        .filter((part) => part.offsetWidth && getComputedStyle(part).position !== 'fixed')
+        .map((part) => part.getBoundingClientRect())
+        .every((part, at, all) => !at || part.left >= all[at - 1].right - 1)";
+    for name in ["Casa", long] {
+        workspaces::rename(&site.w.app, &site.w.root, "casa", name).unwrap();
+        for language in ["en", "pt-BR", "ru"] {
+            let headers = json!({"headers": {"Accept-Language": language}});
+            browser.chrome("Network.setExtraHTTPHeaders", headers);
+            browser.width(1280);
+            for path in [&format!("p/{slug}/board"), "activity"] {
+                browser.open(&site.url(&format!("/w/casa/{path}")));
+                for width in [320, 390, 900, 901, 1100, 1101, 1200, 1440] {
+                    browser.width(width);
+                    let at = format!("{name} in {language} at {width}, {path}");
+                    assert!(browser.holds(fits), "{at}");
+                    assert!(browser.holds(apart), "{at}");
+                    let names = browser.see(names);
+                    let names: Vec<f64> = names
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .filter_map(Value::as_f64)
+                        .collect();
+                    assert!(
+                        names.len() == 2 && names.iter().all(|name| *name >= 30.0),
+                        "{at}: {names:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// With the keyboard alone, and on a phone: to the project, and from its board and its wiki to the other's.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_projects_are_switched_by_keyboard_and_on_a_phone() {
+    let site = Site::new();
+    site.card("At home");
+    site.project("Site");
+    site.card_in("site", "On the web");
+    let browser = Browser::of(&site);
+    let button = "document.activeElement.matches('.project-switcher')";
+    let open = "document.querySelector('.projects-menu:popover-open')";
+    let path = |path: &str| format!("location.pathname === '/w/casa/p/{path}'");
+    for width in [1280, 390] {
+        browser.width(width);
+        browser.follow(&site.url("/w/casa/board"));
+        assert!(browser.holds(&path("casa/board")));
+        let mut tabs = 0;
+        while !browser.holds(button) {
+            browser.press(TAB);
+            tabs += 1;
+            assert!(tabs < 6, "the bar comes first");
+        }
+        browser.press(ENTER);
+        browser.wait("the menu", open);
+        // All of it is on the screen, over whatever is there.
+        assert!(browser.holds(&format!(
+            "(({{ left, right, top }}) => left >= 0 && right <= innerWidth && top > 0)({open}.getBoundingClientRect())"
+        )));
+        browser.press(ESCAPE);
+        assert!(!browser.holds(open) && browser.holds(button), "at {width}");
+        browser.press(ENTER);
+        browser.wait("the menu", open);
+        browser.press(TAB);
+        assert!(browser.holds("document.activeElement.textContent === 'Casa' && document.activeElement.ariaCurrent === 'true'"));
+        browser.press(TAB);
+        browser.press(ENTER);
+        browser.wait("the other board", &path("site/board"));
+        browser.wait(
+            "its card",
+            "document.querySelector('.card-title')?.textContent.includes('On the web')",
+        );
+        assert_eq!(
+            browser.see("document.querySelector('.project-switcher .name').textContent"),
+            "Site"
+        );
+        // The same with the mouse or a finger, from a wiki.
+        browser.open(&site.url("/w/casa/p/site/wiki"));
+        browser.click(".project-switcher");
+        browser.wait("the menu", open);
+        browser.click(".projects-menu a[href='/w/casa/p/casa/wiki']");
+        browser.wait("the other wiki", &path("casa/wiki"));
+        // The activity is of all, and leads back to where one was.
+        browser.click("nav a[href='/w/casa/activity']");
+        browser.wait("the activity", "location.pathname === '/w/casa/activity'");
+        browser.open(&site.url("/w/casa/p/site/board"));
+        browser.click("nav a[href='/w/casa/activity']");
+        browser.wait("the activity", "location.pathname === '/w/casa/activity'");
+        browser.click(".shell nav a:first-child");
+        browser.wait("the board again", &path("site/board"));
+    }
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_project_is_followed_while_another_changes() {
+    let site = Site::new();
+    site.project("Site");
+    site.card_in("casa", "At home");
+    let mut last = String::new();
+    for n in 0..30 {
+        last = site.card_in("site", &format!("On the web {n}"));
+    }
+    let browser = Browser::of(&site);
+    browser.follow(&site.url("/w/casa/p/site/board"));
+    browser.mark();
+    let column = "document.querySelector('.cards')";
+    browser.run(&format!("{column}.scrollTo({{top: 300, behavior: 'instant'}}); window.held = document.querySelector('#card-{last}')"));
+    let scrolled = browser.see(&format!("{column}.scrollTop"));
+    assert!(scrolled.as_f64().unwrap() > 200.0, "{scrolled}");
+    // The other project's card comes to no board here: the region is fetched again, and says the same.
+    let theirs = site.card_in("casa", "Another at home");
+    let region = "document.querySelector('[data-live]')";
+    browser.wait(
+        "the swap",
+        &format!("window.held !== document.querySelector('#card-{last}')"),
+    );
+    assert!(!browser.holds(&format!("document.querySelector('#card-{theirs}')")));
+    assert!(!browser.holds(&format!("{region}.textContent.includes('at home')")));
+    assert_eq!(browser.see(&format!("{column}.scrollTop")), scrolled);
+    assert!(!browser.holds("document.querySelector('.is-new')"));
+    let ours = site.card_in("site", "Brand new");
+    browser.wait(
+        "our card",
+        &format!("document.querySelector('#card-{ours}.is-new')"),
+    );
+    assert!(browser.is_marked(), "the page was loaded again");
+
+    // The wiki, with the tree beside it.
+    let page = |project: &str, title: &str| {
+        let new = json!({ "title": title, "project": project, "body": "text" });
+        site.agent("POST", "/pages", new)["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    page("casa", "Guide");
+    let open = page("site", "Elsewhere");
+    browser.follow(&site.url("/w/casa/pages/elsewhere"));
+    browser.mark();
+    let tree = "document.querySelector('.wiki-side').textContent";
+    page("casa", "Another guide");
+    page("site", "Decisions");
+    browser.wait("our page", &format!("{tree}.includes('Decisions')"));
+    assert!(!browser.holds(&format!("{tree}.includes('guide')")));
+    assert!(browser.is_marked(), "the page was loaded again");
+    // It goes to the other project, and the tab with it.
+    site.agent(
+        "POST",
+        &format!("/pages/{open}/move"),
+        json!({ "place": "wiki", "project": "casa" }),
+    );
+    browser.wait(
+        "the other project",
+        "document.querySelector('.project-switcher .name').textContent === 'Casa'",
+    );
+    browser.wait(
+        "its tree",
+        &format!("{tree}.includes('Another guide') && !{tree}.includes('Decisions')"),
+    );
+}
+
 /// The table scrolls by itself on a phone, so a column has room for the longest word of its head.
 #[test]
 #[ignore = "needs ChromeDriver"]

@@ -5,13 +5,14 @@ use serde::Deserialize;
 
 use std::collections::HashMap;
 
-use super::{Cx, WebResult, board, wiki};
+use super::{Cx, View, WebResult, board, projects, wiki};
 use crate::page::{MAX_LIMIT, Page, PageRequest};
 use crate::service::board::{boards, comments};
 use crate::service::events::{self, Event, EventActor, Filter};
 use crate::service::search::Snippet;
 use crate::texts::{say, say_html};
 use crate::ui::activity::{activity_item, day, whose_activity};
+use crate::ui::projects::{of_project, project_tabs};
 use crate::ui::shell::{Nav, page_header_with};
 use crate::ui::{Author, Who, empty_state, live_region};
 use crate::{App, Language, Result};
@@ -29,11 +30,20 @@ async fn show(
     Query(page): Query<PageRequest>,
 ) -> WebResult<Html> {
     let newest = page.cursor.is_none();
+    let project = match &filter.project {
+        Some(project) => Some(cx.project(project)?),
+        None => None,
+    };
     let list = load(&app, &cx, &filter, page).await?;
     let content = render(&cx, &filter, &list);
     let content = if newest {
         let oldest = list.events.items.last().map(|event| event.id.to_string());
-        let url = feed_url(&cx, "activity/feed", &filter, ("oldest", oldest.as_deref()));
+        // By the project's id, which stays when it gets another slug.
+        let live = Filter {
+            project: project.map(|project| project.id.clone()),
+            ..filter.clone()
+        };
+        let url = feed_url(&cx, "activity/feed", &live, ("oldest", oldest.as_deref()));
         live_region(&url, &[], content)
     } else {
         // An older page does not change.
@@ -52,14 +62,26 @@ async fn show(
             a.action href=(cx.path("activity")) { (say!(cx.lang, activity::all_activity)) }
         }
     };
-    Ok(cx.page(
-        &title,
-        Nav::Activity,
+    let of = |project: Option<&str>| {
+        let filter = Filter {
+            project: project.map(str::to_owned),
+            ..filter.clone()
+        };
+        feed_url(&cx, "activity", &filter, NEWEST)
+    };
+    let view = View {
+        project,
+        filter: Some(&of),
+        ..View::new(&title, Nav::Activity)
+    };
+    Ok(cx.show(
+        &view,
         html! {
             @match &whose {
                 Some(actor) => (whose_activity(cx.lang, author(cx.slug(), actor).who, &title, newest, all)),
                 None => (page_header_with(cx.lang, &title, newest, all)),
             }
+            @if cx.has_several() { (project_tabs(cx.lang, cx.projects(), project, &of)) }
             (content)
         },
     ))
@@ -154,6 +176,7 @@ const NEWEST: (&str, Option<&str>) = ("cursor", None);
 /// `more` is one more parameter, if it has a value.
 fn feed_url(cx: &Cx, path: &str, filter: &Filter, more: (&str, Option<&str>)) -> String {
     let query: Vec<(&str, &str)> = [
+        ("project", filter.project.as_deref()),
         ("actor", filter.actor.as_deref()),
         ("subject_type", filter.subject_type.as_deref()),
         ("subject_id", filter.subject_id.as_deref()),
@@ -188,6 +211,9 @@ fn render(cx: &Cx, filter: &Filter, loaded: &Loaded) -> Html {
                     @let names = files_joined(event);
                     @let quote = comment_id(event).and_then(|id| loaded.quotes.get(id)).or(names.as_ref());
                     @let what = describe(lang, cx.slug(), &loaded.columns, event);
+                    // The sentence names a project itself, if it is about one.
+                    @let project = event.project.as_ref().filter(|project| !project.alone && event.subject.kind != "project");
+                    @let what = html! { (what) @if let Some(project) = project { " " (of_project(lang, &project.name)) } };
                     (activity_item(lang, event.id, &by(cx.slug(), event), what, quote, event.created_at))
                 }
             }))
@@ -245,6 +271,7 @@ pub fn named(ws: &str, name: &str, id: Option<&str>) -> Html {
 fn describe(lang: Language, ws: &str, columns: &board::Columns, event: &Event) -> Html {
     board::describe(lang, ws, columns, event)
         .or_else(|| wiki::describe(lang, ws, event))
+        .or_else(|| projects::describe(lang, event))
         .or_else(|| describe_admin(lang, ws, event))
         .unwrap_or_else(|| html! { (event.subject.kind) ": " (event.verb) })
 }

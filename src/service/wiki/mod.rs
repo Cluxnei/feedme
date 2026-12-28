@@ -873,6 +873,14 @@ fn names_by_title(connection: &Connection, access: &Access, id: &str) -> Result<
     Ok(names)
 }
 
+/// The project that a page is in now.
+pub fn project_of(app: &App, actor: &Actor, slug: &str, page: &str) -> Result<ProjectRef> {
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        let page = find(connection, access, page)?;
+        Projects::of(connection, access)?.find(&page.project)
+    })
+}
+
 /// The pages that a text's `[[links]]` open, by the slug of what each says. A name without a page is not there.
 ///
 /// Pages from version 1.1 may have a slug with only the Latin letters of their title. A link with that title

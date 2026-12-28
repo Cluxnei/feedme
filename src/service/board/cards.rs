@@ -1294,14 +1294,23 @@ fn dependency_changed(
     find(tx, access, &card.id)
 }
 
-/// Whether the workspace has any card, archived ones included.
-pub fn exist(app: &App, actor: &Actor, slug: &str) -> Result<bool> {
+/// Whether the workspace has any card, or one of its projects, archived ones included.
+pub fn exist(app: &App, actor: &Actor, slug: &str, project: Option<&str>) -> Result<bool> {
     app.read(actor, slug, Role::Viewer, |connection, access| {
-        Ok(connection.query_row(
-            "SELECT EXISTS (SELECT 1 FROM cards WHERE project_id = ?1)",
-            [access.workspace_id()],
-            |row| row.get(0),
-        )?)
+        let project = Projects::of(connection, access)?.filter(project)?;
+        Ok(match project {
+            None => connection.query_row(
+                "SELECT EXISTS (SELECT 1 FROM cards WHERE project_id = ?1)",
+                [access.workspace_id()],
+                |row| row.get(0),
+            )?,
+            Some(project) => connection.query_row(
+                "SELECT EXISTS (SELECT 1 FROM boards bo JOIN board_columns col ON col.board_id = bo.id
+                                JOIN cards c ON c.column_id = col.id WHERE bo.project_id = ?1)",
+                [project],
+                |row| row.get(0),
+            )?,
+        })
     })
 }
 

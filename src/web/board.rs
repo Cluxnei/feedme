@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use axum::{Router, routing::get};
 use maud::{Html, html};
 use serde::Deserialize;
@@ -20,7 +20,8 @@ use crate::service::board::comments::{self, Comment};
 use crate::service::board::mentions::{self, Mention};
 use crate::service::board::{Kind, Person, Priority};
 use crate::service::events::{self, Event, Filter};
-use crate::service::{Role, connect};
+use crate::service::projects::{self, ProjectRef};
+use crate::service::{Actor, Role, connect};
 use crate::texts::{say, say_html};
 use crate::time::Timestamp;
 use crate::ui::activity::{activity_item, activity_list};
@@ -43,6 +44,8 @@ pub fn router() -> Router<App> {
     Router::new()
         .route("/w/{ws}/board", get(show))
         .route("/w/{ws}/board/columns", get(columns))
+        .route("/w/{ws}/p/{project}/board", get(show))
+        .route("/w/{ws}/p/{project}/board/columns", get(columns))
         .route(
             "/w/{ws}/cards/{card}",
             // The form counts for itself what it takes.
@@ -62,16 +65,86 @@ struct Which {
     board: Option<String>,
 }
 
-async fn show(State(app): State<App>, cx: Cx, Query(which): Query<Which>) -> WebResult<Html> {
+/// The board that an address asks for: in the project it names, or in the one that the board was moved to since. One
+/// without a board gets the first one of that project, or of the first project in use.
+async fn asked_board(app: &App, cx: &Cx, asked: Option<String>) -> WebResult<Board> {
+    let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
+    let within = match (cx.asked(), &asked) {
+        // It may be of any project, if it is not said which.
+        (None, Some(_)) => None,
+        _ => Some(cx.asked_or_first().clone()),
+    };
+    let found = app.call(move |app| {
+        let Some(asked) = asked else {
+            let within = within.expect("there is one without a board");
+            return first_board(app, &actor, &slug, &within);
+        };
+        let get = |project: Option<&str>, board: &str| {
+            boards::get_in(app, &actor, &slug, project, Some(board))
+        };
+        match get(within.as_ref().map(|project| project.id.as_str()), &asked) {
+            Err(Error::Project(projects::Refusal::Elsewhere { .. })) => get(None, &asked),
+            // An address with a name is from when there was one project, and that board is the oldest.
+            Err(Error::Project(projects::Refusal::WhichBoard(choices))) => {
+                let oldest = choices.first().ok_or(Error::NotFound("board"))?;
+                get(None, &oldest.id)
+            }
+            other => other,
+        }
+    });
+    Ok(found.await?)
+}
+
+/// The boards of an archived project are archived with it, and can still be read.
+fn first_board(app: &App, actor: &Actor, slug: &str, project: &ProjectRef) -> Result<Board> {
+    if !project.archived {
+        return boards::get_in(app, actor, slug, Some(&project.id), None);
+    }
+    let first = PageRequest {
+        limit: Some(1),
+        cursor: None,
+    };
+    let list = boards::list(app, actor, slug, all_of(project), &first)?;
+    list.items
+        .into_iter()
+        .next()
+        .ok_or(Error::NotFound("board"))
+}
+
+/// The boards that go together with one of this project.
+fn all_of(project: &ProjectRef) -> boards::Which {
+    boards::Which {
+        project: Some(project.id.clone()),
+        archived: project.archived,
+    }
+}
+
+/// The address of a board, by its id.
+pub(super) fn board_path(cx: &Cx, project: &ProjectRef, board: &str) -> String {
+    format!("{}?board={board}", cx.place(project, "board"))
+}
+
+async fn show(State(app): State<App>, cx: Cx, Query(which): Query<Which>) -> WebResult<Response> {
+    let asked = which.board.is_some();
+    let board = asked_board(&app, &cx, which.board).await?;
+    if !cx.is_at(&board.project) {
+        // Not a permanent redirect: it may be moved, and another project may be the first.
+        let to = match asked {
+            true => board_path(&cx, &board.project, &board.id),
+            false => cx.place(&board.project, "board"),
+        };
+        return Ok(Redirect::temporary(&to).into_response());
+    }
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
     let all = PageRequest {
         limit: Some(100),
         cursor: None,
     };
-    let list = app.call(move |app| boards::list(app, &actor, &slug, false, &all));
+    let which = all_of(&board.project);
+    let list = app.call(move |app| boards::list(app, &actor, &slug, which, &all));
     let list = list.await?.items;
-    let (board, columns) = load_board(&app, &cx, which.board).await?;
-    let url = |path: &str, board: &Board| format!("{}?board={}", cx.path(path), board.id);
+    let (board, columns) = load_board(&app, &cx, board).await?;
+    let project = &board.project;
     let content = html! {
         (page_header_with(cx.lang, &board.name, true, html! {
             @if boards::may_manage(&cx.access) {
@@ -81,31 +154,48 @@ async fn show(State(app): State<App>, cx: Cx, Query(which): Query<Which>) -> Web
         @if list.len() > 1 {
             nav.tabs aria-label=(say!(cx.lang, board::boards)) {
                 @for other in &list {
-                    a href=(url("board", other))
+                    a href=(board_path(&cx, project, &other.id))
                       aria-current=[(other.id == board.id).then_some("page")] { (other.name) }
                 }
             }
         }
-        (live_region(&url("board/columns", &board), &["card", "column", "board", "agent"], columns))
+        (cx.live_in(project, &format!("board/columns?board={}", board.id), &["card", "column", "board", "agent"], columns))
     };
-    Ok(cx.page(&board.name, Nav::Board, content))
+    let page = cx.page_in(project, &board.name, Nav::Board, content);
+    Ok(cx.answer_in(&app, project, page))
 }
 
-async fn columns(State(app): State<App>, cx: Cx, Query(which): Query<Which>) -> WebResult<Html> {
-    Ok(load_board(&app, &cx, which.board).await?.1)
+async fn columns(
+    State(app): State<App>,
+    cx: Cx,
+    Query(which): Query<Which>,
+) -> WebResult<Response> {
+    let board = asked_board(&app, &cx, which.board).await?;
+    if cx
+        .asked()
+        .is_some_and(|project| project.id != board.project.id)
+    {
+        // It was moved: the script loads the page again for a redirect, and the bar says where it is now.
+        let to = board_path(&cx, &board.project, &board.id);
+        return Ok(Redirect::temporary(&to).into_response());
+    }
+    // As it is asked by a page from before there were several projects, too: its board is still that one.
+    Ok(load_board(&app, &cx, board).await?.1.into_response())
 }
 
-async fn load_board(app: &App, cx: &Cx, board: Option<String>) -> WebResult<(Board, Html)> {
+async fn load_board(app: &App, cx: &Cx, board: Board) -> WebResult<(Board, Html)> {
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
     let (board, cards, connected) = app
         .call(move |app| {
             let (board, cards) =
-                cards::overview(app, &actor, &slug, board.as_deref(), COLUMN_LIMIT)?;
-            // Only asked in a workspace that is still empty.
-            let connected = match cards::exist(app, &actor, &slug)? {
-                true => None,
-                false => Some(connect::any_connected(app, &actor, &slug)?),
-            };
+                cards::overview(app, &actor, &slug, Some(&board.id), COLUMN_LIMIT)?;
+            let project = board.project.told();
+            // Only asked in a workspace, or a project, that is still empty.
+            let connected =
+                match board.project.archived || cards::exist(app, &actor, &slug, project)? {
+                    true => None,
+                    false => Some(connect::any_connected(app, &actor, &slug)?),
+                };
             Ok((board, cards, connected))
         })
         .await?;
@@ -128,13 +218,15 @@ async fn load_board(app: &App, cx: &Cx, board: Option<String>) -> WebResult<(Boa
     );
     let content = html! {
         // Here, for the pages that are open as it is archived.
-        @if board.archived_at.is_some() {
+        @if board.project.archived {
+            p.notice { (say!(lang, board::project_archived_cards_stay)) }
+        } @else if board.archived_at.is_some() {
             p.notice {
                 (say!(lang, board::this_board_archived_cards_stay))
             }
         }
         @if let Some(connected) = connected {
-            (first_cards(lang, connected, &cx.path("connect")))
+            (first_cards(lang, connected, &cx.path("connect"), board.project.told()))
         } @else if board.columns.iter().all(|column| column.cards == 0) {
             // Each column says that it has none.
             (symbol(brand::State::Hungry))
@@ -198,9 +290,9 @@ fn priority_words(lang: Language, value: Priority) -> Option<&'static str> {
 }
 
 /// The card's board, at the card's column.
-fn column_path(ws: &str, card: &Card) -> String {
-    let (board, column) = (&card.board.id, &card.column.id);
-    format!("/w/{ws}/board?board={board}#column-{column}")
+fn column_path(cx: &Cx, card: &Card) -> String {
+    let board = board_path(cx, &card.project, &card.board.id);
+    format!("{board}#column-{}", card.column.id)
 }
 
 pub(super) fn card_path(ws: &str, reference: &str) -> String {
@@ -309,18 +401,19 @@ async fn show_card(
     cx: Cx,
     Path((_, reference)): Path<(String, String)>,
     Query(older): Query<Older>,
-) -> WebResult<Html> {
-    card_page(&app, &cx, &reference, older.comments, None).await
+) -> WebResult<Response> {
+    let (project, page) = card_page(&app, &cx, &reference, older.comments, None).await?;
+    Ok(cx.answer_in(&app, &project, page))
 }
 
-/// `back` is a comment to put back in its box: see `web::comments`.
+/// With the project it is in. `back` is a comment to put back in its box: see `web::comments`.
 pub(super) async fn card_page(
     app: &App,
     cx: &Cx,
     reference: &str,
     older: Option<String>,
     back: Option<Back<'_>>,
-) -> WebResult<Html> {
+) -> WebResult<(ProjectRef, Html)> {
     let lang = cx.lang;
     let latest = older.is_none();
     let loaded = load_card(app, cx, reference, older).await?;
@@ -330,7 +423,7 @@ pub(super) async fn card_page(
     let content = html! {
         div.card-page {
             @if latest {
-                (live_region(&format!("{path}/content"), &["card", "column", "board", "page"], content))
+                (cx.live(&format!("{path}/content"), &["card", "column", "board", "page"], content))
             } @else {
                 (content)
                 p.card-section { a href=(path) { (say!(lang, board::back_to_latest_comments)) } }
@@ -350,7 +443,9 @@ pub(super) async fn card_page(
             p.report { a href={ (cx.path("report")) "?card=" (card.key) } { (say!(lang, board::report_abuse)) } }
         }
     };
-    Ok(cx.page(&format!("{} {}", card.key, card.title), Nav::Board, content))
+    let title = format!("{} {}", card.key, card.title);
+    let page = cx.page_in(&card.project, &title, Nav::Board, content);
+    Ok((card.project.clone(), page))
 }
 
 async fn card_content(
@@ -431,7 +526,7 @@ fn content(cx: &Cx, loaded: &Loaded, live: bool) -> Html {
         mentions,
     } = loaded;
     let lang = cx.lang;
-    let board = format!("{}?board={}", cx.path("board"), card.board.id);
+    let board = board_path(cx, &card.project, &card.board.id);
     html! {
         div.page-header {
             nav.crumbs aria-label=(say!(lang, board::path)) {
@@ -481,7 +576,7 @@ fn facts(cx: &Cx, card: &Card) -> Html {
         section.sheet.card-facts aria-label=(title) {
             div.row {
                 // By its id, it keeps the focus when the card moves, and its address with it.
-                a #card-column class={ "column-link " (card.column.kind.as_str()) } href=(column_path(cx.slug(), card)) { (card.column.name) }
+                a #card-column class={ "column-link " (card.column.kind.as_str()) } href=(column_path(cx, card)) { (card.column.name) }
                 @match state(card) {
                     _ if waits(card) => (view::blocked(lang)),
                     // The claim says more.
@@ -650,7 +745,7 @@ async fn post_comment(
             text: &body,
             lost_images,
         };
-        let page = card_page(&app, &cx, &reference, None, Some(back)).await?;
+        let (_, page) = card_page(&app, &cx, &reference, None, Some(back)).await?;
         return Ok(page.into_response());
     }
     let path = card_path(cx.slug(), &reference);
@@ -691,7 +786,7 @@ async fn post_comment(
         },
         lost_images: refused.lost_images,
     };
-    let page = card_page(&app, &cx, &reference, None, Some(back)).await?;
+    let (_, page) = card_page(&app, &cx, &reference, None, Some(back)).await?;
     Ok((refused.status, page).into_response())
 }
 
@@ -783,6 +878,13 @@ pub fn describe(lang: Language, ws: &str, columns: &Columns, event: &Event) -> O
             name = name,
             board = board
         ),
+        ("board", "moved") => say_html!(
+            lang,
+            activity::moved_board_to_project,
+            name = name,
+            from = from,
+            to = em("to")
+        ),
         ("workspace", "card_prefix_changed") => say_html!(
             lang,
             activity::changed_prefix_cards_from_to,
@@ -807,6 +909,7 @@ fn describe_card(
     let place = |key: &str| in_column(text(key), columns.get(text(key)).copied());
     let (from, to, column) = (place("from"), place("to"), place("column"));
     let agent = activity::named(ws, text("agent"), payload["agent_id"].as_str());
+    let project = |key: &str| html! { em { (payload["project"][key].as_str().unwrap_or("?")) } };
     Some(match event.verb.as_str() {
         "created" => of_card!(lang, card, card_created, this_card_created, column = column),
         "updated" => of_card!(
@@ -815,6 +918,16 @@ fn describe_card(
             card_updated,
             this_card_updated,
             changes = changes(lang, payload)
+        ),
+        "moved" if payload["project"].is_object() => of_card!(
+            lang,
+            card,
+            card_moved_to_project,
+            this_card_moved_to_project,
+            from = from,
+            to = to,
+            from_project = project("from"),
+            to_project = project("to")
         ),
         "moved" => of_card!(
             lang,
@@ -872,6 +985,16 @@ fn describe_card(
             agent = agent
         ),
         "released" => of_card!(lang, card, card_released, this_card_released),
+        "completed" if payload["project"].is_object() => of_card!(
+            lang,
+            card,
+            card_completed_in_project,
+            this_card_completed_in_project,
+            from = from,
+            to = to,
+            from_project = project("from"),
+            to_project = project("to")
+        ),
         "completed" => of_card!(
             lang,
             card,

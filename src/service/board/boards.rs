@@ -597,7 +597,12 @@ pub fn move_to(
         if to.id == board.project.id && name == board.name {
             return Ok(board);
         }
-        if to.id != board.project.id && board.archived_at.is_none() {
+        if to.id == board.project.id {
+            // It is `rename`, and refused as that is.
+            if board.archived_at.is_some() {
+                return Err(Refusal::BoardArchived.into());
+            }
+        } else if board.archived_at.is_none() {
             must_not_be_last(tx, &board)?;
         }
         tx.execute(
@@ -785,7 +790,7 @@ pub fn delete_column(
     })
 }
 
-pub(in crate::service) const PREFIX_MAX: usize = 6;
+pub const PREFIX_MAX: usize = 6;
 
 pub(in crate::service) fn check_prefix(field: &'static str, prefix: &str) -> Result<String> {
     let prefix = prefix.trim().to_ascii_uppercase();

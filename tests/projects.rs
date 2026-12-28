@@ -769,6 +769,31 @@ fn a_board_moves_with_its_cards_and_their_history() {
     assert_eq!(events::latest_id(app, root, "casa").unwrap(), before);
 }
 
+/// To its own project is a rename, and refused as that is; to another, an archived board may need a new name.
+#[test]
+fn an_archived_board_is_not_renamed_by_moving_it_nowhere() {
+    let t = Two::new();
+    let (app, root) = (&t.w.app, &t.w.root);
+    let new = NewBoard {
+        name: "Away".into(),
+        project: Some("casa".into()),
+    };
+    let board = boards::create(app, root, "casa", new).unwrap().id;
+    boards::set_archived(app, root, "casa", &board, true).unwrap();
+    let to =
+        |project: &str, name: &str| boards::move_to(app, root, "casa", &board, project, Some(name));
+    assert_eq!(
+        why(boards::rename(app, root, "casa", &board, "New")),
+        "board_archived"
+    );
+    assert_eq!(why(to("casa", "New")), "board_archived");
+    // Nothing to change is no refusal.
+    assert_eq!(to("casa", "Away").unwrap().name, "Away");
+    let moved = to("site", "New").unwrap();
+    assert_eq!((&*moved.name, &*moved.project.slug), ("New", "site"));
+    assert!(moved.archived_at.is_some());
+}
+
 #[test]
 fn a_card_moves_to_a_board_of_another_project() {
     let t = Two::new();

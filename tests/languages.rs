@@ -11,10 +11,11 @@ use feedme::operation::{Operation, Surface};
 use feedme::service::attachments::rules::Concern;
 use feedme::service::attachments::{self, Owner, Upload, records};
 use feedme::service::audit::Via;
-use feedme::service::board::boards;
+use feedme::service::board::boards::{self, NewBoard};
 use feedme::service::board::cards::{self, CardPatch, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
 use feedme::service::board::{Priority, comments, pages};
+use feedme::service::projects::{self, NewProject, ProjectPatch};
 use feedme::service::reports::{self, NewReport, What};
 use feedme::service::suspensions::{self, Kind, NewSuspension};
 use feedme::service::{Actor, Role, auth, wiki, workspaces};
@@ -459,6 +460,9 @@ fn is_data(text: &str) -> bool {
         "feedme",
         "· feedme",
         "Design system",
+        // The cards of its projects.
+        "ZS-1",
+        "ZO-1",
     ];
     // Why files are refused, as the settings call it, beside the words.
     if text == "type_not_allowed" || Concern::of_code(text).is_some() {
@@ -567,6 +571,99 @@ fn may_be_shared(text: &str) -> bool {
         || hash
         || known()
         || is_counted(text)
+}
+
+/// A workspace with several projects: one in use, one with nothing in it, and one that is archived.
+fn furnish_projects(w: &World) -> Vec<String> {
+    let (app, root): (&App, &Actor) = (&w.app, &w.root);
+    workspaces::create(app, root, "zz-many", "zz many", Language::English).unwrap();
+    let bot = w.agent("zz-many", "zz-worker", Role::Member).actor;
+    let project = |name: &str, slug: &str, prefix: &str| {
+        let new = NewProject {
+            name: name.into(),
+            slug: Some(slug.into()),
+            card_prefix: Some(prefix.into()),
+        };
+        projects::create(app, root, "zz-many", new).unwrap().id
+    };
+    let site = project("zz site", "zz-site", "ZS");
+    project("zz empty", "zz-empty", "ZE");
+    project("zz old", "zz-old", "ZO");
+    for slug in ["zz-site", "zz-old"] {
+        let new = NewCard {
+            title: format!("zz card of {slug}"),
+            project: Some(slug.into()),
+            ..NewCard::default()
+        };
+        cards::create(app, &bot, "zz-many", new).unwrap();
+        for (title, place) in [("page", wiki::Place::Wiki), ("loose", wiki::Place::Loose)] {
+            let new = wiki::NewPage {
+                title: format!("{slug} {title}"),
+                body: "zz".into(),
+                place,
+                project: Some(slug.into()),
+                ..wiki::NewPage::default()
+            };
+            wiki::create(app, &bot, "zz-many", new).unwrap();
+        }
+    }
+    let new = NewBoard {
+        name: "zz second".into(),
+        project: Some("zz-site".into()),
+    };
+    let second = boards::create(app, root, "zz-many", new).unwrap().id;
+    let away = ProjectPatch {
+        archived: Some(true),
+        ..ProjectPatch::default()
+    };
+    let old = projects::update(app, root, "zz-many", "zz-old", away).unwrap();
+    let old_board = boards::Which {
+        project: Some(old.id.clone()),
+        archived: true,
+    };
+    let old_board = boards::list(app, root, "zz-many", old_board, &Default::default()).unwrap();
+    let old_board = &old_board.items[0].id;
+    let mut paths: Vec<String> = [
+        "activity",
+        "activity?project=zz-site",
+        "activity?project=zz-old",
+        "search?q=zz",
+        "search?q=zz&project=zz-site&kind=page",
+        "search?q=nope&project=zz-empty",
+        "analytics",
+        "agents",
+        "connect",
+        "projects",
+        "pages/zz-site-page",
+        "pages/zz-old-page",
+        "pages/zz-old-loose",
+        "wiki/tree",
+        "pages?list=true",
+    ]
+    .map(String::from)
+    .into();
+    for slug in ["zz-many", "zz-site", "zz-empty", "zz-old"] {
+        for place in [
+            "board",
+            "wiki",
+            "wiki/recent",
+            "wiki/changes",
+            "wiki/tree",
+            "pages",
+        ] {
+            paths.push(format!("p/{slug}/{place}"));
+        }
+    }
+    for done in ["created", "renamed", "slug", "prefix", "restored"] {
+        paths.push(format!("projects?done={done}&project={site}"));
+    }
+    paths.push(format!("projects?done=archived&project={}", old.id));
+    paths.push(format!("boards/{second}"));
+    paths.push(format!("boards/{second}?sent=true"));
+    paths.push(format!("boards/{old_board}"));
+    paths.push(format!("p/zz-old/board/columns?board={old_board}"));
+    let paths = paths.iter().map(|path| format!("/w/zz-many/{path}"));
+    paths.collect()
 }
 
 /// A workspace with something for every part of every page to say.
@@ -852,6 +949,8 @@ fn furnish(w: &World) -> Vec<String> {
         paths.push(format!("/admin{path}"));
     }
     paths.push("/w/loja/board".into());
+    paths.push("/w/zz/projects".into());
+    paths.extend(furnish_projects(w));
     // Every flag there is.
     w.execute(
         "INSERT INTO usage SELECT unixepoch() / 3600, 'address', 'zz', 100000, 100000, 100, 100",
@@ -983,6 +1082,7 @@ async fn every_page_is_whole_in_both_languages() {
     let mut visits: Vec<(usize, String)> = paths.drain(..).map(|path| (0, path)).collect();
     visits.extend([(1, "/w/zz/cards/ZZ-1".into()), (2, "/workspaces".into())]);
     visits.extend([(1, "/w/zz/connect".into()), (1, "/w/zz/agents".into())]);
+    visits.push((1, "/w/zz/projects".into()));
     // Its newest agent was given a token, and never came. This one did.
     let old = "UPDATE agent_tokens SET last_used_at = unixepoch() * 1000
         WHERE agent_id = (SELECT id FROM agents WHERE name = 'zz-bot')";
@@ -1139,6 +1239,7 @@ async fn design_shows_either_language() {
         "Rui Costa",
         "run -v",
         "server.log",
+        "site",
         "surface",
         "text",
         "throttle.rs",
@@ -1149,6 +1250,136 @@ async fn design_shows_either_language() {
         "~/.cursor/mcp.json",
     ];
     assert_eq!(shared, expected.map(String::from).into());
+}
+
+/// What the projects' page, and moving a board, say when they refuse a change. All the words there are for it have a test
+/// beside them, in web/projects.rs.
+#[tokio::test]
+async fn projects_refuse_in_the_language_beside_the_field() {
+    let w = World::new();
+    furnish_projects(&w);
+    let (app, root) = (&w.app, &w.root);
+    let session = session(&w, "root");
+    let id = |slug: &str| projects::get(app, root, "zz-many", slug).unwrap().id;
+    let (first, site, old) = (id("zz-many"), id("zz-site"), id("zz-old"));
+    let only = projects::get(app, root, "casa", "casa").unwrap().id;
+    let board = boards::get_in(app, root, "zz-many", Some("zz-many"), None).unwrap();
+    let second = boards::get_in(app, root, "zz-many", Some("zz-site"), Some("zz second")).unwrap();
+    let worker = w.agent("zz-many", "zz-second", Role::Member).actor;
+    let claim = ClaimRequest {
+        project: Some("zz-site".into()),
+        ..ClaimRequest::default()
+    };
+    claims::claim(app, &worker, "zz-many", claim).unwrap();
+    let (_, page) = get(&w, "/w/zz-many/projects", &[("cookie", &session)]).await;
+    let token = csrf(&page);
+    let here = "/w/zz-many/projects".to_owned();
+    let of_board = format!("/w/zz-many/boards/{}", board.id);
+    let of_second = format!("/w/zz-many/boards/{}", second.id);
+    let about = |action: &'static str, project: &str, field: &'static str, value: &str| {
+        vec![
+            ("action", action.to_owned()),
+            ("project", project.to_owned()),
+            (field, value.to_owned()),
+        ]
+    };
+    let new = |name: &str, prefix: &str| {
+        vec![
+            ("action", "create_project".to_owned()),
+            ("name", name.to_owned()),
+            ("prefix", prefix.to_owned()),
+        ]
+    };
+    for (path, form, field, status) in [
+        (&here, new("", ""), "name", 422),
+        (&here, new("zz", "1-"), "prefix", 422),
+        (&here, new("zz", "ZS"), "prefix", 409),
+        (
+            &here,
+            about("rename_project", &site, "name", ""),
+            "name",
+            422,
+        ),
+        (&here, about("rename_project", &old, "name", "zz"), "", 409),
+        (
+            &here,
+            about("set_slug", &site, "slug", "zz-old"),
+            "slug",
+            409,
+        ),
+        (&here, about("set_slug", &site, "slug", "É"), "slug", 422),
+        (
+            &here,
+            about("set_prefix", &site, "prefix", "ZZM"),
+            "prefix",
+            409,
+        ),
+        (
+            &here,
+            about("set_prefix", &site, "prefix", "toolong"),
+            "prefix",
+            422,
+        ),
+        (&here, about("archive_project", &site, "name", ""), "", 409),
+        (
+            &"/w/casa/projects".to_owned(),
+            about("archive_project", &only, "name", ""),
+            "",
+            409,
+        ),
+        // The only one that its project has.
+        (
+            &of_board,
+            about("move_board", &site, "name", "zz new"),
+            "",
+            409,
+        ),
+        // The other project has one of this name.
+        (
+            &of_second,
+            about("move_board", &first, "name", &board.name),
+            "name",
+            409,
+        ),
+        (
+            &of_second,
+            about("move_board", &first, "name", ""),
+            "name",
+            422,
+        ),
+        // It was archived while the page was open.
+        (&of_second, about("move_board", &old, "name", "zz"), "", 409),
+    ] {
+        let mut form = form.clone();
+        form.push(("csrf", token.to_owned()));
+        let form = serde_urlencoded::to_string(form).unwrap();
+        let mut said = Vec::new();
+        for code in LANGUAGES {
+            let headers = [("cookie", session.as_str()), ("accept-language", code)];
+            let refused = send(&w, "POST", path, &headers, form.clone()).await;
+            assert_eq!(refused.status(), status, "{path} {form}");
+            let page = text(refused).await;
+            assert!(in_language(&page, code), "{page}");
+            assert_eq!(page.matches("id=\"refusal\"").count(), 1, "{form}");
+            assert_eq!(page.matches(" autofocus").count(), 1, "{form}");
+            let (before, why) = page.split_once("role=\"alert\"").expect(&form);
+            let wrong = page.split("aria-invalid").nth(1).is_some();
+            assert_eq!(wrong, !field.is_empty(), "{form}");
+            if !field.is_empty() {
+                // The nearest input before the refusal is the one that it is about, with what was typed.
+                let input = before.rsplit("<input ").next().unwrap();
+                assert!(
+                    input.starts_with(&format!("name=\"{field}\"")),
+                    "{form}: {input}"
+                );
+                assert!(input.contains("aria-invalid=\"true\""), "{form}: {input}");
+            }
+            let why = why.split_once('>').unwrap().1.split('<').next().unwrap();
+            assert!(why.contains(' '), "{why}");
+            said.push(why.to_owned());
+        }
+        assert_ne!(said[0], said[1]);
+    }
 }
 
 /// What the board's settings say when they refuse a change, in one language and in the other.
@@ -1246,6 +1477,19 @@ async fn activity_sentences_are_whole_in_each_language() {
         ("workspace", "created", json!({"name": "W"}), "created the workspace W", "criou o workspace W"),
         ("workspace", "renamed", json!({"from": "V", "name": "W"}), "renamed the workspace from V to W", "renomeou o workspace de V para W"),
         ("workspace", "card_prefix_changed", json!({"from": "A", "prefix": "B"}), "changed the prefix of the cards from A to B", "mudou o prefixo dos cards de A para B"),
+        ("board", "moved", json!({"name": "Q", "from": "S", "to": "T"}), "moved the board Q from the project S to T", "moveu o board Q do projeto S para T"),
+        ("project", "created", json!({"name": "S", "slug": "s", "card_prefix": "SIT"}), "created the project S", "criou o projeto S"),
+        ("project", "renamed", json!({"from": "R", "name": "S"}), "renamed the project from R to S", "renomeou o projeto de R para S"),
+        ("project", "slug_changed", json!({"name": "S", "from": "r", "to": "s"}), "changed the address of the project S from r to s", "mudou o endereço do projeto S de r para s"),
+        ("project", "card_prefix_changed", json!({"name": "S", "from": "A", "prefix": "B"}), "changed the prefix of the cards of S from A to B", "mudou o prefixo dos cards de S de A para B"),
+        ("project", "archived", json!({"name": "S"}), "archived the project S", "arquivou o projeto S"),
+        ("project", "restored", json!({"name": "S"}), "restored the project S from the archive", "tirou o projeto S do arquivo"),
+        ("card", "moved", card(json!({"from": "A", "to": "B", "project": {"from": "S", "to": "T"}})), "moved X-1 Pix from A in the project S to B in T", "moveu X-1 Pix de A, no projeto S, para B, em T"),
+        ("card", "completed", card(json!({"from": "A", "to": "B", "project": {"from": "S", "to": "T"}})), "completed X-1 Pix and moved it from A in the project S to B in T", "concluiu X-1 Pix, movido de A, no projeto S, para B, em T"),
+        ("page", "moved", page(json!({"place": "wiki", "parent": null, "project": "S"}), json!({"place": "wiki", "parent": null, "project": "T"})), "moved P from the project S to T", "moveu P do projeto S para T"),
+        ("page", "moved", page(json!({"place": "loose", "parent": null, "project": "S"}), json!({"place": "loose", "parent": null, "project": "T"})), "moved P from the project S to T", "moveu P do projeto S para T"),
+        ("page", "moved", page(json!({"place": "wiki", "parent": null, "project": "S"}), json!({"place": "wiki", "parent": {"id": "O", "title": "O"}, "project": "T"})), "moved P from the project S to T, in O", "moveu P do projeto S para T, dentro de O"),
+        ("page", "moved", page(json!({"place": "wiki", "parent": null, "project": "S"}), json!({"place": "loose", "parent": null, "project": "S"})), "took P out of the tree", "tirou P da árvore"),
         ("member", "added", json!({"name": "Rui", "role": "viewer"}), "added Rui as viewer", "adicionou Rui como leitor"),
         ("member", "removed", json!({"name": "Rui"}), "removed Rui from the workspace", "removeu Rui do workspace"),
         ("member", "removed", json!({"name": "Rui", "agents": ["bot", "ci"]}), "removed Rui from the workspace, which revoked the tokens of bot, ci", "removeu Rui do workspace, o que revogou os tokens de bot, ci"),

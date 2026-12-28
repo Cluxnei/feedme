@@ -605,7 +605,10 @@ pub(super) async fn resume(
         lost_images: unsent.lost_images.is_some(),
     });
     let page = match comment {
-        None => card_page(app, &cx, card, None, back).await,
+        None => {
+            let page = card_page(app, &cx, card, None, back).await;
+            page.map(|(_, page)| page)
+        }
         Some(id) => edit_page(app, &cx, card, id, back).await,
     };
     page.ok()
@@ -648,7 +651,8 @@ async fn edit_page(
         p { a href=(path) { (card.key) " " (card.title) } }
         (comment_form(lang, &form))
     };
-    Ok(cx.page(&format!("{title} · {}", card.key), Nav::Board, content))
+    let title = format!("{title} · {}", card.key);
+    Ok(cx.page_in(&card.project, &title, Nav::Board, content))
 }
 
 type At = Path<(String, String, String)>;

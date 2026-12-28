@@ -23,6 +23,9 @@
 .whose .avatar.agent { border-radius: var(--radius); }
 .whose .page-header { flex: 1; min-width: 0; }
 
+/* The project that something is of, where there are several. */
+.of-project { display: inline-block; max-width: 100%; padding: 0 7px; border-radius: var(--radius-s); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font-size: var(--small); font-weight: 400; line-height: 20px; overflow-wrap: anywhere; }
+
 /* A column of the board by its name, in the colour of its state, if that is known. */
 .in-column { display: inline-block; max-width: 100%; padding: 0 8px; border-radius: var(--radius-s); background: var(--hover); font-size: var(--small); font-weight: 700; line-height: 20px; overflow-wrap: anywhere; }
 .in-column:is(.todo, .doing, .done) { background: var(--state, var(--blue)); color: #fff; }

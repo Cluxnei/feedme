@@ -122,10 +122,22 @@ pub fn text_input(
     required: bool,
     refused: Option<Refused>,
 ) -> Html {
+    text_input_with(name, value, max, required, refused, false)
+}
+
+/// `text_input`, which takes the focus when what is in it was just saved.
+pub fn text_input_with(
+    name: &str,
+    value: &str,
+    max: usize,
+    required: bool,
+    refused: Option<Refused>,
+    focus: bool,
+) -> Html {
     let wrong = Refused::about(refused, name);
     html! {
         input name=(name) value=(value) required[required] maxlength=(max) autocomplete="off" dir="auto"
-            aria-invalid=[wrong.map(|_| "true")] aria-describedby=[wrong];
+            aria-invalid=[wrong.map(|_| "true")] aria-describedby=[wrong] autofocus[focus];
     }
 }
 

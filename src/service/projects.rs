@@ -22,9 +22,9 @@ use crate::db::WriteTx;
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 
-const NAME_MAX: usize = 60;
+pub const NAME_MAX: usize = 60;
 /// All of them are read by whatever names one.
-const MOST: usize = 200;
+pub const MOST: usize = 200;
 
 /// When a board, `bo` in the query, was archived: itself, or its project.
 macro_rules! board_archived_at {
@@ -300,6 +300,15 @@ pub fn list(app: &App, actor: &Actor, slug: &str, archived: bool) -> Result<Vec<
         let mut all = Projects::of(connection, access)?.all;
         all.retain(|project| project.archived_at.is_some() == archived);
         Ok(all)
+    })
+}
+
+/// All of them, archived or not, for what only has to name them or lead to them. One that is archived may still be read.
+pub fn references(app: &App, actor: &Actor, slug: &str) -> Result<Vec<ProjectRef>> {
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        let projects = Projects::of(connection, access)?;
+        let all = projects.all.iter();
+        Ok(all.map(|project| projects.reference(project)).collect())
     })
 }
 

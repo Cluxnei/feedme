@@ -20,6 +20,7 @@ pub mod live;
 pub mod login;
 pub mod markdown;
 pub mod overview;
+pub mod projects;
 pub mod search;
 pub mod shell;
 pub mod suspension;
@@ -61,6 +62,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         comment::samples(lang),
         files::samples(lang),
         search::samples(lang),
+        projects::samples(lang),
         form::samples(lang),
         connect::samples(lang),
         login::samples(lang),

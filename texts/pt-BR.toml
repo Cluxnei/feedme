@@ -167,6 +167,19 @@ pt-BR = "Mudar o idioma"
 en = "Language"
 pt-BR = "Idioma"
 
+[shell.projects_page]
+en = "Projects"
+pt-BR = "Projetos"
+
+[shell.all_projects]
+en = "All projects"
+pt-BR = "Todos os projetos"
+
+[shell.change_project]
+en = "Change the project"
+pt-BR = "Mudar de projeto"
+
+
 [login.your_session_ended_before_your]
 en = "Your session ended before your comment was sent. Log in, and it will be back in its box."
 pt-BR = "Sua sessão terminou antes de o comentário ser enviado. Entre, e ele estará de volta na caixa de texto."
@@ -653,6 +666,59 @@ pt-BR.other = "desarquivou {page} e {count} páginas abaixo dela"
 en = "removed a file ({kind}) from {subject}"
 pt-BR = "removeu um arquivo ({kind}) de {subject}"
 
+[activity.created_project]
+en = "created the project {name}"
+pt-BR = "criou o projeto {name}"
+
+[activity.renamed_project]
+en = "renamed the project from {from} to {name}"
+pt-BR = "renomeou o projeto de {from} para {name}"
+
+[activity.changed_slug_of_project]
+en = "changed the address of the project {name} from {from} to {to}"
+pt-BR = "mudou o endereço do projeto {name} de {from} para {to}"
+
+[activity.changed_prefix_of_project]
+en = "changed the prefix of the cards of {name} from {from} to {prefix}"
+pt-BR = "mudou o prefixo dos cards de {name} de {from} para {prefix}"
+
+[activity.archived_project]
+en = "archived the project {name}"
+pt-BR = "arquivou o projeto {name}"
+
+[activity.restored_project]
+en = "restored the project {name} from the archive"
+pt-BR = "tirou o projeto {name} do arquivo"
+
+[activity.moved_board_to_project]
+en = "moved the board {name} from the project {from} to {to}"
+pt-BR = "moveu o board {name} do projeto {from} para {to}"
+
+[activity.card_moved_to_project]
+en = "moved {card} from {from} in the project {from_project} to {to} in {to_project}"
+pt-BR = "moveu {card} de {from}, no projeto {from_project}, para {to}, em {to_project}"
+
+[activity.this_card_moved_to_project]
+en = "moved the card from {from} in the project {from_project} to {to} in {to_project}"
+pt-BR = "moveu o card de {from}, no projeto {from_project}, para {to}, em {to_project}"
+
+[activity.card_completed_in_project]
+en = "completed {card} and moved it from {from} in the project {from_project} to {to} in {to_project}"
+pt-BR = "concluiu {card}, movido de {from}, no projeto {from_project}, para {to}, em {to_project}"
+
+[activity.this_card_completed_in_project]
+en = "completed the card and moved it from {from} in the project {from_project} to {to} in {to_project}"
+pt-BR = "concluiu o card, movido de {from}, no projeto {from_project}, para {to}, em {to_project}"
+
+[activity.moved_page_to_project]
+en = "moved {page} from the project {from} to {to}"
+pt-BR = "moveu {page} do projeto {from} para {to}"
+
+[activity.moved_page_to_project_under]
+en = "moved {page} from the project {from} to {to}, in <em>{parent}</em>"
+pt-BR = "moveu {page} do projeto {from} para {to}, dentro de <em>{parent}</em>"
+
+
 [board.agent_in_progress]
 en = "{name} (agent), in progress"
 pt-BR = "{name} (agente), em andamento"
@@ -860,6 +926,11 @@ pt-BR = "prioridade urgente"
 [board.medium_priority]
 en = "medium priority"
 pt-BR = "prioridade média"
+
+[board.project_archived_cards_stay]
+en = "This project is archived. Its cards stay here to be read, and agents are not handed any of them."
+pt-BR = "Este projeto está arquivado. Os cards continuam aqui para leitura, e nenhum é entregue a agentes."
+
 
 [comment.edited]
 en = "edited"
@@ -1501,6 +1572,15 @@ pt-BR = "Esta é uma versão antiga. <current>Ver a atual</current> ou <since>co
 en = "The title changed from <em>{from}</em> to <em>{to}</em>."
 pt-BR = "O título mudou de <em>{from}</em> para <em>{to}</em>."
 
+[wiki.project_archived_pages_stay]
+en = "This project is archived. Its pages stay here to be read, and take no changes."
+pt-BR = "Este projeto está arquivado. As páginas continuam aqui para leitura e não recebem mudanças."
+
+[wiki.project_archived_page_stays]
+en = "The project of this page is archived: the page is out of the tree and the search, and takes no changes."
+pt-BR = "O projeto desta página está arquivado: ela saiu da árvore e da busca, e não recebe mudanças."
+
+
 [search.search]
 en = "Search"
 pt-BR = "Buscar"
@@ -1955,6 +2035,15 @@ pt-BR = "O quê e por quê"
 en = "Too many tokens in a short time. Try again in {minutes}\u00a0min."
 pt-BR = "Muitos tokens em pouco tempo. Tente de novo em {minutes}\u00a0min."
 
+[connect.say_which_project]
+en = "This workspace has several projects: tell your agent that it is for {project}."
+pt-BR = "Este workspace tem vários projetos: diga ao agente que é para {project}."
+
+[connect.for_the_agent_projects]
+en = "The workspace has several projects, and nothing guesses which one is meant. `feedme project list` shows them. Give yours with `--project PROJECT` to see only its cards, to create a card or a page, and to claim the next card. If you cannot tell which one we are working on, ask me."
+pt-BR = "O workspace tem vários projetos, e nada adivinha de qual se trata. `feedme project list` mostra quais são. Indique o seu com `--project PROJECT` para ver só os cards dele, para criar um card ou uma página e para assumir o próximo card. Se não der para saber em qual estamos trabalhando, me pergunte."
+
+
 [settings.someone_deleted_this_column_in]
 en = "Someone deleted this column in the meantime. The list below is current."
 pt-BR = "Alguém excluiu essa coluna nesse meio-tempo. A lista abaixo está atualizada."
@@ -2154,6 +2243,43 @@ pt-BR = "{name} foi arquivado."
 [settings.was_restored]
 en = "{name} is back in the list of boards."
 pt-BR = "{name} voltou para a lista de boards."
+
+[settings.move_board]
+en = "Move to another project"
+pt-BR = "Mudar de projeto"
+
+[settings.cards_go_with_it]
+en = "Its columns and cards go with it. The keys of the cards, their addresses and their history stay."
+pt-BR = "As colunas e os cards vão junto. As chaves dos cards, os endereços e o histórico continuam os mesmos."
+
+[settings.project]
+en = "Project"
+pt-BR = "Projeto"
+
+[settings.name_there]
+en = "Name there"
+pt-BR = "Nome lá"
+
+[settings.another_if_taken]
+en = "Each project has one board of a name."
+pt-BR = "Em cada projeto, só um board tem o mesmo nome."
+
+[settings.move_it]
+en = "Move"
+pt-BR = "Mudar"
+
+[settings.was_moved]
+en = "{name} is in the project {project} now."
+pt-BR = "{name} agora está no projeto {project}."
+
+[settings.project_archived]
+en = "Its project, {project}, is archived, and this board with it. Restore the project to change it."
+pt-BR = "O projeto dele, {project}, está arquivado, e este board também. Restaure o projeto para fazer mudanças."
+
+[settings.to_the_projects]
+en = "See the projects"
+pt-BR = "Ver os projetos"
+
 
 [report.say_what_wrong_in_one]
 en = "Say what is wrong in one line of up to {reason_max}\u00a0characters."
@@ -3890,6 +4016,15 @@ pt-BR = "Excluir"
 en = "Revoke token"
 pt-BR = "Revogar token"
 
+[design.garden]
+en = "Garden"
+pt-BR = "Jardim"
+
+[design.projects_filter]
+en = "A list narrowed to a project"
+pt-BR = "Lista de um só projeto"
+
+
 [database.database]
 en = "Database"
 pt-BR = "Banco de dados"
@@ -4181,3 +4316,162 @@ pt-BR = "Estes são os primeiros {shown} de {total}."
 [analytics.empty_hint]
 en = "What agents and humans do with cards, pages and comments is counted here."
 pt-BR = "O que agentes e pessoas fazem com cards, páginas e comentários é contado aqui."
+
+
+[projects]
+
+[projects.projects]
+en = "Projects"
+pt-BR = "Projetos"
+
+[projects.project]
+en = "Project"
+pt-BR = "Projeto"
+
+[projects.what_they_are]
+en = "Each project has its own boards, wiki and prefix of cards. Whoever is in the workspace sees all of them."
+pt-BR = "Cada projeto tem os seus boards, a sua wiki e o prefixo dos seus cards. Quem está no workspace vê todos."
+
+[projects.what_changes_do]
+en = "Agents call a project by its address, and a former one stops working. A new prefix is for new cards. Archiving takes a project's boards and pages out of the lists, and agents are not handed its cards; nothing is deleted."
+pt-BR = "Os agentes chamam um projeto pelo endereço, e um endereço antigo deixa de funcionar. Um prefixo novo vale para os cards novos. Arquivar tira os boards e as páginas do projeto das listas, e os cards deixam de ser entregues a agentes; nada é excluído."
+
+[projects.name]
+en = "Name"
+pt-BR = "Nome"
+
+[projects.slug]
+en = "Address"
+pt-BR = "Endereço"
+
+[projects.prefix]
+en = "Prefix of the cards"
+pt-BR = "Prefixo dos cards"
+
+[projects.made_from_name]
+en = "Left empty, it is made from the name. It can be changed later."
+pt-BR = "Se ficar vazio, sai do nome. Dá para mudar depois."
+
+[projects.rename]
+en = "Rename"
+pt-BR = "Renomear"
+
+[projects.change]
+en = "Change"
+pt-BR = "Mudar"
+
+[projects.rename_project]
+en = "Rename the project {name}"
+pt-BR = "Renomear o projeto {name}"
+
+[projects.change_slug]
+en = "Change the address of {name}"
+pt-BR = "Mudar o endereço de {name}"
+
+[projects.change_prefix]
+en = "Change the prefix of {name}"
+pt-BR = "Mudar o prefixo de {name}"
+
+[projects.archive]
+en = "Archive"
+pt-BR = "Arquivar"
+
+[projects.open_board]
+en = "Open the board"
+pt-BR = "Abrir o board"
+
+[projects.new_project]
+en = "New project"
+pt-BR = "Novo projeto"
+
+[projects.starts_with_board]
+en = "It starts with one board and an empty wiki."
+pt-BR = "Ele começa com um board e a wiki vazia."
+
+[projects.create_project]
+en = "Create project"
+pt-BR = "Criar projeto"
+
+[projects.archived_projects]
+en = "Archived projects"
+pt-BR = "Projetos arquivados"
+
+[projects.archived_can_be_read]
+en = "Their cards and pages can still be read."
+pt-BR = "Os cards e as páginas ainda podem ser lidos."
+
+[projects.restore]
+en = "Restore"
+pt-BR = "Restaurar"
+
+[projects.restore_project]
+en = "Restore the project {name}"
+pt-BR = "Restaurar o projeto {name}"
+
+[projects.tag_archived]
+en = "archived"
+pt-BR = "arquivado"
+
+[projects.was_created]
+en = "{name} is ready. Its first card will be {key}."
+pt-BR = "{name} está pronto. O primeiro card vai ser {key}."
+
+[projects.was_archived]
+en = "{name} is archived now."
+pt-BR = "{name} foi arquivado."
+
+[projects.was_restored]
+en = "{name} is back, with its boards and pages."
+pt-BR = "{name} voltou, com os seus boards e páginas."
+
+[projects.write_name]
+en = "Write a name of up to {max}\u00a0characters."
+pt-BR = "Escreva um nome de até {max}\u00a0caracteres."
+
+[projects.write_slug]
+en = "Use up to {max}\u00a0lowercase letters without accents, digits, hyphens or underscores, beginning with a letter or a digit."
+pt-BR = "Use até {max}\u00a0letras minúsculas sem acento, números, hifens ou sublinhados, começando com uma letra ou um número."
+
+[projects.write_prefix]
+en = "Use up to {max}\u00a0letters without accents or digits, beginning with a letter."
+pt-BR = "Use até {max}\u00a0letras sem acento ou números, começando com uma letra."
+
+[projects.slug_taken]
+en = "Another project has this address. Choose another one."
+pt-BR = "Outro projeto já tem esse endereço. Escolha outro."
+
+[projects.prefix_taken]
+en = "The prefix {prefix} belongs to the project {project}. Choose another one."
+pt-BR = "O prefixo {prefix} é do projeto {project}. Escolha outro."
+
+[projects.only_project]
+en = "This is the only project in use. Create or restore another one before you archive it."
+pt-BR = "Este é o único projeto em uso. Crie ou restaure outro antes de arquivá-lo."
+
+[projects.only_board]
+en = "This is the only board of the project {project}. Create another one there first."
+pt-BR = "Este é o único board do projeto {project}. Crie outro nele antes."
+
+[projects.agents_working]
+en = "Agents are working on {cards}. Archive the project when they finish."
+pt-BR = "Há agentes trabalhando em {cards}. Arquive o projeto quando terminarem."
+
+[projects.is_archived]
+en = "The project {project} is archived. Restore it first."
+pt-BR = "O projeto {project} está arquivado. Restaure-o antes."
+
+[projects.too_many]
+en = "A workspace can have up to {most}\u00a0projects, archived ones included, and this one has them all."
+pt-BR = "Um workspace pode ter até {most}\u00a0projetos, contando os arquivados, e este já chegou lá."
+
+[projects.say_which]
+en = "This workspace has several projects now. Choose one of them."
+pt-BR = "Este workspace agora tem vários projetos. Escolha um deles."
+
+[projects.several_boards]
+en = "Several boards have this name now. Open the one you mean, and try again there."
+pt-BR = "Agora há vários boards com esse nome. Abra o que você quer e tente de novo por lá."
+
+[projects.is_elsewhere]
+en = "It is in the project {project} now. Load the page again."
+pt-BR = "Ele agora está no projeto {project}. Carregue a página de novo."

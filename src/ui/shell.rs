@@ -73,15 +73,59 @@ pub struct Shell<'a> {
     pub workspace: (&'a str, &'a str),
     /// Every workspace the person can switch to, as (slug, name).
     pub workspaces: &'a [(String, String)],
+    /// None if the workspace has one project, of which nothing is said then.
+    pub projects: Option<Projects<'a>>,
+    /// The page of the workspace's projects. Whoever may change them always gets the way to it.
+    pub projects_page: &'a str,
+    pub may_manage: bool,
     pub user: &'a str,
     /// Instance admins get the way to /admin.
     pub is_admin: bool,
     /// All that the person did here.
     pub user_href: &'a str,
     pub csrf: &'a str,
-    pub current: Nav,
+    /// None on a page that is no place of the navigation.
+    pub current: Option<Nav>,
     /// The page's own address, to come back to in another language.
     pub here: &'a str,
+}
+
+/// The projects of a workspace with several.
+pub struct Projects<'a> {
+    /// The one that the page is in. None if it is of the whole workspace.
+    pub current: Option<&'a str>,
+    /// Where each one leads, its name, and whether it is the current one.
+    pub choices: Vec<(String, &'a str, bool)>,
+    /// The same page of all of them, where there is one.
+    pub all: Option<String>,
+    /// Where the board and the wiki of the navigation are.
+    pub board: String,
+    pub wiki: String,
+}
+
+/// The ids of the headings of a text have no colon, and one may well be called “Projects”.
+const PROJECTS: &str = "bar:projects";
+
+/// Which project the page is in, and the way to the same place in another.
+fn project_switcher(shell: &Shell, projects: &Projects) -> Html {
+    let lang = shell.lang;
+    let all = say!(lang, shell::all_projects);
+    let change = say!(lang, shell::change_project);
+    html! {
+        button.switcher.project-switcher type="button" popovertarget=(PROJECTS) title=(change) {
+            span.name { (projects.current.unwrap_or(all)) }
+            span.chevron aria-hidden="true" {}
+        }
+        div.menu.projects-menu #(PROJECTS) popover role="group" aria-label=(change) {
+            @if let Some(href) = &projects.all {
+                a href=(href) aria-current=[projects.current.is_none().then_some("true")] { (all) }
+            }
+            @for (href, name, current) in &projects.choices {
+                a href=(href) aria-current=[current.then_some("true")] { (name) }
+            }
+            a.apart href=(shell.projects_page) { (say!(lang, shell::projects_page)) }
+        }
+    }
 }
 
 /// The bar at the top, in the brand's orange. On a narrow screen the places are in a bar at the bottom, and the search is
@@ -102,20 +146,27 @@ pub fn navigation(shell: &Shell) -> Html {
                         (name)
                     }
                 }
+                @if shell.may_manage { a.apart href=(shell.projects_page) { (say!(lang, shell::projects_page)) } }
                 @if shell.is_admin { a.apart href="/admin" { (say!(lang, shell::administration)) } }
             }
+            @if let Some(projects) = &shell.projects { (project_switcher(shell, projects)) }
             nav aria-label=(say!(lang, shell::main)) {
                 @for item in Nav::ALL {
                     @let (label, path, icon) = item.parts(lang);
-                    a.finds[item == Nav::Search] href={ "/w/" (slug) "/" (path) }
-                      aria-current=[(item == shell.current).then_some("page")] {
+                    @let href = match (&shell.projects, item) {
+                        (Some(projects), Nav::Board) => projects.board.clone(),
+                        (Some(projects), Nav::Wiki) => projects.wiki.clone(),
+                        _ => format!("/w/{slug}/{path}"),
+                    };
+                    a.finds[item == Nav::Search] href=(href)
+                      aria-current=[(Some(item) == shell.current).then_some("page")] {
                         svg viewBox="0 0 16 16" aria-hidden="true" { path d=(icon) {} }
                         (label)
                     }
                 }
             }
             // The page of the search has its own.
-            @if shell.current != Nav::Search {
+            @if shell.current != Some(Nav::Search) {
                 @let (label, path, icon) = Nav::Search.parts(lang);
                 form.find role="search" action={ "/w/" (slug) "/" (path) } {
                     svg viewBox="0 0 16 16" aria-hidden="true" { path d=(icon) {} }
@@ -191,15 +242,29 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         ("casa".into(), say!(lang, design::home).into()),
         ("loja".into(), say!(lang, design::shop).into()),
     ];
+    let garden = say!(lang, design::garden);
+    let several = Projects {
+        current: Some(garden),
+        choices: vec![
+            ("#".into(), say!(lang, design::home), false),
+            ("#".into(), garden, true),
+        ],
+        all: None,
+        board: "#".into(),
+        wiki: "#".into(),
+    };
     let shell = Shell {
         lang,
         workspace: ("casa", say!(lang, design::home)),
         workspaces: &workspaces,
+        projects: Some(several),
+        projects_page: "#",
+        may_manage: true,
         user: "Ana Lima",
         is_admin: false,
         user_href: "#",
         csrf: "",
-        current: Nav::Board,
+        current: Some(Nav::Board),
         here: "/design",
     };
     vec![(

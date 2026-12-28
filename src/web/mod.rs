@@ -1,7 +1,7 @@
 //! The web UI, for people: server-rendered pages behind a session cookie. It reads; its only
 //! writes are logging in and out, commenting (with images, which are attached to the card, and correcting
-//! that), reports of abuse, a cookie with the language, and what admins manage: boards and columns, agents and
-//! their tokens. What the instance's admins do about abuse is under /admin.
+//! that), reports of abuse, a cookie with the language, and what admins manage: projects, boards and columns,
+//! agents and their tokens. What the instance's admins do about abuse is under /admin.
 
 mod activity;
 mod admin;
@@ -19,6 +19,7 @@ mod files;
 mod language;
 mod live;
 mod login;
+mod projects;
 mod report;
 mod search;
 mod session;
@@ -33,7 +34,7 @@ use axum::{Router, routing::get};
 
 use crate::{App, Error};
 pub use error::{WebError, WebResult};
-pub use session::{CsrfForm, Cx, Session};
+pub use session::{CsrfForm, Cx, Session, View};
 
 pub fn router() -> Router<App> {
     Router::new()
@@ -45,6 +46,7 @@ pub fn router() -> Router<App> {
         .merge(language::router())
         .merge(board::router())
         .merge(board_settings::router())
+        .merge(projects::router())
         .merge(agents::router())
         .merge(comments::router())
         .merge(connect::router())

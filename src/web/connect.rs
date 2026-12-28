@@ -181,6 +181,7 @@ fn set_up(cx: &Cx, setup: &Setup, url: &str) -> Html {
         exposed: is_exposed(url),
         token: &setup.token.secret,
         code: &setup.code.code,
+        several_projects: cx.projects().iter().filter(|one| !one.archived).count() > 1,
     };
     let agent = &setup.agent;
     whole(

@@ -8,15 +8,22 @@ use crate::service::search::{Direction, Piece, Snippet};
 use crate::texts::say;
 use crate::time::Timestamp;
 
-/// `kind` is what it looks in alone, if not in everything.
-pub fn search_form(lang: Language, action: &str, query: &str, kind: Option<&str>) -> Html {
+/// `kept` is what the search is narrowed to already, by the names of its fields.
+pub fn search_form(
+    lang: Language,
+    action: &str,
+    query: &str,
+    kept: &[(&str, Option<&str>)],
+) -> Html {
     let label = say!(lang, search::search);
     html! {
         form.search role="search" action=(action) {
             (icon(lang, Nav::Search))
             input type="search" name="q" value=(query) placeholder=(label) aria-label=(label)
                   autofocus[query.is_empty()];
-            @if let Some(kind) = kind { input type="hidden" name="kind" value=(kind); }
+            @for (name, value) in kept {
+                @if let Some(value) = value { input type="hidden" name=(name) value=(value); }
+            }
             button.primary { (label) }
         }
     }
@@ -71,7 +78,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
     vec![(
         say!(lang, design::search_and_result),
         html! {
-            (search_form(lang, "#", "login", None))
+            (search_form(lang, "#", "login", &[]))
             ol.results {
                 (search_result(lang, &SearchResult {
                     href: "#",

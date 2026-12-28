@@ -5,12 +5,13 @@ use axum::{Router, routing::get};
 use maud::{Html, html};
 use serde::Deserialize;
 
-use super::{Cx, WebResult, board, wiki};
+use super::{Cx, View, WebResult, board, wiki};
 use crate::page::PageRequest;
 use crate::service::board::mentions::{self, InColumn};
-use crate::service::search::{self, Hit};
+use crate::service::search::{self, Hit, Narrow};
 use crate::texts::{say, say_html};
 use crate::ui::brand::{State as Symbol, symbol};
+use crate::ui::projects::{of_project, project_tabs};
 use crate::ui::search::{SearchResult, search_form, search_result};
 use crate::ui::shell::{Nav, page_header};
 use crate::ui::{empty_state, in_column};
@@ -26,14 +27,22 @@ struct Search {
     q: String,
     /// Only what is of this one: `card`, `page`, `attachment`.
     kind: Option<String>,
+    /// Only what is in this one, by its slug or id.
+    project: Option<String>,
 }
 
 impl Search {
     /// The address of the results, from `cursor` on.
-    fn url(&self, cx: &Cx, kind: Option<&str>, cursor: Option<&str>) -> String {
+    fn url(
+        &self,
+        cx: &Cx,
+        (kind, project): (Option<&str>, Option<&str>),
+        cursor: Option<&str>,
+    ) -> String {
         let query = [
             ("q", Some(self.q.as_str())),
             ("kind", kind),
+            ("project", project),
             ("cursor", cursor),
         ];
         let query: Vec<_> = query
@@ -52,10 +61,19 @@ async fn show(
     Query(page): Query<PageRequest>,
 ) -> WebResult<Html> {
     let (actor, slug) = (cx.session.actor.clone(), cx.slug().to_owned());
+    let project = match &search.project {
+        Some(project) => Some(cx.project(project)?),
+        None => None,
+    };
     let (query, only) = (search.q.clone(), search.kind.clone());
+    let within = project.map(|project| project.id.clone());
     let (found, places) = app
         .call(move |app| -> Result<_> {
-            let found = search::search(app, &actor, &slug, &query, only.as_deref(), &page)?;
+            let narrow = Narrow {
+                kind: only.as_deref(),
+                project: within.as_deref(),
+            };
+            let found = search::search(app, &actor, &slug, &query, narrow, &page)?;
             let cards = found.items.iter().filter(|hit| hit.kind == "card");
             let cards: Vec<&str> = cards.map(|hit| hit.id.as_str()).collect();
             let places = mentions::places(app, &actor, &slug, &cards)?;
@@ -71,9 +89,15 @@ async fn show(
         (Some("page"), say!(lang, search::pages)),
         (Some("attachment"), say!(lang, search::files)),
     ];
+    let within = search.project.as_deref();
+    let of = |project: Option<&str>| search.url(&cx, (only, project), None);
+    let tabs = html! {
+        @if cx.has_several() { (project_tabs(lang, cx.projects(), project, &of)) }
+    };
     let content = html! {
         (page_header(lang, title, false))
-        (search_form(lang, &cx.path("search"), &search.q, only))
+        (search_form(lang, &cx.path("search"), &search.q, &[("kind", only), ("project", within)]))
+        (tabs)
         @if q.is_empty() {
             div.sheet {
                 (empty_state(
@@ -87,7 +111,7 @@ async fn show(
         } @else {
             nav.tabs aria-label=(say!(lang, search::kinds)) {
                 @for (kind, name) in kinds {
-                    a href=(search.url(&cx, kind, None)) aria-current=[(kind == only).then_some("page")] { (name) }
+                    a href=(search.url(&cx, (kind, within), None)) aria-current=[(kind == only).then_some("page")] { (name) }
                 }
             }
             @if found.items.is_empty() {
@@ -101,12 +125,17 @@ async fn show(
             } @else {
                 ol.results { @for hit in &found.items { (result(lang, cx.slug(), hit, &places)) } }
                 @if let Some(cursor) = &found.next_cursor {
-                    p.older { a href=(search.url(&cx, only, Some(cursor))) { (say!(lang, search::more_results)) } }
+                    p.older { a href=(search.url(&cx, (only, within), Some(cursor))) { (say!(lang, search::more_results)) } }
                 }
             }
         }
     };
-    Ok(cx.page(title, Nav::Search, content))
+    let view = View {
+        project,
+        filter: Some(&of),
+        ..View::new(title, Nav::Search)
+    };
+    Ok(cx.show(&view, content))
 }
 
 /// Each module says what its kind is called and where it opens. A card says more: its key, and its column.
@@ -146,6 +175,9 @@ fn result(lang: Language, ws: &str, hit: &Hit, places: &HashMap<String, InColumn
             (in_column(&place.column, Some(place.kind)))
         } @else {
             span { (kind) }
+        }
+        @if let Some(project) = hit.project.as_ref().filter(|project| !project.alone) {
+            (of_project(lang, &project.name))
         }
         @if hit.comment.is_some() { span { (say!(lang, search::in_a_comment)) } }
     };

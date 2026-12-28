@@ -158,6 +158,15 @@ that people have installed reads that of `attachments`.
 - **A card is of its board's project**, a comment or a file of its card's or page's, and an event of its subject's, as that is now. So
   moving a board changes one row, and the log stays append-only. The events of one project are looked for among the newest of the
   workspace, and then by the project's own subjects (`service/events.rs`).
+- **In the web UI, one project is never mentioned**, and every page is what it was before there were projects. With several, a board
+  and a wiki are at `/w/{ws}/p/{project}/…` (`Cx::place`), and the bar says which project the page is in and leads to the same place in
+  the others. Cards, pages, files and settings of boards have one address whatever project they are in. The addresses without a project
+  are good for ever: with several projects they lead to the board they name, or to the first project in use. Fragments, and older
+  parts of a list, are answered where they are asked for, so that a tab from before the second project goes on. A region asks by the project's
+  id, which stays when its slug changes. If what it shows was moved to another project, it is redirected, for which `live.js` loads the page
+  again, and the bar is right.
+- **What is of no project** (activity, search, analytics, agents) leads back to the project whose board, wiki, card or page was opened last, by its
+  id in the cookie `feedme_project`. No address means something else because of it, only those links do.
 - **An archived project is one date**, and nothing is written on its boards and pages. Every query that asks whether one of them is
   archived does it with `board_archived_at!` or `page_archived_at!`.
 - **An event of a card that went to another board says between which** (`from_board_id`, `to_board_id`): the analytics judge a column by

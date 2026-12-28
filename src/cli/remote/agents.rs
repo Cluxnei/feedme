@@ -103,6 +103,14 @@ fn connect(
         Err(failure) => return Err(failure),
     };
     let code = client.ask(Method::POST, &["agents", name, "codes"], &[], None)?;
+    // A server from before there were projects does not know them, and has nothing to say of them.
+    let several_projects = match client.fetch(&["projects"]) {
+        Ok(projects) => projects["items"]
+            .as_array()
+            .is_some_and(|all| all.len() > 1),
+        Err(failure) if failure.exit == NOT_FOUND => false,
+        Err(failure) => return Err(failure),
+    };
     let instructions = instructions(
         Language::English,
         &Access {
@@ -111,6 +119,7 @@ fn connect(
             // It is for a conversation, which is no place for one.
             token: "",
             code: text(&code, "/code"),
+            several_projects,
         },
     );
     if !output.json {
