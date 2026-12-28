@@ -131,9 +131,27 @@ that a report takes. **A workspace's file** has its boards, cards, claims, comme
 search index. Everything the platform says about access is asked of it anew: **no workspace's file grants anything**, so
 putting back an old one brings back no member, agent or token.
 
-Each file knows whose it is (`meta`), and is refused under another's name. Its rows carry a `project_id`, which is the
-workspace's id for now: a workspace has one project. The people and agents that rows name are in `actors`, by a
+Each file knows whose it is (`meta`), and is refused under another's name. The people and agents that rows name are in `actors`, by a
 real foreign key: how each was called when they last did something there. It is for names alone.
+
+**A workspace's projects** sort its boards and its wiki (`service/projects.rs`), and grant nothing. The first one has the workspace's
+id. `project_id` is two things in these files:
+
+| It is the project in | It is the workspace in |
+|---|---|
+| `boards`, `pages`, `board_settings`, `card_prefixes` | `cards`, `page_names`, `events`, `search_entries`, `card_mentions`, `card_mentions_pending`, `attachments`, `unattached_files` |
+
+What the second column has is unique in the workspace: keys, and slugs, former ones included, by `page_names`. In Rust it is
+compared with `access.workspace_id()`, and what the first has with a `ProjectRef`. The column was not renamed, because the `sqlite-tool.py`
+that people have installed reads that of `attachments`.
+
+- **A card is of its board's project**, a comment or a file of its card's or page's, and an event of its subject's, as that is now. So
+  moving a board changes one row, and the log stays append-only. The events of one project are looked for among the newest of the
+  workspace, and then by the project's own subjects (`service/events.rs`).
+- **An archived project is one date**, and nothing is written on its boards and pages. Every query that asks whether one of them is
+  archived does it with `board_archived_at!` or `page_archived_at!`.
+- **A prefix has one project** (`card_prefixes`), and numbers only grow in a project, so no key is made twice, wherever cards go.
+- **For permission by project**, if it comes: boards and pages name their project, and all else is reached through them.
 
 ### Opening a file
 

@@ -29,7 +29,7 @@ use serde_json::json;
 use crate::db::{
     Home, PLATFORM, WORKSPACE, copy, create, name_of_workspace, ours, plain, remove, sync,
 };
-use crate::service::{query_all, search};
+use crate::service::{projects, query_all, search};
 use crate::time::Timestamp;
 use crate::{Error, Result, os};
 use tables::{Columns, Index, MOVED, Moved, Tallies, To, in_workspace};
@@ -499,6 +499,7 @@ fn make_workspace(path: &Path, source: &Path, columns: &Columns, id: &str) -> Re
         let into = in_workspace(&columns[*table]);
         tx.execute(&insert(table, &into, table, &from, which), [id])?;
     }
+    projects::begin_with_what_is_there(&tx, id)?;
     // 2.x has one index, of words that SQL does not know how to make. That of 1.x stays behind.
     search::index_all(&tx)?;
     tx.commit()?;

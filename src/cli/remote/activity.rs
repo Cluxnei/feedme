@@ -5,6 +5,7 @@ use serde_json::Value;
 use super::failure::{Failure, NOT_FOUND, Result};
 use super::http::{Client, Follow, Paging};
 use super::output::{Output, text, when};
+use super::project::Of;
 use super::show_list;
 
 #[derive(clap::Args)]
@@ -15,12 +16,15 @@ pub struct Search {
     #[arg(long)]
     kind: Option<String>,
     #[command(flatten)]
+    of: Of,
+    #[command(flatten)]
     paging: Paging,
 }
 
 pub fn search(args: Search, client: &Client, output: Output) -> Result<()> {
     let mut query = vec![("q", args.words.join(" "))];
     query.extend(args.kind.map(|kind| ("kind", kind)));
+    query.extend(args.of.wanted().map(|project| ("project", project)));
     let hits = client.list(&["search"], &query, &args.paging)?;
     show_list(output, &hits, "nothing found", |hit| {
         // A card's title starts with its key. A server from before 1.2.0 sends no slug: any page command
@@ -53,6 +57,8 @@ pub struct Activity {
     /// Only what this agent did, by name or id, or this person, by username or id
     #[arg(long)]
     actor: Option<String>,
+    #[command(flatten)]
+    of: Of,
     /// Go on printing events as they happen, oldest first, until interrupted. Survives a lost
     /// connection without skipping or repeating any. With --json, one event per line
     #[arg(long, conflicts_with_all = ["limit", "cursor", "all"])]
@@ -96,16 +102,30 @@ pub fn run(args: Activity, client: &Client, output: Output) -> Result<()> {
         }),
     };
 
+    // A card or a page is in the project that it is in.
+    let project = match &subject {
+        Some(_) => args.of.given(),
+        None => args.of.wanted(),
+    };
     if !args.follow {
         let mut query = Vec::new();
         query.extend(subject.map(|id| ("subject_id", id)));
         query.extend(args.kind.map(|kind| ("subject_type", kind)));
         query.extend(actor.map(|actor| ("actor", actor)));
+        query.extend(project.map(|project| ("project", project)));
         let list = client.list(&["events"], &query, &args.paging)?;
         show_list(output, &list, "nothing yet", line);
         return Ok(());
     }
 
+    // Events say it by id, and go on being of it if it is renamed.
+    let project = match project {
+        None => None,
+        Some(project) => {
+            let project = client.fetch(&["projects", &project])?;
+            Some(text(&project, "/id").to_owned())
+        }
+    };
     // Asked for even if not needed: a server that was never there is an error, not a lost connection.
     let latest = client.latest_event()?;
     let since = args.since.unwrap_or(latest);
@@ -119,6 +139,7 @@ pub fn run(args: Activity, client: &Client, output: Output) -> Result<()> {
         if is(&subject, text(&event, "/subject/id"))
             && is(&args.kind, text(&event, "/subject/type"))
             && is(&actor, text(&event, "/actor/id"))
+            && is(&project, text(&event, "/project/id"))
         {
             output.show(&event, line);
         }

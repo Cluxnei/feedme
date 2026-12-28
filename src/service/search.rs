@@ -14,6 +14,7 @@ use unicode_normalization::char::is_combining_mark;
 
 use super::access::{Access, Actor, Role};
 use super::attachments::SCHEME;
+use super::projects::{ProjectRef, Projects, project_of_card};
 use super::query_all;
 use super::wiki::formulas::escaped;
 use super::wiki::text::{OPTIONS, without_accent};
@@ -45,7 +46,7 @@ impl WriteTx<'_> {
             )?
             .query_row(
                 (
-                    access.project_id(),
+                    access.workspace_id(),
                     entry.kind,
                     entry.subject_id,
                     entry.title,
@@ -61,7 +62,7 @@ impl WriteTx<'_> {
         // A trigger takes its words out.
         self.execute(
             "DELETE FROM search_entries WHERE project_id = ?1 AND kind = ?2 AND subject_id = ?3",
-            (access.project_id(), kind, subject_id),
+            (access.workspace_id(), kind, subject_id),
         )?;
         Ok(())
     }
@@ -514,6 +515,8 @@ pub struct Hit {
     pub id: String,
     /// Of a page, which its commands and addresses take. None of anything else.
     pub slug: Option<String>,
+    /// None of what is in none, a member say.
+    pub project: Option<ProjectRef>,
     pub title: String,
     pub snippet: Snippet,
     pub updated_at: Timestamp,
@@ -888,44 +891,80 @@ impl Query {
 pub(super) const MATCHING: &str =
     "SELECT rowid AS id FROM search_words WHERE search_words MATCH :words";
 
-const SEARCH: &str = "WITH matches (id, rank) AS MATERIALIZED (
+/// `project` is that of a match, and null for what is in none. A page of an archived project is not found, nor its files:
+/// they are still in the index, unlike those of a page that was archived itself.
+const SEARCH: &str = concat!(
+    "WITH matches (id, rank) AS MATERIALIZED (
          SELECT rowid, bm25(search_words, 8.0, 1.0, 1.0) FROM search_words WHERE search_words MATCH :words
      ), found AS (
          SELECT m.id, m.rank, s.updated_at, iif(cc.id IS NULL, s.kind, 'card') AS kind,
-                coalesce(cc.card_id, s.subject_id) AS subject_id
+                coalesce(cc.card_id, s.subject_id) AS subject_id,
+                CASE WHEN cc.id IS NOT NULL THEN ",
+    project_of_card!("cc.card_id"),
+    "                WHEN s.kind = 'card' THEN ",
+    project_of_card!("s.subject_id"),
+    "                WHEN s.kind = 'attachment' THEN coalesce(op.project_id, ",
+    project_of_card!("f.card_id"),
+    ")               ELSE op.project_id END AS project,
+                op.id AS of_page
          FROM matches m JOIN search_entries s ON s.id = m.id
          LEFT JOIN card_comments cc ON s.kind = 'comment' AND cc.id = s.subject_id
-         WHERE s.project_id = :project
+         LEFT JOIN attachments f ON s.kind = 'attachment' AND f.id = s.subject_id
+         LEFT JOIN pages op ON op.id = iif(s.kind = 'page', s.subject_id, f.page_id)
+         WHERE s.project_id = :workspace
      ), best AS (
          SELECT *, row_number() OVER (PARTITION BY kind, subject_id ORDER BY rank, id) AS n
-         FROM found WHERE :kind IS NULL OR kind = :kind
+         FROM found WHERE (:kind IS NULL OR kind = :kind) AND (:project IS NULL OR project = :project)
+             AND (of_page IS NULL OR project IN (SELECT id FROM projects WHERE archived_at IS NULL))
      ), page AS MATERIALIZED (
          -- A text takes long to read: only of what is shown.
-         SELECT kind, subject_id, id, rank, updated_at,
-                subject_id IS (SELECT id FROM cards WHERE project_id = :project AND key = :key) AS named
+         SELECT kind, subject_id, project, id, rank, updated_at,
+                subject_id IS (SELECT id FROM cards WHERE project_id = :workspace AND key = :key) AS named
          FROM best WHERE n = 1 ORDER BY named DESC, rank, id LIMIT :limit OFFSET :offset
      )
      SELECT p.kind, p.subject_id, s.title,
             (SELECT body FROM search_entries WHERE id = p.id),
             max(p.updated_at, s.updated_at),
             (SELECT slug FROM pages WHERE p.kind = 'page' AND id = p.subject_id),
-            (SELECT subject_id FROM search_entries WHERE id = p.id AND kind = 'comment')
+            (SELECT subject_id FROM search_entries WHERE id = p.id AND kind = 'comment'),
+            p.project
      FROM page p JOIN search_entries s
-       ON s.project_id = :project AND s.kind = p.kind AND s.subject_id = p.subject_id
-     ORDER BY p.named DESC, p.rank, p.id";
+       ON s.project_id = :workspace AND s.kind = p.kind AND s.subject_id = p.subject_id
+     ORDER BY p.named DESC, p.rank, p.id"
+);
+
+/// What a search is narrowed to.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Narrow<'a> {
+    pub kind: Option<&'a str>,
+    /// By id or slug.
+    pub project: Option<&'a str>,
+}
+
+impl<'a> From<Option<&'a str>> for Narrow<'a> {
+    fn from(kind: Option<&'a str>) -> Self {
+        Self {
+            kind,
+            project: None,
+        }
+    }
+}
 
 /// Best match first, but for a query that is a card's key, in any case: that card, and then the others that it matches,
 /// such as `LIV-35` for `LIV-3`. A query with no words finds nothing. Of a card and its comments, only the one that
 /// matches best, as the card.
-pub fn search(
+pub fn search<'a>(
     app: &App,
     actor: &Actor,
     slug: &str,
     query: &str,
-    kind: Option<&str>,
+    narrow: impl Into<Narrow<'a>>,
     page: &PageRequest,
 ) -> Result<Page<Hit>> {
+    let Narrow { kind, project } = narrow.into();
     app.read(actor, slug, Role::Viewer, |connection, access| {
+        let projects = Projects::of(connection, access)?;
+        let project = projects.filter(project)?;
         // Ranks are not stable keys, so this cursor is an offset.
         let offset = page.after::<u32>()?.unwrap_or(0);
         let rows = match Query::new(query) {
@@ -936,7 +975,8 @@ pub fn search(
                 named_params! {
                     ":words": asked.words,
                     ":key": query.trim().to_ascii_uppercase(),
-                    ":project": access.project_id(),
+                    ":workspace": access.workspace_id(),
+                    ":project": project,
                     ":kind": kind,
                     ":limit": page.fetch(),
                     ":offset": offset,
@@ -958,6 +998,9 @@ pub fn search(
                         updated_at: row.get(4)?,
                         slug: row.get(5)?,
                         comment: row.get(6)?,
+                        project: row
+                            .get::<_, Option<String>>(7)?
+                            .and_then(|id| projects.named(&id)),
                     })
                 },
             )?,

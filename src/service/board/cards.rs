@@ -15,6 +15,7 @@ use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
 use crate::service::attachments::{self, FileRef};
 use crate::service::events::{EventActor, NewEvent};
+use crate::service::projects::{self, ProjectRef, Projects, board_archived_at, page_archived_at};
 use crate::service::search::{Entry, MATCHING, Query};
 use crate::service::wiki::PageRef;
 use crate::service::{check_labels, check_text, clean_text, directory, new_id, query_all};
@@ -43,6 +44,8 @@ pub struct Card {
     pub labels: Vec<String>,
     pub priority: Priority,
     pub assignee: Option<Person>,
+    /// Its board's.
+    pub project: ProjectRef,
     pub board: Named,
     #[serde(skip)]
     pub board_archived: bool,
@@ -98,6 +101,9 @@ pub struct Link {
 pub struct Summary<'a> {
     pub key: &'a str,
     pub title: &'a str,
+    /// The slug of its project, if the workspace has several.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<&'a str>,
     pub column: &'a str,
     pub kind: Kind,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -122,6 +128,7 @@ impl Card {
         Summary {
             key: &self.key,
             title: &self.title,
+            project: self.project.told(),
             column: &self.column.name,
             kind: self.column.kind,
             priority: Some(self.priority).filter(|priority| *priority != Priority::None),
@@ -169,11 +176,14 @@ impl Card {
 }
 
 /// The one definition of ready, over the aliases of `FROM`.
-const READY: &str =
-    "(c.archived_at IS NULL AND bo.archived_at IS NULL AND col.kind <> 'done' AND NOT EXISTS (
+const READY: &str = concat!(
+    "(c.archived_at IS NULL AND ",
+    board_archived_at!(),
+    " IS NULL AND col.kind <> 'done' AND NOT EXISTS (
     SELECT 1 FROM card_dependencies d
     JOIN cards b ON b.id = d.blocker_id JOIN board_columns bc ON bc.id = b.column_id
-    WHERE d.card_id = c.id AND bc.kind <> 'done'))";
+    WHERE d.card_id = c.id AND bc.kind <> 'done'))"
+);
 
 const FROM: &str = "
     FROM cards c
@@ -208,11 +218,11 @@ fn select() -> String {
                 c.description_by_kind, c.description_by_id, c.description_at,
                 coalesce(du.name, 'system') AS description_by_name,
                 bo.id AS board_id, bo.name AS board_name,
-                bo.archived_at IS NOT NULL AS board_archived,
+                bo.project_id AS in_project, {} IS NOT NULL AS board_archived,
                 col.id AS column_id, col.name AS column_name, col.kind AS column_kind,
                 {READY} AS ready, {} AS blocked_by, {} AS blocks,
                 (SELECT json_group_array(json_object('id', p.id, 'slug', p.slug, 'title', v.title,
-                            'archived', json(iif(p.archived_at IS NULL, 'false', 'true')))
+                            'archived', json(iif({} IS NULL, 'false', 'true')))
                         ORDER BY p.id)
                  FROM card_pages cp JOIN pages p ON p.id = cp.page_id
                  JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
@@ -225,13 +235,15 @@ fn select() -> String {
          LEFT JOIN actors au ON au.id = c.assignee_id
          LEFT JOIN actors du ON du.id = c.description_by_id
          LEFT JOIN actors ca ON ca.id = cl.agent_id",
+        board_archived_at!(),
         links("card_id", "blocker_id"),
         links("blocker_id", "card_id"),
+        page_archived_at!(),
         attachments::refs("card_id", "c.id"),
     )
 }
 
-fn from_row(row: &Row, now: Timestamp) -> rusqlite::Result<Card> {
+fn from_row(row: &Row, projects: &Projects, now: Timestamp) -> rusqlite::Result<Card> {
     let json = |name: &str| row.get::<_, String>(name);
     let claim = match row.get::<_, Option<String>>("agent_id")? {
         None => None,
@@ -276,6 +288,7 @@ fn from_row(row: &Row, now: Timestamp) -> rusqlite::Result<Card> {
         labels: serde_json::from_str(&json("labels")?).unwrap_or_default(),
         priority: row.get("priority")?,
         assignee,
+        project: projects.of_row(&row.get::<_, String>("in_project")?)?,
         board: Named {
             id: row.get("board_id")?,
             name: row.get("board_name")?,
@@ -308,7 +321,7 @@ pub(in crate::service) fn find(
     access: &Access,
     reference: &str,
 ) -> Result<Card> {
-    let now = Timestamp::now();
+    let (projects, now) = (Projects::of(connection, access)?, Timestamp::now());
     connection
         .prepare_cached(&format!(
             "{} WHERE c.project_id = ?1 AND (c.id = ?2 OR c.key = ?3)",
@@ -316,11 +329,11 @@ pub(in crate::service) fn find(
         ))?
         .query_row(
             (
-                access.project_id(),
+                access.workspace_id(),
                 reference,
                 reference.to_ascii_uppercase(),
             ),
-            |row| from_row(row, now),
+            |row| from_row(row, &projects, now),
         )
         .optional()?
         .ok_or(Error::NotFound("card"))
@@ -335,6 +348,8 @@ pub fn get(app: &App, actor: &Actor, slug: &str, card: &str) -> Result<Card> {
 /// Narrows a listing. Everything given must hold.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct CardFilter {
+    /// On the boards of this project, by id or slug.
+    pub project: Option<String>,
     /// An id or a name.
     pub board: Option<String>,
     /// An id or a name. A name matches on every board, unless `board` is given.
@@ -362,10 +377,16 @@ pub fn list(
     page: &PageRequest,
 ) -> Result<Page<Card>> {
     app.read(actor, slug, Role::Viewer, |connection, access| {
+        let projects = Projects::of(connection, access)?;
+        let project = filter.project.as_deref();
+        let project = project.map(|project| projects.find(project)).transpose()?;
         let board = match &filter.board {
             None => None,
-            Some(board) => Some(boards::find(connection, access, Some(board))?.id),
+            Some(board) => {
+                Some(boards::find(connection, &projects, project.as_ref(), board)?.id)
+            }
         };
+        let project = project.map(|project| project.id);
         let assignee = match &filter.assignee {
             None => None,
             Some(person) => directory::find(app, access, "assignee", person)?.id,
@@ -374,9 +395,9 @@ pub fn list(
             // A name with a typo should not look like an empty column.
             let exists: bool = connection.query_row(
                 "SELECT EXISTS (SELECT 1 FROM board_columns col JOIN boards bo ON bo.id = col.board_id
-                     WHERE bo.project_id = ?1 AND (?2 IS NULL OR bo.id = ?2)
+                     WHERE (?1 IS NULL OR bo.project_id = ?1) AND (?2 IS NULL OR bo.id = ?2)
                        AND (col.id = ?3 OR col.name = ?3))",
-                (access.project_id(), &board, column),
+                (&project, &board, column),
                 |row| row.get(0),
             )?;
             if !exists {
@@ -401,7 +422,8 @@ pub fn list(
                 connection,
                 &finding(from, filter.archived),
                 named_params! {
-                    ":workspace": access.project_id(),
+                    ":workspace": access.workspace_id(),
+                    ":project": project,
                     ":board": board,
                     ":column": filter.column,
                     ":in_column": in_column,
@@ -431,9 +453,10 @@ pub fn list(
             let columns: Vec<String> = query_all(
                 connection,
                 "SELECT col.id FROM boards bo JOIN board_columns col ON col.board_id = bo.id
-                 WHERE bo.project_id = ?1 AND (?2 IS NULL OR (bo.position, col.position) >= (?2, ?3))
+                 WHERE (?1 IS NULL OR bo.project_id = ?1)
+                   AND (?2 IS NULL OR (bo.position, col.position) >= (?2, ?3))
                  ORDER BY bo.position, col.position, col.id",
-                (access.project_id(), after_board, after_column),
+                (&project, after_board, after_column),
                 |row| row.get(0),
             )?;
             for column in columns {
@@ -447,21 +470,21 @@ pub fn list(
         let found = Page::build(found, page, |(_, place)| *place);
         let ids = found.items.iter().map(|(id, _)| id.as_str());
         Ok(Page {
-            items: load(connection, &ids.collect::<Vec<_>>())?,
+            items: load(connection, &projects, &ids.collect::<Vec<_>>())?,
             next_cursor: found.next_cursor,
         })
     })
 }
 
 /// The cards with these ids, in their order.
-fn load(connection: &Connection, ids: &[&str]) -> Result<Vec<Card>> {
+fn load(connection: &Connection, projects: &Projects, ids: &[&str]) -> Result<Vec<Card>> {
     let now = Timestamp::now();
     let sql = format!(
         "{} WHERE c.id IN (SELECT value FROM json_each(?1))",
         select()
     );
     let cards = query_all(connection, &sql, [json!(ids).to_string()], |row| {
-        from_row(row, now)
+        from_row(row, projects, now)
     })?;
     let cards = cards.into_iter().map(|card| (card.id.clone(), card));
     let mut cards: HashMap<String, Card> = cards.collect();
@@ -477,10 +500,11 @@ const HELD: &str = "SELECT c.id FROM card_claims cl
 /// The cards that the caller has claimed and still holds.
 pub fn held(app: &App, actor: &Actor, slug: &str) -> Result<Vec<Card>> {
     app.read(actor, slug, Role::Viewer, |connection, access| {
-        let of = (Timestamp::now(), actor.id(), access.project_id());
+        let of = (Timestamp::now(), actor.id(), access.workspace_id());
         let ids: Vec<String> = query_all(connection, HELD, of, |row| row.get(0))?;
         load(
             connection,
+            &Projects::of(connection, access)?,
             &ids.iter().map(String::as_str).collect::<Vec<_>>(),
         )
     })
@@ -522,7 +546,8 @@ fn finding(from: From, archived: bool) -> String {
     format!(
         "SELECT c.id, bo.position, col.position, c.position {tables}
          WHERE {start} AND +c.project_id = :workspace AND +c.archived_at {archived}
-           AND iif(:board IS NULL, bo.archived_at IS NULL OR col.id = :column, bo.id = :board)
+           AND iif(:board IS NULL, {} IS NULL OR col.id = :column, bo.id = :board)
+           AND (:project IS NULL OR bo.project_id = :project)
            AND (:column IS NULL OR col.id = :column OR col.name = :column)
            AND (:kind IS NULL OR col.kind = :kind)
            AND (:assignee IS NULL OR c.assignee_id = :assignee)
@@ -534,7 +559,8 @@ fn finding(from: From, archived: bool) -> String {
            AND (:after_board IS NULL OR (bo.position, col.position, c.position)
                 > (:after_board, :after_column, :after_card))
            AND :in_column IS :in_column AND :words IS :words
-         ORDER BY bo.position, col.position, c.position LIMIT :limit"
+         ORDER BY bo.position, col.position, c.position LIMIT :limit",
+        board_archived_at!()
     )
 }
 
@@ -542,7 +568,7 @@ fn finding(from: From, archived: bool) -> String {
 /// still around, whose ids are the JSON array `:around` (`directory::around`).
 fn available() -> String {
     format!(
-        "bo.project_id = :workspace AND c.archived_at IS NULL AND {READY}
+        "c.archived_at IS NULL AND {READY}
            AND (cl.expires_at IS NULL OR cl.expires_at <= :now)
            AND (c.assignee_id IS NULL OR c.assignee_id = :agent
                 OR c.assignee_id NOT IN (SELECT value FROM json_each(:around)))"
@@ -551,28 +577,39 @@ fn available() -> String {
 
 /// How many cards the caller could claim, one after the other, without naming them.
 pub fn count_available(app: &App, actor: &Actor, slug: &str) -> Result<i64> {
+    let all = count_available_by_project(app, actor, slug)?;
+    Ok(all.values().sum())
+}
+
+/// The same for each project, by its id. One with none is not there.
+pub fn count_available_by_project(
+    app: &App,
+    actor: &Actor,
+    slug: &str,
+) -> Result<HashMap<String, i64>> {
     app.read(actor, slug, Role::Viewer, |connection, access| {
-        Ok(connection.query_row(
+        let counts = query_all(
+            connection,
             &count_of_available(),
             named_params! {
-                ":workspace": access.project_id(),
                 ":now": Timestamp::now(),
                 ":around": directory::around(app, access)?,
                 ":agent": actor.id(),
             },
-            |row| row.get(0),
-        )?)
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        Ok(counts.into_iter().collect())
     })
 }
 
 /// Column by column, as SQLite does not by itself, to leave out all the cards that are done at once.
 fn count_of_available() -> String {
     format!(
-        "SELECT count(*) FROM boards bo
+        "SELECT bo.project_id, count(*) FROM boards bo
          CROSS JOIN board_columns col ON col.board_id = bo.id
          CROSS JOIN cards c ON c.column_id = col.id
          LEFT JOIN card_claims cl ON cl.card_id = c.id
-         WHERE {}",
+         WHERE {} GROUP BY bo.project_id",
         available()
     )
 }
@@ -584,17 +621,20 @@ pub(super) fn next_ready(
     connection: &Connection,
     access: &Access,
     agent_id: &str,
-    board: Option<&str>,
+    (project, board): (Option<&str>, Option<&str>),
     label: Option<&str>,
 ) -> Result<Option<String>> {
     // The only writer waits for this, so each column is only asked for its best one.
     let columns: Vec<String> = query_all(
         connection,
-        "SELECT col.id FROM boards bo JOIN board_columns col ON col.board_id = bo.id
-         WHERE bo.project_id = ?1 AND (?2 IS NULL OR bo.id = ?2)
-           AND bo.archived_at IS NULL AND col.kind <> 'done'
-         ORDER BY col.kind = 'doing' DESC, bo.position, col.position",
-        (access.project_id(), board),
+        concat!(
+            "SELECT col.id FROM boards bo JOIN board_columns col ON col.board_id = bo.id
+             WHERE (?1 IS NULL OR bo.project_id = ?1) AND (?2 IS NULL OR bo.id = ?2)
+               AND col.kind <> 'done' AND ",
+            board_archived_at!(),
+            " IS NULL ORDER BY col.kind = 'doing' DESC, bo.position, col.position"
+        ),
+        (project, board),
         |row| row.get(0),
     )?;
     let sql = best_of_column();
@@ -606,7 +646,6 @@ pub(super) fn next_ready(
             .prepare_cached(&sql)?
             .query_row(
                 named_params! {
-                    ":workspace": access.project_id(),
                     ":now": now,
                     ":around": around,
                     ":in_column": column,
@@ -681,7 +720,10 @@ pub struct NewCard {
     #[serde(default)]
     pub priority: Priority,
     pub assignee: Option<String>,
-    /// The workspace's first board if None.
+    /// Whose first board it goes to, by id or slug, or whose board `board` names. The only project if both are None: with
+    /// several, one of them has to be said.
+    pub project: Option<String>,
+    /// The project's first board if None.
     pub board: Option<String>,
     /// The board's first `todo` column if None.
     pub column: Option<String>,
@@ -700,17 +742,13 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewCard) -> Result<Card
             None => None,
             Some(person) => Some(assign(app, tx, access, person)?),
         };
-        let board = boards::find_open(tx, access, new.board.as_deref())?;
-        let column = match &new.column {
-            None => boards::first_column(tx, &board.id, Kind::Todo)?,
-            Some(column) => boards::find_column(tx, access, &board.id, column)?,
-        };
-        if column.board_id != board.id {
-            if new.board.is_some() {
-                return Err(Error::NotFound("column"));
-            }
-            boards::find_open(tx, access, Some(&column.board_id))?;
-        }
+        let projects = Projects::of(tx, access)?;
+        let (board, column) = place_of_new(
+            tx,
+            &projects,
+            new.project.as_deref(),
+            (new.board.as_deref(), new.column.as_deref()),
+        )?;
         if new.blocked_by.len() > LINKS_MAX {
             let message = format!("a card can wait for at most {LINKS_MAX} others");
             return Err(Error::invalid("blocked_by", message));
@@ -725,7 +763,7 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewCard) -> Result<Card
         let key: String = tx.query_row(
             "UPDATE board_settings SET last_card_number = last_card_number + 1
              WHERE project_id = ?1 RETURNING card_prefix || '-' || last_card_number",
-            [access.project_id()],
+            [&board.project.id],
             |row| row.get(0),
         )?;
         let place = new.place.unwrap_or(Place::Bottom);
@@ -738,7 +776,7 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewCard) -> Result<Card
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?12)",
             (
                 &id,
-                access.project_id(),
+                access.workspace_id(),
                 key,
                 &column.id,
                 position,
@@ -774,6 +812,39 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewCard) -> Result<Card
         mentions::write(tx, access, &source(&card), "", &card.description)?;
         Ok(card)
     })
+}
+
+/// The board and the column that a new card goes to.
+fn place_of_new(
+    tx: &WriteTx,
+    projects: &Projects,
+    project: Option<&str>,
+    (board, column): (Option<&str>, Option<&str>),
+) -> Result<(Board, Column)> {
+    let board = match (board, column) {
+        (Some(board), _) => {
+            let project = project.map(|project| projects.find(project)).transpose()?;
+            boards::find_open(tx, projects, project.as_ref(), board)?
+        }
+        // The id of a column says which board, and so which project.
+        (None, Some(column)) if let Some(column) = boards::column_by_id(tx, column)? => {
+            let project = project.map(|project| projects.find(project)).transpose()?;
+            let board = boards::find_open(tx, projects, project.as_ref(), &column.board_id)?;
+            return Ok((board, column));
+        }
+        (None, _) => {
+            let project = projects.to_put_in(project, || boards::choices(tx, projects))?;
+            boards::first(tx, projects, Some(&project.id))?
+        }
+    };
+    let column = match column {
+        None => boards::first_column(tx, &board.id, Kind::Todo)?,
+        Some(column) => boards::find_column(tx, &board.id, column)?,
+    };
+    if column.board_id != board.id {
+        return Err(Error::NotFound("column"));
+    }
+    Ok((board, column))
 }
 
 /// A card's description, as what may cite others.
@@ -825,7 +896,11 @@ pub struct CardPatch {
     /// `Some(None)`, `null` in JSON, assigns it to nobody.
     #[serde(default, deserialize_with = "present")]
     pub assignee: Option<Option<String>>,
-    /// The name of a column of the same board, or the id of any in the workspace.
+    /// To the first board of this project, by id or slug, or the one that `board` names.
+    pub project: Option<String>,
+    /// To this board, by id or name: to its first column of the same kind, unless `column` says which.
+    pub board: Option<String>,
+    /// The name of a column of the same board, or of `board`, or the id of any in the workspace.
     pub column: Option<String>,
     /// In a new column, the bottom if None, or the top of a `done` one: the latest comes first.
     pub place: Option<Place>,
@@ -914,15 +989,16 @@ pub fn update(app: &App, actor: &Actor, slug: &str, card: &str, patch: CardPatch
                 guarded.push("assignee");
             }
         }
-        let column = match &patch.column {
-            None => None,
-            Some(column) => Some(boards::find_column(tx, access, &card.board.id, column)?),
-        }
-        .filter(|column| column.id != card.column.id);
-        if let Some(column) = &column {
-            if column.board_id != card.board.id {
-                boards::find_open(tx, access, Some(&column.board_id))?;
-            }
+        let to = destination(
+            tx,
+            access,
+            &card,
+            patch.project.as_deref(),
+            (patch.board.as_deref(), patch.column.as_deref()),
+        )?;
+        let to = to.filter(|(column, _)| column.id != card.column.id);
+        let column = to.as_ref().map(|(column, _)| column);
+        if column.is_some() {
             guarded.push("column");
         }
         let archived = patch
@@ -975,7 +1051,7 @@ pub fn update(app: &App, actor: &Actor, slug: &str, card: &str, patch: CardPatch
             next.record(tx, access, verb, json!({}))?;
         }
         let mut reordered = false;
-        if let Some(column) = &column {
+        if let Some((column, project)) = &to {
             let completes =
                 column.kind == Kind::Done && card.claim.is_some() && archived != Some(true);
             if column.kind != Kind::Doing {
@@ -983,7 +1059,11 @@ pub fn update(app: &App, actor: &Actor, slug: &str, card: &str, patch: CardPatch
             }
             move_to(tx, access, &next, column, patch.place)?;
             let verb = if completes { "completed" } else { "moved" };
-            next.record(tx, access, verb, from_to(&card, column))?;
+            let mut more = from_to(&card, column);
+            if *project != card.project {
+                more["project"] = json!({ "from": card.project.name, "to": project.name });
+            }
+            next.record(tx, access, verb, more)?;
         } else if let Some(place) = &patch.place
             && let Some(position) =
                 room_in(tx, access, &card.column.id, place, Some(card.position))?
@@ -1012,6 +1092,51 @@ pub fn update(app: &App, actor: &Actor, slug: &str, card: &str, patch: CardPatch
         }
         Ok(card)
     })
+}
+
+/// The column that a patch moves a card to, and its project. None if it says nothing of that.
+fn destination(
+    tx: &WriteTx,
+    access: &Access,
+    card: &Card,
+    project: Option<&str>,
+    (board, column): (Option<&str>, Option<&str>),
+) -> Result<Option<(Column, ProjectRef)>> {
+    if project.is_none() && board.is_none() && column.is_none() {
+        return Ok(None);
+    }
+    let projects = Projects::of(tx, access)?;
+    let project = project.map(|project| projects.find(project)).transpose()?;
+    let board = match (board, &project) {
+        (Some(board), _) => Some(boards::find(tx, &projects, project.as_ref(), board)?),
+        // It is there already.
+        (None, Some(project)) if project.id == card.project.id => None,
+        (None, Some(project)) if project.archived => {
+            return Err(projects::Refusal::Archived(project.slug.clone()).into());
+        }
+        (None, Some(project)) => Some(boards::first(tx, &projects, Some(&project.id))?),
+        (None, None) => None,
+    };
+    let column = match (column, &board) {
+        (Some(column), _) => {
+            let on = board.as_ref().map_or(&card.board.id, |board| &board.id);
+            let column = boards::find_column(tx, on, column)?;
+            if board.is_some() && column.board_id != *on {
+                return Err(Error::NotFound("column"));
+            }
+            column
+        }
+        (None, Some(board)) if board.id != card.board.id => {
+            boards::first_column(tx, &board.id, card.column.kind)?
+        }
+        (None, _) => return Ok(None),
+    };
+    if column.board_id == card.board.id {
+        return Ok(Some((column, card.project.clone())));
+    }
+    // By its id, a column may be of any project.
+    let board = boards::find_open(tx, &projects, project.as_ref(), &column.board_id)?;
+    Ok(Some((column, board.project)))
 }
 
 /// Whether this is an id or a name of the card's assignee, whoever else has the same name.
@@ -1163,7 +1288,7 @@ pub fn exist(app: &App, actor: &Actor, slug: &str) -> Result<bool> {
     app.read(actor, slug, Role::Viewer, |connection, access| {
         Ok(connection.query_row(
             "SELECT EXISTS (SELECT 1 FROM cards WHERE project_id = ?1)",
-            [access.project_id()],
+            [access.workspace_id()],
             |row| row.get(0),
         )?)
     })
@@ -1178,7 +1303,11 @@ pub fn overview(
     limit: usize,
 ) -> Result<(Board, Vec<Vec<Card>>)> {
     app.read(actor, slug, Role::Viewer, |connection, access| {
-        let board = boards::find(connection, access, board)?;
+        let projects = Projects::of(connection, access)?;
+        let board = match board {
+            Some(board) => boards::find(connection, &projects, None, board)?,
+            None => boards::first(connection, &projects, None)?,
+        };
         let now = Timestamp::now();
         let sql = format!(
             "{} WHERE c.column_id = ?1 AND c.archived_at IS NULL ORDER BY c.position LIMIT ?2",
@@ -1186,7 +1315,9 @@ pub fn overview(
         );
         let cards = board.columns.iter().map(|column| {
             let params: [&dyn ToSql; 2] = [&column.id, &(limit as i64)];
-            query_all(connection, &sql, params, |row| from_row(row, now))
+            query_all(connection, &sql, params, |row| {
+                from_row(row, &projects, now)
+            })
         });
         let cards = cards.collect::<Result<_>>()?;
         Ok((board, cards))

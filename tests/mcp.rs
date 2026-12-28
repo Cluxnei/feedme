@@ -1461,7 +1461,7 @@ async fn definitions_are_strict_annotated_and_small() {
     }
     // Every session of every agent pays for this: some 4 characters a token.
     let size = tools.to_string().len();
-    assert!(size < 13_600, "tools/list has {size} bytes");
+    assert!(size < 14_300, "tools/list has {size} bytes");
 }
 
 /// Follows the cursors to the end, and returns the lines of every answer.

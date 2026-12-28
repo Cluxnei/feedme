@@ -91,7 +91,13 @@ pub const MOVED: &[Moved] = &[
 
 /// The tables of 2.x that 1.x has nothing for, and that nothing is lost without.
 pub const NEW_IN_PLATFORM: &[&str] = &["tasks", "settings"];
-pub const NEW_IN_WORKSPACE: &[&str] = &["meta", "actors", "applied_tasks"];
+pub const NEW_IN_WORKSPACE: &[&str] = &[
+    "meta",
+    "actors",
+    "applied_tasks",
+    "projects",
+    "card_prefixes",
+];
 
 pub type Columns = BTreeMap<String, Vec<String>>;
 

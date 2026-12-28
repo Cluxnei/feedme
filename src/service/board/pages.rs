@@ -26,11 +26,7 @@ pub fn link(app: &App, actor: &Actor, slug: &str, card: &str, page: &str) -> Res
         if card.pages.iter().any(|linked| linked.id == page.id) {
             return Ok(card);
         }
-        if page.archived {
-            return Err(Error::Conflict(
-                "this page is archived: unarchive it first".into(),
-            ));
-        }
+        wiki::must_be_active(tx, access, &page)?;
         add(tx, access, &card, &page)
     })
 }
@@ -57,7 +53,7 @@ pub(in crate::service) fn link_new(
     card: &str,
     page: &PageRef,
 ) -> Result<()> {
-    super::claims::log_expired_in(tx, access.project_id())?;
+    super::claims::log_expired_in(tx, access.workspace_id())?;
     let card = find(tx, access, card).map_err(|error| match error {
         Error::NotFound(_) => Error::invalid("card", "no such card"),
         other => other,

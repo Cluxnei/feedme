@@ -151,8 +151,22 @@ fn check_known(connection: &Connection, columns: &Columns, platform: bool) -> Re
         if let Some(column) = stranger {
             return refuse(format!("the column {column} of {table}"));
         }
+        // Everything of the only one there is has the workspace's id, as it had in 1.x.
+        if table == "boards" && !platform && projects(connection)? > 1 {
+            return refuse("a second project of a workspace".into());
+        }
     }
     Ok(())
+}
+
+/// How many projects a workspace has. A file that this version did not open yet has no table of them.
+fn projects(connection: &Connection) -> Result<i64> {
+    let sql = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'projects'";
+    let there: i64 = connection.query_row(sql, [], |row| row.get(0))?;
+    if there == 0 {
+        return Ok(1);
+    }
+    Ok(connection.query_row("SELECT count(*) FROM projects", [], |row| row.get(0))?)
 }
 
 /// The last event of a workspace that `overview` has counted.

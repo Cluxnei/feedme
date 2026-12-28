@@ -45,12 +45,21 @@ struct Tree {
     items: Vec<TreeNode>,
 }
 
+#[derive(Deserialize)]
+struct Of {
+    project: Option<String>,
+}
+
 async fn tree(
     State(app): State<App>,
-    caller: Caller,
+    Caller {
+        actor,
+        query: (Of { project },),
+        ..
+    }: Caller<(Of,)>,
     Path(ws): Path<String>,
 ) -> ApiResult<Json<Tree>> {
-    let items = app.call(move |app| wiki::tree(app, &caller.actor, &ws));
+    let items = app.call(move |app| wiki::tree_of(app, &actor, &ws, project.as_deref()));
     Ok(Json(Tree {
         items: items.await?,
     }))

@@ -22,6 +22,7 @@ use super::board::cards::Link;
 use super::board::mentions::{self, Source, Where};
 use super::board::pages;
 use super::events::{EventActor, NewEvent};
+use super::projects::{self, ProjectRef, Projects, page_archived_at};
 use super::search::Entry;
 use super::{check_labels, check_text, clean_text, new_id, query_all};
 use crate::db::WriteTx;
@@ -29,7 +30,7 @@ use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
 use crate::{App, Error, Result};
 use text::{Heading, slugify};
-pub use tree::{Move, TreeNode, ancestors, archive, move_to, top, tree, unarchive};
+pub use tree::{Move, TreeNode, ancestors, archive, move_to, top, tree, tree_of, unarchive};
 pub use versions::{
     Comparison, Restore, Version, VersionInfo, compare, restore, version, versions,
 };
@@ -75,6 +76,7 @@ pub struct PageInfo {
     pub id: String,
     pub slug: String,
     pub title: String,
+    pub project: ProjectRef,
     pub labels: Vec<String>,
     pub place: Place,
     /// The parent's slug.
@@ -89,6 +91,7 @@ pub struct PageInfo {
     /// Who saved the current version, and when.
     pub updated_by: EventActor,
     pub updated_at: Timestamp,
+    /// Set while it is archived, itself or with its project.
     pub archived_at: Option<Timestamp>,
 }
 
@@ -165,7 +168,9 @@ pub struct NewPage {
     pub labels: Vec<String>,
     #[serde(default)]
     pub place: Place,
-    /// None is the top of the tree.
+    /// By id or slug. That of `parent` if None, or the only one: with several, one of the two has to be said.
+    pub project: Option<String>,
+    /// None is the top of the project's tree.
     pub parent: Option<String>,
     /// None is after its siblings.
     pub position: Option<usize>,
@@ -209,6 +214,8 @@ pub struct NewSection {
 /// Narrows a listing.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Filter {
+    /// By id or slug.
+    pub project: Option<String>,
     pub place: Option<Place>,
     pub label: Option<String>,
     /// Lists the archived pages, instead of the others.
@@ -216,50 +223,68 @@ pub struct Filter {
     pub archived: bool,
 }
 
-const INFO: &str = "
+const INFO: &str = concat!(
+    "
     SELECT p.id, p.slug, now.title, p.place, parent.slug, p.position, p.version, now.size,
            first.author_kind, first.author_id, first.author_name, first.created_at,
-           now.author_kind, now.author_id, now.author_name, now.created_at, p.archived_at,
-           (SELECT json_group_array(label ORDER BY label) FROM page_labels WHERE page_id = p.id)
+           now.author_kind, now.author_id, now.author_name, now.created_at, ",
+    page_archived_at!(),
+    ",
+           (SELECT json_group_array(label ORDER BY label) FROM page_labels WHERE page_id = p.id),
+           p.project_id
     FROM pages p
     JOIN page_history now ON now.page_id = p.id AND now.number = p.version
     JOIN page_history first ON first.page_id = p.id AND first.number = 1
-    LEFT JOIN pages parent ON parent.id = p.parent_id";
+    LEFT JOIN pages parent ON parent.id = p.parent_id"
+);
 
 /// Which pages a listing shows, before all there is to say of them.
-const LATEST: &str = "
+const LATEST: &str = concat!(
+    "
     SELECT p.id FROM pages p JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
-    WHERE p.project_id = ?1
+    WHERE (?1 IS NULL OR p.project_id = ?1)
       AND (?2 IS NULL OR (v.created_at, p.id) < (?2, ?3))
       AND (?4 IS NULL OR p.place = ?4)
       AND (?5 IS NULL OR EXISTS (SELECT 1 FROM page_labels WHERE page_id = p.id AND label = ?5))
-      AND (p.archived_at IS NOT NULL) = ?6
-    ORDER BY v.created_at DESC, p.id DESC LIMIT ?7";
+      AND (",
+    page_archived_at!(),
+    " IS NOT NULL) = ?6
+    ORDER BY v.created_at DESC, p.id DESC LIMIT ?7"
+);
 
 /// Starts from the links, and not from the pages of the workspace.
-const BACKLINKS: &str = "SELECT p.id, p.slug, v.title, p.archived_at IS NOT NULL FROM pages p
+const BACKLINKS: &str = concat!(
+    "SELECT p.id, p.slug, v.title, 0 FROM pages p
      JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
-     WHERE +p.project_id = ?1 AND p.archived_at IS NULL AND p.id <> ?2
+     WHERE ",
+    page_archived_at!(),
+    " IS NULL AND p.id <> ?2
        AND p.id IN (SELECT l.source_id FROM page_names n JOIN page_links l ON l.target = n.name
                     WHERE n.page_id = ?2
                     UNION ALL
                     SELECT l.source_id FROM json_each(?6) t JOIN page_links l ON l.target = t.value)
        AND (?3 IS NULL OR (v.title, p.id) > (?3, ?4))
-     ORDER BY v.title, p.id LIMIT ?5";
+     ORDER BY v.title, p.id LIMIT ?5"
+);
 
 /// Each name by itself: without the CROSS, SQLite goes through all the names there are for each.
-const LINKED: &str = "SELECT p.id, p.slug, v.title, p.archived_at IS NOT NULL, n.name
+const LINKED: &str = concat!(
+    "SELECT p.id, p.slug, v.title, ",
+    page_archived_at!(),
+    " IS NOT NULL, n.name
      FROM json_each(?2) wanted
      CROSS JOIN page_names n ON n.project_id = ?1 AND n.name = wanted.value
      JOIN pages p ON p.id = n.page_id
-     JOIN page_versions v ON v.page_id = p.id AND v.number = p.version";
+     JOIN page_versions v ON v.page_id = p.id AND v.number = p.version"
+);
 
-fn info_from_row(row: &Row) -> rusqlite::Result<PageInfo> {
+fn info_from_row(row: &Row, projects: &Projects) -> rusqlite::Result<PageInfo> {
     let labels: String = row.get(17)?;
     Ok(PageInfo {
         id: row.get(0)?,
         slug: row.get(1)?,
         title: row.get(2)?,
+        project: projects.of_row(&row.get::<_, String>(18)?)?,
         labels: serde_json::from_str(&labels).unwrap_or_default(),
         place: row.get(3)?,
         parent: row.get(4)?,
@@ -283,10 +308,11 @@ fn author_from_row(row: &Row, at: usize) -> rusqlite::Result<EventActor> {
     })
 }
 
-fn info(connection: &Connection, id: &str) -> Result<PageInfo> {
+fn info(connection: &Connection, access: &Access, id: &str) -> Result<PageInfo> {
+    let projects = Projects::of(connection, access)?;
     Ok(connection
         .prepare_cached(&format!("{INFO} WHERE p.id = ?1"))?
-        .query_row([id], info_from_row)?)
+        .query_row([id], |row| info_from_row(row, &projects))?)
 }
 
 fn ref_from_row(row: &Row) -> rusqlite::Result<PageRef> {
@@ -309,6 +335,10 @@ struct Current {
     parent_id: Option<String>,
     position: Option<i64>,
     archive_root: Option<String>,
+    /// The id of its project.
+    project: String,
+    /// Whether that is archived, and the page with it.
+    project_archived: bool,
 }
 
 /// The page of this workspace with that id, slug or former slug.
@@ -316,25 +346,30 @@ fn find(connection: &Connection, access: &Access, reference: &str) -> Result<Cur
     connection
         .prepare_cached(
             "SELECT p.id, p.slug, p.version, v.title, v.body, p.place, p.parent_id, p.position,
-                    p.archive_root
+                    p.archive_root, p.project_id, pr.archived_at IS NOT NULL
              FROM page_names n
-             JOIN pages p ON p.id = n.page_id
+             JOIN pages p ON p.id = n.page_id JOIN projects pr ON pr.id = p.project_id
              JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
              WHERE n.project_id = ?1 AND n.name = ?2",
         )?
-        .query_row((access.project_id(), reference.nfc().to_string()), |row| {
-            Ok(Current {
-                id: row.get(0)?,
-                slug: row.get(1)?,
-                version: row.get(2)?,
-                title: row.get(3)?,
-                body: row.get(4)?,
-                place: row.get(5)?,
-                parent_id: row.get(6)?,
-                position: row.get(7)?,
-                archive_root: row.get(8)?,
-            })
-        })
+        .query_row(
+            (access.workspace_id(), reference.nfc().to_string()),
+            |row| {
+                Ok(Current {
+                    id: row.get(0)?,
+                    slug: row.get(1)?,
+                    version: row.get(2)?,
+                    title: row.get(3)?,
+                    body: row.get(4)?,
+                    place: row.get(5)?,
+                    parent_id: row.get(6)?,
+                    position: row.get(7)?,
+                    archive_root: row.get(8)?,
+                    project: row.get(9)?,
+                    project_archived: row.get(10)?,
+                })
+            },
+        )
         .optional()?
         .ok_or(Error::NotFound("page"))
 }
@@ -346,16 +381,37 @@ pub(super) fn find_ref(
     reference: &str,
 ) -> Result<PageRef> {
     let page = find(connection, access, reference)?;
+    let archived = page.is_archived();
     Ok(PageRef {
         id: page.id,
         slug: page.slug,
         title: page.title,
-        archived: page.archive_root.is_some(),
+        archived,
     })
 }
 
+/// Refuses an archived page, for a module that adds something to it.
+pub(super) fn must_be_active(
+    connection: &Connection,
+    access: &Access,
+    page: &PageRef,
+) -> Result<()> {
+    match page.archived {
+        true => find(connection, access, &page.id)?.must_be_active(connection, access),
+        false => Ok(()),
+    }
+}
+
 impl Current {
-    fn must_be_active(&self) -> Result<()> {
+    fn is_archived(&self) -> bool {
+        self.project_archived || self.archive_root.is_some()
+    }
+
+    fn must_be_active(&self, connection: &Connection, access: &Access) -> Result<()> {
+        if self.project_archived {
+            let project = Projects::of(connection, access)?.find(&self.project)?;
+            return Err(projects::Refusal::Archived(project.slug).into());
+        }
         match self.archive_root {
             None => Ok(()),
             Some(_) => Err(Error::Conflict(
@@ -365,8 +421,8 @@ impl Current {
     }
 
     /// For an edit made on version `base`.
-    fn must_be_at(&self, base: i64) -> Result<()> {
-        self.must_be_active()?;
+    fn must_be_at(&self, connection: &Connection, access: &Access, base: i64) -> Result<()> {
+        self.must_be_active(connection, access)?;
         if base == self.version {
             return Ok(());
         }
@@ -508,14 +564,14 @@ fn check_slug(slug: &str) -> Result<()> {
 fn name_owner(tx: &WriteTx, access: &Access, name: &str) -> Result<Option<String>> {
     Ok(tx
         .prepare_cached("SELECT page_id FROM page_names WHERE project_id = ?1 AND name = ?2")?
-        .query_row((access.project_id(), name), |row| row.get(0))
+        .query_row((access.workspace_id(), name), |row| row.get(0))
         .optional()?)
 }
 
 fn add_name(tx: &WriteTx, access: &Access, id: &str, name: &str) -> Result<()> {
     tx.execute(
         "INSERT INTO page_names (project_id, name, page_id) VALUES (?1, ?2, ?3)",
-        (access.project_id(), name, id),
+        (access.workspace_id(), name, id),
     )?;
     Ok(())
 }
@@ -524,18 +580,27 @@ fn slug_taken() -> Error {
     Error::Conflict("this slug is, or was, another page's".into())
 }
 
-/// A free slug made from the title, numbered if need be.
-fn slug_from(tx: &WriteTx, access: &Access, title: &str) -> Result<String> {
+/// A free slug made from the title, numbered if need be. One that a page of another project has gets the slug of this
+/// `project` too.
+fn slug_from(tx: &WriteTx, access: &Access, project: &ProjectRef, title: &str) -> Result<String> {
     let mut base = slugify(title);
     if base.is_empty() {
         base.push_str("page");
     }
+    let with = |base: &str, suffix: String| {
+        let start: String = base.chars().take(64 - suffix.len()).collect();
+        format!("{}{suffix}", start.trim_end_matches('-'))
+    };
+    if let Some(owner) = name_owner(tx, access, &base)?
+        && find(tx, access, &owner)?.project != project.id
+    {
+        // A slug of a project may have what one of a page has not.
+        base = with(&base, format!("-{}", slugify(&project.slug)));
+    }
     let mut slug = base.clone();
     let mut n = 2;
     while name_owner(tx, access, &slug)?.is_some() {
-        let suffix = format!("-{n}");
-        let start: String = base.chars().take(64 - suffix.len()).collect();
-        slug = format!("{}{suffix}", start.trim_end_matches('-'));
+        slug = with(&base, format!("-{n}"));
         n += 1;
     }
     Ok(slug)
@@ -550,8 +615,17 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewPage) -> Result<Page
             restored_from: None,
         };
         let labels = check_labels(&new.labels)?;
+        let projects = Projects::of(tx, access)?;
+        let project = match &new.parent {
+            // That it may go there is checked below, once there is a page.
+            Some(parent) => {
+                let project = new.project.as_deref();
+                tree::project_of_parent(tx, access, &projects, project, parent)?
+            }
+            None => projects.for_new(new.project.as_deref())?,
+        };
         let page_slug = match new.slug {
-            None => slug_from(tx, access, &draft.title)?,
+            None => slug_from(tx, access, &project, &draft.title)?,
             Some(slug) => {
                 check_slug(&slug)?;
                 if name_owner(tx, access, &slug)?.is_some() {
@@ -564,7 +638,7 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewPage) -> Result<Page
         // Loose until it is put where it goes.
         tx.execute(
             "INSERT INTO pages (id, project_id, slug, version, place) VALUES (?1, ?2, ?3, 1, 'loose')",
-            (&id, access.project_id(), &page_slug),
+            (&id, &project.id, &page_slug),
         )?;
         add_name(tx, access, &id, &id)?;
         add_name(tx, access, &id, &page_slug)?;
@@ -572,17 +646,18 @@ pub fn create(app: &App, actor: &Actor, slug: &str, new: NewPage) -> Result<Page
         write_labels(tx, &id, &labels)?;
         let to = Move {
             place: new.place,
+            project: Some(project.id),
             parent: new.parent,
             position: new.position,
         };
         let target = tree::Target::check(tx, access, &id, &to)?;
-        target.put(tx, access, &id, to.position)?;
+        target.put(tx, &id, to.position)?;
         let payload = json!({
             "title": draft.title, "slug": page_slug,
             "place": new.place, "parent": target.parent,
         });
         record(tx, access, &id, "created", payload)?;
-        let info = info(tx, &id)?;
+        let info = info(tx, access, &id)?;
         if let Some(card) = &new.card {
             pages::link_new(tx, access, card, &(&info).into())?;
         }
@@ -602,7 +677,7 @@ pub fn get(app: &App, actor: &Actor, slug: &str, page: &str, view: View) -> Resu
             }
         };
         Ok(PageView {
-            info: info(connection, &page.id)?,
+            info: info(connection, access, &page.id)?,
             cards: pages::cards_of(connection, &page.id)?,
             mentions: mentions::by_page(connection, &page.id)?,
             attachments: attachments::of_page(connection, &page.id)?,
@@ -621,11 +696,12 @@ pub fn list(
 ) -> Result<Page<PageInfo>> {
     app.read(actor, slug, Role::Viewer, |connection, access| {
         let (after, after_id) = page.after::<(i64, String)>()?.unzip();
+        let projects = Projects::of(connection, access)?;
         let rows = query_all(
             connection,
             &format!("{INFO} WHERE p.id IN ({LATEST}) ORDER BY now.created_at DESC, p.id DESC"),
             (
-                access.project_id(),
+                projects.filter(filter.project.as_deref())?,
                 after,
                 after_id,
                 filter.place,
@@ -633,7 +709,7 @@ pub fn list(
                 filter.archived,
                 page.fetch(),
             ),
-            info_from_row,
+            |row| info_from_row(row, &projects),
         )?;
         Ok(Page::build(rows, page, |info| {
             (info.updated_at.0, info.id.clone())
@@ -645,7 +721,7 @@ pub fn list(
 pub fn edit(app: &App, actor: &Actor, slug: &str, page: &str, edit: Edit) -> Result<PageInfo> {
     app.write(actor, slug, Role::Member, |tx, access| {
         let page = find(tx, access, page)?;
-        page.must_be_at(edit.base_version)?;
+        page.must_be_at(tx, access, edit.base_version)?;
         let title = match &edit.title {
             Some(title) => check_title(title)?,
             None => page.title.clone(),
@@ -685,7 +761,7 @@ pub fn edit(app: &App, actor: &Actor, slug: &str, page: &str, edit: Edit) -> Res
             }
             record(tx, access, &page.id, "edited", payload)?;
         }
-        info(tx, &page.id)
+        info(tx, access, &page.id)
     })
 }
 
@@ -693,7 +769,7 @@ pub fn edit(app: &App, actor: &Actor, slug: &str, page: &str, edit: Edit) -> Res
 pub fn rename(app: &App, actor: &Actor, slug: &str, page: &str, to: &str) -> Result<PageInfo> {
     app.write(actor, slug, Role::Member, |tx, access| {
         let page = find(tx, access, page)?;
-        page.must_be_active()?;
+        page.must_be_active(tx, access)?;
         check_slug(to)?;
         if to != page.slug {
             match name_owner(tx, access, to)? {
@@ -706,7 +782,7 @@ pub fn rename(app: &App, actor: &Actor, slug: &str, page: &str, to: &str) -> Res
             let payload = json!({ "title": page.title, "from": page.slug, "to": to });
             record(tx, access, &page.id, "renamed", payload)?;
         }
-        info(tx, &page.id)
+        info(tx, access, &page.id)
     })
 }
 
@@ -720,9 +796,9 @@ pub fn set_labels(
 ) -> Result<PageInfo> {
     app.write(actor, slug, Role::Member, |tx, access| {
         let page = find(tx, access, page)?;
-        page.must_be_active()?;
+        page.must_be_active(tx, access)?;
         let labels = check_labels(labels)?;
-        let before = info(tx, &page.id)?;
+        let before = info(tx, access, &page.id)?;
         if labels == before.labels {
             return Ok(before);
         }
@@ -749,7 +825,7 @@ pub fn backlinks(
             connection,
             BACKLINKS,
             (
-                access.project_id(),
+                access.workspace_id(),
                 &page.id,
                 after,
                 after_id,
@@ -781,7 +857,7 @@ fn names_by_title(connection: &Connection, access: &Access, id: &str) -> Result<
         .prepare_cached("SELECT page_id FROM page_names WHERE project_id = ?1 AND name = ?2")?;
     let mut owned_by = |name: &str| -> Result<Option<String>> {
         Ok(owner
-            .query_row((access.project_id(), name), |row| row.get(0))
+            .query_row((access.workspace_id(), name), |row| row.get(0))
             .optional()?)
     };
     let mut names = Vec::new();
@@ -815,7 +891,7 @@ pub fn linked_pages(
     app.read(actor, slug, Role::Viewer, |connection, access| {
         let find = |names: Vec<&str>| -> Result<HashMap<String, PageRef>> {
             let names = json!(names).to_string();
-            let rows = query_all(connection, LINKED, (access.project_id(), names), |row| {
+            let rows = query_all(connection, LINKED, (access.workspace_id(), names), |row| {
                 Ok((row.get(4)?, ref_from_row(row)?))
             })?;
             Ok(rows.into_iter().collect())

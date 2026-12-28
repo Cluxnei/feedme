@@ -11,7 +11,7 @@ use serde::Deserialize;
 use super::{ApiResult, Caller};
 use crate::page::{Page, PageRequest};
 use crate::service::Actor;
-use crate::service::attachments::{self, Attachment, Owner};
+use crate::service::attachments::{self, Attachment, Of, Owner};
 use crate::{App, files};
 
 pub fn router() -> Router<App> {
@@ -73,14 +73,13 @@ async fn attach_to_page(
 
 type List = ApiResult<Json<Page<Attachment>>>;
 
-async fn list_from(
-    app: App,
-    actor: Actor,
-    ws: String,
-    owner: Option<Owner>,
-    page: PageRequest,
-) -> List {
-    let list = app.call(move |app| attachments::list(app, &actor, &ws, owner.as_ref(), &page));
+#[derive(Deserialize)]
+struct Within {
+    project: Option<String>,
+}
+
+async fn list_from(app: App, actor: Actor, ws: String, owner: Owner, page: PageRequest) -> List {
+    let list = app.call(move |app| attachments::list(app, &actor, &ws, Some(&owner), &page));
     Ok(Json(list.await?))
 }
 
@@ -88,12 +87,19 @@ async fn list(
     State(app): State<App>,
     Caller {
         actor,
-        query: (page,),
+        query: (Within { project }, page),
         ..
-    }: Caller<(PageRequest,)>,
+    }: Caller<(Within, PageRequest)>,
     Path(ws): Path<String>,
 ) -> List {
-    list_from(app, actor, ws, None, page).await
+    let list = app.call(move |app| {
+        let of = Of {
+            owner: None,
+            project: project.as_deref(),
+        };
+        attachments::list(app, &actor, &ws, of, &page)
+    });
+    Ok(Json(list.await?))
 }
 
 async fn list_of_card(
@@ -105,7 +111,7 @@ async fn list_of_card(
     }: Caller<(PageRequest,)>,
     Path((ws, card)): Path<(String, String)>,
 ) -> List {
-    list_from(app, actor, ws, Some(Owner::Card(card)), page).await
+    list_from(app, actor, ws, Owner::Card(card), page).await
 }
 
 async fn list_of_page(
@@ -117,7 +123,7 @@ async fn list_of_page(
     }: Caller<(PageRequest,)>,
     Path((ws, wiki_page)): Path<(String, String)>,
 ) -> List {
-    list_from(app, actor, ws, Some(Owner::Page(wiki_page)), page).await
+    list_from(app, actor, ws, Owner::Page(wiki_page), page).await
 }
 
 async fn show(

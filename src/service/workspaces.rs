@@ -5,8 +5,8 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::access::{Access, Actor, Role, require_instance_admin, role_in};
-use super::board::boards;
 use super::events::NewEvent;
+use super::projects;
 use super::{check_handle, check_text, new_id, query_all};
 use crate::page::{Page, PageRequest};
 use crate::time::Timestamp;
@@ -145,7 +145,7 @@ pub(super) fn finish(app: &App, id: &str) -> Result<()> {
             return Ok(());
         };
         app.workspaces()
-            .create(id, |tx| boards::begin(tx, &workspace))?;
+            .create(id, |tx| projects::begin(tx, &workspace))?;
         app.platform_write(|tx| {
             tx.execute("UPDATE workspaces SET state = 'active' WHERE id = ?1", [id])?;
             Ok(())

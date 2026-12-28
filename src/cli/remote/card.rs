@@ -12,6 +12,7 @@ use super::http::{Client, Follow, Paging, backoff};
 use super::input::{Body, duration, labels, lease};
 use super::output::{Output, text, when, words};
 use super::page::ATTEMPTS;
+use super::project::{Of, put};
 use super::{attachment, show_list, work};
 use crate::os::Stop;
 
@@ -33,8 +34,14 @@ pub enum Command {
     /// Move a card to another column, or within its own
     Move {
         card: String,
-        /// A column of its board, by name or id. Leave it out to reorder the card
+        /// A column of its board, or of --board, by name or id. Leave it out to reorder the card
         column: Option<String>,
+        /// To this board, by name or id: to its first column of the same kind, if no column is given
+        #[arg(long)]
+        board: Option<String>,
+        /// To this project, by slug or id: to its first board, or to --board of it
+        #[arg(long)]
+        project: Option<String>,
         #[command(flatten)]
         place: Place,
     },
@@ -126,6 +133,8 @@ pub enum Command {
 
 #[derive(clap::Args)]
 pub struct Filter {
+    #[command(flatten)]
+    of: Of,
     /// Only this board, by name or id
     #[arg(long)]
     board: Option<String>,
@@ -205,7 +214,9 @@ pub struct New {
     /// An agent or a person, by name or id. Only they will be given it by `claim --next`
     #[arg(long)]
     assignee: Option<String>,
-    /// By name or id [default: the first board]
+    #[command(flatten)]
+    of: Of,
+    /// By name or id [default: the project's first board]
     #[arg(long)]
     board: Option<String>,
     /// By name or id [default: the board's first `todo` column]
@@ -258,6 +269,8 @@ pub struct ClaimArgs {
     /// Only a card with this label
     #[arg(long, requires = "next", conflicts_with = "card")]
     label: Option<String>,
+    #[command(flatten)]
+    of: Of,
     /// Only a card of this board
     #[arg(long, requires = "next", conflicts_with = "card")]
     board: Option<String>,
@@ -331,28 +344,35 @@ pub fn run(command: Command, client: Client, output: Output) -> Result<()> {
                 "description": new.body.read()?.unwrap_or_default(),
                 "labels": labels(new.labels),
                 "assignee": new.assignee,
-                "board": new.board,
-                "column": new.column,
+                "board": new.board.clone(),
+                "column": new.column.clone(),
                 "blocked_by": labels(new.blocked_by),
                 "place": new.place.json(),
             });
             if let Some(priority) = new.priority {
                 card["priority"] = priority.into();
             }
+            put(&mut card, new.of.wanted_with(&[&new.board, &new.column]));
             client.send(Method::POST, &["cards"], card)?
         }
         Command::Move {
             card,
             column,
+            board,
+            project,
             place,
         } => {
             let place = place.json();
-            if column.is_none() && place.is_none() {
+            if column.is_none() && board.is_none() && project.is_none() && place.is_none() {
                 return Err(Failure::usage(
-                    "where to? Give a column, or --top, --bottom, --before or --after",
+                    "where to? Give a column, --board or --project, or --top, --bottom, --before or --after",
                 ));
             }
-            let patch = json!({ "column": column, "place": place });
+            let mut patch = json!({ "column": column, "place": place });
+            if let Some(board) = board {
+                patch["board"] = board.into();
+            }
+            put(&mut patch, project);
             client.send(Method::PATCH, &["cards", &card], patch)?
         }
         Command::Block { card, by } => {
@@ -426,6 +446,10 @@ fn list(client: &Client, output: Output, filter: Filter) -> Result<()> {
     let yes = |name, given: bool| given.then(|| (name, "true".to_owned()));
     let mut query = Vec::new();
     for (name, value) in [
+        (
+            "project",
+            filter.of.wanted_with(&[&filter.board, &filter.column]),
+        ),
         ("board", filter.board),
         ("column", filter.column),
         ("kind", filter.kind),
@@ -559,9 +583,15 @@ pub fn claim(
     args: &ClaimArgs,
     (sender, inbox): &Inbox,
 ) -> Result<Value> {
+    // A card that is named is in the project that it is in.
+    let project = match &args.card {
+        Some(_) => args.of.clone().given(),
+        None => args.of.clone().wanted_with(&[&args.board]),
+    };
     let mut request = Map::new();
     for (name, value) in [
         ("card", &args.card),
+        ("project", &project),
         ("label", &args.label),
         ("board", &args.board),
     ] {
@@ -674,11 +704,15 @@ pub fn line(card: &Value) -> String {
         "" => text(card, long),
         text => text,
     };
+    // Lists say it, where there are several.
+    let project = card["project"].as_str();
+    let project = project.map(|project| format!(" of {project}"));
     let mut line = format!(
-        "{} {} [{}]",
+        "{} {} [{}{}]",
         text(card, "/key"),
         text(card, "/title"),
-        either("/column", "/column/name")
+        either("/column", "/column/name"),
+        project.unwrap_or_default()
     );
     let priority = text(card, "/priority");
     if !priority.is_empty() && priority != "none" {

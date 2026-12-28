@@ -164,7 +164,7 @@ pub fn restore(
 ) -> Result<PageInfo> {
     app.write(actor, slug, Role::Member, |tx, access| {
         let page = find(tx, access, page)?;
-        page.must_be_at(how.base_version)?;
+        page.must_be_at(tx, access, how.base_version)?;
         let old = load(tx, &page, number)?;
         if (&old.info.title, &old.body) != (&page.title, &page.body) {
             let draft = Draft {
@@ -182,6 +182,6 @@ pub fn restore(
             });
             record(tx, access, &page.id, "restored", payload)?;
         }
-        info(tx, &page.id)
+        info(tx, access, &page.id)
     })
 }

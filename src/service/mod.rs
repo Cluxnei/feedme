@@ -14,6 +14,7 @@ mod directory;
 pub mod events;
 pub mod members;
 pub mod overview;
+pub mod projects;
 pub mod reports;
 pub mod search;
 pub mod suspensions;

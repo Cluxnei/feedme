@@ -19,10 +19,11 @@ use super::{schema, text};
 use crate::page::{Page, PageRequest};
 use crate::service::attachments::{self, Owner, Withheld, content, kinds};
 use crate::service::auth::Credential;
-use crate::service::board::boards::{ColumnPatch, NewColumn, Refusal};
+use crate::service::board::boards::{ColumnPatch, NewBoard, NewColumn, Refusal};
 use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
 use crate::service::board::claims::{self, ClaimRequest};
 use crate::service::board::{Kind, Place, Priority, boards, comments, mentions, pages};
+use crate::service::projects::{self, NewProject, ProjectPatch};
 use crate::service::reports::{self, NewReport, What};
 use crate::service::wiki::text::slugify;
 use crate::service::wiki::{
@@ -219,8 +220,8 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "organize_board",
             Changes(false),
-            "Create, rename, archive or restore a board; create, rename, move or delete a column. Only \
-             when asked to: everyone shares them.",
+            "Create, rename, archive, restore or move a board or project; create, rename, move or \
+             delete a column. Only when asked to: everyone shares them.",
             organize_board,
         ),
     ]
@@ -276,6 +277,24 @@ pub fn advise(tool: &str, error: &Error) -> String {
             Refusal::CardsClaimed(_) => "try again when they are done, or ask on the cards",
             Refusal::BoardArchived => "organize_board action=restore_board brings it back",
         },
+        Error::Project(refusal) => match refusal {
+            projects::Refusal::Elsewhere { .. } => "leave `project` out, or give the right one",
+            projects::Refusal::SlugTaken => "choose another; overview lists the projects",
+            projects::Refusal::OnlyProject => "create another project first",
+            projects::Refusal::CardsClaimed(_) => {
+                "try again when they are done, or ask on the cards"
+            }
+            projects::Refusal::Archived(_) => {
+                "organize_board action=restore_project brings it back, with its boards and pages"
+            }
+            // Each says by itself what to do.
+            projects::Refusal::WhichProject { .. }
+            | projects::Refusal::WhichBoard(_)
+            | projects::Refusal::OnlyBoard(_)
+            | projects::Refusal::PrefixTaken { .. }
+            | projects::Refusal::TooMany => return error.to_string(),
+        },
+        Error::NotFound("project") => "overview lists the projects",
         Error::NotFound("board" | "column") => "overview lists the boards and their columns",
         Error::NotFound("blocker") => "get_card lists the blockers it has",
         Error::NotFound("link") => "get_card lists the pages it has",
@@ -418,12 +437,35 @@ fn overview(call: &Call, args: Overview) -> Result<String> {
     );
     out.push_str(&text::standing(&usage::standing(app, actor, ws)?));
     // Everything here is bounded so that the whole stays under `text::MAX`.
+    let projects = projects::list(app, actor, ws, false)?;
+    let ready = cards::count_available_by_project(app, actor, ws)?;
+    let several = several_projects(call, projects.len())?;
+    if several {
+        out.push_str("projects, the slug of one being `project` in other tools:\n");
+        for project in projects.iter().take(30) {
+            let ready = ready.get(&project.id).copied().unwrap_or(0);
+            let (slug, prefix) = (&project.slug, &project.card_prefix);
+            writeln!(
+                out,
+                "  {slug} — {}, cards {prefix}-…, {ready} ready",
+                project.name
+            )
+            .unwrap();
+        }
+        if projects.len() > 30 {
+            let more: Vec<&str> = projects[30..].iter().map(|one| one.slug.as_str()).collect();
+            let line = format!("  and {}", more.join(", "));
+            writeln!(out, "{}", text::clip(&line, 1000)).unwrap();
+        }
+    }
     let boards = boards::list(app, actor, ws, false, &request(None, 20, None))?;
     let mut shown = 0;
+    // The projects, before them, have a bound of their own.
+    let most = 5000 + if several { 2500 } else { 0 };
     out.push_str("boards:\n");
     for board in &boards.items {
         let line = text::clip(&format!("  {}", text::board(board)), 1000);
-        if out.chars().count() + line.chars().count() > 5000 {
+        if out.chars().count() + line.chars().count() > most {
             break;
         }
         writeln!(out, "{line}").unwrap();
@@ -439,7 +481,7 @@ fn overview(call: &Call, args: Overview) -> Result<String> {
         writeln!(out, "{}", text::clip(&line, 1000)).unwrap();
     }
 
-    let available = cards::count_available(app, actor, ws)?;
+    let available: i64 = ready.values().sum();
     writeln!(out, "ready to claim: {available}").unwrap();
     out.push_str("you hold:");
     let held = cards::held(app, actor, ws)?;
@@ -456,7 +498,7 @@ fn overview(call: &Call, args: Overview) -> Result<String> {
         more => writeln!(out, "\n  and {} more: list_cards claimed=true", more - 20).unwrap(),
     }
 
-    let (pages, top) = wiki::top(app, actor, ws, 21)?;
+    let (pages, top) = wiki::top(app, actor, ws, None, 21)?;
     write!(out, "wiki: {pages} pages").unwrap();
     for page in top.iter().take(20) {
         let title = text::clip(&page.title, 120);
@@ -466,6 +508,11 @@ fn overview(call: &Call, args: Overview) -> Result<String> {
         out.push_str("\n  and more: list_pages");
     }
     Ok(out)
+}
+
+/// Whether there is more than one, `open` of them not being archived.
+fn several_projects(call: &Call, open: usize) -> Result<bool> {
+    Ok(open > 1 || !projects::list(call.app, call.actor, call.ws, true)?.is_empty())
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -481,6 +528,7 @@ enum Found {
 struct Search {
     query: String,
     kind: Option<Found>,
+    project: Option<String>,
     /// Up to 100, default 10
     limit: Option<usize>,
     cursor: Option<String>,
@@ -495,7 +543,11 @@ fn search(call: &Call, args: Search) -> Result<String> {
     });
     let fetch = |limit| {
         let page = request(Some(limit), limit, args.cursor.clone());
-        let found = search::search(app, actor, ws, &args.query, kind, &page)?;
+        let narrow = search::Narrow {
+            kind,
+            project: args.project.as_deref(),
+        };
+        let found = search::search(app, actor, ws, &args.query, narrow, &page)?;
         let items = found.items.into_iter().map(|hit| {
             let place = match hit.kind.as_str() {
                 "attachment" => {
@@ -516,7 +568,9 @@ fn search(call: &Call, args: Search) -> Result<String> {
         // A card's title starts with its key.
         let slug = slug.as_ref().map(|slug| format!("{slug} — "));
         let slug = slug.unwrap_or_default();
-        write!(out, "{} {slug}{}", hit.kind, hit.title).unwrap();
+        let project = hit.project.as_ref().map(text::in_project);
+        let project = project.unwrap_or_default();
+        write!(out, "{}{project} {slug}{}", hit.kind, hit.title).unwrap();
         let snippet = hit.snippet.text();
         let snippet = snippet.split_whitespace().collect::<Vec<_>>().join(" ");
         if !snippet.is_empty() {
@@ -534,6 +588,7 @@ struct Activity {
     page: Option<String>,
     /// Or a person, by username
     agent: Option<String>,
+    project: Option<String>,
     /// Up to 100, default 20
     limit: Option<usize>,
     cursor: Option<String>,
@@ -556,6 +611,7 @@ fn activity(call: &Call, args: Activity) -> Result<String> {
         }),
     };
     let filter = events::Filter {
+        project: args.project,
         actor: agent,
         subject_type: None,
         subject_id,
@@ -570,6 +626,7 @@ fn activity(call: &Call, args: Activity) -> Result<String> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ListCards {
+    project: Option<String>,
     kind: Option<Kind>,
     column: Option<String>,
     board: Option<String>,
@@ -588,6 +645,7 @@ struct ListCards {
 
 fn list_cards(call: &Call, args: ListCards) -> Result<String> {
     let filter = CardFilter {
+        project: args.project,
         board: args.board,
         column: args.column,
         kind: args.kind,
@@ -657,6 +715,8 @@ struct CreateCard {
     priority: Option<Priority>,
     /// An agent or a person, by name. Others will not be handed the card
     assignee: Option<String>,
+    /// Slug. If there are several, this or `board`
+    project: Option<String>,
     /// Default: the first board
     board: Option<String>,
     /// Default: the first todo column
@@ -687,6 +747,7 @@ fn create_card(call: &Call, args: CreateCard) -> Result<String> {
         labels: args.labels.unwrap_or_default(),
         priority: args.priority.unwrap_or_default(),
         assignee: args.assignee,
+        project: args.project,
         board: args.board,
         column: args.column,
         place: args.place.as_deref().map(place).transpose()?,
@@ -711,6 +772,9 @@ struct UpdateCard {
     priority: Option<Priority>,
     /// An agent or a person, by name; "" for nobody
     assignee: Option<String>,
+    /// Move it to its first board, or to `board`
+    project: Option<String>,
+    board: Option<String>,
     column: Option<String>,
     /// "top", "bottom", "before KEY" or "after KEY"
     place: Option<String>,
@@ -734,6 +798,8 @@ fn update_card(call: &Call, args: UpdateCard) -> Result<String> {
         assignee: args
             .assignee
             .map(|name| Some(name).filter(|name| !name.is_empty())),
+        project: args.project,
+        board: args.board,
         column: args.column,
         place: args.place.as_deref().map(place).transpose()?,
         archived: args.archived,
@@ -744,6 +810,8 @@ fn update_card(call: &Call, args: UpdateCard) -> Result<String> {
         || patch.labels.is_some()
         || patch.priority.is_some()
         || patch.assignee.is_some()
+        || patch.project.is_some()
+        || patch.board.is_some()
         || patch.column.is_some()
         || patch.place.is_some()
         || patch.archived.is_some();
@@ -876,6 +944,8 @@ fn report_abuse(call: &Call, args: ReportAbuse) -> Result<String> {
 #[serde(deny_unknown_fields)]
 struct ClaimCard {
     card: Option<String>,
+    /// If there are several, this or `board`
+    project: Option<String>,
     label: Option<String>,
     board: Option<String>,
     /// 60 to 14400, default 900
@@ -888,6 +958,7 @@ fn claim_card(call: &Call, args: ClaimCard) -> Result<String> {
     } = call;
     let claim = ClaimRequest {
         card: args.card,
+        project: args.project,
         label: args.label,
         board: args.board,
         lease_seconds: args.lease_seconds,
@@ -941,6 +1012,7 @@ fn update_claim(call: &Call, args: UpdateClaim) -> Result<String> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ListPages {
+    project: Option<String>,
     /// true: those outside the tree
     loose: Option<bool>,
     label: Option<String>,
@@ -953,11 +1025,7 @@ struct ListPages {
 
 /// What an empty list of pages says: whether the wiki itself is empty, or only what was asked for.
 fn no_pages(call: &Call) -> Result<&'static str> {
-    let any = wiki::Filter {
-        place: None,
-        label: None,
-        archived: false,
-    };
+    let any = wiki::Filter::default();
     let page = request(Some(1), 1, None);
     let all = wiki::list(call.app, call.actor, call.ws, &any, &page)?;
     Ok(if all.items.is_empty() {
@@ -971,6 +1039,7 @@ fn list_pages(call: &Call, args: ListPages) -> Result<String> {
     let &Call { app, actor, ws, .. } = call;
     if args.loose.is_some() || args.label.is_some() || args.archived.is_some() {
         let filter = wiki::Filter {
+            project: args.project,
             place: args.loose.map(wiki_place),
             label: args.label,
             archived: args.archived.unwrap_or(false),
@@ -983,7 +1052,11 @@ fn list_pages(call: &Call, args: ListPages) -> Result<String> {
         return text::list(limit(args.limit, 30), empty, fetch, || text::page_line);
     }
     let mut lines = Vec::new();
-    text::tree(&wiki::tree(app, actor, ws)?, 0, &mut lines);
+    text::tree(
+        &wiki::tree_of(app, actor, ws, args.project.as_deref())?,
+        0,
+        &mut lines,
+    );
     if lines.is_empty() {
         return Ok(no_pages(call)?.into());
     }
@@ -1129,6 +1202,8 @@ struct CreatePage {
     /// Default: made from the title
     slug: Option<String>,
     labels: Option<Vec<String>>,
+    /// If there are several, this or `parent`
+    project: Option<String>,
     /// Slug of the page above it. Default: the top
     parent: Option<String>,
     /// Among its siblings, from 0. Default: last
@@ -1148,6 +1223,7 @@ fn create_page(call: &Call, args: CreatePage) -> Result<String> {
         slug: args.slug,
         labels: args.labels.unwrap_or_default(),
         place: wiki_place(args.loose.unwrap_or(false)),
+        project: args.project,
         parent: args.parent,
         position: args.position,
         card: args.card,
@@ -1243,6 +1319,8 @@ struct OrganizePage {
     page: String,
     /// Move it under this page, with what is under it; "" for the top
     parent: Option<String>,
+    /// Move it to the top of its tree
+    project: Option<String>,
     /// Place among its siblings, from 0
     position: Option<usize>,
     /// Move it out of the tree, or back in
@@ -1258,7 +1336,10 @@ struct OrganizePage {
 fn organize_page(call: &Call, args: OrganizePage) -> Result<String> {
     let &Call { app, actor, ws, .. } = call;
     let page = args.page.as_str();
-    let moves = args.parent.is_some() || args.position.is_some() || args.loose.is_some();
+    let moves = args.parent.is_some()
+        || args.project.is_some()
+        || args.position.is_some()
+        || args.loose.is_some();
     let page = match (moves, args.archived, args.slug, args.labels) {
         (true, None, None, None) => {
             let (place, parent) = match args.parent {
@@ -1270,11 +1351,17 @@ fn organize_page(call: &Call, args: OrganizePage) -> Result<String> {
                 None => {
                     let now = wiki::get(app, actor, ws, page, View::Outline)?.info;
                     let place = args.loose.map_or(now.place, wiki_place);
-                    (place, now.parent.filter(|_| place == now.place))
+                    // To the project where it is, it stays where it is there.
+                    let here = args
+                        .project
+                        .as_ref()
+                        .is_none_or(|to| [&now.project.id, &now.project.slug].contains(&to));
+                    (place, now.parent.filter(|_| place == now.place && here))
                 }
             };
             let to = Move {
                 place,
+                project: args.project,
                 parent,
                 position: args.position,
             };
@@ -1286,7 +1373,7 @@ fn organize_page(call: &Call, args: OrganizePage) -> Result<String> {
         (false, None, None, Some(labels)) => wiki::set_labels(app, actor, ws, page, &labels)?,
         _ => {
             return Err(bad(
-                "nothing was changed: give one of a move (parent, position, loose), archived, slug \
+                "nothing was changed: give one of a move (parent, project, position, loose), archived, slug \
                  and labels",
             ));
         }
@@ -1301,10 +1388,15 @@ enum BoardAction {
     RenameBoard,
     ArchiveBoard,
     RestoreBoard,
+    MoveBoard,
     CreateColumn,
     RenameColumn,
     MoveColumn,
     DeleteColumn,
+    CreateProject,
+    RenameProject,
+    ArchiveProject,
+    RestoreProject,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -1313,6 +1405,10 @@ struct OrganizeBoard {
     action: BoardAction,
     /// Its name. For columns, default: the only board
     board: Option<String>,
+    /// The one meant, or where the board goes
+    project: Option<String>,
+    /// Of a project: its new slug
+    slug: Option<String>,
     column: Option<String>,
     name: Option<String>,
     /// For create_column. It never changes
@@ -1322,41 +1418,95 @@ struct OrganizeBoard {
 }
 
 fn organize_board(call: &Call, args: OrganizeBoard) -> Result<String> {
+    use BoardAction::*;
     let &Call { app, actor, ws, .. } = call;
     let place = args.place.as_deref().map(place).transpose()?;
     let named = |board: Option<String>| board.ok_or_else(|| bad("which one? Give board"));
-    let on_board = |board: Option<String>| match board {
-        Some(board) => Ok(board),
-        None => only_board(call),
+    // A name may be of a board in each project.
+    let id_in = |project: Option<String>, board: String| match project {
+        None => Ok(board),
+        Some(project) => {
+            boards::get_in(app, actor, ws, Some(&project), Some(&board)).map(|board| board.id)
+        }
     };
+    let on_board = |project: Option<String>, board: Option<String>| match board {
+        Some(board) => id_in(project, board),
+        None => only_board(call, project),
+    };
+    let (action, project) = (args.action, args.project);
+    if let (
+        CreateProject | RenameProject | ArchiveProject | RestoreProject,
+        None,
+        None,
+        None,
+        None,
+    ) = (action, &args.board, &args.column, args.kind, &place)
+    {
+        let project = match (action, project, args.name, args.slug) {
+            (CreateProject, None, Some(name), slug) => {
+                let new = NewProject {
+                    name,
+                    slug,
+                    card_prefix: None,
+                };
+                Some(projects::create(app, actor, ws, new)?)
+            }
+            (RenameProject, Some(project), name, slug) if name.is_some() || slug.is_some() => {
+                let patch = ProjectPatch {
+                    name,
+                    slug,
+                    archived: None,
+                };
+                Some(projects::update(app, actor, ws, &project, patch)?)
+            }
+            (ArchiveProject | RestoreProject, Some(project), None, None) => {
+                let patch = ProjectPatch {
+                    archived: Some(matches!(action, ArchiveProject)),
+                    ..ProjectPatch::default()
+                };
+                Some(projects::update(app, actor, ws, &project, patch)?)
+            }
+            _ => None,
+        };
+        return project
+            .map(|project| text::project(&project))
+            .ok_or_else(|| takes(action));
+    }
+    if args.slug.is_some() {
+        return Err(takes(action));
+    }
     // Each action with exactly what it takes, so that nothing given is ignored.
-    let board = match (args.action, args.column, args.name, args.kind, place) {
-        (BoardAction::CreateBoard, None, Some(name), None, None) => {
+    let board = match (action, args.column, args.name, args.kind, place) {
+        (CreateBoard, None, Some(name), None, None) => {
             if args.board.is_some() {
                 return Err(bad("create_board takes the new board's name in `name`"));
             }
-            return Ok(text::board(&boards::create(app, actor, ws, &name)?));
+            let new = NewBoard { name, project };
+            return Ok(text::board(&boards::create(app, actor, ws, new)?));
         }
-        (BoardAction::RenameBoard, None, Some(name), None, None) => {
-            let board = named(args.board)?;
+        (RenameBoard, None, Some(name), None, None) => {
+            let board = id_in(project, named(args.board)?)?;
             return Ok(text::board(&boards::rename(app, actor, ws, &board, &name)?));
         }
-        (BoardAction::ArchiveBoard, None, None, None, None) => {
-            let board = boards::set_archived(app, actor, ws, &named(args.board)?, true)?;
+        (ArchiveBoard | RestoreBoard, None, None, None, None) => {
+            let board = id_in(project, named(args.board)?)?;
+            let archived = matches!(action, ArchiveBoard);
+            let board = boards::set_archived(app, actor, ws, &board, archived)?;
             return Ok(text::board(&board));
         }
-        (BoardAction::RestoreBoard, None, None, None, None) => {
-            let board = boards::set_archived(app, actor, ws, &named(args.board)?, false)?;
+        (MoveBoard, None, name, None, None) if project.is_some() => {
+            let (board, project) = (named(args.board)?, project.unwrap_or_default());
+            let board = boards::move_to(app, actor, ws, &board, &project, name.as_deref())?;
             return Ok(text::board(&board));
         }
-        (BoardAction::CreateColumn, None, Some(name), Some(kind), place) => {
-            let board = on_board(args.board)?;
+        (CreateColumn, None, Some(name), Some(kind), place) => {
+            let board = on_board(project, args.board)?;
             let new = NewColumn { name, kind, place };
             boards::create_column(app, actor, ws, &board, new)?;
             board
         }
-        (BoardAction::RenameColumn, Some(column), Some(name), None, None) => {
-            let board = on_board(args.board)?;
+        (RenameColumn, Some(column), Some(name), None, None) => {
+            let board = on_board(project, args.board)?;
             let patch = ColumnPatch {
                 name: Some(name),
                 place: None,
@@ -1364,8 +1514,8 @@ fn organize_board(call: &Call, args: OrganizeBoard) -> Result<String> {
             boards::update_column(app, actor, ws, &board, &column, patch)?;
             board
         }
-        (BoardAction::MoveColumn, Some(column), None, None, Some(place)) => {
-            let board = on_board(args.board)?;
+        (MoveColumn, Some(column), None, None, Some(place)) => {
+            let board = on_board(project, args.board)?;
             let patch = ColumnPatch {
                 name: None,
                 place: Some(place),
@@ -1373,43 +1523,56 @@ fn organize_board(call: &Call, args: OrganizeBoard) -> Result<String> {
             boards::update_column(app, actor, ws, &board, &column, patch)?;
             board
         }
-        (BoardAction::DeleteColumn, Some(column), None, None, None) => {
-            let board = on_board(args.board)?;
+        (DeleteColumn, Some(column), None, None, None) => {
+            let board = on_board(project, args.board)?;
             boards::delete_column(app, actor, ws, &board, &column)?;
             board
         }
-        _ => {
-            let takes = match args.action {
-                BoardAction::CreateBoard => "create_board takes name",
-                BoardAction::RenameBoard => "rename_board takes board, name",
-                BoardAction::ArchiveBoard => "archive_board takes board",
-                BoardAction::RestoreBoard => "restore_board takes board",
-                BoardAction::CreateColumn => "create_column takes name, kind, place?, board?",
-                BoardAction::RenameColumn => "rename_column takes column, name, board?",
-                BoardAction::MoveColumn => "move_column takes column, place, board?",
-                BoardAction::DeleteColumn => "delete_column takes column, board?",
-            };
-            return Err(bad(&format!(
-                "nothing was changed. {takes}, and nothing else"
-            )));
-        }
+        _ => return Err(takes(action)),
     };
     Ok(text::board(&boards::get(app, actor, ws, Some(&board))?))
 }
 
+fn takes(action: BoardAction) -> Error {
+    use BoardAction::*;
+    let takes = match action {
+        CreateBoard => "create_board takes name, project?",
+        RenameBoard => "rename_board takes board, name, project?",
+        ArchiveBoard => "archive_board takes board, project?",
+        RestoreBoard => "restore_board takes board, project?",
+        MoveBoard => "move_board takes board, project (where it goes), name? (a new one)",
+        CreateColumn => "create_column takes name, kind, place?, board?, project?",
+        RenameColumn => "rename_column takes column, name, board?, project?",
+        MoveColumn => "move_column takes column, place, board?, project?",
+        DeleteColumn => "delete_column takes column, board?, project?",
+        CreateProject => "create_project takes name, slug?",
+        RenameProject => "rename_project takes project, and name, slug or both",
+        ArchiveProject => "archive_project takes project",
+        RestoreProject => "restore_project takes project",
+    };
+    bad(&format!("nothing was changed. {takes}, and nothing else"))
+}
+
 /// For a call that names none.
-fn only_board(call: &Call) -> Result<String> {
+fn only_board(call: &Call, project: Option<String>) -> Result<String> {
+    let which = boards::Which {
+        project,
+        archived: false,
+    };
     let list = boards::list(
         call.app,
         call.actor,
         call.ws,
-        false,
+        which,
         &request(None, 20, None),
     )?;
     match &list.items[..] {
         [board] => Ok(board.id.clone()),
         boards => {
-            let names: Vec<&str> = boards.iter().map(|board| board.name.as_str()).collect();
+            let names: Vec<String> = boards
+                .iter()
+                .map(|board| board.name.clone() + &text::in_project(&board.project))
+                .collect();
             Err(bad(&format!(
                 "which board? Give board: {}",
                 names.join(", ")

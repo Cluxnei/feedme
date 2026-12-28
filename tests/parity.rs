@@ -89,6 +89,22 @@ const ROUTES: &[(&str, Cover, Cover)] = &[
     ),
     ("GET /search", By("search"), By("search")),
     ("POST /reports", By("report"), By("report_abuse")),
+    ("GET /projects", By("project list"), By("overview")),
+    (
+        "POST /projects",
+        By("project create"),
+        By("organize_board action=create_project"),
+    ),
+    (
+        "GET /projects/{project}",
+        By("project show"),
+        By("overview"),
+    ),
+    (
+        "PATCH /projects/{project}",
+        By("project rename"),
+        By("organize_board action=rename_project"),
+    ),
     ("GET /boards", By("board list"), By("overview")),
     (
         "POST /boards",

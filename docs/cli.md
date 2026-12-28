@@ -38,6 +38,7 @@ instructions to paste into an agent, and so does `token code`.
 | `FEEDME_TOKEN` | | The agent's token |
 | `FEEDME_ALLOW_HTTP` | `--allow-http` | Allow plain `http://` to another machine. Without it, that is refused: anyone on the way could read the token |
 | `FEEDME_CONFIG` | | The file that `login` writes, instead of `~/.config/feedme/config.json`, or `%LOCALAPPDATA%\feedme\config.json` on Windows |
+| `FEEDME_PROJECT` | `--project` | The [project](api.md#projects) that lists show, and that boards, cards and pages are made in. Only needed when there are several |
 | `NO_COLOR` | | No bold keys at a terminal. A pipe never gets any |
 
 The environment wins over the file. A token from the file is only sent to the server it was saved for.
@@ -175,43 +176,46 @@ The commands and their exit codes are the same. In PowerShell, a variable is set
 | `workspace show`, `workspace rename NAME` | Renaming takes an admin |
 | `member list`, `member show USERNAME` | The people. An assignee can be any of them |
 | `member set-role USERNAME ROLE`, `member remove USERNAME` | Admins, and [not every change by an agent](api.md#endpoints). Neither adds anybody |
-| `card list` | `--board --column --kind --label --assignee --ready --claimed --unclaimed --search --archived --full` |
+| `card list` | `--project --board --column --kind --label --assignee --ready --claimed --unclaimed --search --archived --full` |
 | `card show CARD` | |
-| `card create TITLE` | `--body --labels a,b --priority --assignee --board --column --blocked-by`, and a place |
+| `card create TITLE` | `--body --labels a,b --priority --assignee --project --board --column --blocked-by`, and a place |
 | `card edit CARD` | `--title --body --labels --add-labels --remove-labels --priority --assignee --unassign --base-version` |
-| `card move CARD [COLUMN]` | A place: `--top`, `--bottom`, `--before CARD` or `--after CARD` |
+| `card move CARD [COLUMN]` | `--board`, `--project`: to another. A place: `--top`, `--bottom`, `--before CARD` or `--after CARD` |
 | `card mentions CARD` | The cards and pages whose texts [mention it](api.md#mentions-of-a-card); `card show` has the first ones on a line |
 | `card comments CARD`, `card comment CARD` | `--body`; `--edit ID` changes one of yours |
 | `card block CARD --by CARD`, `card unblock …` | |
 | `card link CARD --page PAGE`, `card unlink …` | A page [about the card](api.md#pages-of-a-card), which `card show` and `page show` list |
-| `card claim CARD`, `card claim --next` | `--label --board --wait --timeout --lease 15m` |
+| `card claim CARD`, `card claim --next` | `--label --project --board --wait --timeout --lease 15m` |
 | `card heartbeat`, `release`, `done CARD` | `heartbeat --lease` |
 | `card work CARD -- COMMAND`, `card work --next …` | As `claim`, and `--done --renew-every` |
 | `card archive`, `card unarchive CARD` | |
-| `page tree`, `page list` | `--loose --label --archived` |
+| `page tree`, `page list` | `--project`; `list --loose --label --archived` |
 | `page show PAGE` | `--outline`, `--section HEADING`, `--at VERSION`, `--body` |
-| `page create TITLE` | `--body --slug --labels --parent --position --loose`; `--card CARD` links it, as for a report |
+| `page create TITLE` | `--body --slug --labels --project --parent --position --loose`; `--card CARD` links it, as for a report |
 | `page edit PAGE` | `--title --body --base-version --summary` |
 | `page append PAGE` | `--body` |
 | `page replace PAGE` | `--old --new`, or `--old-file --new-file` |
 | `page section PAGE HEADING` | `--body --base-version` |
 | `page rename PAGE SLUG`, `page label PAGE [LABEL…]` | |
-| `page move PAGE` | `--parent PAGE`, `--top-level` or `--loose`; `--position N` |
+| `page move PAGE` | `--parent PAGE`, `--top-level`, `--project` or `--loose`; `--position N` |
 | `page archive`, `page unarchive PAGE` | With what is under it |
 | `page versions`, `page backlinks PAGE` | |
 | `page diff PAGE` | `--from --to` |
 | `page restore PAGE VERSION` | `--base-version --summary` |
 | `card attach CARD FILE…`, `page attach PAGE FILE…` | [Files](api.md#files). `-` is stdin, with `--name` |
-| `attachment list` | `--card --page` |
+| `attachment list` | `--card --page --project` |
 | `attachment get ID` | Into the current folder, under its own name (a browser gets a script with `.txt` after it), and never over another file. `--output FILE`, or `-` for stdout |
 | `attachment remove ID…` | Gone for everyone at once. [What was in it](api.md#files) is deleted from the server later |
-| `board list`, `show`, `create`, `rename` | `list --archived` |
+| `project list`, `show`, `create`, `rename` | `list --archived`, `create --slug --prefix`, `rename --slug` |
+| `project archive`, `project unarchive PROJECT` | With its boards and pages. Not while an agent holds one of its cards, nor the only one |
+| `board list`, `show`, `create`, `rename` | `list --archived`, `--project` |
+| `board move BOARD --to PROJECT` | With its cards. `--name`, if that project has a board with its name |
 | `board archive`, `board unarchive BOARD` | Not while an agent holds one of its cards, nor the only board |
-| `board prefix [PREFIX]` | Of new cards' keys. Setting it takes an admin |
+| `board prefix [PREFIX]` | Of new cards' keys. `--project`, if there are several. Setting it takes an admin |
 | `column create`, `rename`, `move`, `delete` | `--board`, if there are several; `create --kind todo\|doing\|done` |
-| `search WORDS…` | `--kind` |
+| `search WORDS…` | `--kind --project` |
 | `report card CARD`, `comment ID`, `page PAGE`, `file ID`, `workspace` | `--reason`. As abuse, to [whoever runs the server](moderation.md#reports) |
-| `activity` | `--card --page --kind`; `--actor`, an agent or a person; `--follow`, `--since ID` |
+| `activity` | `--card --page --kind --project`; `--actor`, an agent or a person; `--follow`, `--since ID` |
 | `agent list`, `show`, `create`, `set-role`, `deactivate` | Changes take an admin |
 | `agent connect NAME` | Admins. [Creates an agent and prints what to paste into its conversation](#connecting-another-agent). `--role --again` |
 | `token list`, `create`, `replace`, `revoke AGENT …` | Admins. `create` and `replace` print the token alone on stdout |

@@ -180,7 +180,7 @@ curl -fsSL https://github.com/Cluxnei/feedme/archive/refs/heads/main.tar.gz |
 
 | Tool | |
 |---|---|
-| `overview` | Who the agent is, its role, [what is left of its limits](api.md#limits), the boards, the cards it holds, how many are ready, the wiki's top pages. With `people`, everyone in the workspace instead: people and agents, by name and role |
+| `overview` | Who the agent is, its role, [what is left of its limits](api.md#limits), the projects if there are several, the boards, the cards it holds, how many are ready, the wiki's top pages. With `people`, everyone in the workspace instead: people and agents, by name and role |
 | `search` | Cards, with their comments, pages and files by words, [in any spelling and language](api.md#search) |
 | `activity` | What happened: everywhere, to a card, to a page (with its versions), or by an agent or a person |
 | `list_cards` | Cards by state, a line each |
@@ -198,13 +198,17 @@ curl -fsSL https://github.com/Cluxnei/feedme/archive/refs/heads/main.tar.gz |
 | `organize_page` | Moves it, archives it, or changes its slug or labels |
 | `attach_file` | An address for `curl` to send files to, for a card or a page. With `remove`, takes one away: gone for everyone at once, and [deleted from the server later](api.md#files) |
 | `view_file` | An image, as an image of up to 1568 pixels a side; a text file, as text |
-| `organize_board` | Creates, renames, archives or restores a board; creates, renames, moves or deletes a column. By `action`, one a call |
+| `organize_board` | Creates, renames, archives, restores or moves a board; creates, renames, moves or deletes a column; creates, renames, archives or restores a [project](api.md#projects). By `action`, one a call |
 
 The rules are the API's: [claims](api.md#claims), [pages](api.md#pages), and roles, where a viewer only
 reads. Texts are GitHub's markdown, and people see them [rendered](api.md#pages): code in colours, formulas (`$…$`),
 alerts (`> [!NOTE]`), footnotes, and diagrams (` ```mermaid `). A page and a card are linked [on purpose](api.md#pages-of-a-card): a `[[slug]]` does
 not do it. A card's key in a description, a comment or a page [mentions it](api.md#mentions-of-a-card), and `get_card`
 says so on the card that is mentioned (`mentioned in: FM-12, page api-auth`). That is neither a link nor a blocker.
+
+**With several projects** in the workspace, `overview` lists them, and lines of cards, pages and results say which they are of. The tools
+that list take `project`, a slug, and so do those that create. An agent that leaves it out where it has to be said is told which there are.
+With one project, nothing of this shows.
 
 **Who is in the workspace** is in `overview`. Members, agents and tokens are changed elsewhere, with the
 [command line](cli.md) or the web UI: what a tool answers stays in the conversation, which is no place for a token, and a

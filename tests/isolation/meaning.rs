@@ -60,6 +60,9 @@ fn means(name: &str) -> Option<Means> {
 
         "board" => Is(&["board", "board_name", "first_board", "archived_board"]),
         "column" => COLUMN,
+        "project" => Is(&["project", "project_id", "archived_project"]),
+        // Where a board goes.
+        "board move.to" => Is(&["project", "project_id", "archived_project"]),
         // What was just moved.
         "earlier" | "later" | "named" => Is(&["column"]),
         "comment" | "edit" => Is(&["comment"]),
@@ -138,12 +141,12 @@ fn means(name: &str) -> Option<Means> {
         "GET /admin/reports.done" => Is(&["report"]),
         "GET /admin/reports/{id}.id" | "POST /admin/reports/{id}.id" => Is(&["report"]),
 
-        "slug" => Names("fresh", &["page", "old_slug", "archived_page"]),
+        "slug" => Names("fresh", &["page", "old_slug", "archived_page", "project"]),
         "name" => Names(
             "fresh",
             &["agent", "board_name", "column_name", "workspace_name"],
         ),
-        "prefix" => Names("", &["prefix"]),
+        "prefix" | "card_prefix" => Names("", &["prefix"]),
         "label" | "labels" | "add_labels" | "remove_labels" => Is(&["label"]),
         "POST /api/v1/workspaces/{ws}/agents/{agent}/tokens.label" => Text("laptop"),
         "token create.label" => Text("laptop"),
@@ -281,7 +284,45 @@ const NEEDS: &[(&str, &str, Needs)] = {
         ("POST /admin/users/{name}", "", PASSWORD),
         ("POST /admin/workspaces/{name}", "", PASSWORD),
         ("POST /admin/agents/{ws}/{name}", "", PASSWORD),
+        (
+            "PATCH /api/v1/workspaces/{ws}/projects/{project}",
+            "",
+            &[("name", NEW)],
+        ),
+        (
+            "PATCH /api/v1/workspaces/{ws}/projects/{project}",
+            "archived",
+            ALONE,
+        ),
+        ("project rename", "", &[("name", NEW)]),
+        // The only other one: it is archived already.
+        (
+            "project archive",
+            "",
+            &[("project", Side("archived_project"))],
+        ),
         ("organize_board", "", BOARD),
+        ("organize_board create_project", "", &[("name", NEW)]),
+        (
+            "organize_board rename_project",
+            "",
+            &[("project", Side("project")), ("name", NEW)],
+        ),
+        (
+            "organize_board archive_project",
+            "",
+            &[("project", Side("archived_project"))],
+        ),
+        (
+            "organize_board restore_project",
+            "",
+            &[("project", Side("project"))],
+        ),
+        (
+            "organize_board move_board",
+            "",
+            &[("board", Side("board")), ("project", Side("project"))],
+        ),
         ("organize_board create_board", "", &[("name", NEW)]),
         (
             "organize_board rename_board",
@@ -322,12 +363,15 @@ const NEEDS: &[(&str, &str, Needs)] = {
         ),
         ("organize_page", "", &[("labels", Json("[\"new\"]"))]),
         ("organize_page", "parent", ALONE),
+        ("organize_page", "project", ALONE),
         ("organize_page", "position", ALONE),
         ("organize_page", "loose", ALONE),
         ("organize_page", "archived", ALONE),
         ("organize_page", "slug", ALONE),
         ("card move", "", &[("bottom", Json("true"))]),
         ("card move", "column", ALONE),
+        ("card move", "board", ALONE),
+        ("card move", "project", ALONE),
         ("card move", "top", ALONE),
         ("card move", "before", ALONE),
         ("card move", "after", ALONE),

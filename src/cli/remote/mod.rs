@@ -14,6 +14,7 @@ pub mod http;
 mod input;
 pub mod output;
 mod page;
+mod project;
 mod work;
 mod workspace;
 
@@ -126,6 +127,8 @@ pub enum Command {
     Page(Noun<page::Command>),
     /// Files attached to cards and pages: list, download, delete. `card attach` and `page attach` add them
     Attachment(Noun<attachment::Command>),
+    /// Projects: what the boards, the wiki and the card prefixes of a workspace are sorted into
+    Project(Noun<project::Command>),
     /// Boards
     Board(Noun<board::Command>),
     /// The columns of a board
@@ -169,6 +172,7 @@ pub fn run(command: Command) -> ExitCode {
         Command::Card(noun) => &noun.options,
         Command::Page(noun) => &noun.options,
         Command::Attachment(noun) => &noun.options,
+        Command::Project(noun) => &noun.options,
         Command::Board(noun) => &noun.options,
         Command::Column(noun) => &noun.options,
         Command::Search(verb) => &verb.options,
@@ -214,6 +218,7 @@ fn dispatch(command: Command, client: Client, output: Output) -> Result<()> {
         Command::Card(noun) => card::run(noun.command, client, output),
         Command::Page(noun) => page::run(noun.command, &client, output),
         Command::Attachment(noun) => attachment::run(noun.command, &client, output),
+        Command::Project(noun) => project::run(noun.command, &client, output),
         Command::Board(noun) => board::run(noun.command, &client, output),
         Command::Column(noun) => board::run_column(noun.command, &client, output),
         Command::Search(verb) => activity::search(verb.args, &client, output),

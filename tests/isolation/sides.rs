@@ -16,6 +16,7 @@ use feedme::service::board::boards::{self, NewColumn};
 use feedme::service::board::cards::{self, CardPatch, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
 use feedme::service::board::{Kind, Priority, comments, pages};
+use feedme::service::projects::{self, NewProject, ProjectPatch};
 use feedme::service::reports::{self, NewReport, What};
 pub use feedme::service::suspensions::Kind as SubjectKind;
 use feedme::service::suspensions::{self, NewSuspension};
@@ -450,6 +451,27 @@ fn seed(app: &App, side: &mut Side) {
     let code = codes::create(app, &person, word, &agent_id).unwrap();
     put("code", &code.code);
     let bot = &actors["admin"];
+
+    // Projects: the first one, by a slug of its own, and one that is archived, so that nobody has to say which.
+    let called = ProjectPatch {
+        name: Some(format!("{capital} project {word}{SECRET}")),
+        slug: Some(format!("{word}-project")),
+        archived: None,
+    };
+    let first = projects::update(app, bot, word, word, called).unwrap();
+    put("project", &first.slug);
+    put("project_id", &first.id);
+    let old = NewProject {
+        name: format!("{capital} old project {word}{SECRET}"),
+        ..NewProject::default()
+    };
+    let old = projects::create(app, bot, word, old).unwrap();
+    let away = ProjectPatch {
+        archived: Some(true),
+        ..ProjectPatch::default()
+    };
+    projects::update(app, bot, word, &old.id, away).unwrap();
+    put("archived_project", &old.slug);
 
     // The board.
     let prefix = word.to_uppercase();

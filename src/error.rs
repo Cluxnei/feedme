@@ -4,6 +4,7 @@
 use crate::service::attachments;
 use crate::service::attachments::Withheld;
 use crate::service::board::boards::Refusal;
+use crate::service::projects;
 use crate::service::suspensions::{self, Notice};
 
 #[derive(Debug, thiserror::Error)]
@@ -44,6 +45,9 @@ pub enum Error {
     /// A rule of boards and columns.
     #[error(transparent)]
     Board(#[from] Refusal),
+    /// A rule of projects.
+    #[error(transparent)]
+    Project(#[from] projects::Refusal),
     /// A rule of what admins do about abuse.
     #[error(transparent)]
     Suspending(#[from] suspensions::Refusal),
@@ -136,8 +140,10 @@ impl Error {
             Self::Suspended(_) => "suspended",
             Self::BadRequest(_) => "bad_request",
             Self::Invalid { .. } | Self::UnknownParameter { .. } | Self::File(_) => "invalid",
+            Self::Project(refusal) if refusal.field().is_some() => "invalid",
             Self::Conflict(_)
             | Self::Board(_)
+            | Self::Project(_)
             | Self::Suspending(_)
             | Self::Stale { .. }
             | Self::Withheld(_) => "conflict",
@@ -161,6 +167,7 @@ impl Error {
             Self::UnknownParameter { .. } => "query",
             Self::Stale { .. } => "version",
             Self::Board(refusal) => refusal.name(),
+            Self::Project(refusal) => refusal.name(),
             Self::File(refusal) => refusal.code(),
             Self::Withheld(why) => why.as_str(),
             Self::TooManyStreams { .. } => "streams",
@@ -179,8 +186,10 @@ impl Error {
             Self::Forbidden(_) | Self::Suspended(_) => 403,
             Self::BadRequest(_) => 400,
             Self::Invalid { .. } | Self::UnknownParameter { .. } | Self::File(_) => 422,
+            Self::Project(refusal) if refusal.field().is_some() => 422,
             Self::Conflict(_)
             | Self::Board(_)
+            | Self::Project(_)
             | Self::Suspending(_)
             | Self::Stale { .. }
             | Self::Withheld(_)
