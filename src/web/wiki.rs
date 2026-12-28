@@ -37,6 +37,7 @@ pub fn router() -> Router<App> {
     Router::new()
         .route("/w/{ws}/wiki", get(home))
         .route("/w/{ws}/wiki/recent", get(home_recent))
+        .route("/w/{ws}/wiki/changes", get(changes))
         .route("/w/{ws}/wiki/tree", get(side_tree))
         .route("/w/{ws}/pages", get(loose))
         .route("/w/{ws}/pages/{page}", get(show))
@@ -68,7 +69,9 @@ async fn call<T: Send + 'static>(
 /// What the tree marks as open.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Here<'a> {
+    /// The wiki without a page in its tree, which shows what changed.
     Home,
+    Changes,
     Loose,
     Page(&'a str),
 }
@@ -148,15 +151,15 @@ async fn frame(app: &App, cx: &Cx, title: &str, here: Here<'_>, content: Html) -
                 button.wiki-open type="button" popovertarget="wiki-side" { (say!(lang, wiki::pages)) }
             }
             div.wiki-side #wiki-side popover {
-                ul.wiki-places {
-                    li { a href=(cx.path("wiki")) aria-current=[current(Here::Home)] { (recent_changes(lang)) } }
-                    li { a href=(cx.path("pages")) aria-current=[current(Here::Loose)] { (loose_pages(lang)) } }
-                }
                 (live_region(
                     &cx.path(&format!("wiki/tree{query}")),
                     &["page"],
                     render_tree(cx, &pages, here),
                 ))
+                ul.wiki-places {
+                    li { a href=(cx.path("wiki/changes")) aria-current=[current(Here::Changes).or(current(Here::Home))] { (recent_changes(lang)) } }
+                    li { a href=(cx.path("pages")) aria-current=[current(Here::Loose)] { (loose_pages(lang)) } }
+                }
             }
             div.wiki-main id=(CONTENT) { (content) }
         }
@@ -194,6 +197,16 @@ fn render_list(cx: &Cx, pages: &[PageInfo]) -> Html {
     page_list(cx.lang, &items)
 }
 
+fn empty_wiki(lang: Language) -> Html {
+    let text = html! { (say!(lang, wiki::pages_that_agents_write_appear)) };
+    html! {
+        div.sheet.blank {
+            (symbol(brand::State::Hungry))
+            (empty_state(say!(lang, wiki::wiki_still_empty), text))
+        }
+    }
+}
+
 async fn load_recent(app: &App, cx: &Cx) -> WebResult<Html> {
     let recent = call(app, cx, |app, actor, ws| {
         let request = PageRequest {
@@ -204,24 +217,24 @@ async fn load_recent(app: &App, cx: &Cx) -> WebResult<Html> {
     })
     .await?;
     Ok(if recent.items.is_empty() {
-        let text = html! { (say!(cx.lang, wiki::pages_that_agents_write_appear)) };
-        html! {
-            div.sheet.blank {
-                (symbol(brand::State::Hungry))
-                (empty_state(say!(cx.lang, wiki::wiki_still_empty), text))
-            }
-        }
+        empty_wiki(cx.lang)
     } else {
         html! { h2.wiki-heading { (recent_changes(cx.lang)) } (render_list(cx, &recent.items)) }
     })
 }
 
-async fn home(State(app): State<App>, cx: Cx) -> WebResult<Html> {
+/// The first page of the tree. Without one, what changed.
+async fn home(State(app): State<App>, cx: Cx) -> WebResult<Response> {
+    if let Some(first) = call(&app, &cx, wiki::tree).await?.first() {
+        // Not a permanent redirect: another page may come before it.
+        return Ok(Redirect::temporary(&page_url(cx.slug(), &first.slug)).into_response());
+    }
     let recent = load_recent(&app, &cx).await?;
     let content = html! {
         (live_region(&cx.path("wiki/recent"), &["page"], recent))
     };
-    frame(&app, &cx, say!(cx.lang, shell::wiki), Here::Home, content).await
+    let page = frame(&app, &cx, say!(cx.lang, shell::wiki), Here::Home, content).await?;
+    Ok(page.into_response())
 }
 
 async fn home_recent(State(app): State<App>, cx: Cx) -> WebResult<Html> {
@@ -235,35 +248,63 @@ struct Fragment {
     list: bool,
 }
 
+async fn changes(
+    State(app): State<App>,
+    cx: Cx,
+    Query(request): Query<PageRequest>,
+    Query(Fragment { list }): Query<Fragment>,
+) -> WebResult<Html> {
+    let empty = empty_wiki(cx.lang);
+    listed(&app, &cx, Here::Changes, request, list, empty).await
+}
+
 async fn loose(
     State(app): State<App>,
     cx: Cx,
     Query(request): Query<PageRequest>,
     Query(Fragment { list }): Query<Fragment>,
 ) -> WebResult<Html> {
+    let empty = html! {
+        div.sheet {
+            (empty_state(
+                say!(cx.lang, wiki::no_loose_pages),
+                html! {
+                    (say!(cx.lang, wiki::reports_and_notes_that_not))
+                },
+            ))
+        }
+    };
+    listed(&app, &cx, Here::Loose, request, list, empty).await
+}
+
+/// The loose pages or, for the recent changes, every page: the last one changed first.
+async fn listed(
+    app: &App,
+    cx: &Cx,
+    here: Here<'_>,
+    request: PageRequest,
+    list: bool,
+    empty: Html,
+) -> WebResult<Html> {
     let lang = cx.lang;
+    let (title, base, place) = match here {
+        Here::Loose => (loose_pages(lang), cx.path("pages"), Some(Place::Loose)),
+        _ => (recent_changes(lang), cx.path("wiki/changes"), None),
+    };
     let newest = request.cursor.is_none();
-    let pages = call(&app, &cx, move |app, actor, ws| {
+    let pages = call(app, cx, move |app, actor, ws| {
         let filter = Filter {
-            place: Some(Place::Loose),
+            place,
             ..Filter::default()
         };
         wiki::list(app, actor, ws, &filter, &request)
     })
     .await?;
-    let base = cx.path("pages");
     let content = html! {
         @if pages.items.is_empty() {
-            div.sheet {
-                (empty_state(
-                    say!(lang, wiki::no_loose_pages),
-                    html! {
-                        (say!(lang, wiki::reports_and_notes_that_not))
-                    },
-                ))
-            }
+            (empty)
         } @else {
-            (render_list(&cx, &pages.items))
+            (render_list(cx, &pages.items))
             (older(lang, &base, &pages))
         }
     };
@@ -271,7 +312,7 @@ async fn loose(
         return Ok(content);
     }
     let content = html! {
-        (page_header(lang, loose_pages(lang), newest))
+        (page_header(lang, title, newest))
         @if newest {
             (live_region(&format!("{base}?list=true"), &["page"], content))
         } @else {
@@ -279,7 +320,7 @@ async fn loose(
             p.older { a href=(base) { (back_to_latest(lang)) } }
         }
     };
-    frame(&app, &cx, loose_pages(lang), Here::Loose, content).await
+    frame(app, cx, title, here, content).await
 }
 
 fn older<T>(lang: Language, base: &str, page: &Page<T>) -> Html {

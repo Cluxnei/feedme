@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use common::{PASSWORD, World};
 use feedme::service::board::cards;
-use feedme::service::{Actor, Role, auth};
+use feedme::service::{Actor, Role, auth, workspaces};
 use serde_json::{Value, json};
 use tokio::runtime::Runtime;
 
@@ -358,6 +358,7 @@ impl Browser {
 }
 
 const TAB: &str = "\u{E004}";
+const ENTER: &str = "\u{E007}";
 const ESCAPE: &str = "\u{E00C}";
 const END: &str = "\u{E010}";
 
@@ -661,6 +662,118 @@ fn many_boards_and_long_names_fit() {
         ));
         assert!(browser.holds("document.documentElement.scrollWidth <= innerWidth"));
     }
+}
+
+/// Six places, the field to search and a long name of the workspace, in the languages with the shortest and the longest
+/// words: no page scrolls sideways, and the name is whole. With a longer one, that is what is cut.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_bar_has_room_for_a_long_name() {
+    let site = Site::new();
+    let browser = Browser::of(&site);
+    browser.chrome("Network.enable", json!({}));
+    let fits = "document.documentElement.scrollWidth <= document.documentElement.clientWidth";
+    let whole = "(({ scrollWidth, clientWidth }) => scrollWidth <= clientWidth)(document.querySelector('.switcher .name'))";
+    for (name, is_whole) in [
+        ("Livraria Horizonte Azul", true),
+        (
+            "Livraria Horizonte Azul e Papelaria do Centro Antigo",
+            false,
+        ),
+    ] {
+        workspaces::rename(&site.w.app, &site.w.root, "casa", name).unwrap();
+        for language in ["en", "pt-BR", "ru"] {
+            let headers = json!({"headers": {"Accept-Language": language}});
+            browser.chrome("Network.setExtraHTTPHeaders", headers);
+            browser.width(1280);
+            browser.open(&site.url("/w/casa/board"));
+            assert_eq!(browser.see("document.documentElement.lang"), language);
+            // As beside a page that is longer than the screen, which leaves less for the bar.
+            browser.run("document.documentElement.style.overflowY = 'scroll'");
+            for width in [901, 1100, 1101, 1167, 1200, 1201, 1280] {
+                browser.width(width);
+                assert!(browser.holds(fits), "{name} in {language} at {width}");
+                assert_eq!(
+                    browser.holds(whole),
+                    is_whole,
+                    "{name} in {language} at {width}"
+                );
+            }
+        }
+    }
+}
+
+/// The table scrolls by itself on a phone, so a column has room for the longest word of its head.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_heads_of_the_ranking_break_between_words() {
+    let site = Site::new();
+    site.card("First");
+    let browser = Browser::of(&site);
+    browser.chrome("Network.enable", json!({}));
+    // The words that are on more than one line.
+    let broken = "[...document.querySelectorAll('.usage thead th:has(a)')].flatMap((head) => {
+        const text = head.querySelector('a').firstChild;
+        return [...text.data.matchAll(/\\S+/g)].filter(({ 0: word, index }) => {
+            const range = document.createRange();
+            range.setStart(text, index);
+            range.setEnd(text, index + word.length);
+            return new Set([...range.getClientRects()].map(({ top }) => top)).size > 1;
+        }).map(([word]) => word);
+    })";
+    for language in ["en", "pt-BR", "ru"] {
+        let headers = json!({"headers": {"Accept-Language": language}});
+        browser.chrome("Network.setExtraHTTPHeaders", headers);
+        for sort in ["cards_created", "cards_finished", "comments"] {
+            browser.open(&site.url(&format!("/w/casa/analytics?sort={sort}")));
+            assert_eq!(browser.see("document.documentElement.lang"), language);
+            let heads = "document.querySelectorAll('.usage thead a').length";
+            assert_eq!(browser.see(heads), 5);
+            for width in [320, 390, 768, 1440] {
+                browser.width(width);
+                let at = format!("by {sort} in {language} at {width}");
+                assert_eq!(browser.see(broken), json!([]), "{at}");
+                assert!(
+                    browser.holds("document.documentElement.scrollWidth <= innerWidth"),
+                    "{at}"
+                );
+            }
+        }
+    }
+}
+
+/// A link that sorts loads the page again: the focus stays on it, in sight. One of the period is at the top, and does not.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn sorting_the_ranking_keeps_the_focus() {
+    let site = Site::new();
+    site.card("First");
+    let browser = Browser::of(&site);
+    browser.width(390);
+    browser.open(&site.url("/w/casa/analytics"));
+    assert!(browser.holds("document.activeElement === document.body && scrollY === 0"));
+    let link = ".usage thead a[href*='sort=comments']";
+    browser.run(&format!(
+        "document.querySelector(\"{link}\").focus({{ behavior: 'instant' }})"
+    ));
+    browser.press(ENTER);
+    browser.wait(
+        "the focus",
+        "location.search.includes('sort=comments') && document.activeElement.matches('.usage [aria-sort] a')",
+    );
+    browser.wait(
+        "the heading",
+        "scrollY > 0 && (({ top, bottom, left, right }) => top >= 0 && bottom <= innerHeight && left >= 0 && right <= innerWidth)
+         (document.activeElement.getBoundingClientRect())",
+    );
+    browser.run("document.querySelector('nav.period a').click()");
+    browser.wait(
+        "the period",
+        "location.search.includes('days=7') && document.readyState === 'complete'",
+    );
+    assert!(browser.holds(
+        "document.activeElement === document.body && document.querySelector('.usage [aria-sort] a').href.includes('sort=comments')"
+    ));
 }
 
 /// The way in for the keyboard: over the bar, and past it to what the page is about.
@@ -1687,7 +1800,7 @@ fn the_keyboard_reads_a_page_of_the_wiki() {
     }
 }
 
-/// However many pages there are, and whichever way the list is scrolled.
+/// However many pages there are, and whichever way the list is scrolled: neither out of the panel nor behind the places.
 #[test]
 #[ignore = "needs ChromeDriver"]
 fn the_open_page_is_in_sight_in_a_long_tree() {
@@ -1705,19 +1818,86 @@ fn the_open_page_is_in_sight_in_a_long_tree() {
     let seen = "(() => {
         const page = document.querySelector('.tree [aria-current]').getBoundingClientRect();
         const panel = document.querySelector('.wiki-side').getBoundingClientRect();
-        return page.height > 0 && page.top >= panel.top - 1 && page.bottom <= panel.bottom + 1;
+        const places = document.querySelector('.wiki-places').getBoundingClientRect();
+        return page.height > 0 && page.top >= panel.top - 1 && page.bottom <= places.top + 1 && places.bottom <= panel.bottom + 1;
     })()";
-    for page in ["page-50", "page-52"] {
+    for (coarse, page) in [(false, "page-50"), (false, "page-52"), (true, "page-50")] {
+        browser.chrome(
+            "Emulation.setTouchEmulationEnabled",
+            json!({ "enabled": coarse }),
+        );
         browser.follow(&site.url(&format!("/w/casa/pages/{page}")));
+        assert_eq!(
+            browser.see("matchMedia('(pointer: coarse)').matches"),
+            coarse
+        );
         assert!(browser.holds(seen), "{page}");
         assert_eq!(browser.see("scrollY"), 0);
-        // Where the browser does not begin at it, the panel is at its top.
-        for top in [0, 5000] {
+        // The text alone, as some browsers and extensions enlarge it: the page's own sizes in pixels stay.
+        for (percent, times) in [(100, 1.0), (110, 1.1), (200, 200.0 / 110.0)] {
             browser.run(&format!(
-                "document.querySelector('.wiki-side').scrollTop = {top}"
+                "const all = [...document.querySelectorAll('body, body *')];
+                 const sizes = all.map((one) => parseFloat(getComputedStyle(one).fontSize));
+                 all.forEach((one, at) => one.style.fontSize = sizes[at] * {times} + 'px');"
             ));
-            assert!(browser.holds(seen), "{page}, scrolled to {top}");
+            // Where the browser does not begin at it, the panel is at its top.
+            for top in [0, 5000] {
+                browser.run(&format!(
+                    "document.querySelector('.wiki-side').scrollTop = {top}"
+                ));
+                assert!(
+                    browser.holds(seen),
+                    "{page}, scrolled to {top}, text at {percent}%, coarse pointer: {coarse}"
+                );
+            }
         }
+    }
+}
+
+/// The Wiki link leads to a page and not to a list, so what is read there stays: when its own text changes above it, and
+/// when another page becomes the first one.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_page_that_the_wiki_opens_on_stays_where_it_is_read() {
+    let site = Site::new();
+    let words = "Words to read.\n\n".repeat(12);
+    let body = format!("## Before\n\n{words}## What is read\n\n{words}{words}{words}");
+    let first = |title: &str| {
+        let new = json!({ "title": title, "body": body, "position": 0 });
+        site.agent("POST", "/pages", new)
+    };
+    first("Later");
+    let browser = Browser::of(&site);
+    for (width, title, slug) in [(1440, "Start", "start"), (390, "Guide", "guide")] {
+        let version = first(title)["version"].as_i64().unwrap();
+        browser.width(width);
+        browser.follow(&site.url("/w/casa/activity"));
+        browser.click("nav a[href=\"/w/casa/wiki\"]");
+        browser.wait(
+            "the first page",
+            &format!(
+                "location.pathname === '/w/casa/pages/{slug}' && document.documentElement.dataset.stream === 'on'"
+            ),
+        );
+        browser.mark();
+        let read = "#what-is-read";
+        scroll_to(&browser, read, 200);
+
+        let edit = json!({ "body": format!("## New\n\n{words}{body}"), "base_version": version });
+        site.agent("PATCH", &format!("/pages/{slug}"), edit);
+        browser.wait("the new text", "document.querySelector('#new')");
+        let now = top_of(&browser, read);
+        assert!((now - 200.0).abs() < 2.0, "{width}: at {now}");
+
+        first(&format!("Before {title}"));
+        let before = format!("document.querySelector('.tree a[href$=\"/before-{slug}\"]')");
+        browser.wait("the page before it", &before);
+        let now = top_of(&browser, read);
+        assert!(
+            (now - 200.0).abs() < 2.0,
+            "{width}: at {now}, no longer the first"
+        );
+        assert!(browser.is_marked(), "the page was loaded again");
     }
 }
 

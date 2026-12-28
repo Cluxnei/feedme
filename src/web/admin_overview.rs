@@ -248,7 +248,7 @@ fn who(lang: Language, report: &Report) -> Html {
 
     let of = |value: fn(&overview::Day) -> i64| -> Vec<_> {
         let days = report.by_day.iter();
-        days.filter_map(|day| Some((day.date?, value(day))))
+        days.filter_map(|day| Some((day.date?.into(), value(day))))
             .collect()
     };
     let charts = [

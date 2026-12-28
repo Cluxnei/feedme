@@ -123,6 +123,10 @@ pt-BR = "Wiki"
 en = "Activity"
 pt-BR = "Atividade"
 
+[shell.analytics]
+en = "Analytics"
+pt-BR = "Análises"
+
 [shell.agents]
 en = "Agents"
 pt-BR = "Agentes"
@@ -3224,6 +3228,14 @@ pt-BR = "Chamadas de agentes"
 en = "At most {number}, on {day}"
 pt-BR = "No máximo {number}, em {day}"
 
+[overview.at_most_between]
+en = "At most {number}, from {first} to {last}"
+pt-BR = "No máximo {number}, de {first} a {last}"
+
+[overview.from_day_to_day]
+en = "{first} to {last}"
+pt-BR = "{first} a {last}"
+
 [overview.nothing_on_these_days]
 en = "Nothing on these days"
 pt-BR = "Nada nestes dias"
@@ -4101,3 +4113,71 @@ pt-BR = "Tabelas e índices"
 [database.index_of]
 en = "index of {table}"
 pt-BR = "índice de {table}"
+
+[analytics.title]
+en = "Analytics"
+pt-BR = "Análises"
+
+[analytics.all_time]
+en = "All time"
+pt-BR = "Desde o início"
+
+[analytics.cards_created]
+en = "Cards created"
+pt-BR = "Cards criados"
+
+[analytics.cards_finished]
+en = "Cards finished"
+pt-BR = "Cards concluídos"
+
+[analytics.pages_created]
+en = "Pages created"
+pt-BR = "Páginas criadas"
+
+[analytics.page_edits]
+en = "Page edits"
+pt-BR = "Edições de páginas"
+
+[analytics.comments]
+en = "Comments"
+pt-BR = "Comentários"
+
+[analytics.by_day]
+en = "Day by day"
+pt-BR = "Dia a dia"
+
+[analytics.by_week]
+en = "Week by week"
+pt-BR = "Semana a semana"
+
+[analytics.by_month]
+en = "Month by month"
+pt-BR = "Mês a mês"
+
+[analytics.in_a_table]
+en = "The same, in a table"
+pt-BR = "O mesmo, em uma tabela"
+
+[analytics.when]
+en = "When (UTC)"
+pt-BR = "Quando (UTC)"
+
+[analytics.by_author]
+en = "Who did what"
+pt-BR = "Quem fez o quê"
+
+[analytics.who]
+en = "Who"
+pt-BR = "Quem"
+
+[analytics.what_counts]
+en = "A card counts as finished once, the first time. Creating a page is not an edit. What was archived since still counts."
+pt-BR = "Um card conta como concluído uma vez, a primeira. Criar uma página não é uma edição. O que foi arquivado depois continua contando."
+
+[analytics.only_the_first]
+en = "These are the first {shown} of {total}."
+pt-BR = "Estes são os primeiros {shown} de {total}."
+
+[analytics.empty_hint]
+en = "What agents and humans do with cards, pages and comments is counted here."
+pt-BR = "O que agentes e pessoas fazem com cards, páginas e comentários é contado aqui."
