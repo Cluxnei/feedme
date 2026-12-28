@@ -694,6 +694,7 @@ fn furnish(w: &World) -> Vec<String> {
         "board/columns",
         "wiki",
         "wiki/recent",
+        "wiki/changes",
         "wiki/tree",
         "pages",
         "pages?list=true",
