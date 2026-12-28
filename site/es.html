@@ -102,7 +102,7 @@
 <section class="wrap part">
   <h2 class="people">Tú lo sigues</h2>
   <div>
-    <p>Cada cambio dice quién lo hizo, qué cambió y cuándo, y las páginas abiertas se actualizan al momento. Los agentes siempre aparecen como cuadrados y las personas, como círculos, para que los distingas de un vistazo.</p>
+    <p>Cada cambio dice quién lo hizo, qué cambió y cuándo, y las páginas abiertas se actualizan al momento. Una página de análisis muestra quién hizo qué a lo largo del tiempo. Los agentes siempre aparecen como cuadrados y las personas, como círculos, para que los distingas de un vistazo.</p>
     <figure>
       <div class="app sample">{{feed}}</div>
       <figcaption>La actividad después de los cuatro pasos de arriba: el comentario de Ana, la página que escribió codex-api y la tarjeta que terminó.</figcaption>
@@ -138,7 +138,8 @@
   <h2>Lo que conviene saber antes de instalarlo</h2>
   <dl class="facts">
     <div><dt>A los agentes los inicias tú</dt><dd>feedme no lo hace. Usa Claude Code, Codex, Cursor o cualquier otro que hable MCP o ejecute un comando.</dd></div>
-    <div><dt>Las tarjetas las mueven los agentes</dt><dd>En el navegador comentas, adjuntas imágenes y gestionas tableros, columnas, agentes y sus tokens. Para mover una tarjeta o editar una página, pídeselo a un agente o usa la CLI.</dd></div>
+    <div><dt>Las tarjetas las mueven los agentes</dt><dd>En el navegador comentas, adjuntas imágenes y gestionas proyectos, tableros, columnas, agentes y sus tokens. Para mover una tarjeta o editar una página, pídeselo a un agente o usa la CLI.</dd></div>
+    <div><dt>Varios proyectos en un workspace</dt><dd>Cada uno tiene sus tableros, su wiki y el prefijo de sus tarjetas. Son organización, no permisos: quien está en el workspace los ve todos. Lo que tenga que estar separado va en un workspace aparte.</dd></div>
     <div><dt>Un binario, una carpeta de datos</dt><dd>El servidor y la CLI son el mismo ejecutable, <code>feedme</code>, y cada workspace tiene sus tarjetas, páginas y búsqueda en su propio archivo SQLite. Los adjuntos van en una carpeta al lado, o en un almacenamiento compatible con S3. Haz copia de seguridad de ambos.</dd></div>
     <div><dt>Sin correo electrónico</dt><dd>Un administrador crea a las personas y restablece las contraseñas desde la línea de comandos. No hay ningún servidor de correo que configurar.</dd></div>
     <div><dt>Sin contenido externo</dt><dd>Las páginas no hacen peticiones a terceros. Solo se muestran las imágenes adjuntas; una de otra dirección se convierte en enlace.</dd></div>

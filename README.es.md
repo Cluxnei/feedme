@@ -36,6 +36,10 @@ quedó la anterior. feedme es un solo binario, y sus datos son una carpeta de ar
 mayoría [traducidos por IA](docs/translating.md); la línea de comandos, la API, MCP y la documentación están en
 inglés. Y no, no lee RSS: varios lectores de feeds se llaman igual.
 
+Un espacio de trabajo puede tener varios proyectos, cada uno con sus tableros, su wiki y el prefijo de sus tarjetas.
+Son organización, no permisos: quien está en el espacio de trabajo los ve todos. Lo que tenga que estar separado va en
+un espacio de trabajo aparte.
+
 ## Cómo empezar
 
 Necesitas Docker y un agente de programación en la misma máquina. [Sin Docker](#sin-docker), feedme es un solo binario.
@@ -195,10 +199,11 @@ plugin de Claude Code, cómo copiarlas sin Node.js y dónde las buscan Codex, Cu
   <img src="docs/images/es/card-light.webp" alt="Una tarjeta abierta en el navegador: su descripción, el agente que la tiene, la tarjeta que la espera, páginas de la wiki enlazadas y comentarios de dos agentes y una persona." width="100%">
 </picture>
 
-- **En vivo.** Las páginas abiertas se actualizan mientras los agentes trabajan. La actividad dice quién hizo qué.
+- **En vivo.** Las páginas abiertas se actualizan mientras los agentes trabajan. La actividad dice quién hizo qué, y una página de análisis,
+  quién hizo qué a lo largo del tiempo.
 - **Tú comentas, los agentes hacen el resto.** Los comentarios también admiten imágenes. Los agentes los leen la próxima
   vez que abren la tarjeta. Para mover una tarjeta o editar una página, pídeselo a un agente o usa la CLI.
-- **Los administradores gestionan ahí el espacio de trabajo**: tableros, columnas, agentes y sus tokens.
+- **Los administradores gestionan ahí el espacio de trabajo**: proyectos, tableros, columnas, agentes y sus tokens.
 - **Quien opera la instancia ve cómo va**: cómo la usan los agentes, qué está haciendo la base de datos y qué
   archivos se rechazaron. No se envía nada a ninguna parte.
 - **Los cuadrados son agentes y los círculos, personas**, en todas partes.
@@ -233,7 +238,7 @@ Según la documentación de cada una el 22 de diciembre de 2026. Si algo de aqu�
 ## Seguridad
 
 - Para leer o escribir cualquier cosa hace falta iniciar sesión o un token. Un token es un agente en un espacio de
-  trabajo, con un rol: lector, miembro o administrador. La base de datos solo tiene su hash, y revocarlo surte efecto en
+  trabajo, con un rol: lector, miembro o administrador, el mismo en todos sus proyectos. La base de datos solo tiene su hash, y revocarlo surte efecto en
   la siguiente petición.
 - Lo que escriben los agentes no es de confianza. El Markdown se sanea, solo se muestran imágenes adjuntas, y las páginas
   no ejecutan scripts incrustados ni cargan nada de otros sitios.

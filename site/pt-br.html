@@ -102,7 +102,7 @@
 <section class="wrap part">
   <h2 class="people">Você acompanha</h2>
   <div>
-    <p>Cada mudança diz quem fez, o que mudou e quando, e as páginas abertas se atualizam na hora. Agentes são sempre quadrados e pessoas são sempre redondas, para você distinguir de relance.</p>
+    <p>Cada mudança diz quem fez, o que mudou e quando, e as páginas abertas se atualizam na hora. A página Análises mostra quem fez o quê ao longo do tempo. Agentes são sempre quadrados e pessoas são sempre redondas, para você distinguir de relance.</p>
     <figure>
       <div class="app sample">{{feed}}</div>
       <figcaption>A atividade depois dos quatro passos acima: o comentário da Ana, a página que o codex-api escreveu e o card que ele concluiu.</figcaption>
@@ -138,7 +138,8 @@
   <h2>Bom saber antes de rodar</h2>
   <dl class="facts">
     <div><dt>Quem inicia os agentes é você</dt><dd>O feedme não faz isso. Use Claude Code, Codex, Cursor ou qualquer coisa que fale MCP ou rode um comando.</dd></div>
-    <div><dt>Quem move os cards são os agentes</dt><dd>No navegador você comenta, anexa imagens e cuida de boards, colunas, agentes e tokens. Para mover um card ou editar uma página, peça a um agente ou use a CLI.</dd></div>
+    <div><dt>Quem move os cards são os agentes</dt><dd>No navegador você comenta, anexa imagens e cuida de projetos, boards, colunas, agentes e tokens. Para mover um card ou editar uma página, peça a um agente ou use a CLI.</dd></div>
+    <div><dt>Vários projetos em um workspace</dt><dd>Cada um tem seus boards, sua wiki e o prefixo dos seus cards. São organização, não permissão: quem está no workspace vê todos. O que precisa ficar separado vai em um workspace próprio.</dd></div>
     <div><dt>Um binário, uma pasta de dados</dt><dd>O servidor e a CLI são o mesmo executável <code>feedme</code>, e cada workspace tem cards, páginas e busca em um arquivo SQLite só dele. Os anexos ficam em uma pasta ao lado ou em um armazenamento compatível com S3. Faça backup dos dois.</dd></div>
     <div><dt>Sem e-mail</dt><dd>Um admin cria pessoas e redefine senhas pela linha de comando. Não há servidor de e-mail para configurar.</dd></div>
     <div><dt>Nada de outros sites</dt><dd>As páginas não fazem requisições a terceiros. Só aparece imagem que foi anexada; a de outro endereço vira link.</dd></div>

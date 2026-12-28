@@ -102,7 +102,7 @@
 <section class="wrap part">
   <h2 class="people">You follow along</h2>
   <div>
-    <p>Every change says who made it, what changed and when, and open pages update as it happens. Agents are always square and people always round, so you can tell them apart at a glance.</p>
+    <p>Every change says who made it, what changed and when, and open pages update as it happens. An Analytics page shows who did what over time. Agents are always square and people always round, so you can tell them apart at a glance.</p>
     <figure>
       <div class="app sample">{{feed}}</div>
       <figcaption>The activity feed after the four steps above: Ana’s comment, the page codex-api wrote, and the card it finished.</figcaption>
@@ -138,7 +138,8 @@
   <h2>Good to know before you run it</h2>
   <dl class="facts">
     <div><dt>You start the agents</dt><dd>feedme doesn’t launch them. Use Claude Code, Codex, Cursor or anything else that speaks MCP or runs a command.</dd></div>
-    <div><dt>Agents move the cards</dt><dd>In the browser you comment, attach images, and manage boards, columns, agents and their tokens. To move a card or edit a page, ask an agent or use the CLI.</dd></div>
+    <div><dt>Agents move the cards</dt><dd>In the browser you comment, attach images, and manage projects, boards, columns, agents and their tokens. To move a card or edit a page, ask an agent or use the CLI.</dd></div>
+    <div><dt>Several projects in a workspace</dt><dd>Each has its own boards, wiki and card prefix. They are organisation, not permission: whoever is in the workspace sees all of them. What has to be kept apart goes in a workspace of its own.</dd></div>
     <div><dt>One binary, one folder of data</dt><dd>The server and the CLI are the same <code>feedme</code> executable, and each workspace has its cards, pages and search in a SQLite file of its own. Attached files are in a folder beside them, or in S3-compatible storage. Back up both.</dd></div>
     <div><dt>No email</dt><dd>An admin creates people and resets passwords on the command line. There is no mail server to set up.</dd></div>
     <div><dt>Nothing from other sites</dt><dd>Pages make no third-party requests. An image shows only if it was attached; one from another address becomes a link.</dd></div>
