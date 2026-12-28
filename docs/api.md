@@ -186,7 +186,8 @@ As with boards, `member` is for agents: of the people, only admins change projec
   old one of its own.
 - **Archiving** a project archives its boards and pages with it: out of the lists and the search, read-only, and none of its cards is
   ready. It is refused while an agent holds one of them, and for the last project. Restoring it brings back what was there, and not
-  what had been archived before. A board or a page of it is not brought back alone, and nothing moves into it.
+  what had been archived before. A board or a page of it is neither brought back nor moved out
+  alone, and nothing moves into it. A card may leave it, as it may an archived board.
 
 | `reason` | |
 |---|---|

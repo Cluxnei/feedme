@@ -1409,6 +1409,8 @@ struct OrganizeBoard {
     project: Option<String>,
     /// Of a project: its new slug
     slug: Option<String>,
+    /// For create_project
+    card_prefix: Option<String>,
     column: Option<String>,
     name: Option<String>,
     /// For create_column. It never changes
@@ -1434,6 +1436,9 @@ fn organize_board(call: &Call, args: OrganizeBoard) -> Result<String> {
         None => only_board(call, project),
     };
     let (action, project) = (args.action, args.project);
+    if args.card_prefix.is_some() && !matches!(action, CreateProject) {
+        return Err(takes(action));
+    }
     if let (
         CreateProject | RenameProject | ArchiveProject | RestoreProject,
         None,
@@ -1447,7 +1452,7 @@ fn organize_board(call: &Call, args: OrganizeBoard) -> Result<String> {
                 let new = NewProject {
                     name,
                     slug,
-                    card_prefix: None,
+                    card_prefix: args.card_prefix,
                 };
                 Some(projects::create(app, actor, ws, new)?)
             }
@@ -1545,7 +1550,7 @@ fn takes(action: BoardAction) -> Error {
         RenameColumn => "rename_column takes column, name, board?, project?",
         MoveColumn => "move_column takes column, place, board?, project?",
         DeleteColumn => "delete_column takes column, board?, project?",
-        CreateProject => "create_project takes name, slug?",
+        CreateProject => "create_project takes name, slug?, card_prefix?",
         RenameProject => "rename_project takes project, and name, slug or both",
         ArchiveProject => "archive_project takes project",
         RestoreProject => "restore_project takes project",

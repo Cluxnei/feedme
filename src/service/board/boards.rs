@@ -44,8 +44,8 @@ impl Board {
     }
 }
 
-/// Why a board or a column stays as it is. What concerns projects is `projects::Refusal`. Typed, so that each surface can say in its own words what
-/// to do about it.
+/// Why a board or a column stays as it is. What concerns projects is `projects::Refusal`. Typed, so that each surface
+/// can say in its own words what to do about it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refusal {
     #[error("this workspace has a board with this name, or an archived one")]
@@ -573,7 +573,8 @@ pub fn rename(app: &App, actor: &Actor, slug: &str, board: &str, name: &str) -> 
 /// Moves a board to another project, with its columns and cards, whose keys stay, and whose claims go on. `name` is what
 /// it is called there, if it cannot keep its own: every project starts with a board of the same name.
 ///
-/// Refused for the only board of its project, as archiving it is. An archived one stays archived.
+/// Refused for the only board of its project, as archiving it is, and out of an archived project, which brings its boards
+/// back with it and not one by one. A board that was archived itself stays archived.
 pub fn move_to(
     app: &App,
     actor: &Actor,
@@ -585,6 +586,9 @@ pub fn move_to(
     change_layout(app, actor, slug, |tx, access| {
         let projects = Projects::of(tx, access)?;
         let board = find(tx, &projects, None, board)?;
+        if board.project.archived {
+            return Err(projects::Refusal::Archived(board.project.slug).into());
+        }
         let to = projects.for_new(Some(project))?;
         let name = match name {
             Some(name) => check_text("name", name, NAME_MAX)?,

@@ -1112,8 +1112,14 @@ fn destination(
     }
     let projects = Projects::of(tx, access)?;
     let project = project.map(|project| projects.find(project)).transpose()?;
+    let by_id = match column {
+        Some(column) if board.is_none() => boards::column_by_id(tx, column)?,
+        _ => None,
+    };
     let board = match (board, &project) {
         (Some(board), _) => Some(boards::find(tx, &projects, project.as_ref(), board)?),
+        // The id of a column says which board, in this project or not: `find_open` tells, below.
+        (None, _) if by_id.is_some() => None,
         // It is there already.
         (None, Some(project)) if project.id == card.project.id => None,
         (None, Some(project)) if project.archived => {

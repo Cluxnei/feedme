@@ -656,6 +656,51 @@ fn the_activity_of_a_quiet_project_is_found_and_goes_on_page_by_page() {
     }
 }
 
+/// The first project has the workspace's id: what is told of the workspace is not of it, and takes no place among what is.
+#[test]
+fn the_first_project_s_activity_is_whole_whatever_is_told_of_the_workspace() {
+    let t = Two::new();
+    let titles: Vec<String> = (0..5).map(|n| format!("old {n}")).collect();
+    for title in &titles {
+        t.card("casa", title);
+    }
+    for n in 0..6 {
+        let name = format!("Casa {n}");
+        feedme::service::workspaces::rename(&t.w.app, &t.w.root, "casa", &name).unwrap();
+    }
+    let busy = t.card("site", "busy");
+    t.w.raw_of("casa")
+        .execute(
+            "WITH RECURSIVE n (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM n WHERE n < 3000)
+             INSERT INTO events (project_id, actor_kind, verb, subject_type, subject_id, payload, created_at)
+             SELECT (SELECT workspace_id FROM meta), 'system', 'updated', 'card', ?1, '{}', 1 FROM n",
+            [&busy.id],
+        )
+        .unwrap();
+    let filter = Filter {
+        project: Some("casa".into()),
+        ..Filter::default()
+    };
+    for list in [events::list, events::list_joined] {
+        let (mut told, mut cursor) = (Vec::new(), None);
+        loop {
+            let page = PageRequest {
+                limit: Some(2),
+                cursor,
+            };
+            let list = list(&t.w.app, &t.w.rui, "casa", &filter, &page).unwrap();
+            let events = list.items.iter();
+            told.extend(events.map(|event| event.payload["title"].as_str().unwrap().to_owned()));
+            cursor = list.next_cursor;
+            if cursor.is_none() {
+                break;
+            }
+        }
+        told.reverse();
+        assert_eq!(told, titles);
+    }
+}
+
 #[test]
 fn a_board_moves_with_its_cards_and_their_history() {
     let t = Two::new();
@@ -775,6 +820,32 @@ fn a_card_moves_to_a_board_of_another_project() {
     assert_eq!(waits.blocked_by[0].key, made.key);
     t.archive("site", true).unwrap();
     assert_eq!(why(to(project("site"))), "project_archived");
+}
+
+#[test]
+fn the_id_of_a_column_says_which_board_a_card_goes_to() {
+    let t = Two::new();
+    let app = &t.w.app;
+    let second = NewBoard {
+        name: "Second".into(),
+        project: Some("site".into()),
+    };
+    let second = boards::create(app, &t.w.root, "casa", second).unwrap();
+    let made = t.card("casa", "Travels");
+    let to = |project: &str| {
+        let patch = CardPatch {
+            project: Some(project.into()),
+            column: Some(second.columns[2].id.clone()),
+            ..CardPatch::default()
+        };
+        cards::update(app, &t.w.ana, "casa", &made.key, patch)
+    };
+    assert_eq!(why(to("casa")), "of_another_project");
+    let moved = to("site").unwrap();
+    assert_eq!(
+        (&moved.board.id, moved.column.kind),
+        (&second.id, Kind::Done)
+    );
 }
 
 #[test]
@@ -1067,6 +1138,8 @@ fn an_archived_project_takes_its_boards_and_pages_along_and_brings_back_just_tho
         why(boards::rename(app, bot, "casa", kept, "x")),
         "project_archived"
     );
+    let out_of_it = boards::move_to(app, bot, "casa", kept, "casa", None);
+    assert_eq!(why(out_of_it), "project_archived");
     for archived in [true, false] {
         assert_eq!(
             why(boards::set_archived(app, bot, "casa", kept, archived)),

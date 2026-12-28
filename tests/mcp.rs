@@ -2144,6 +2144,11 @@ async fn an_agent_is_told_of_projects_where_there_are_several() {
     let mut rename = project("rename_project");
     rename["slug"] = "shop".into();
     has(&organize(rename).await, &["project shop — Site"]);
+    let lab = json!({ "action": "create_project", "name": "Lab", "card_prefix": "exp" });
+    has(&organize(lab).await, &["project lab — Lab, cards EXP-…"]);
+    let vague = json!({ "action": "create_board", "name": "x", "card_prefix": "Y" });
+    bot.refused("organize_board", vague, &["create_board takes"])
+        .await;
     let vague = json!({ "action": "archive_project", "project": "shop", "name": "x" });
     bot.refused(
         "organize_board",

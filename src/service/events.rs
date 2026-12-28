@@ -124,14 +124,16 @@ const PROJECT: &str = concat!(
           WHEN 'project' THEN e.subject_id END)"
 );
 
-/// Everything in a project that events are about, `?7` being its id.
+/// Everything in a project that events are about, `?7` being its id. With `only`, that kind of event: the first project has
+/// the workspace's id, and what is told of the workspace is of no project.
 const SUBJECTS: &str = "
-    SELECT c.id FROM boards bo JOIN board_columns col ON col.board_id = bo.id
+    SELECT c.id, NULL AS only FROM boards bo JOIN board_columns col ON col.board_id = bo.id
                 JOIN cards c ON c.column_id = col.id WHERE bo.project_id = ?7
-    UNION ALL SELECT col.id FROM boards bo JOIN board_columns col ON col.board_id = bo.id WHERE bo.project_id = ?7
-    UNION ALL SELECT id FROM boards WHERE project_id = ?7
-    UNION ALL SELECT id FROM pages WHERE project_id = ?7
-    UNION ALL SELECT ?7";
+    UNION ALL SELECT col.id, NULL FROM boards bo JOIN board_columns col ON col.board_id = bo.id
+              WHERE bo.project_id = ?7
+    UNION ALL SELECT id, NULL FROM boards WHERE project_id = ?7
+    UNION ALL SELECT id, NULL FROM pages WHERE project_id = ?7
+    UNION ALL SELECT ?7, 'project'";
 
 const COLUMNS: &str = "
     SELECT e.id, e.actor_kind, e.actor_id,
@@ -221,7 +223,8 @@ fn all_of_project(filter: &Filter, after: bool) -> String {
     format!(
         "WITH found AS MATERIALIZED (
              SELECT n.id FROM ({SUBJECTS}) s CROSS JOIN events n ON n.id IN (
-                 SELECT e.id FROM events e WHERE e.project_id = ?1 AND e.subject_id = s.id{conditions}
+                 SELECT e.id FROM events e WHERE e.project_id = ?1 AND e.subject_id = s.id
+                     AND (s.only IS NULL OR e.subject_type = s.only){conditions}
                  ORDER BY e.id DESC LIMIT ?6)
              ORDER BY n.id DESC LIMIT ?6 + 1
          ) {} WHERE e.id IN (SELECT id FROM found) AND {PROJECT} = ?7 ORDER BY e.id DESC LIMIT ?6",
