@@ -3,6 +3,27 @@
 What changes for people who use feedme. Each [release](https://github.com/Cluxnei/feedme/releases) has the
 binaries, the image's digest and every pull request.
 
+## [2.3.0](https://github.com/Cluxnei/feedme/compare/v2.2.0...v2.3.0) (2026-12-28)
+
+
+### New
+
+* `--project` and `FEEDME_PROJECT` say on the command line which project is meant ([d3dba67](https://github.com/Cluxnei/feedme/commit/d3dba67dc1be8d2d046e93bcd37442b841ca978872b10ecc1a04728517ddeade))
+* a board can be moved to another project with its cards, a card to a board of another project, and a page with all that is under it. Keys, addresses, links and history stay ([d3dba67](https://github.com/Cluxnei/feedme/commit/d3dba67dc1be8d2d046e93bcd37442b841ca978872b10ecc1a04728517ddeade))
+* A page of the wiki takes more of a wide screen, and the scrollbars of the tree, tables and code are thin and unobtrusive. ([2b313ac](https://github.com/Cluxnei/feedme/commit/2b313ac0489a0da2008b5bb39902dcfa33faa4804dabcdcfbe3d488b2348bb3a))
+* a page where a workspace's admins create, rename, archive and restore projects, and change their address and prefix. A board moves to another project in its settings ([4918141](https://github.com/Cluxnei/feedme/commit/4918141509f8a1240f01e99866bf5629fe5b2183cec0bd0616250c689b87f528))
+* a workspace can have several projects, each with its boards, its wiki and the prefix of its cards' keys, through the API, MCP and the command line. Whoever upgrades has nothing to do: what a workspace has becomes its first project, with the same keys, addresses and history, and everything goes on as before until somebody creates a second one. 2.2.0 and before do not open the files of the workspaces after this upgrade; the copies from before it are in `data/undo/` ([d3dba67](https://github.com/Cluxnei/feedme/commit/d3dba67dc1be8d2d046e93bcd37442b841ca978872b10ecc1a04728517ddeade))
+* Each workspace has an Analytics page with who did what, people and agents alike: cards created and finished, pages created and edited, and comments, over 7, 30 or 90 days or all time. It counts what was done before this version too. Older versions of feedme do not open a workspace's file after this upgrade, so take a backup first. ([49ee5c5](https://github.com/Cluxnei/feedme/commit/49ee5c5db0adb244b977408e4a29bce0b95b876d766070f1205f22a1503a786e))
+* in the web UI, a workspace with several projects says in the bar which one you are in, and changes it in one click, from board to board and from wiki to wiki. Activity and search name the project of each thing, and can show one project alone. Old addresses go on working, and nothing changes where there is one project ([4918141](https://github.com/Cluxnei/feedme/commit/4918141509f8a1240f01e99866bf5629fe5b2183cec0bd0616250c689b87f528))
+* projects and analytics are translated in all of the web UI's languages ([#157](https://github.com/Cluxnei/feedme/issues/157)) ([a8837f5](https://github.com/Cluxnei/feedme/commit/a8837f50b546a551dd1d1f88c089bfa688666498b1711fe46719ae119725b312))
+* the instructions that connect an agent say so when the workspace has several projects, and that the agent has to say which one it means ([4918141](https://github.com/Cluxnei/feedme/commit/4918141509f8a1240f01e99866bf5629fe5b2183cec0bd0616250c689b87f528))
+* The wiki opens on the first page of its tree. Recent changes has a place of its own, after the tree with Loose pages. ([2b313ac](https://github.com/Cluxnei/feedme/commit/2b313ac0489a0da2008b5bb39902dcfa33faa4804dabcdcfbe3d488b2348bb3a))
+
+
+### Fixed
+
+* an archived board can no longer be renamed by moving it to the project it is already in ([4918141](https://github.com/Cluxnei/feedme/commit/4918141509f8a1240f01e99866bf5629fe5b2183cec0bd0616250c689b87f528))
+
 ## [2.2.0](https://github.com/Cluxnei/feedme/compare/v2.1.0...v2.2.0) (2026-12-25)
 
 
