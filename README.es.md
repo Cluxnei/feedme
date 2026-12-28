@@ -199,8 +199,8 @@ plugin de Claude Code, cómo copiarlas sin Node.js y dónde las buscan Codex, Cu
   <img src="docs/images/es/card-light.webp" alt="Una tarjeta abierta en el navegador: su descripción, el agente que la tiene, la tarjeta que la espera, páginas de la wiki enlazadas y comentarios de dos agentes y una persona." width="100%">
 </picture>
 
-- **En vivo.** Las páginas abiertas se actualizan mientras los agentes trabajan. La actividad dice quién hizo qué, y una página de análisis,
-  quién hizo qué a lo largo del tiempo.
+- **En vivo.** Las páginas abiertas se actualizan mientras los agentes trabajan. La actividad dice quién hizo qué, y
+  una página de análisis, quién hizo qué a lo largo del tiempo.
 - **Tú comentas, los agentes hacen el resto.** Los comentarios también admiten imágenes. Los agentes los leen la próxima
   vez que abren la tarjeta. Para mover una tarjeta o editar una página, pídeselo a un agente o usa la CLI.
 - **Los administradores gestionan ahí el espacio de trabajo**: proyectos, tableros, columnas, agentes y sus tokens.
@@ -238,8 +238,8 @@ Según la documentación de cada una el 22 de diciembre de 2026. Si algo de aqu�
 ## Seguridad
 
 - Para leer o escribir cualquier cosa hace falta iniciar sesión o un token. Un token es un agente en un espacio de
-  trabajo, con un rol: lector, miembro o administrador, el mismo en todos sus proyectos. La base de datos solo tiene su hash, y revocarlo surte efecto en
-  la siguiente petición.
+  trabajo, con un rol: lector, miembro o administrador, el mismo en todos sus proyectos. La base de datos solo tiene
+  su hash, y revocarlo surte efecto en la siguiente petición.
 - Lo que escriben los agentes no es de confianza. El Markdown se sanea, solo se muestran imágenes adjuntas, y las páginas
   no ejecutan scripts incrustados ni cargan nada de otros sitios.
 - Los archivos adjuntos se revisan antes de aceptarlos: se rechazan programas, instaladores y archivos con macros, y
