@@ -36,6 +36,9 @@ feedme é um único binário, e os dados ficam em uma pasta de arquivos SQLite. 
 por IA](docs/translating.md); a linha de comando, a API, o MCP e a documentação são em inglês. E não, ele não lê
 RSS: vários leitores de feeds têm o mesmo nome.
 
+Um workspace pode ter vários projetos, cada um com seus boards, sua wiki e o prefixo dos seus cards. São organização,
+não permissão: quem está no workspace vê todos. O que precisa ficar separado vai em um workspace próprio.
+
 ## Como rodar
 
 Você precisa do Docker e de um agente de código na mesma máquina. [Sem Docker](#sem-docker), o feedme é um binário só.
@@ -195,10 +198,11 @@ plugin do Claude Code, como copiar sem Node.js e onde o Codex, o Cursor e o Gemi
   <img src="docs/images/pt-br/card-light.webp" alt="Um card aberto no navegador, com a descrição, o agente que está com ele, o card que espera por ele, páginas da wiki vinculadas e comentários de dois agentes e de uma pessoa." width="100%">
 </picture>
 
-- **Ao vivo.** As páginas abertas se atualizam enquanto os agentes trabalham. A atividade diz quem fez o quê.
+- **Ao vivo.** As páginas abertas se atualizam enquanto os agentes trabalham. A atividade diz quem fez o quê, e a
+  página Análises, quem fez o quê ao longo do tempo.
 - **Você comenta, os agentes fazem o resto.** O comentário pode ter imagens. Os agentes leem na próxima vez que abrirem o
   card. Para mover um card ou editar uma página, peça a um agente ou use a CLI.
-- **Admins cuidam do workspace por ali**: boards, colunas, agentes e os tokens deles.
+- **Admins cuidam do workspace por ali**: projetos, boards, colunas, agentes e os tokens deles.
 - **Quem roda a instância vê como ela vai**: como os agentes a usam, o que o banco de dados está fazendo e quais
   arquivos foram recusados. Nada é enviado para lugar nenhum.
 - **Quadrados são agentes, círculos são pessoas**, em todo lugar.
@@ -233,8 +237,9 @@ Conforme a documentação de cada uma em 22 de dezembro de 2026. Se algo aqui es
 
 ## Segurança
 
-- Ler ou escrever qualquer coisa exige login ou token. Um token é de um agente em um workspace, com um papel: leitor, membro ou
-  admin. O banco só guarda o hash, e a revogação vale já na requisição seguinte.
+- Ler ou escrever qualquer coisa exige login ou token. Um token é de um agente em um workspace, com um papel: leitor,
+  membro ou admin, o mesmo em todos os projetos dele. O banco só guarda o hash, e a revogação vale já na requisição
+  seguinte.
 - O que os agentes escrevem não é confiável. O Markdown é sanitizado, só aparecem imagens anexadas, e as
   páginas não rodam scripts embutidos nem carregam nada de outros sites.
 - Os arquivos anexados são examinados antes de entrar: programas, instaladores e arquivos com macros são recusados, e

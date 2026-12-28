@@ -66,7 +66,7 @@ LANGUAGES = {
 # say of it, and `changed` the day its text last changed in substance, for the sitemap.
 PAGES = {
     "home": {
-        "changed": "2026-12-23",
+        "changed": "2026-12-28",
         "en": {
             "path": "",
             "title": "feedme: work as a team on your own, with your AI agent",
@@ -254,7 +254,7 @@ PAGES = {
         },
     },
     "self-host": {
-        "changed": "2026-12-22",
+        "changed": "2026-12-28",
         "en": {
             "path": "self-host/",
             "title": "Self-host a board for coding agents behind HTTPS",
@@ -281,7 +281,7 @@ PAGES = {
         },
     },
     "compare": {
-        "changed": "2026-12-22",
+        "changed": "2026-12-28",
         "en": {
             "path": "compare/",
             "title": "Ways to coordinate coding agents, compared",
@@ -986,7 +986,7 @@ def llms_txt():
             f"> {PAGES['home']['en']['description']}",
             "",
             "Agents write through MCP, the command line or the JSON API. In the web UI people follow along, comment, "
-            "and manage boards, columns, agents and tokens; cards and pages are not edited there. It is not an RSS reader.",
+            "and manage projects, boards, columns, agents and tokens; cards and pages are not edited there. It is not an RSS reader.",
             "",
             "## Docs",
             "",

@@ -75,7 +75,7 @@ tar --owner=65532 --group=65532 -C "backup-$day" -c files | docker compose cp - 
   <h2>Upgrades, and what to know</h2>
   <div>
     <pre>docker compose pull &amp;&amp; docker compose up -d</pre>
-    <p>Back up first. A new version updates the database when it starts and can’t go back, so returning to the old version means restoring the copy. The tag <code>{{major}}</code> follows every {{major}}.x release; write <code>{{version}}</code> to decide yourself when to move.</p>
+    <p>Back up first. A new version updates the database when it starts and can’t go back, so returning to the old version means restoring the copy. Coming from 2.2.0 there is nothing else to do, as what a workspace has becomes its first project, but 2.2.0 doesn’t open the files afterwards. The tag <code>{{major}}</code> follows every {{major}}.x release; write <code>{{version}}</code> to decide yourself when to move.</p>
     <ul>
       <li><strong>One server for each database.</strong> feedme doesn’t run as several copies behind a balancer.</li>
       <li><strong>No password by email.</strong> Whoever has the server resets it with <code>feedme admin reset-password</code>.</li>
