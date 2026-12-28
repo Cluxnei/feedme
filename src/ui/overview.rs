@@ -80,11 +80,17 @@ pub struct Head<'a> {
     pub words: &'a str,
     /// Where the same table is with the most of this first, and whether it is already.
     pub sort: Option<(String, bool)>,
+    /// Its link was just followed: it takes the focus, which was on it. One for a page.
+    pub focus: bool,
 }
 
 impl<'a> From<&'a str> for Head<'a> {
     fn from(words: &'a str) -> Self {
-        Self { words, sort: None }
+        Self {
+            words,
+            sort: None,
+            focus: false,
+        }
     }
 }
 
@@ -100,10 +106,10 @@ pub fn numbers_table<'a>(
             table {
                 thead { tr {
                     @for (at, head) in heads.iter().enumerate() {
-                        @let Head { words, sort } = head.clone().into();
+                        @let Head { words, sort, focus } = head.clone().into();
                         @let sorted = sort.as_ref().is_some_and(|(_, sorted)| *sorted);
                         th.number[at > 0] scope="col" aria-sort=[sorted.then_some("descending")] {
-                            @if let Some((href, _)) = &sort { a href=(href) { (words) } } @else { (words) }
+                            @if let Some((href, _)) = &sort { a href=(href) autofocus[focus] { (words) } } @else { (words) }
                         }
                     }
                 } }

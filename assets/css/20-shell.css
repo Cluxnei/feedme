@@ -2,7 +2,8 @@
 .app { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 100dvh; }
 .app > main { --gutter: var(--gap-xl); width: min(100%, 808px); min-width: 0; margin-inline: auto; padding: var(--gap-xl) var(--gutter) 48px; }
 .app > main:has(> .wiki, > .card-page) { width: min(100%, 1200px); }
-.shell { position: relative; display: flex; align-items: center; gap: var(--gap); height: var(--bar); padding-inline: var(--gap-l); background: var(--brand); color: var(--on-brand); }
+/* Never wider than the screen, whatever is in it: the name of the workspace is cut first. */
+.shell { position: relative; display: flex; min-width: 0; align-items: center; gap: var(--gap); height: var(--bar); padding-inline: var(--gap-l); background: var(--brand); color: var(--on-brand); }
 .app > .shell { position: sticky; top: 0; z-index: 3; }
 .shell :focus-visible { outline-color: var(--on-brand); }
 .shell .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -96,9 +97,12 @@
 @media (max-width: 1100px) {
   .shell > .lockup { width: 25px; margin-inline: 2px 0; }
 }
-/* And so do the six words here, beside the field to search. */
-@media (min-width: 901px) and (max-width: 1100px) {
+/* And so do the six words here, beside the field to search and a long name of a workspace. */
+@media (min-width: 901px) and (max-width: 1200px) {
   .shell nav svg { display: none; }
+}
+@media (min-width: 901px) and (max-width: 1100px) {
+  .shell nav a { padding-inline: 8px; }
 }
 @media (max-width: 900px) {
   html { scroll-padding-bottom: 76px; }

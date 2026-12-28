@@ -26,6 +26,9 @@ struct Asked {
     days: Period,
     #[serde(default)]
     sort: Measure,
+    /// A heading of the ranking was followed: the focus stays on it, and the page where it was.
+    #[serde(default)]
+    focus: bool,
 }
 
 async fn show(State(app): State<App>, cx: Cx, Query(asked): Query<Asked>) -> WebResult<Html> {
@@ -141,7 +144,11 @@ fn ranking(cx: &Cx, asked: Asked, report: &Report) -> Html {
     let mut heads = vec![Head::from(say!(lang, analytics::who))];
     heads.extend(Measure::EVERY.map(|measure| Head {
         words: label(lang, measure),
-        sort: Some((address(cx, asked.days, measure), measure == asked.sort)),
+        sort: Some((
+            format!("{}&focus=true", address(cx, asked.days, measure)),
+            measure == asked.sort,
+        )),
+        focus: asked.focus && measure == asked.sort,
     }));
     let rows: Vec<_> = report
         .authors

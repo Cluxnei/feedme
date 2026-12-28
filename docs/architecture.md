@@ -30,6 +30,10 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   events that are counted, and SQLite takes it only for a query with the same condition, word for word. A card counts as
   finished once: the first time ever that it got to a column of kind `done`, for who moved it there. An event names a
   column by what it was called then, so what each name was for at the time is read from the events of the columns.
+  One case is a guess: where a name was for finished work on one board and for something else on another at the same time,
+  the board that the card is on now decides. So a card that was finished and then moved to another board can stop counting
+  once a third board gets a column of that name for something else, and one that was never finished can count. If the
+  column for finished work was deleted since, its board is not known, and of that time what got to it does not count.
 - **A report of abuse carries a copy** of what it is about (`service/reports.rs`), so that judging it needs no way into
   the workspace: the instance's admins have none. Of a file it has the name, type, size
   and hash, never the bytes. Reading one is a write, since it is recorded.

@@ -171,6 +171,7 @@ fn means(name: &str) -> Option<Means> {
         "limit" => Number("100", None),
         "days" => Number("7", None),
         "sort" => Text("comments"),
+        "focus" => Text("true"),
         "comments" => Number("10", None),
         "position" | "offset" => Number("0", None),
         "lease_seconds" | "lease" | "renew_every" => Number("600", None),

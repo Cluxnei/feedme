@@ -231,6 +231,8 @@
 .analytics .usage th:first-child { min-width: 124px; }
 .analytics .usage th .row { align-items: center; }
 .analytics .usage td { vertical-align: middle; }
+/* A column is as wide as the longest word of its head. */
+.analytics .usage thead .number { overflow-wrap: normal; }
 .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: var(--gap-m) var(--gap-l); margin: 0; }
 .totals dt { color: var(--muted); font-size: var(--small); }
 .totals dd { margin: 0; font-weight: 700; }

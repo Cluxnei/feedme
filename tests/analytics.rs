@@ -373,7 +373,7 @@ async fn the_page_has_its_periods_and_orders_in_its_address() {
     for has in [
         "href=\"/w/casa/analytics?days=30&amp;sort=cards_created\" aria-current=\"true\"",
         "href=\"/w/casa/analytics?days=all&amp;sort=cards_created\">All time",
-        "aria-sort=\"descending\"><a href=\"/w/casa/analytics?days=30&amp;sort=cards_created\">",
+        "aria-sort=\"descending\"><a href=\"/w/casa/analytics?days=30&amp;sort=cards_created&amp;focus=true\">",
         &format!("href=\"/w/casa/activity?actor={}\">bot</a>", bot.id),
         "avatar agent",
         "Day by day",
@@ -388,6 +388,11 @@ async fn the_page_has_its_periods_and_orders_in_its_address() {
     let (_, page) = get("/w/casa/analytics?days=all&sort=comments").await;
     assert!(place(&page, "ana") < place(&page, "bot"));
     assert!(page.contains("href=\"/w/casa/analytics?days=7&amp;sort=comments\">"));
+    // Only the heading that was followed takes the focus, not an address that was sent to somebody.
+    assert!(!page.contains(" autofocus"));
+    let (_, page) = get("/w/casa/analytics?days=30&sort=comments&focus=true").await;
+    assert_eq!(page.matches(" autofocus").count(), 1);
+    assert!(page.contains("sort=comments&amp;focus=true\" autofocus>Comments</a>"));
     for wrong in ["days=12", "days=x", "sort=name"] {
         let (status, _) = get(&format!("/w/casa/analytics?{wrong}")).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
