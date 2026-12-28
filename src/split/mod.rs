@@ -638,6 +638,7 @@ pub fn forget(home: &Home) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use crate::service::projects::{self, NewProject, ProjectPatch};
     use std::collections::BTreeSet;
     use std::io::Read;
 
@@ -686,6 +687,8 @@ mod tests {
         for file in fs::read_dir(home.workspaces()).unwrap() {
             files.push(file.unwrap().path());
         }
+        // Not what SQLite puts beside one.
+        files.retain(|file| file.extension().is_some_and(|kind| kind == "db"));
         for file in files {
             let name = file.file_name().unwrap().to_string_lossy().into_owned();
             let db = Connection::open(&file).unwrap();
@@ -1258,5 +1261,44 @@ mod tests {
             app.upkeep_write(&casa, |tx| sabotage(tx, &casa)).unwrap();
             compare().unwrap_err();
         }
+    }
+
+    /// The conversion gives each workspace the project that the migration gives one of 2.x, and 1.x has no place for more.
+    #[test]
+    fn a_workspace_of_1x_gets_one_project_and_goes_back_with_no_more() {
+        let (_, bytes) = released().pop().unwrap();
+        let (_folder, home) = put(&bytes);
+        let app = App::open(Config::new(home.first.clone())).unwrap();
+        let slugs: Vec<String> = app
+            .platform_read(|db| query_all(db, "SELECT slug FROM workspaces", [], |row| row.get(0)))
+            .unwrap();
+        for slug in &slugs {
+            let there = projects::list(&app, &Actor::System, slug, false).unwrap();
+            assert_eq!(there.len(), 1, "{slug}");
+            assert_eq!(&there[0].slug, slug);
+            let prefixes = app.read(&Actor::System, slug, Role::Viewer, |db, _| {
+                let sql = "SELECT count(*) FROM cards WHERE substr(key, 1, instr(key, '-') - 1)
+                           NOT IN (SELECT prefix FROM card_prefixes)";
+                Ok(db.query_row(sql, [], |row| row.get::<_, i64>(0))?)
+            });
+            assert_eq!(prefixes.unwrap(), 0, "{slug}");
+        }
+        // Even an archived one is one more.
+        let new = NewProject {
+            name: "Second".into(),
+            ..NewProject::default()
+        };
+        let second = projects::create(&app, &Actor::System, &slugs[0], new).unwrap();
+        let archive = ProjectPatch {
+            archived: Some(true),
+            ..ProjectPatch::default()
+        };
+        projects::update(&app, &Actor::System, &slugs[0], &second.id, archive).unwrap();
+        drop(app);
+        let before = everything(&home);
+        let refused = format!("{:?}", undo(&home).unwrap_err());
+        assert!(refused.contains("second project"), "{refused}");
+        assert!(!is_database(&home.first).unwrap());
+        assert_eq!(everything(&home), before);
     }
 }

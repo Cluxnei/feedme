@@ -1060,6 +1060,11 @@ pub fn update(app: &App, actor: &Actor, slug: &str, card: &str, patch: CardPatch
             move_to(tx, access, &next, column, patch.place)?;
             let verb = if completes { "completed" } else { "moved" };
             let mut more = from_to(&card, column);
+            if column.board_id != card.board.id {
+                // A name says nothing of which board's column it was: `service::analytics` asks.
+                more["from_board_id"] = card.board.id.clone().into();
+                more["to_board_id"] = column.board_id.clone().into();
+            }
             if *project != card.project {
                 more["project"] = json!({ "from": card.project.name, "to": project.name });
             }

@@ -468,7 +468,7 @@ pub fn latest_id(app: &App, actor: &Actor, slug: &str) -> Result<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::service::plan;
+    use crate::service::{plan, plan_of};
 
     #[test]
     fn a_narrowed_list_reads_only_what_it_is_about() {
@@ -498,6 +498,27 @@ mod tests {
                 "{subject}"
             );
             assert!(!subject.contains("TEMP B-TREE"), "{subject}");
+        }
+    }
+
+    #[test]
+    fn a_project_s_events_are_found_among_the_newest_or_by_its_own_subjects() {
+        let filter = Filter::default();
+        let newest = plan_of(&newest_of_project(&filter, true));
+        assert!(
+            newest.contains("SEARCH e USING INDEX events_by_project (project_id=? AND id<?)"),
+            "{newest}"
+        );
+        let all = plan_of(&all_of_project(&filter, true));
+        assert!(
+            all.contains("events_by_subject (project_id=? AND subject_id=? AND id<?)"),
+            "{all}"
+        );
+        for step in ["SCAN e", "SCAN n", "SCAN c", "SCAN events"] {
+            assert!(
+                !all.lines().any(|line| line.trim() == step),
+                "{step}: {all}"
+            );
         }
     }
 }

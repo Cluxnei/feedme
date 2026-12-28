@@ -137,10 +137,11 @@ fn priority(priority: Priority) -> &'static str {
 pub fn column(card: &Card) -> String {
     let (column, board) = (&card.column, &card.board);
     format!(
-        "{} / {} ({})",
+        "{} / {} ({}){}",
         board.name,
         column.name,
-        column.kind.as_str()
+        column.kind.as_str(),
+        in_project(&card.project)
     )
 }
 

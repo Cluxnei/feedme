@@ -362,7 +362,7 @@ Each payload has the card's `key` and `title`. The history of a card is
 
 | Subject | Verbs |
 |---|---|
-| `card` | `created`, `updated` (`changes`: field → `from`, `to`; no texts for `description`), `moved` (`from`, `to`), `reordered`, `archived`, `restored`, `blocked` and `unblocked` (`blocker`), `page_linked` and `page_unlinked` (`page`), `file_attached` and `file_removed` (`file`, `attachment_id`), `mentioned` (`in`, `source_id`), `commented` and `comment_edited` (`comment_id`), `claimed` (`expires_at`, and `from`, `to` if it moved), `released` (`agent`, and `from`, `to` if it went back), `completed` (`from`, `to`), `claim_expired` (`expired_at`) |
+| `card` | `created`, `updated` (`changes`: field → `from`, `to`; no texts for `description`), `moved` (`from`, `to`; to another board, `from_board_id` and `to_board_id` too, and the names of the projects in `project` if that changed), `reordered`, `archived`, `restored`, `blocked` and `unblocked` (`blocker`), `page_linked` and `page_unlinked` (`page`), `file_attached` and `file_removed` (`file`, `attachment_id`), `mentioned` (`in`, `source_id`), `commented` and `comment_edited` (`comment_id`), `claimed` (`expires_at`, and `from`, `to` if it moved), `released` (`agent`, and `from`, `to` if it went back), `completed` (`from`, `to`), `claim_expired` (`expired_at`) |
 | `board` | `created`, `renamed`, `moved` (`from`, `to`: projects), `archived`, `restored` |
 | `project` | `created`, `renamed`, `slug_changed` (`from`, `to`), `archived`, `restored`, `card_prefix_changed` |
 | `column` | `created`, `renamed`, `reordered`, `deleted` |

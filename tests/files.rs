@@ -775,6 +775,75 @@ fn files_are_opened_where_it_is_known_which() {
     );
 }
 
+/// In `boards`, `pages` and `board_settings`, `project_id` is a project, and everywhere else it is the workspace, whose id
+/// the first project has: a query that mistakes one for the other works until there is a second project. So a statement that is
+/// given `workspace_id()` asks nothing of those three by it.
+#[test]
+fn no_board_or_page_is_looked_for_by_the_workspace() {
+    let mistakes = |text: &str| -> Vec<String> {
+        let mut found = Vec::new();
+        for (at, _) in text.match_indices("workspace_id()") {
+            // The statement that it is given to.
+            let before = &text[..at];
+            let calls = ["query_all(", "query_row(", ".execute(", "prepare("];
+            let Some(start) = calls.iter().filter_map(|call| before.rfind(call)).max() else {
+                continue;
+            };
+            // One before it, which has ended.
+            let depth = before[start..]
+                .chars()
+                .fold((0, false), |(depth, ended), c| {
+                    let depth = depth + i32::from(c == '(') - i32::from(c == ')');
+                    (depth, ended || c == ')' && depth == 0)
+                });
+            if depth.1 {
+                continue;
+            }
+            let words: Vec<&str> = before[start..]
+                .split(|c: char| !(c.is_alphanumeric() || "_.".contains(c)))
+                .filter(|word| !word.is_empty())
+                .collect();
+            for (n, word) in words.iter().enumerate() {
+                if !["boards", "pages", "board_settings"].contains(word) {
+                    continue;
+                }
+                // `boards bo`, or `boards` alone.
+                let alias = words
+                    .get(n + 1)
+                    .filter(|next| next.chars().all(|c| c.is_ascii_lowercase()) && next.len() <= 6);
+                let column = match alias {
+                    Some(alias) => format!("{alias}.project_id"),
+                    None => "project_id".to_owned(),
+                };
+                if words.contains(&column.as_str()) {
+                    found.push(words[..n + 1].join(" "));
+                }
+            }
+        }
+        found
+    };
+    // As it was written once.
+    let wrong = r#"query_all(db, "SELECT col.id FROM boards b JOIN board_columns col ON col.board_id = b.id
+        WHERE b.project_id = ?1", [access.workspace_id()], id)"#;
+    assert_eq!(mistakes(wrong).len(), 1);
+    assert_eq!(
+        mistakes(&wrong.replace("b.project_id", "col.project_id")).len(),
+        0
+    );
+    let alone = r#"tx.execute("UPDATE pages SET slug = ?2 WHERE project_id = ?1", (access.workspace_id(), slug))"#;
+    assert_eq!(mistakes(alone).len(), 1);
+
+    let mut files = Vec::new();
+    sources(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut files,
+    );
+    for file in files {
+        let found = mistakes(&std::fs::read_to_string(&file).unwrap());
+        assert!(found.is_empty(), "{}: {found:?}", file.display());
+    }
+}
+
 /// A few damaged files are no reason to go back to another version, and one that this version cannot bring up to date is.
 #[test]
 fn the_version_is_at_fault_for_what_it_does_and_not_for_damaged_files() {

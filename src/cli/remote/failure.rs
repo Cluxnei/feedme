@@ -104,10 +104,20 @@ impl Failure {
     pub fn next(&self) -> Option<&'static str> {
         let message = self.message();
         let ends = |what: &str| self.exit == NOT_FOUND && message == format!("{what} not found");
+        let error = self.error.as_ref();
+        let reason = error.and_then(|error| error["reason"].as_str());
         Some(match self.exit {
             _ if ends("card") => "`feedme card list` or `feedme search WORDS` finds its key",
             _ if ends("page") => "`feedme page list` or `feedme search WORDS` finds its slug",
             _ if ends("board") => "`feedme board list` has them all",
+            _ if ends("project") => "`feedme project list` has them all",
+            _ if reason == Some("which_project") => {
+                "here that is --project SLUG, or FEEDME_PROJECT for every command"
+            }
+            _ if reason == Some("which_board") => "with --project SLUG, its name will do too",
+            _ if reason == Some("project_archived") => {
+                "`feedme project unarchive PROJECT` brings it back, with its boards and pages"
+            }
             _ if ends("column") => {
                 "`feedme board list` shows each board's columns; `feedme column create` adds one"
             }

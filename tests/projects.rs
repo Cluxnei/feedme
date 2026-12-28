@@ -955,7 +955,7 @@ fn an_archived_project_takes_its_boards_and_pages_along_and_brings_back_just_tho
     // Lists of boards, cards and pages; the tree; its count.
     assert_eq!(t.boards(None, false), [("casa".into(), "Board".into())]);
     assert_eq!(t.boards(Some("site"), true).len(), 3);
-    assert_eq!(t.keys(CardFilter::default()), [here.key.clone()]);
+    assert_eq!(t.keys(CardFilter::default()), [here.key.as_str()]);
     assert_eq!(
         (t.tree(None), t.tree(Some("site")).len()),
         (vec!["linked".into()], 0)

@@ -30,10 +30,11 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   events that are counted, and SQLite takes it only for a query with the same condition, word for word. A card counts as
   finished once: the first time ever that it got to a column of kind `done`, for who moved it there. An event names a
   column by what it was called then, so what each name was for at the time is read from the events of the columns.
-  One case is a guess: where a name was for finished work on one board and for something else on another at the same time,
-  the board that the card is on now decides. So a card that was finished and then moved to another board can stop counting
-  once a third board gets a column of that name for something else, and one that was never finished can count. If the
-  column for finished work was deleted since, its board is not known, and of that time what got to it does not count.
+  Where a name was for finished work on one board and for something else on another at the same time, the board that the
+  card was on then decides: the event of a move to another board says which it left, so moving a card or a board, also to
+  another project, changes no number. Moves from before there were projects do not say it, and there the board that the card is on
+  now has to do, which is a guess. If the column for finished work was deleted since, its board is not known, and of that
+  time what got to it does not count.
 - **A report of abuse carries a copy** of what it is about (`service/reports.rs`), so that judging it needs no way into
   the workspace: the instance's admins have none. Of a file it has the name, type, size
   and hash, never the bytes. Reading one is a write, since it is recorded.
@@ -159,6 +160,8 @@ that people have installed reads that of `attachments`.
   workspace, and then by the project's own subjects (`service/events.rs`).
 - **An archived project is one date**, and nothing is written on its boards and pages. Every query that asks whether one of them is
   archived does it with `board_archived_at!` or `page_archived_at!`.
+- **An event of a card that went to another board says between which** (`from_board_id`, `to_board_id`): the analytics judge a column by
+  the board that the card was on then.
 - **A prefix has one project** (`card_prefixes`), and numbers only grow in a project, so no key is made twice, wherever cards go.
 - **For permission by project**, if it comes: boards and pages name their project, and all else is reached through them.
 

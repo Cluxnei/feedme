@@ -1741,3 +1741,91 @@ fn the_operator_reads_who_somebody_is() {
     assert!(shown.contains("instance admin"), "{shown}");
     admin(&["show", "user", "nobody"]).exits(1);
 }
+
+#[test]
+fn a_project_is_said_with_an_option_or_once_for_all() {
+    let s = Server::new();
+    let cli = s.member();
+    let first = cli.card("One");
+    let made = cli.json(&["project", "create", "Site"]);
+    assert_eq!(
+        (&made["slug"], &made["card_prefix"]),
+        (&"site".into(), &"SIT".into())
+    );
+    assert!(
+        cli.ok(&["project", "list"])
+            .contains("site: Site, cards SIT-…")
+    );
+
+    // Which one has to be said, and how.
+    let refused = cli.run(&["card", "create", "Where"]).exits(2);
+    assert!(refused.err.contains("casa, site") && refused.err.contains("--project"));
+    let there = cli.json(&["card", "create", "There", "--project", "site"]);
+    assert_eq!(there["key"], "SIT-1");
+    cli.run(&["card", "claim", "--next"])
+        .exits(2)
+        .says("--project");
+    cli.run(&["card", "list", "--project", "nope"])
+        .exits(3)
+        .says("feedme project list");
+
+    // Said once, for a session.
+    let on_site = |args: &[&str]| -> Ran {
+        let mut command = cli.command(args);
+        command
+            .env("FEEDME_PROJECT", "site")
+            .output()
+            .unwrap()
+            .into()
+    };
+    let list = on_site(&["card", "list"]).exits(0).out;
+    assert!(list.contains("SIT-1") && !list.contains(&first), "{list}");
+    let list = on_site(&["card", "list", "--project", "casa"]).exits(0).out;
+    assert!(!list.contains("SIT-1") && list.contains(&first), "{list}");
+    on_site(&["page", "create", "Guide"]).exits(0);
+    assert!(cli.ok(&["page", "tree"]).contains("# site\nguide"));
+    // It does not contradict what says a project by itself: a card, a parent, an id. And it moves nothing.
+    on_site(&["card", "claim", &first]).exits(0);
+    on_site(&["card", "release", &first]).exits(0);
+    on_site(&["card", "move", &first, "--top"]).exits(0);
+    let card = cli.json(&["card", "show", &first]);
+    assert_eq!(card["project"]["slug"], "casa");
+    cli.json(&["page", "create", "Home", "--project", "casa"]);
+    on_site(&["page", "create", "Under", "--parent", "home"]).exits(0);
+    assert_eq!(
+        cli.json(&["page", "show", "under"])["project"]["slug"],
+        "casa"
+    );
+    let board = card["board"]["id"].as_str().unwrap();
+    on_site(&["card", "create", "By id", "--board", board]).exits(0);
+    on_site(&["board", "show", board]).exits(0);
+
+    // Boards of the same name, and moves.
+    cli.run(&["board", "show", "Board"])
+        .exits(2)
+        .says("--project");
+    cli.ok(&["board", "rename", "Board", "Work", "--project", "casa"]);
+    cli.ok(&["board", "create", "Other", "--project", "casa"]);
+    cli.ok(&["board", "move", "Work", "--to", "site"]);
+    assert!(cli.ok(&["board", "list"]).contains("site: Work"));
+    cli.ok(&["card", "move", &first, "--project", "casa"]);
+    cli.ok(&["page", "move", "guide", "--project", "casa"]);
+    let events = cli.ok(&["activity", "--project", "casa"]);
+    assert!(
+        events.contains("Guide") && !events.contains("There"),
+        "{events}"
+    );
+    assert!(
+        !cli.ok(&["search", "There", "--project", "casa"])
+            .contains("SIT-1")
+    );
+
+    cli.ok(&["project", "rename", "site", "Shop", "--slug", "shop"]);
+    cli.ok(&["project", "archive", "shop"]);
+    cli.run(&["card", "create", "x", "--project", "shop"])
+        .exits(4)
+        .says("feedme project unarchive");
+    // Only one is left to choose from.
+    cli.ok(&["card", "create", "Here"]);
+    cli.ok(&["project", "unarchive", "shop"]);
+}

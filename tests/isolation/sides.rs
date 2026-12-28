@@ -97,6 +97,12 @@ impl Side {
             .replace(self.word, self.absent)
             .replace(&capital(self.word), &capital(self.absent))
             .replace(&self.word.to_uppercase(), &self.absent.to_uppercase());
+        // The prefix that a project gets out of its name, which who asks has just written: the word's first letters.
+        let prefix = |word: &str| word[..3].to_uppercase();
+        for end in ["\"", "-"] {
+            let of = |word: &str| format!("{}{end}", prefix(word));
+            out = out.replace(&of(self.word), &of(self.absent));
+        }
         for mark in &self.marks {
             if out.contains(mark.as_str()) {
                 out = out.replace(mark.as_str(), &other_id(mark));

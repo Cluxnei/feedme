@@ -3,7 +3,9 @@
 //!
 //! - A card is finished when it gets to a column of kind `done`, and only the first time: then, and by who moved it.
 //! - A page's first version is its creation, and every later one an edit, an old one brought back included.
-//! - What was archived since still counts.
+//! - What was archived since still counts, and so does what moved since to another board or project: nothing that moves is
+//!   finished again, nor by somebody else. Events from before projects do not say between which boards a card went, and
+//!   there the board that it is on has to do.
 
 use std::collections::BTreeMap;
 
@@ -220,8 +222,19 @@ const AUTHORS: &str = concat!(
     "    AND EXISTS (
                 SELECT 1 FROM names n
                 WHERE n.name = e.payload ->> 'to' AND e.id > n.since AND e.id < n.until AND (n.board IS NULL
-                    OR n.board = (SELECT col.board_id FROM cards c JOIN board_columns col ON col.id = c.column_id
-                                  WHERE c.id = e.subject_id)))),
+                    -- Where it was then: where it first left from since, or else where it is.
+                    OR n.board = coalesce(
+                        (SELECT m.payload ->> 'from_board_id' FROM events m
+                         WHERE m.project_id = ?1 AND m.subject_id = e.subject_id AND m.id > e.id
+                           AND m.verb IN ('moved', 'completed') AND m.payload ->> 'from_board_id' IS NOT NULL
+                         ORDER BY m.id LIMIT 1),
+                        (SELECT col.board_id FROM cards c JOIN board_columns col ON col.id = c.column_id
+                         WHERE c.id = e.subject_id))))
+            -- It was done already, on the board that it left.
+            AND NOT (e.payload ->> 'from_board_id' IS NOT NULL AND EXISTS (
+                SELECT 1 FROM names n
+                WHERE n.name = e.payload ->> 'from' AND e.id > n.since AND e.id < n.until
+                  AND (n.board IS NULL OR n.board = e.payload ->> 'from_board_id')))),
      counts AS (
          SELECT 0 AS measure, e.actor_id, count(*) AS many ",
     counted!("e.subject_type = 'card' AND e.verb = 'created' AND e.created_at >= ?2"),
