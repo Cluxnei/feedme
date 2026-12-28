@@ -42,6 +42,8 @@ connect = "接入"
 revoke = "撤销"
 deactivate = "停用"
 person = "用户（管理后台）；人类（与智能体相对）"
+project = "项目"
+address = "地址"
 
 
 # ---- who ----
@@ -215,6 +217,12 @@ zh-Hans = "Wiki"
 en = "Activity"
 zh-Hans = "动态"
 
+[shell.analytics]
+# In the navigation. The page with how much each human and agent did.
+# At most 12 characters, and each of these counts as two.
+en = "Analytics"
+zh-Hans = "分析"
+
 [shell.agents]
 # In the navigation.
 # At most 12 characters, and each of these counts as two.
@@ -269,6 +277,23 @@ zh-Hans = "切换语言"
 # Name of the list of languages, for screen readers.
 en = "Language"
 zh-Hans = "语言"
+
+[shell.projects_page]
+# Link to the page with the projects of a workspace, in a menu.
+# At most 24 characters, and each of these counts as two.
+en = "Projects"
+zh-Hans = "项目"
+
+[shell.all_projects]
+# Chosen in the place of one project: the page shows what is of any.
+# At most 24 characters, and each of these counts as two.
+en = "All projects"
+zh-Hans = "所有项目"
+
+[shell.change_project]
+# The button that opens the list of projects, for screen readers and on hover.
+en = "Change the project"
+zh-Hans = "切换项目"
 
 
 # ---- login ----
@@ -819,6 +844,67 @@ zh-Hans = "从归档中恢复了 {page} 及其下的 {count} 个页面"
 en = "removed a file ({kind}) from {subject}"
 zh-Hans = "从 {subject} 中移除了一个文件（{kind}）"
 
+[activity.created_project]
+en = "created the project {name}"
+zh-Hans = "创建了项目 {name}"
+
+[activity.renamed_project]
+en = "renamed the project from {from} to {name}"
+zh-Hans = "将项目名称从 {from} 改为 {name}"
+
+[activity.changed_slug_of_project]
+# The address of a project is a short name, such as site.
+en = "changed the address of the project {name} from {from} to {to}"
+zh-Hans = "将项目 {name} 的地址从 {from} 改为 {to}"
+
+[activity.changed_prefix_of_project]
+# {name} is a project. The prefix is the FEE in FEE-12.
+en = "changed the prefix of the cards of {name} from {from} to {prefix}"
+zh-Hans = "将 {name} 的卡片编号前缀从 {from} 改为 {prefix}"
+
+[activity.archived_project]
+en = "archived the project {name}"
+zh-Hans = "归档了项目 {name}"
+
+[activity.restored_project]
+en = "restored the project {name} from the archive"
+zh-Hans = "从归档中恢复了项目 {name}"
+
+[activity.moved_board_to_project]
+# {from} and {to} are projects.
+en = "moved the board {name} from the project {from} to {to}"
+zh-Hans = "将看板 {name} 从项目 {from} 移到了 {to}"
+
+[activity.card_moved_to_project]
+# {from} and {to} are columns, {from_project} and {to_project} are projects.
+en = "moved {card} from {from} in the project {from_project} to {to} in {to_project}"
+zh-Hans = "将 {card} 从项目 {from_project} 的 {from} 移到了 {to_project} 的 {to}"
+
+[activity.this_card_moved_to_project]
+# As card_moved_to_project.
+en = "moved the card from {from} in the project {from_project} to {to} in {to_project}"
+zh-Hans = "将此卡片从项目 {from_project} 的 {from} 移到了 {to_project} 的 {to}"
+
+[activity.card_completed_in_project]
+# As card_moved_to_project.
+en = "completed {card} and moved it from {from} in the project {from_project} to {to} in {to_project}"
+zh-Hans = "完成了 {card}，并将其从项目 {from_project} 的 {from} 移到了 {to_project} 的 {to}"
+
+[activity.this_card_completed_in_project]
+# As card_moved_to_project.
+en = "completed the card and moved it from {from} in the project {from_project} to {to} in {to_project}"
+zh-Hans = "完成了此卡片，并将其从项目 {from_project} 的 {from} 移到了 {to_project} 的 {to}"
+
+[activity.moved_page_to_project]
+# {from} and {to} are projects.
+en = "moved {page} from the project {from} to {to}"
+zh-Hans = "将 {page} 从项目 {from} 移到了 {to}"
+
+[activity.moved_page_to_project_under]
+# {from} and {to} are projects, and {parent} is the page that it is under now.
+en = "moved {page} from the project {from} to {to}, in <em>{parent}</em>"
+zh-Hans = "将 {page} 从项目 {from} 移到了 {to} 的 <em>{parent}</em> 下"
+
 
 # ---- board ----
 # The board, and the page of a card.
@@ -1078,6 +1164,11 @@ zh-Hans = "紧急优先级"
 # As low_priority.
 en = "medium priority"
 zh-Hans = "中优先级"
+
+[board.project_archived_cards_stay]
+# As this_board_archived_cards_stay.
+en = "This project is archived. Its cards stay here to be read, and agents are not handed any of them."
+zh-Hans = "此项目已归档。其中的卡片仍保留在这里供查阅，但不会再分配给智能体。"
 
 
 # ---- comment ----
@@ -1909,6 +2000,16 @@ zh-Hans = "这是旧版本。<current>查看当前版本</current>或<since>与�
 en = "The title changed from <em>{from}</em> to <em>{to}</em>."
 zh-Hans = "标题从 <em>{from}</em> 改为 <em>{to}</em>。"
 
+[wiki.project_archived_pages_stay]
+# Above a list of the project's pages.
+en = "This project is archived. Its pages stay here to be read, and take no changes."
+zh-Hans = "此项目已归档。其中的页面仍保留在这里供查阅，但无法再修改。"
+
+[wiki.project_archived_page_stays]
+# Above the text of a page.
+en = "The project of this page is archived: the page is out of the tree and the search, and takes no changes."
+zh-Hans = "此页面所属的项目已归档：页面已从页面树和搜索结果中移除，且无法再修改。"
+
 
 # ---- search ----
 # The search.
@@ -2446,6 +2547,18 @@ zh-Hans = "做什么、为什么"
 en = "Too many tokens in a short time. Try again in {minutes}\u00a0min."
 zh-Hans = "短时间内生成的 token 过多。{minutes}\u00a0分钟后再试。"
 
+[connect.say_which_project]
+# Beside what a person asks their agent for, on the empty board or wiki of a project. {project} is its short name,
+# such as site.
+en = "This workspace has several projects: tell your agent that it is for {project}."
+zh-Hans = "此工作区有多个项目：请告诉你的智能体要处理的是 {project}。"
+
+[connect.for_the_agent_projects]
+# Goes after for_the_agent, in a paragraph of its own, if the workspace has several projects. “I” is the person who
+# pastes it.
+en = "The workspace has several projects, and nothing guesses which one is meant. `feedme project list` shows them. Give yours with `--project PROJECT` to see only its cards, to create a card or a page, and to claim the next card. If you cannot tell which one we are working on, ask me."
+zh-Hans = "此工作区有多个项目，系统不会猜测指的是哪一个。用 `feedme project list` 可列出它们。用 `--project PROJECT` 指定你的项目，即可只查看它的卡片、创建卡片或页面，以及认领下一张卡片。如果无法判断我们在做哪个项目，请问我。"
+
 
 # ---- settings ----
 # The settings of a board and its columns, for the admins of a workspace.
@@ -2681,6 +2794,51 @@ zh-Hans = "{name} 现已归档。"
 # {name} is a board, just restored
 en = "{name} is back in the list of boards."
 zh-Hans = "{name} 已回到看板列表。"
+
+[settings.move_board]
+# A board, with its columns and cards.
+en = "Move to another project"
+zh-Hans = "移到其他项目"
+
+[settings.cards_go_with_it]
+en = "Its columns and cards go with it. The keys of the cards, their addresses and their history stay."
+zh-Hans = "其中的列和卡片一并移动。卡片的编号、地址和历史记录保持不变。"
+
+[settings.project]
+# Label of the choice of a project.
+en = "Project"
+zh-Hans = "项目"
+
+[settings.name_there]
+# Label of a field: what the board is called in the other project.
+en = "Name there"
+zh-Hans = "在目标项目中的名称"
+
+[settings.another_if_taken]
+# Under name_there.
+en = "Each project has one board of a name."
+zh-Hans = "同一项目内的看板不能重名。"
+
+[settings.move_it]
+# A button.
+# At most 18 characters, and each of these counts as two.
+en = "Move"
+zh-Hans = "移动"
+
+[settings.was_moved]
+# {name} is a board, just moved.
+en = "{name} is in the project {project} now."
+zh-Hans = "{name} 现在位于项目 {project} 中。"
+
+[settings.project_archived]
+# About a board.
+en = "Its project, {project}, is archived, and this board with it. Restore the project to change it."
+zh-Hans = "所属项目 {project} 已归档，此看板也随之归档。恢复该项目后才能修改。"
+
+[settings.to_the_projects]
+# A link, after project_archived.
+en = "See the projects"
+zh-Hans = "查看项目"
 
 
 # ---- report ----
@@ -3893,6 +4051,16 @@ zh-Hans = "智能体调用"
 en = "At most {number}, on {day}"
 zh-Hans = "最多 {number}（{day}）"
 
+[overview.at_most_between]
+# The same where a bar is several days, a week or a month: its highest one.
+en = "At most {number}, from {first} to {last}"
+zh-Hans = "最多 {number}（{first} 至 {last}）"
+
+[overview.from_day_to_day]
+# Several days together, a week or a month. Both are dates.
+en = "{first} to {last}"
+zh-Hans = "{first} 至 {last}"
+
 [overview.nothing_on_these_days]
 # In the place of at_most.
 en = "Nothing on these days"
@@ -4464,3 +4632,284 @@ zh-Hans = "表和索引"
 # After the name of an index. {table} is the name of the table that it is of.
 en = "index of {table}"
 zh-Hans = "{table} 的索引"
+
+
+# ---- analytics ----
+# 
+
+[analytics.title]
+# Heading of a page: how much each human and agent did in a workspace.
+en = "Analytics"
+zh-Hans = "分析"
+
+[analytics.all_time]
+# A period to choose, in a tab beside “30 days”.
+en = "All time"
+zh-Hans = "全部时间"
+
+[analytics.cards_created]
+# Under or beside a number, over a column of them, and the title of a small chart.
+en = "Cards created"
+zh-Hans = "创建的卡片"
+
+[analytics.cards_finished]
+# The same. Cards that got to a column for finished work.
+en = "Cards finished"
+zh-Hans = "完成的卡片"
+
+[analytics.pages_created]
+# The same. Pages of the wiki.
+en = "Pages created"
+zh-Hans = "创建的页面"
+
+[analytics.page_edits]
+# The same. How many times pages were changed.
+en = "Page edits"
+zh-Hans = "页面编辑"
+
+[analytics.comments]
+# The same. Comments on cards.
+en = "Comments"
+zh-Hans = "评论"
+
+[analytics.by_day]
+# Heading over the charts, with a bar for each day.
+en = "Day by day"
+zh-Hans = "按天"
+
+[analytics.by_week]
+# The same, with a bar for each week.
+en = "Week by week"
+zh-Hans = "按周"
+
+[analytics.by_month]
+# The same, with a bar for each month.
+en = "Month by month"
+zh-Hans = "按月"
+
+[analytics.in_a_table]
+# Opens a table with the numbers of the charts.
+en = "The same, in a table"
+zh-Hans = "以表格查看"
+
+[analytics.when]
+# Heading of a column of dates, or of weeks and months as “1 Dec 2026 to 7 Dec 2026”.
+en = "When (UTC)"
+zh-Hans = "时间（UTC）"
+
+[analytics.by_author]
+# Heading over a table: a human or an agent in each row.
+en = "Who did what"
+zh-Hans = "各自做了什么"
+
+[analytics.who]
+# Heading of the column with the names of humans and agents.
+en = "Who"
+zh-Hans = "名称"
+
+[analytics.what_counts]
+# Under the heading “Who did what”.
+en = "A card counts as finished once, the first time. Creating a page is not an edit. What was archived since still counts."
+zh-Hans = "每张卡片只在第一次完成时计一次。创建页面不算编辑。之后归档的内容仍计入。"
+
+[analytics.only_the_first]
+# Under a long table. Both are numbers.
+en = "These are the first {shown} of {total}."
+zh-Hans = "以下是共 {total} 条中的前 {shown} 条。"
+
+[analytics.empty_hint]
+# Under “Nothing in this period”.
+en = "What agents and humans do with cards, pages and comments is counted here."
+zh-Hans = "智能体和人类对卡片、页面和评论所做的操作会统计在这里。"
+
+
+# ---- projects ----
+# A workspace is divided into projects, each with its boards, its wiki and its cards. This is the page where admins
+# manage them.
+
+[projects.projects]
+# Title of the page.
+# At most 24 characters, and each of these counts as two.
+en = "Projects"
+zh-Hans = "项目"
+
+[projects.project]
+# Read out before the name of the project that something is of.
+en = "Project"
+zh-Hans = "项目"
+
+[projects.what_they_are]
+en = "Each project has its own boards, wiki and prefix of cards. Whoever is in the workspace sees all of them."
+zh-Hans = "每个项目都有自己的看板、Wiki 和卡片编号前缀。工作区中的所有人都能看到全部项目。"
+
+[projects.what_changes_do]
+# After what_they_are, for who changes them.
+en = "Agents call a project by its address, and a former one stops working. A new prefix is for new cards. Archiving takes a project's boards and pages out of the lists, and agents are not handed its cards; nothing is deleted."
+zh-Hans = "智能体通过地址指定项目，旧地址将失效。新前缀只用于新卡片。归档后，项目的看板和页面会从列表中移除，其卡片不再分配给智能体；不会删除任何内容。"
+
+[projects.name]
+# Label of a field.
+en = "Name"
+zh-Hans = "名称"
+
+[projects.slug]
+# Label of a field: the short name of a project in web addresses, such as site.
+en = "Address"
+zh-Hans = "地址"
+
+[projects.prefix]
+# Label of a field: the FEE in FEE-12.
+en = "Prefix of the cards"
+zh-Hans = "卡片编号前缀"
+
+[projects.made_from_name]
+# Under the prefix of a new project.
+en = "Left empty, it is made from the name. It can be changed later."
+zh-Hans = "留空则根据名称生成。以后可以更改。"
+
+[projects.rename]
+# A button.
+# At most 18 characters, and each of these counts as two.
+en = "Rename"
+zh-Hans = "重命名"
+
+[projects.change]
+# A button, beside the address or the prefix.
+# At most 18 characters, and each of these counts as two.
+en = "Change"
+zh-Hans = "更改"
+
+[projects.rename_project]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename the project {name}"
+zh-Hans = "重命名项目 {name}"
+
+[projects.change_slug]
+# Read out for the button “Change”: begin with the same words
+en = "Change the address of {name}"
+zh-Hans = "更改 {name} 的地址"
+
+[projects.change_prefix]
+# Read out for the button “Change”: begin with the same words
+en = "Change the prefix of {name}"
+zh-Hans = "更改 {name} 的前缀"
+
+[projects.archive]
+# A button.
+# At most 18 characters, and each of these counts as two.
+en = "Archive"
+zh-Hans = "归档"
+
+[projects.open_board]
+# A link to the project's board.
+en = "Open the board"
+zh-Hans = "打开看板"
+
+[projects.new_project]
+en = "New project"
+zh-Hans = "新建项目"
+
+[projects.starts_with_board]
+en = "It starts with one board and an empty wiki."
+zh-Hans = "项目初始包含一个看板和一个空的 Wiki。"
+
+[projects.create_project]
+en = "Create project"
+zh-Hans = "创建项目"
+
+[projects.archived_projects]
+en = "Archived projects"
+zh-Hans = "已归档的项目"
+
+[projects.archived_can_be_read]
+en = "Their cards and pages can still be read."
+zh-Hans = "其中的卡片和页面仍可查阅。"
+
+[projects.restore]
+# A button: the opposite of archive.
+# At most 18 characters, and each of these counts as two.
+en = "Restore"
+zh-Hans = "恢复"
+
+[projects.restore_project]
+# Read out for the button “Restore”: begin with the same words
+en = "Restore the project {name}"
+zh-Hans = "恢复项目 {name}"
+
+[projects.tag_archived]
+# Beside the name of a project.
+# At most 14 characters, and each of these counts as two.
+en = "archived"
+zh-Hans = "已归档"
+
+[projects.was_created]
+# {name} is a project, just created. {key} is such as SIT-1.
+en = "{name} is ready. Its first card will be {key}."
+zh-Hans = "{name} 已创建。它的第一张卡片将是 {key}。"
+
+[projects.was_archived]
+# {name} is a project, just archived.
+en = "{name} is archived now."
+zh-Hans = "{name} 现已归档。"
+
+[projects.was_restored]
+# {name} is a project, just restored.
+en = "{name} is back, with its boards and pages."
+zh-Hans = "{name} 及其看板和页面已恢复。"
+
+[projects.write_name]
+en = "Write a name of up to {max}\u00a0characters."
+zh-Hans = "请输入名称，最多 {max} 个字符。"
+
+[projects.write_slug]
+en = "Use up to {max}\u00a0lowercase letters without accents, digits, hyphens or underscores, beginning with a letter or a digit."
+zh-Hans = "最多 {max} 个字符，可用不带声调符号的小写字母、数字、连字符或下划线，且须以字母或数字开头。"
+
+[projects.write_prefix]
+en = "Use up to {max}\u00a0letters without accents or digits, beginning with a letter."
+zh-Hans = "最多 {max} 个字符，可用不带声调符号的字母或数字，且须以字母开头。"
+
+[projects.slug_taken]
+en = "Another project has this address. Choose another one."
+zh-Hans = "此地址已被其他项目使用。请换一个。"
+
+[projects.prefix_taken]
+# {project} is its address, such as site.
+en = "The prefix {prefix} belongs to the project {project}. Choose another one."
+zh-Hans = "前缀 {prefix} 属于项目 {project}。请换一个。"
+
+[projects.only_project]
+en = "This is the only project in use. Create or restore another one before you archive it."
+zh-Hans = "这是唯一在用的项目。请先新建或恢复另一个项目，再归档它。"
+
+[projects.only_board]
+# About a board that somebody wants to archive or to move away. {project} is the address of its project, such as site.
+en = "This is the only board of the project {project}. Create another one there first."
+zh-Hans = "这是项目 {project} 唯一的看板。请先在该项目中新建另一个看板。"
+
+[projects.agents_working]
+# {cards} is a list of keys such as FEE-12, FEE-13.
+en = "Agents are working on {cards}. Archive the project when they finish."
+zh-Hans = "智能体正在处理 {cards}。请等它们完成后再归档项目。"
+
+[projects.is_archived]
+# {project} is the address of a project, such as site.
+en = "The project {project} is archived. Restore it first."
+zh-Hans = "项目 {project} 已归档。请先恢复。"
+
+[projects.too_many]
+en = "A workspace can have up to {most}\u00a0projects, archived ones included, and this one has them all."
+zh-Hans = "一个工作区最多可有 {most} 个项目（含已归档的），此工作区已达上限。"
+
+[projects.say_which]
+en = "This workspace has several projects now. Choose one of them."
+zh-Hans = "此工作区现在有多个项目。请选择一个。"
+
+[projects.several_boards]
+en = "Several boards have this name now. Open the one you mean, and try again there."
+zh-Hans = "现在有多个同名看板。请打开你要操作的那个，在其中重试。"
+
+[projects.is_elsewhere]
+# About a board. {project} is the address of a project, such as site.
+en = "It is in the project {project} now. Load the page again."
+zh-Hans = "它现在位于项目 {project} 中。请重新加载页面。"

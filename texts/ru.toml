@@ -38,6 +38,8 @@ suspend = "приостановить; приостановка"
 ban = "заблокировать; блокировка"
 reinstate = "снять приостановку"
 report = "жалоба; Report abuse: Пожаловаться"
+project = "проект"
+address = "адрес (of a project: its short name)"
 
 
 # ---- who ----
@@ -216,6 +218,13 @@ ru = "Wiki"
 en = "Activity"
 ru = "Активность"
 
+[shell.analytics]
+# In the navigation. The page with how much each human and agent did.
+# At most 12 characters.
+en = "Analytics"
+ru = "Отчёты"
+why = "Not “Аналитика”: at 901 px the bar then has no room for the whole name of the workspace"
+
 [shell.agents]
 # In the navigation.
 # At most 12 characters.
@@ -270,6 +279,23 @@ ru = "Сменить язык"
 # Name of the list of languages, for screen readers.
 en = "Language"
 ru = "Язык"
+
+[shell.projects_page]
+# Link to the page with the projects of a workspace, in a menu.
+# At most 24 characters.
+en = "Projects"
+ru = "Проекты"
+
+[shell.all_projects]
+# Chosen in the place of one project: the page shows what is of any.
+# At most 24 characters.
+en = "All projects"
+ru = "Все проекты"
+
+[shell.change_project]
+# The button that opens the list of projects, for screen readers and on hover.
+en = "Change the project"
+ru = "Сменить проект"
 
 
 # ---- login ----
@@ -830,6 +856,67 @@ ru.many = "возвращает из архива страницу {page} и {co
 en = "removed a file ({kind}) from {subject}"
 ru = "удаляет файл ({kind}); рабочее пространство: {subject}"
 
+[activity.created_project]
+en = "created the project {name}"
+ru = "создаёт проект {name}"
+
+[activity.renamed_project]
+en = "renamed the project from {from} to {name}"
+ru = "переименовывает проект: {from} → {name}"
+
+[activity.changed_slug_of_project]
+# The address of a project is a short name, such as site.
+en = "changed the address of the project {name} from {from} to {to}"
+ru = "меняет адрес проекта {name}: {from} → {to}"
+
+[activity.changed_prefix_of_project]
+# {name} is a project. The prefix is the FEE in FEE-12.
+en = "changed the prefix of the cards of {name} from {from} to {prefix}"
+ru = "меняет префикс карточек проекта {name}: {from} → {prefix}"
+
+[activity.archived_project]
+en = "archived the project {name}"
+ru = "архивирует проект {name}"
+
+[activity.restored_project]
+en = "restored the project {name} from the archive"
+ru = "восстанавливает проект {name} из архива"
+
+[activity.moved_board_to_project]
+# {from} and {to} are projects.
+en = "moved the board {name} from the project {from} to {to}"
+ru = "перемещает доску {name} из проекта «{from}» в проект «{to}»"
+
+[activity.card_moved_to_project]
+# {from} and {to} are columns, {from_project} and {to_project} are projects.
+en = "moved {card} from {from} in the project {from_project} to {to} in {to_project}"
+ru = "перемещает карточку {card} из «{from}» (проект {from_project}) в «{to}» (проект {to_project})"
+
+[activity.this_card_moved_to_project]
+# As card_moved_to_project.
+en = "moved the card from {from} in the project {from_project} to {to} in {to_project}"
+ru = "перемещает карточку из «{from}» (проект {from_project}) в «{to}» (проект {to_project})"
+
+[activity.card_completed_in_project]
+# As card_moved_to_project.
+en = "completed {card} and moved it from {from} in the project {from_project} to {to} in {to_project}"
+ru = "завершает карточку {card} и перемещает её из «{from}» (проект {from_project}) в «{to}» (проект {to_project})"
+
+[activity.this_card_completed_in_project]
+# As card_moved_to_project.
+en = "completed the card and moved it from {from} in the project {from_project} to {to} in {to_project}"
+ru = "завершает карточку и перемещает её из «{from}» (проект {from_project}) в «{to}» (проект {to_project})"
+
+[activity.moved_page_to_project]
+# {from} and {to} are projects.
+en = "moved {page} from the project {from} to {to}"
+ru = "перемещает страницу {page} из проекта «{from}» в проект «{to}»"
+
+[activity.moved_page_to_project_under]
+# {from} and {to} are projects, and {parent} is the page that it is under now.
+en = "moved {page} from the project {from} to {to}, in <em>{parent}</em>"
+ru = "перемещает страницу {page} из проекта «{from}» в проект «{to}», в раздел <em>{parent}</em>"
+
 
 # ---- board ----
 # The board, and the page of a card.
@@ -1093,6 +1180,11 @@ ru = "срочный приоритет"
 # As low_priority.
 en = "medium priority"
 ru = "средний приоритет"
+
+[board.project_archived_cards_stay]
+# As this_board_archived_cards_stay.
+en = "This project is archived. Its cards stay here to be read, and agents are not handed any of them."
+ru = "Этот проект в архиве. Карточки остаются здесь для чтения, агентам они не выдаются."
 
 
 # ---- comment ----
@@ -1927,6 +2019,16 @@ ru = "Это старая версия. <current>Открыть текущую</
 en = "The title changed from <em>{from}</em> to <em>{to}</em>."
 ru = "Название изменилось: <em>{from}</em> → <em>{to}</em>."
 
+[wiki.project_archived_pages_stay]
+# Above a list of the project's pages.
+en = "This project is archived. Its pages stay here to be read, and take no changes."
+ru = "Этот проект в архиве. Страницы остаются здесь для чтения, изменения не принимаются."
+
+[wiki.project_archived_page_stays]
+# Above the text of a page.
+en = "The project of this page is archived: the page is out of the tree and the search, and takes no changes."
+ru = "Проект этой страницы в архиве: её нет ни в дереве, ни в поиске, изменения не принимаются."
+
 
 # ---- search ----
 # The search.
@@ -2466,6 +2568,18 @@ ru = "Что и зачем"
 en = "Too many tokens in a short time. Try again in {minutes}\u00a0min."
 ru = "Слишком много token за короткое время. Повторите через {minutes}\u00a0мин."
 
+[connect.say_which_project]
+# Beside what a person asks their agent for, on the empty board or wiki of a project. {project} is its short name,
+# such as site.
+en = "This workspace has several projects: tell your agent that it is for {project}."
+ru = "В этом рабочем пространстве несколько проектов: скажите своему агенту, что речь о {project}."
+
+[connect.for_the_agent_projects]
+# Goes after for_the_agent, in a paragraph of its own, if the workspace has several projects. “I” is the person who
+# pastes it.
+en = "The workspace has several projects, and nothing guesses which one is meant. `feedme project list` shows them. Give yours with `--project PROJECT` to see only its cards, to create a card or a page, and to claim the next card. If you cannot tell which one we are working on, ask me."
+ru = "В рабочем пространстве несколько проектов, и нужный не угадывается. Список выводит `feedme project list`. Указывайте наш проект через `--project PROJECT`, чтобы видеть только его карточки, создавать карточки и страницы и брать следующую карточку. Если непонятно, над каким проектом мы работаем, спросите меня."
+
 
 # ---- settings ----
 # The settings of a board and its columns, for the admins of a workspace.
@@ -2705,6 +2819,51 @@ ru = "{name}: теперь в архиве."
 # {name} is a board, just restored
 en = "{name} is back in the list of boards."
 ru = "{name}: снова в списке досок."
+
+[settings.move_board]
+# A board, with its columns and cards.
+en = "Move to another project"
+ru = "Переместить в другой проект"
+
+[settings.cards_go_with_it]
+en = "Its columns and cards go with it. The keys of the cards, their addresses and their history stay."
+ru = "Колонки и карточки переносятся вместе с ней. Ключи карточек, их адреса и история сохраняются."
+
+[settings.project]
+# Label of the choice of a project.
+en = "Project"
+ru = "Проект"
+
+[settings.name_there]
+# Label of a field: what the board is called in the other project.
+en = "Name there"
+ru = "Название там"
+
+[settings.another_if_taken]
+# Under name_there.
+en = "Each project has one board of a name."
+ru = "В каждом проекте может быть только одна доска с данным названием."
+
+[settings.move_it]
+# A button.
+# At most 18 characters.
+en = "Move"
+ru = "Переместить"
+
+[settings.was_moved]
+# {name} is a board, just moved.
+en = "{name} is in the project {project} now."
+ru = "Доска {name} теперь в проекте {project}."
+
+[settings.project_archived]
+# About a board.
+en = "Its project, {project}, is archived, and this board with it. Restore the project to change it."
+ru = "Проект этой доски, {project}, в архиве, и доска вместе с ним. Чтобы изменить её, восстановите проект."
+
+[settings.to_the_projects]
+# A link, after project_archived.
+en = "See the projects"
+ru = "К списку проектов"
 
 
 # ---- report ----
@@ -3943,6 +4102,16 @@ ru = "Вызовы агентов"
 en = "At most {number}, on {day}"
 ru = "Максимум {number}, {day}"
 
+[overview.at_most_between]
+# The same where a bar is several days, a week or a month: its highest one.
+en = "At most {number}, from {first} to {last}"
+ru = "Не более {number}, с {first} по {last}"
+
+[overview.from_day_to_day]
+# Several days together, a week or a month. Both are dates.
+en = "{first} to {last}"
+ru = "{first} – {last}"
+
 [overview.nothing_on_these_days]
 # In the place of at_most.
 en = "Nothing on these days"
@@ -4524,3 +4693,285 @@ ru = "Таблицы и индексы"
 # After the name of an index. {table} is the name of the table that it is of.
 en = "index of {table}"
 ru = "индекс таблицы {table}"
+
+
+# ---- analytics ----
+# 
+
+[analytics.title]
+# Heading of a page: how much each human and agent did in a workspace.
+en = "Analytics"
+ru = "Отчёты"
+why = "Not “Аналитика”: at 901 px the bar then has no room for the whole name of the workspace"
+
+[analytics.all_time]
+# A period to choose, in a tab beside “30 days”.
+en = "All time"
+ru = "За всё время"
+
+[analytics.cards_created]
+# Under or beside a number, over a column of them, and the title of a small chart.
+en = "Cards created"
+ru = "Создано карточек"
+
+[analytics.cards_finished]
+# The same. Cards that got to a column for finished work.
+en = "Cards finished"
+ru = "Завершено карточек"
+
+[analytics.pages_created]
+# The same. Pages of the wiki.
+en = "Pages created"
+ru = "Создано страниц"
+
+[analytics.page_edits]
+# The same. How many times pages were changed.
+en = "Page edits"
+ru = "Правки страниц"
+
+[analytics.comments]
+# The same. Comments on cards.
+en = "Comments"
+ru = "Комментарии"
+
+[analytics.by_day]
+# Heading over the charts, with a bar for each day.
+en = "Day by day"
+ru = "По дням"
+
+[analytics.by_week]
+# The same, with a bar for each week.
+en = "Week by week"
+ru = "По неделям"
+
+[analytics.by_month]
+# The same, with a bar for each month.
+en = "Month by month"
+ru = "По месяцам"
+
+[analytics.in_a_table]
+# Opens a table with the numbers of the charts.
+en = "The same, in a table"
+ru = "То же в виде таблицы"
+
+[analytics.when]
+# Heading of a column of dates, or of weeks and months as “1 Dec 2026 to 7 Dec 2026”.
+en = "When (UTC)"
+ru = "Когда (UTC)"
+
+[analytics.by_author]
+# Heading over a table: a human or an agent in each row.
+en = "Who did what"
+ru = "Кто что сделал"
+
+[analytics.who]
+# Heading of the column with the names of humans and agents.
+en = "Who"
+ru = "Кто"
+
+[analytics.what_counts]
+# Under the heading “Who did what”.
+en = "A card counts as finished once, the first time. Creating a page is not an edit. What was archived since still counts."
+ru = "Карточка считается завершённой один раз, впервые. Создание страницы не считается правкой. Архивированное позже тоже учитывается."
+
+[analytics.only_the_first]
+# Under a long table. Both are numbers.
+en = "These are the first {shown} of {total}."
+ru = "Показаны первые {shown} из {total}."
+
+[analytics.empty_hint]
+# Under “Nothing in this period”.
+en = "What agents and humans do with cards, pages and comments is counted here."
+ru = "Здесь подсчитывается, что агенты и люди делают с карточками, страницами и комментариями."
+
+
+# ---- projects ----
+# A workspace is divided into projects, each with its boards, its wiki and its cards. This is the page where admins
+# manage them.
+
+[projects.projects]
+# Title of the page.
+# At most 24 characters.
+en = "Projects"
+ru = "Проекты"
+
+[projects.project]
+# Read out before the name of the project that something is of.
+en = "Project"
+ru = "Проект"
+
+[projects.what_they_are]
+en = "Each project has its own boards, wiki and prefix of cards. Whoever is in the workspace sees all of them."
+ru = "У каждого проекта свои доски, wiki и префикс карточек. Все участники рабочего пространства видят все проекты."
+
+[projects.what_changes_do]
+# After what_they_are, for who changes them.
+en = "Agents call a project by its address, and a former one stops working. A new prefix is for new cards. Archiving takes a project's boards and pages out of the lists, and agents are not handed its cards; nothing is deleted."
+ru = "Агенты обращаются к проекту по адресу, прежний адрес перестаёт работать. Новый префикс действует для новых карточек. Архивирование убирает доски и страницы проекта из списков, а его карточки не выдаются агентам; ничего не удаляется."
+
+[projects.name]
+# Label of a field.
+en = "Name"
+ru = "Название"
+
+[projects.slug]
+# Label of a field: the short name of a project in web addresses, such as site.
+en = "Address"
+ru = "Адрес"
+
+[projects.prefix]
+# Label of a field: the FEE in FEE-12.
+en = "Prefix of the cards"
+ru = "Префикс карточек"
+
+[projects.made_from_name]
+# Under the prefix of a new project.
+en = "Left empty, it is made from the name. It can be changed later."
+ru = "Если оставить пустым, будет создан из названия. Позже его можно изменить."
+
+[projects.rename]
+# A button.
+# At most 18 characters.
+en = "Rename"
+ru = "Переименовать"
+
+[projects.change]
+# A button, beside the address or the prefix.
+# At most 18 characters.
+en = "Change"
+ru = "Изменить"
+
+[projects.rename_project]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename the project {name}"
+ru = "Переименовать проект {name}"
+
+[projects.change_slug]
+# Read out for the button “Change”: begin with the same words
+en = "Change the address of {name}"
+ru = "Изменить адрес проекта {name}"
+
+[projects.change_prefix]
+# Read out for the button “Change”: begin with the same words
+en = "Change the prefix of {name}"
+ru = "Изменить префикс проекта {name}"
+
+[projects.archive]
+# A button.
+# At most 18 characters.
+en = "Archive"
+ru = "Архивировать"
+
+[projects.open_board]
+# A link to the project's board.
+en = "Open the board"
+ru = "Открыть доску"
+
+[projects.new_project]
+en = "New project"
+ru = "Новый проект"
+
+[projects.starts_with_board]
+en = "It starts with one board and an empty wiki."
+ru = "Сначала в нём одна доска и пустая wiki."
+
+[projects.create_project]
+en = "Create project"
+ru = "Создать проект"
+
+[projects.archived_projects]
+en = "Archived projects"
+ru = "Проекты в архиве"
+
+[projects.archived_can_be_read]
+en = "Their cards and pages can still be read."
+ru = "Их карточки и страницы по-прежнему можно читать."
+
+[projects.restore]
+# A button: the opposite of archive.
+# At most 18 characters.
+en = "Restore"
+ru = "Восстановить"
+
+[projects.restore_project]
+# Read out for the button “Restore”: begin with the same words
+en = "Restore the project {name}"
+ru = "Восстановить проект {name}"
+
+[projects.tag_archived]
+# Beside the name of a project.
+# At most 14 characters.
+en = "archived"
+ru = "в архиве"
+
+[projects.was_created]
+# {name} is a project, just created. {key} is such as SIT-1.
+en = "{name} is ready. Its first card will be {key}."
+ru = "Проект {name} готов. Первая карточка получит ключ {key}."
+
+[projects.was_archived]
+# {name} is a project, just archived.
+en = "{name} is archived now."
+ru = "Проект {name} теперь в архиве."
+
+[projects.was_restored]
+# {name} is a project, just restored.
+en = "{name} is back, with its boards and pages."
+ru = "Проект {name} восстановлен вместе с досками и страницами."
+
+[projects.write_name]
+en = "Write a name of up to {max}\u00a0characters."
+ru = "Введите название длиной до {max}\u00a0символов."
+
+[projects.write_slug]
+en = "Use up to {max}\u00a0lowercase letters without accents, digits, hyphens or underscores, beginning with a letter or a digit."
+ru = "Не более {max}\u00a0символов: строчные буквы без диакритики, цифры, дефисы или подчёркивания; первый символ — буква или цифра."
+
+[projects.write_prefix]
+en = "Use up to {max}\u00a0letters without accents or digits, beginning with a letter."
+ru = "Не более {max}\u00a0символов: буквы без диакритики и цифры; первый символ — буква."
+
+[projects.slug_taken]
+en = "Another project has this address. Choose another one."
+ru = "Этот адрес уже у другого проекта. Выберите другой."
+
+[projects.prefix_taken]
+# {project} is its address, such as site.
+en = "The prefix {prefix} belongs to the project {project}. Choose another one."
+ru = "Префикс {prefix} принадлежит проекту {project}. Выберите другой."
+
+[projects.only_project]
+en = "This is the only project in use. Create or restore another one before you archive it."
+ru = "Это единственный действующий проект. Прежде чем архивировать его, создайте или восстановите другой."
+
+[projects.only_board]
+# About a board that somebody wants to archive or to move away. {project} is the address of its project, such as site.
+en = "This is the only board of the project {project}. Create another one there first."
+ru = "Это единственная доска проекта {project}. Сначала создайте там другую."
+
+[projects.agents_working]
+# {cards} is a list of keys such as FEE-12, FEE-13.
+en = "Agents are working on {cards}. Archive the project when they finish."
+ru = "Агенты работают над {cards}. Архивируйте проект, когда они закончат."
+
+[projects.is_archived]
+# {project} is the address of a project, such as site.
+en = "The project {project} is archived. Restore it first."
+ru = "Проект {project} в архиве. Сначала восстановите его."
+
+[projects.too_many]
+en = "A workspace can have up to {most}\u00a0projects, archived ones included, and this one has them all."
+ru = "В рабочем пространстве может быть не более {most}\u00a0проектов, включая архивные, и этот предел достигнут."
+
+[projects.say_which]
+en = "This workspace has several projects now. Choose one of them."
+ru = "В этом рабочем пространстве теперь несколько проектов. Выберите один из них."
+
+[projects.several_boards]
+en = "Several boards have this name now. Open the one you mean, and try again there."
+ru = "Теперь это название носят несколько досок. Откройте нужную и повторите там."
+
+[projects.is_elsewhere]
+# About a board. {project} is the address of a project, such as site.
+en = "It is in the project {project} now. Load the page again."
+ru = "Доска теперь в проекте {project}. Загрузите страницу заново."

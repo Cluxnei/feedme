@@ -17,6 +17,7 @@ label = "etykieta"
 comment = "komentarz"
 page = "strona"
 workspace = "przestrzeń robocza"
+project = "projekt"
 claim = "zarezerwować; rezerwacja; claimed by: rezerwacja: …, zarezerwowana przez"
 release = "zwolnić"
 lease = "czas rezerwacji"
@@ -217,6 +218,12 @@ pl = "Wiki"
 en = "Activity"
 pl = "Aktywność"
 
+[shell.analytics]
+# In the navigation. The page with how much each human and agent did.
+# At most 12 characters.
+en = "Analytics"
+pl = "Statystyki"
+
 [shell.agents]
 # In the navigation.
 # At most 12 characters.
@@ -271,6 +278,23 @@ pl = "Zmień język"
 # Name of the list of languages, for screen readers.
 en = "Language"
 pl = "Język"
+
+[shell.projects_page]
+# Link to the page with the projects of a workspace, in a menu.
+# At most 24 characters.
+en = "Projects"
+pl = "Projekty"
+
+[shell.all_projects]
+# Chosen in the place of one project: the page shows what is of any.
+# At most 24 characters.
+en = "All projects"
+pl = "Wszystkie projekty"
+
+[shell.change_project]
+# The button that opens the list of projects, for screen readers and on hover.
+en = "Change the project"
+pl = "Zmień projekt"
 
 
 # ---- login ----
@@ -831,6 +855,67 @@ pl.many = "przywraca z archiwum stronę {page} i {count} podstron"
 en = "removed a file ({kind}) from {subject}"
 pl = "usuwa plik ({kind}), przestrzeń robocza: {subject}"
 
+[activity.created_project]
+en = "created the project {name}"
+pl = "tworzy projekt {name}"
+
+[activity.renamed_project]
+en = "renamed the project from {from} to {name}"
+pl = "zmienia nazwę projektu {from} na {name}"
+
+[activity.changed_slug_of_project]
+# The address of a project is a short name, such as site.
+en = "changed the address of the project {name} from {from} to {to}"
+pl = "zmienia adres projektu {name} z {from} na {to}"
+
+[activity.changed_prefix_of_project]
+# {name} is a project. The prefix is the FEE in FEE-12.
+en = "changed the prefix of the cards of {name} from {from} to {prefix}"
+pl = "zmienia prefiks kart projektu {name} z {from} na {prefix}"
+
+[activity.archived_project]
+en = "archived the project {name}"
+pl = "archiwizuje projekt {name}"
+
+[activity.restored_project]
+en = "restored the project {name} from the archive"
+pl = "przywraca projekt {name} z archiwum"
+
+[activity.moved_board_to_project]
+# {from} and {to} are projects.
+en = "moved the board {name} from the project {from} to {to}"
+pl = "przenosi tablicę {name} z projektu {from} do projektu {to}"
+
+[activity.card_moved_to_project]
+# {from} and {to} are columns, {from_project} and {to_project} are projects.
+en = "moved {card} from {from} in the project {from_project} to {to} in {to_project}"
+pl = "przenosi kartę {card} z kolumny {from} w projekcie {from_project} do kolumny {to} w projekcie {to_project}"
+
+[activity.this_card_moved_to_project]
+# As card_moved_to_project.
+en = "moved the card from {from} in the project {from_project} to {to} in {to_project}"
+pl = "przenosi kartę z kolumny {from} w projekcie {from_project} do kolumny {to} w projekcie {to_project}"
+
+[activity.card_completed_in_project]
+# As card_moved_to_project.
+en = "completed {card} and moved it from {from} in the project {from_project} to {to} in {to_project}"
+pl = "kończy kartę {card} i przenosi ją z kolumny {from} w projekcie {from_project} do kolumny {to} w projekcie {to_project}"
+
+[activity.this_card_completed_in_project]
+# As card_moved_to_project.
+en = "completed the card and moved it from {from} in the project {from_project} to {to} in {to_project}"
+pl = "kończy kartę i przenosi ją z kolumny {from} w projekcie {from_project} do kolumny {to} w projekcie {to_project}"
+
+[activity.moved_page_to_project]
+# {from} and {to} are projects.
+en = "moved {page} from the project {from} to {to}"
+pl = "przenosi stronę {page} z projektu {from} do projektu {to}"
+
+[activity.moved_page_to_project_under]
+# {from} and {to} are projects, and {parent} is the page that it is under now.
+en = "moved {page} from the project {from} to {to}, in <em>{parent}</em>"
+pl = "przenosi stronę {page} z projektu {from} do projektu {to}, pod stronę <em>{parent}</em>"
+
 
 # ---- board ----
 # The board, and the page of a card.
@@ -1094,6 +1179,11 @@ pl = "pilny priorytet"
 # As low_priority.
 en = "medium priority"
 pl = "średni priorytet"
+
+[board.project_archived_cards_stay]
+# As this_board_archived_cards_stay.
+en = "This project is archived. Its cards stay here to be read, and agents are not handed any of them."
+pl = "Ten projekt jest zarchiwizowany. Jego karty można tu nadal czytać, a agenci nie dostają żadnej z nich."
 
 
 # ---- comment ----
@@ -1930,6 +2020,16 @@ pl = "To jest stara wersja. <current>Zobacz aktualną</current> lub <since>poró
 en = "The title changed from <em>{from}</em> to <em>{to}</em>."
 pl = "Tytuł zmieniony z <em>{from}</em> na <em>{to}</em>."
 
+[wiki.project_archived_pages_stay]
+# Above a list of the project's pages.
+en = "This project is archived. Its pages stay here to be read, and take no changes."
+pl = "Ten projekt jest zarchiwizowany. Jego strony można tu nadal czytać, ale nie można ich zmieniać."
+
+[wiki.project_archived_page_stays]
+# Above the text of a page.
+en = "The project of this page is archived: the page is out of the tree and the search, and takes no changes."
+pl = "Projekt tej strony jest zarchiwizowany: strony nie ma w drzewie ani w wyszukiwaniu i nie można jej zmieniać."
+
 
 # ---- search ----
 # The search.
@@ -2469,6 +2569,18 @@ pl = "Co i dlaczego"
 en = "Too many tokens in a short time. Try again in {minutes}\u00a0min."
 pl = "Zbyt wiele tokenów w krótkim czasie. Spróbuj ponownie za {minutes}\u00a0min."
 
+[connect.say_which_project]
+# Beside what a person asks their agent for, on the empty board or wiki of a project. {project} is its short name,
+# such as site.
+en = "This workspace has several projects: tell your agent that it is for {project}."
+pl = "Ta przestrzeń robocza ma kilka projektów: powiedz swojemu agentowi, że chodzi o {project}."
+
+[connect.for_the_agent_projects]
+# Goes after for_the_agent, in a paragraph of its own, if the workspace has several projects. “I” is the person who
+# pastes it.
+en = "The workspace has several projects, and nothing guesses which one is meant. `feedme project list` shows them. Give yours with `--project PROJECT` to see only its cards, to create a card or a page, and to claim the next card. If you cannot tell which one we are working on, ask me."
+pl = "Przestrzeń robocza ma kilka projektów i nic nie zgaduje, o który chodzi. `feedme project list` je pokazuje. Podawaj swój w `--project PROJECT`, aby widzieć tylko jego karty, utworzyć kartę lub stronę i zarezerwować następną kartę. Jeśli nie wiesz, nad którym pracujemy, zapytaj mnie."
+
 
 # ---- settings ----
 # The settings of a board and its columns, for the admins of a workspace.
@@ -2708,6 +2820,51 @@ pl = "{name} jest teraz w archiwum."
 # {name} is a board, just restored
 en = "{name} is back in the list of boards."
 pl = "{name} znów jest na liście tablic."
+
+[settings.move_board]
+# A board, with its columns and cards.
+en = "Move to another project"
+pl = "Przenieś do innego projektu"
+
+[settings.cards_go_with_it]
+en = "Its columns and cards go with it. The keys of the cards, their addresses and their history stay."
+pl = "Jej kolumny i karty przenoszą się razem z nią. Klucze kart, ich adresy i historia pozostają."
+
+[settings.project]
+# Label of the choice of a project.
+en = "Project"
+pl = "Projekt"
+
+[settings.name_there]
+# Label of a field: what the board is called in the other project.
+en = "Name there"
+pl = "Nazwa tam"
+
+[settings.another_if_taken]
+# Under name_there.
+en = "Each project has one board of a name."
+pl = "W jednym projekcie nazwy tablic nie mogą się powtarzać."
+
+[settings.move_it]
+# A button.
+# At most 18 characters.
+en = "Move"
+pl = "Przenieś"
+
+[settings.was_moved]
+# {name} is a board, just moved.
+en = "{name} is in the project {project} now."
+pl = "{name} jest teraz w projekcie {project}."
+
+[settings.project_archived]
+# About a board.
+en = "Its project, {project}, is archived, and this board with it. Restore the project to change it."
+pl = "Projekt tej tablicy, {project}, jest zarchiwizowany, a ona razem z nim. Przywróć projekt, aby ją zmienić."
+
+[settings.to_the_projects]
+# A link, after project_archived.
+en = "See the projects"
+pl = "Zobacz projekty"
 
 
 # ---- report ----
@@ -3946,6 +4103,16 @@ pl = "Wywołania agentów"
 en = "At most {number}, on {day}"
 pl = "Najwięcej {number}: {day}"
 
+[overview.at_most_between]
+# The same where a bar is several days, a week or a month: its highest one.
+en = "At most {number}, from {first} to {last}"
+pl = "Najwięcej {number}: od {first} do {last}"
+
+[overview.from_day_to_day]
+# Several days together, a week or a month. Both are dates.
+en = "{first} to {last}"
+pl = "Od {first} do {last}"
+
 [overview.nothing_on_these_days]
 # In the place of at_most.
 en = "Nothing on these days"
@@ -4527,3 +4694,284 @@ pl = "Tabele i indeksy"
 # After the name of an index. {table} is the name of the table that it is of.
 en = "index of {table}"
 pl = "indeks tabeli {table}"
+
+
+# ---- analytics ----
+# 
+
+[analytics.title]
+# Heading of a page: how much each human and agent did in a workspace.
+en = "Analytics"
+pl = "Statystyki"
+
+[analytics.all_time]
+# A period to choose, in a tab beside “30 days”.
+en = "All time"
+pl = "Od początku"
+
+[analytics.cards_created]
+# Under or beside a number, over a column of them, and the title of a small chart.
+en = "Cards created"
+pl = "Utworzone karty"
+
+[analytics.cards_finished]
+# The same. Cards that got to a column for finished work.
+en = "Cards finished"
+pl = "Ukończone karty"
+
+[analytics.pages_created]
+# The same. Pages of the wiki.
+en = "Pages created"
+pl = "Utworzone strony"
+
+[analytics.page_edits]
+# The same. How many times pages were changed.
+en = "Page edits"
+pl = "Edycje stron"
+
+[analytics.comments]
+# The same. Comments on cards.
+en = "Comments"
+pl = "Komentarze"
+
+[analytics.by_day]
+# Heading over the charts, with a bar for each day.
+en = "Day by day"
+pl = "Dzień po dniu"
+
+[analytics.by_week]
+# The same, with a bar for each week.
+en = "Week by week"
+pl = "Tydzień po tygodniu"
+
+[analytics.by_month]
+# The same, with a bar for each month.
+en = "Month by month"
+pl = "Miesiąc po miesiącu"
+
+[analytics.in_a_table]
+# Opens a table with the numbers of the charts.
+en = "The same, in a table"
+pl = "To samo w tabeli"
+
+[analytics.when]
+# Heading of a column of dates, or of weeks and months as “1 Dec 2026 to 7 Dec 2026”.
+en = "When (UTC)"
+pl = "Kiedy (UTC)"
+
+[analytics.by_author]
+# Heading over a table: a human or an agent in each row.
+en = "Who did what"
+pl = "Aktywność według autorów"
+
+[analytics.who]
+# Heading of the column with the names of humans and agents.
+en = "Who"
+pl = "Kto"
+
+[analytics.what_counts]
+# Under the heading “Who did what”.
+en = "A card counts as finished once, the first time. Creating a page is not an edit. What was archived since still counts."
+pl = "Karta liczy się jako ukończona tylko raz, za pierwszym razem. Utworzenie strony nie jest edycją. To, co później zarchiwizowano, nadal się liczy."
+
+[analytics.only_the_first]
+# Under a long table. Both are numbers.
+en = "These are the first {shown} of {total}."
+pl = "Pokazane są pierwsze pozycje: {shown} z {total}."
+
+[analytics.empty_hint]
+# Under “Nothing in this period”.
+en = "What agents and humans do with cards, pages and comments is counted here."
+pl = "Tu liczone jest to, co agenci i ludzie robią z kartami, stronami i komentarzami."
+
+
+# ---- projects ----
+# A workspace is divided into projects, each with its boards, its wiki and its cards. This is the page where admins
+# manage them.
+
+[projects.projects]
+# Title of the page.
+# At most 24 characters.
+en = "Projects"
+pl = "Projekty"
+
+[projects.project]
+# Read out before the name of the project that something is of.
+en = "Project"
+pl = "Projekt"
+
+[projects.what_they_are]
+en = "Each project has its own boards, wiki and prefix of cards. Whoever is in the workspace sees all of them."
+pl = "Każdy projekt ma własne tablice, wiki i prefiks kart. Kto należy do przestrzeni roboczej, widzi wszystkie."
+
+[projects.what_changes_do]
+# After what_they_are, for who changes them.
+en = "Agents call a project by its address, and a former one stops working. A new prefix is for new cards. Archiving takes a project's boards and pages out of the lists, and agents are not handed its cards; nothing is deleted."
+pl = "Agenci wskazują projekt po adresie, a poprzedni adres przestaje działać. Nowy prefiks dotyczy nowych kart. Archiwizacja usuwa tablice i strony projektu z list, a agenci nie dostają jego kart; nic nie jest usuwane."
+
+[projects.name]
+# Label of a field.
+en = "Name"
+pl = "Nazwa"
+
+[projects.slug]
+# Label of a field: the short name of a project in web addresses, such as site.
+en = "Address"
+pl = "Adres"
+
+[projects.prefix]
+# Label of a field: the FEE in FEE-12.
+en = "Prefix of the cards"
+pl = "Prefiks kart"
+
+[projects.made_from_name]
+# Under the prefix of a new project.
+en = "Left empty, it is made from the name. It can be changed later."
+pl = "Jeśli zostanie puste, powstanie z nazwy. Można go później zmienić."
+
+[projects.rename]
+# A button.
+# At most 18 characters.
+en = "Rename"
+pl = "Zmień nazwę"
+
+[projects.change]
+# A button, beside the address or the prefix.
+# At most 18 characters.
+en = "Change"
+pl = "Zmień"
+
+[projects.rename_project]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename the project {name}"
+pl = "Zmień nazwę projektu {name}"
+
+[projects.change_slug]
+# Read out for the button “Change”: begin with the same words
+en = "Change the address of {name}"
+pl = "Zmień adres projektu {name}"
+
+[projects.change_prefix]
+# Read out for the button “Change”: begin with the same words
+en = "Change the prefix of {name}"
+pl = "Zmień prefiks projektu {name}"
+
+[projects.archive]
+# A button.
+# At most 18 characters.
+en = "Archive"
+pl = "Zarchiwizuj"
+
+[projects.open_board]
+# A link to the project's board.
+en = "Open the board"
+pl = "Otwórz tablicę"
+
+[projects.new_project]
+en = "New project"
+pl = "Nowy projekt"
+
+[projects.starts_with_board]
+en = "It starts with one board and an empty wiki."
+pl = "Na początek ma jedną tablicę i pustą wiki."
+
+[projects.create_project]
+en = "Create project"
+pl = "Utwórz projekt"
+
+[projects.archived_projects]
+en = "Archived projects"
+pl = "Zarchiwizowane projekty"
+
+[projects.archived_can_be_read]
+en = "Their cards and pages can still be read."
+pl = "Ich karty i strony można nadal czytać."
+
+[projects.restore]
+# A button: the opposite of archive.
+# At most 18 characters.
+en = "Restore"
+pl = "Przywróć"
+
+[projects.restore_project]
+# Read out for the button “Restore”: begin with the same words
+en = "Restore the project {name}"
+pl = "Przywróć projekt {name}"
+
+[projects.tag_archived]
+# Beside the name of a project.
+# At most 14 characters.
+en = "archived"
+pl = "zarchiwizowany"
+
+[projects.was_created]
+# {name} is a project, just created. {key} is such as SIT-1.
+en = "{name} is ready. Its first card will be {key}."
+pl = "Projekt {name} jest gotowy. Jego pierwsza karta to będzie {key}."
+
+[projects.was_archived]
+# {name} is a project, just archived.
+en = "{name} is archived now."
+pl = "Projekt {name} jest teraz w archiwum."
+
+[projects.was_restored]
+# {name} is a project, just restored.
+en = "{name} is back, with its boards and pages."
+pl = "Projekt {name} wrócił razem z tablicami i stronami."
+
+[projects.write_name]
+en = "Write a name of up to {max}\u00a0characters."
+pl = "Wpisz nazwę, maksymalna liczba znaków: {max}."
+
+[projects.write_slug]
+en = "Use up to {max}\u00a0lowercase letters without accents, digits, hyphens or underscores, beginning with a letter or a digit."
+pl = "Użyj małych liter bez znaków diakrytycznych, cyfr, łączników lub podkreśleń, zaczynając od litery lub cyfry. Maksymalna liczba znaków: {max}."
+
+[projects.write_prefix]
+en = "Use up to {max}\u00a0letters without accents or digits, beginning with a letter."
+pl = "Użyj liter (bez znaków diakrytycznych) lub cyfr, zaczynając od litery. Maksymalna liczba znaków: {max}."
+
+[projects.slug_taken]
+en = "Another project has this address. Choose another one."
+pl = "Inny projekt ma już ten adres. Wybierz inny."
+
+[projects.prefix_taken]
+# {project} is its address, such as site.
+en = "The prefix {prefix} belongs to the project {project}. Choose another one."
+pl = "Prefiks {prefix} należy do projektu {project}. Wybierz inny."
+
+[projects.only_project]
+en = "This is the only project in use. Create or restore another one before you archive it."
+pl = "To jedyny używany projekt. Zanim go zarchiwizujesz, utwórz lub przywróć inny."
+
+[projects.only_board]
+# About a board that somebody wants to archive or to move away. {project} is the address of its project, such as site.
+en = "This is the only board of the project {project}. Create another one there first."
+pl = "To jedyna tablica projektu {project}. Najpierw utwórz w nim inną."
+
+[projects.agents_working]
+# {cards} is a list of keys such as FEE-12, FEE-13.
+en = "Agents are working on {cards}. Archive the project when they finish."
+pl = "Agenci pracują nad: {cards}. Zarchiwizuj projekt, gdy skończą."
+
+[projects.is_archived]
+# {project} is the address of a project, such as site.
+en = "The project {project} is archived. Restore it first."
+pl = "Projekt {project} jest zarchiwizowany. Najpierw go przywróć."
+
+[projects.too_many]
+en = "A workspace can have up to {most}\u00a0projects, archived ones included, and this one has them all."
+pl = "Przestrzeń robocza może mieć najwyżej tyle projektów, licząc zarchiwizowane: {most}. Ta ma już wszystkie."
+
+[projects.say_which]
+en = "This workspace has several projects now. Choose one of them."
+pl = "Ta przestrzeń robocza ma teraz kilka projektów. Wybierz jeden z nich."
+
+[projects.several_boards]
+en = "Several boards have this name now. Open the one you mean, and try again there."
+pl = "Kilka tablic ma teraz tę nazwę. Otwórz właściwą i spróbuj tam jeszcze raz."
+
+[projects.is_elsewhere]
+# About a board. {project} is the address of a project, such as site.
+en = "It is in the project {project} now. Load the page again."
+pl = "Jest teraz w projekcie {project}. Wczytaj stronę ponownie."

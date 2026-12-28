@@ -48,6 +48,8 @@ version = "إصدار"
 edit = "تعديل"
 activity = "النشاط"
 search = "البحث"
+project = "مشروع"
+address = "العنوان"
 
 
 # ---- who ----
@@ -235,6 +237,12 @@ ar = "wiki"
 en = "Activity"
 ar = "النشاط"
 
+[shell.analytics]
+# In the navigation. The page with how much each human and agent did.
+# At most 12 characters.
+en = "Analytics"
+ar = "التحليلات"
+
 [shell.agents]
 # In the navigation.
 # At most 12 characters.
@@ -289,6 +297,23 @@ ar = "تغيير اللغة"
 # Name of the list of languages, for screen readers.
 en = "Language"
 ar = "اللغة"
+
+[shell.projects_page]
+# Link to the page with the projects of a workspace, in a menu.
+# At most 24 characters.
+en = "Projects"
+ar = "المشاريع"
+
+[shell.all_projects]
+# Chosen in the place of one project: the page shows what is of any.
+# At most 24 characters.
+en = "All projects"
+ar = "كل المشاريع"
+
+[shell.change_project]
+# The button that opens the list of projects, for screen readers and on hover.
+en = "Change the project"
+ar = "تغيير المشروع"
 
 
 # ---- login ----
@@ -865,6 +890,67 @@ ar.other = "إلغاء أرشفة الصفحة {page} و{count} صفحة تحت�
 en = "removed a file ({kind}) from {subject}"
 ar = "إزالة ملف ({kind}) من {subject}"
 
+[activity.created_project]
+en = "created the project {name}"
+ar = "إنشاء المشروع {name}"
+
+[activity.renamed_project]
+en = "renamed the project from {from} to {name}"
+ar = "تغيير اسم المشروع من {from} إلى {name}"
+
+[activity.changed_slug_of_project]
+# The address of a project is a short name, such as site.
+en = "changed the address of the project {name} from {from} to {to}"
+ar = "تغيير عنوان المشروع {name} من {from} إلى {to}"
+
+[activity.changed_prefix_of_project]
+# {name} is a project. The prefix is the FEE in FEE-12.
+en = "changed the prefix of the cards of {name} from {from} to {prefix}"
+ar = "تغيير بادئة بطاقات {name} من {from} إلى {prefix}"
+
+[activity.archived_project]
+en = "archived the project {name}"
+ar = "أرشفة المشروع {name}"
+
+[activity.restored_project]
+en = "restored the project {name} from the archive"
+ar = "استعادة المشروع {name} من الأرشيف"
+
+[activity.moved_board_to_project]
+# {from} and {to} are projects.
+en = "moved the board {name} from the project {from} to {to}"
+ar = "نقل اللوحة {name} من المشروع {from} إلى {to}"
+
+[activity.card_moved_to_project]
+# {from} and {to} are columns, {from_project} and {to_project} are projects.
+en = "moved {card} from {from} in the project {from_project} to {to} in {to_project}"
+ar = "نقل {card} من {from} في المشروع {from_project} إلى {to} في {to_project}"
+
+[activity.this_card_moved_to_project]
+# As card_moved_to_project.
+en = "moved the card from {from} in the project {from_project} to {to} in {to_project}"
+ar = "نقل البطاقة من {from} في المشروع {from_project} إلى {to} في {to_project}"
+
+[activity.card_completed_in_project]
+# As card_moved_to_project.
+en = "completed {card} and moved it from {from} in the project {from_project} to {to} in {to_project}"
+ar = "إنجاز {card} ونقلها من {from} في المشروع {from_project} إلى {to} في {to_project}"
+
+[activity.this_card_completed_in_project]
+# As card_moved_to_project.
+en = "completed the card and moved it from {from} in the project {from_project} to {to} in {to_project}"
+ar = "إنجاز البطاقة ونقلها من {from} في المشروع {from_project} إلى {to} في {to_project}"
+
+[activity.moved_page_to_project]
+# {from} and {to} are projects.
+en = "moved {page} from the project {from} to {to}"
+ar = "نقل {page} من المشروع {from} إلى {to}"
+
+[activity.moved_page_to_project_under]
+# {from} and {to} are projects, and {parent} is the page that it is under now.
+en = "moved {page} from the project {from} to {to}, in <em>{parent}</em>"
+ar = "نقل {page} من المشروع {from} إلى {to}، داخل <em>{parent}</em>"
+
 
 # ---- board ----
 # The board, and the page of a card.
@@ -1134,6 +1220,11 @@ ar = "أولوية عاجلة"
 # As low_priority.
 en = "medium priority"
 ar = "أولوية متوسطة"
+
+[board.project_archived_cards_stay]
+# As this_board_archived_cards_stay.
+en = "This project is archived. Its cards stay here to be read, and agents are not handed any of them."
+ar = "هذا المشروع مؤرشف. تبقى بطاقاته هنا للقراءة، ولا يُسلَّم أي منها للوكلاء."
 
 
 # ---- comment ----
@@ -1976,6 +2067,16 @@ ar = "هذا إصدار قديم. <current>عرض الإصدار الحالي</c
 en = "The title changed from <em>{from}</em> to <em>{to}</em>."
 ar = "تغيّر العنوان من <em>{from}</em> إلى <em>{to}</em>."
 
+[wiki.project_archived_pages_stay]
+# Above a list of the project's pages.
+en = "This project is archived. Its pages stay here to be read, and take no changes."
+ar = "هذا المشروع مؤرشف. تبقى صفحاته هنا للقراءة، ولا تقبل أي تغييرات."
+
+[wiki.project_archived_page_stays]
+# Above the text of a page.
+en = "The project of this page is archived: the page is out of the tree and the search, and takes no changes."
+ar = "مشروع هذه الصفحة مؤرشف: لا تظهر الصفحة في الشجرة ولا في البحث، ولا تقبل أي تغييرات."
+
 
 # ---- search ----
 # The search.
@@ -2518,6 +2619,18 @@ ar = "المطلوب وسببه"
 en = "Too many tokens in a short time. Try again in {minutes}\u00a0min."
 ar = "عدد كبير من tokens في وقت قصير. أعد المحاولة بعد {minutes}\u00a0د."
 
+[connect.say_which_project]
+# Beside what a person asks their agent for, on the empty board or wiki of a project. {project} is its short name,
+# such as site.
+en = "This workspace has several projects: tell your agent that it is for {project}."
+ar = "في مساحة العمل هذه عدة مشاريع: أخبر وكيلك أن المقصود هو {project}."
+
+[connect.for_the_agent_projects]
+# Goes after for_the_agent, in a paragraph of its own, if the workspace has several projects. “I” is the person who
+# pastes it.
+en = "The workspace has several projects, and nothing guesses which one is meant. `feedme project list` shows them. Give yours with `--project PROJECT` to see only its cards, to create a card or a page, and to claim the next card. If you cannot tell which one we are working on, ask me."
+ar = "في مساحة العمل عدة مشاريع، ولا يُخمَّن أيها المقصود. يعرضها `feedme project list`. حدّد مشروعك بـ `--project PROJECT` لعرض بطاقاته فقط، ولإنشاء بطاقة أو صفحة، ولحجز البطاقة التالية. إذا تعذّر عليك معرفة المشروع الذي نعمل عليه، فاسألني."
+
 
 # ---- settings ----
 # The settings of a board and its columns, for the admins of a workspace.
@@ -2763,6 +2876,51 @@ ar = "{name}: في الأرشيف الآن."
 # {name} is a board, just restored
 en = "{name} is back in the list of boards."
 ar = "{name}: من جديد في قائمة اللوحات."
+
+[settings.move_board]
+# A board, with its columns and cards.
+en = "Move to another project"
+ar = "نقل إلى مشروع آخر"
+
+[settings.cards_go_with_it]
+en = "Its columns and cards go with it. The keys of the cards, their addresses and their history stay."
+ar = "تنتقل معها أعمدتها وبطاقاتها. تبقى مفاتيح البطاقات وعناوينها وسجلّها كما هي."
+
+[settings.project]
+# Label of the choice of a project.
+en = "Project"
+ar = "المشروع"
+
+[settings.name_there]
+# Label of a field: what the board is called in the other project.
+en = "Name there"
+ar = "الاسم هناك"
+
+[settings.another_if_taken]
+# Under name_there.
+en = "Each project has one board of a name."
+ar = "لا تتكرر أسماء اللوحات في المشروع الواحد."
+
+[settings.move_it]
+# A button.
+# At most 18 characters.
+en = "Move"
+ar = "نقل"
+
+[settings.was_moved]
+# {name} is a board, just moved.
+en = "{name} is in the project {project} now."
+ar = "أصبحت اللوحة {name} الآن في المشروع {project}."
+
+[settings.project_archived]
+# About a board.
+en = "Its project, {project}, is archived, and this board with it. Restore the project to change it."
+ar = "مشروعها {project} مؤرشف، وهذه اللوحة معه. استعد المشروع لتغييرها."
+
+[settings.to_the_projects]
+# A link, after project_archived.
+en = "See the projects"
+ar = "عرض المشاريع"
 
 
 # ---- report ----
@@ -4040,6 +4198,16 @@ ar = "استدعاءات الوكلاء"
 en = "At most {number}, on {day}"
 ar = "الأقصى {number}، في {day}"
 
+[overview.at_most_between]
+# The same where a bar is several days, a week or a month: its highest one.
+en = "At most {number}, from {first} to {last}"
+ar = "الأقصى {number}، من {first} إلى {last}"
+
+[overview.from_day_to_day]
+# Several days together, a week or a month. Both are dates.
+en = "{first} to {last}"
+ar = "من {first} إلى {last}"
+
 [overview.nothing_on_these_days]
 # In the place of at_most.
 en = "Nothing on these days"
@@ -4636,3 +4804,284 @@ ar = "الجداول والفهارس"
 # After the name of an index. {table} is the name of the table that it is of.
 en = "index of {table}"
 ar = "فهرس الجدول {table}"
+
+
+# ---- analytics ----
+# 
+
+[analytics.title]
+# Heading of a page: how much each human and agent did in a workspace.
+en = "Analytics"
+ar = "التحليلات"
+
+[analytics.all_time]
+# A period to choose, in a tab beside “30 days”.
+en = "All time"
+ar = "كل الفترات"
+
+[analytics.cards_created]
+# Under or beside a number, over a column of them, and the title of a small chart.
+en = "Cards created"
+ar = "البطاقات المنشأة"
+
+[analytics.cards_finished]
+# The same. Cards that got to a column for finished work.
+en = "Cards finished"
+ar = "البطاقات المنجزة"
+
+[analytics.pages_created]
+# The same. Pages of the wiki.
+en = "Pages created"
+ar = "الصفحات المنشأة"
+
+[analytics.page_edits]
+# The same. How many times pages were changed.
+en = "Page edits"
+ar = "تعديلات الصفحات"
+
+[analytics.comments]
+# The same. Comments on cards.
+en = "Comments"
+ar = "التعليقات"
+
+[analytics.by_day]
+# Heading over the charts, with a bar for each day.
+en = "Day by day"
+ar = "يومًا بيوم"
+
+[analytics.by_week]
+# The same, with a bar for each week.
+en = "Week by week"
+ar = "أسبوعًا بأسبوع"
+
+[analytics.by_month]
+# The same, with a bar for each month.
+en = "Month by month"
+ar = "شهرًا بشهر"
+
+[analytics.in_a_table]
+# Opens a table with the numbers of the charts.
+en = "The same, in a table"
+ar = "الأرقام نفسها في جدول"
+
+[analytics.when]
+# Heading of a column of dates, or of weeks and months as “1 Dec 2026 to 7 Dec 2026”.
+en = "When (UTC)"
+ar = "الوقت (UTC)"
+
+[analytics.by_author]
+# Heading over a table: a human or an agent in each row.
+en = "Who did what"
+ar = "ما أنجزه كل اسم"
+
+[analytics.who]
+# Heading of the column with the names of humans and agents.
+en = "Who"
+ar = "الاسم"
+
+[analytics.what_counts]
+# Under the heading “Who did what”.
+en = "A card counts as finished once, the first time. Creating a page is not an edit. What was archived since still counts."
+ar = "تُحتسب البطاقة منجزة مرة واحدة، في المرة الأولى. إنشاء صفحة لا يُعدّ تعديلًا. وما أُرشف لاحقًا يظل محتسبًا."
+
+[analytics.only_the_first]
+# Under a long table. Both are numbers.
+en = "These are the first {shown} of {total}."
+ar = "هذه أول {shown} من أصل {total}."
+
+[analytics.empty_hint]
+# Under “Nothing in this period”.
+en = "What agents and humans do with cards, pages and comments is counted here."
+ar = "يُحتسب هنا ما يفعله الوكلاء والأشخاص بالبطاقات والصفحات والتعليقات."
+
+
+# ---- projects ----
+# A workspace is divided into projects, each with its boards, its wiki and its cards. This is the page where admins
+# manage them.
+
+[projects.projects]
+# Title of the page.
+# At most 24 characters.
+en = "Projects"
+ar = "المشاريع"
+
+[projects.project]
+# Read out before the name of the project that something is of.
+en = "Project"
+ar = "المشروع"
+
+[projects.what_they_are]
+en = "Each project has its own boards, wiki and prefix of cards. Whoever is in the workspace sees all of them."
+ar = "لكل مشروع لوحاته وصفحات wiki الخاصة به وبادئة بطاقاته. كل من في مساحة العمل يرى جميع المشاريع."
+
+[projects.what_changes_do]
+# After what_they_are, for who changes them.
+en = "Agents call a project by its address, and a former one stops working. A new prefix is for new cards. Archiving takes a project's boards and pages out of the lists, and agents are not handed its cards; nothing is deleted."
+ar = "يشير الوكلاء إلى المشروع بعنوانه، ولا يعود العنوان السابق صالحًا. البادئة الجديدة للبطاقات الجديدة. الأرشفة تُخرج لوحات المشروع وصفحاته من القوائم، ولا تُسلَّم بطاقاته للوكلاء؛ ولا يُحذف شيء."
+
+[projects.name]
+# Label of a field.
+en = "Name"
+ar = "الاسم"
+
+[projects.slug]
+# Label of a field: the short name of a project in web addresses, such as site.
+en = "Address"
+ar = "العنوان"
+
+[projects.prefix]
+# Label of a field: the FEE in FEE-12.
+en = "Prefix of the cards"
+ar = "بادئة البطاقات"
+
+[projects.made_from_name]
+# Under the prefix of a new project.
+en = "Left empty, it is made from the name. It can be changed later."
+ar = "إذا تُرك فارغًا، تُشتق البادئة من الاسم. ويمكن تغييرها لاحقًا."
+
+[projects.rename]
+# A button.
+# At most 18 characters.
+en = "Rename"
+ar = "إعادة التسمية"
+
+[projects.change]
+# A button, beside the address or the prefix.
+# At most 18 characters.
+en = "Change"
+ar = "تغيير"
+
+[projects.rename_project]
+# Read out for the button “Rename”: begin with the same words
+en = "Rename the project {name}"
+ar = "إعادة التسمية: المشروع {name}"
+
+[projects.change_slug]
+# Read out for the button “Change”: begin with the same words
+en = "Change the address of {name}"
+ar = "تغيير عنوان {name}"
+
+[projects.change_prefix]
+# Read out for the button “Change”: begin with the same words
+en = "Change the prefix of {name}"
+ar = "تغيير بادئة {name}"
+
+[projects.archive]
+# A button.
+# At most 18 characters.
+en = "Archive"
+ar = "أرشفة"
+
+[projects.open_board]
+# A link to the project's board.
+en = "Open the board"
+ar = "فتح اللوحة"
+
+[projects.new_project]
+en = "New project"
+ar = "مشروع جديد"
+
+[projects.starts_with_board]
+en = "It starts with one board and an empty wiki."
+ar = "يبدأ بلوحة واحدة وwiki فارغة."
+
+[projects.create_project]
+en = "Create project"
+ar = "إنشاء المشروع"
+
+[projects.archived_projects]
+en = "Archived projects"
+ar = "المشاريع المؤرشفة"
+
+[projects.archived_can_be_read]
+en = "Their cards and pages can still be read."
+ar = "تبقى بطاقاتها وصفحاتها متاحة للقراءة."
+
+[projects.restore]
+# A button: the opposite of archive.
+# At most 18 characters.
+en = "Restore"
+ar = "استعادة"
+
+[projects.restore_project]
+# Read out for the button “Restore”: begin with the same words
+en = "Restore the project {name}"
+ar = "استعادة المشروع {name}"
+
+[projects.tag_archived]
+# Beside the name of a project.
+# At most 14 characters.
+en = "archived"
+ar = "مؤرشف"
+
+[projects.was_created]
+# {name} is a project, just created. {key} is such as SIT-1.
+en = "{name} is ready. Its first card will be {key}."
+ar = "المشروع {name} جاهز. ستكون أول بطاقة فيه {key}."
+
+[projects.was_archived]
+# {name} is a project, just archived.
+en = "{name} is archived now."
+ar = "أصبح المشروع {name} مؤرشفًا."
+
+[projects.was_restored]
+# {name} is a project, just restored.
+en = "{name} is back, with its boards and pages."
+ar = "عاد المشروع {name} بلوحاته وصفحاته."
+
+[projects.write_name]
+en = "Write a name of up to {max}\u00a0characters."
+ar = "اكتب اسمًا، بما لا يتجاوز {max} من الأحرف."
+
+[projects.write_slug]
+en = "Use up to {max}\u00a0lowercase letters without accents, digits, hyphens or underscores, beginning with a letter or a digit."
+ar = "استخدم {max} حرفًا على الأكثر من الأحرف اللاتينية الصغيرة دون علامات أو الأرقام أو الشرطات أو الشرطات السفلية، على أن يبدأ بحرف أو رقم."
+
+[projects.write_prefix]
+en = "Use up to {max}\u00a0letters without accents or digits, beginning with a letter."
+ar = "استخدم {max} حرفًا على الأكثر من الأحرف اللاتينية دون علامات أو الأرقام، على أن تبدأ البادئة بحرف."
+
+[projects.slug_taken]
+en = "Another project has this address. Choose another one."
+ar = "هذا العنوان مستخدم في مشروع آخر. اختر عنوانًا آخر."
+
+[projects.prefix_taken]
+# {project} is its address, such as site.
+en = "The prefix {prefix} belongs to the project {project}. Choose another one."
+ar = "البادئة {prefix} تخص المشروع {project}. اختر بادئة أخرى."
+
+[projects.only_project]
+en = "This is the only project in use. Create or restore another one before you archive it."
+ar = "هذا هو المشروع الوحيد قيد الاستخدام. أنشئ مشروعًا آخر أو استعد أحد المشاريع قبل أرشفته."
+
+[projects.only_board]
+# About a board that somebody wants to archive or to move away. {project} is the address of its project, such as site.
+en = "This is the only board of the project {project}. Create another one there first."
+ar = "هذه هي اللوحة الوحيدة في المشروع {project}. أنشئ لوحة أخرى فيه أولًا."
+
+[projects.agents_working]
+# {cards} is a list of keys such as FEE-12, FEE-13.
+en = "Agents are working on {cards}. Archive the project when they finish."
+ar = "يعمل الوكلاء على {cards}. أرشف المشروع عند انتهائهم."
+
+[projects.is_archived]
+# {project} is the address of a project, such as site.
+en = "The project {project} is archived. Restore it first."
+ar = "المشروع {project} مؤرشف. استعده أولًا."
+
+[projects.too_many]
+en = "A workspace can have up to {most}\u00a0projects, archived ones included, and this one has them all."
+ar = "الحد الأقصى لمساحة العمل {most} من المشاريع، بما فيها المؤرشفة، وقد بلغت هذه المساحة الحد."
+
+[projects.say_which]
+en = "This workspace has several projects now. Choose one of them."
+ar = "أصبحت في مساحة العمل هذه عدة مشاريع. اختر أحدها."
+
+[projects.several_boards]
+en = "Several boards have this name now. Open the one you mean, and try again there."
+ar = "أصبحت عدة لوحات تحمل هذا الاسم. افتح اللوحة المقصودة وأعد المحاولة من هناك."
+
+[projects.is_elsewhere]
+# About a board. {project} is the address of a project, such as site.
+en = "It is in the project {project} now. Load the page again."
+ar = "أصبحت اللوحة الآن في المشروع {project}. أعد تحميل الصفحة."
