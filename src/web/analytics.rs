@@ -26,7 +26,8 @@ struct Asked {
     days: Period,
     #[serde(default)]
     sort: Measure,
-    /// A heading of the ranking was followed: the focus stays on it, and the page where it was.
+    /// A heading of the ranking was followed: it takes the focus again, which brings it in sight. It stays in the
+    /// address, so loading that again does the same.
     #[serde(default)]
     focus: bool,
 }

@@ -388,7 +388,7 @@ async fn the_page_has_its_periods_and_orders_in_its_address() {
     let (_, page) = get("/w/casa/analytics?days=all&sort=comments").await;
     assert!(place(&page, "ana") < place(&page, "bot"));
     assert!(page.contains("href=\"/w/casa/analytics?days=7&amp;sort=comments\">"));
-    // Only the heading that was followed takes the focus, not an address that was sent to somebody.
+    // Only in an address of a heading that was followed, not in those of the page itself or of a period.
     assert!(!page.contains(" autofocus"));
     let (_, page) = get("/w/casa/analytics?days=30&sort=comments&focus=true").await;
     assert_eq!(page.matches(" autofocus").count(), 1);
