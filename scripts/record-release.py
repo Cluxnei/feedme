@@ -444,10 +444,45 @@ def write(s):
     s.call("vendas", "POST", "/workspaces/loja/cards", {"title": "Sell more"}, 201)
     s.call("vendas", "POST", "/workspaces/loja/pages", {"title": "Prices", "body": "secret queue"}, 201)
 
+    # What came with 2.3.0. Last of what is made: from here on `casa` has several projects, and has to be told which.
+    if s.version >= (2, 3):
+        projects(s, login)
+
     # People have no API, so the journal says what to do instead of a request.
     said = {"person": "ana", "card": login, "comment": "Obrigada! Vê o [[load-report]]."}
     s.comment_as_a_person("ana", f"/w/casa/cards/{login}", said["comment"])
     s.journal.append(said)
+
+
+def projects(s, elsewhere):
+    """A second project, with a prefix of its own, and one more that is archived with what is in it."""
+
+    def call(method, path, body, status=201):
+        return s.call("codex", method, "/workspaces/casa" + path, body, status)
+
+    def fill_project(name, slug, prefix):
+        call("POST", "/projects", {"name": name, "slug": slug, "card_prefix": prefix})
+        first = {"title": f"Plan the {slug}", "project": slug, "labels": ["api"]}
+        first = call("POST", "/cards", first)["key"]
+        second = {"title": f"Build the {slug}", "project": slug, "blocked_by": [first]}
+        second = call("POST", "/cards", second)["key"]
+        call("POST", f"/cards/{first}/comments", {"body": f"Not before {elsewhere}."})
+        page = {"title": f"About the {slug}", "body": f"See [[queue]] and {second}.", "project": slug}
+        page = call("POST", "/pages", page)["slug"]
+        call("POST", "/pages", {"title": f"Notes of the {slug}", "body": "Loose.", "project": slug, "place": "loose"})
+        return first
+
+    planned = fill_project("Web site", "site", "SITE")
+    call("POST", "/boards", {"name": "Launch", "project": "site"})
+    call("POST", "/cards", {"title": "Which project?"}, 422)
+    call("PATCH", "/projects/site", {"name": "The site"}, 200)
+    s.tool("codex", "create_card", {"title": "Named from MCP", "project": "site"})
+
+    fill_project("Old shop", "shop", "SHOP")
+    call("PATCH", "/projects/shop", {"archived": True}, 200)
+    call("POST", "/cards", {"title": "Too late", "project": "shop"}, 409)
+    # A card of one project that another's blocks.
+    call("PUT", f"/cards/{planned}/blockers/{elsewhere}", None, 200)
 
 
 def read(s):
@@ -459,7 +494,9 @@ def read(s):
     get("/workspaces")
     for workspace, who in [("casa", "maestro"), ("loja", "vendas")]:
         root = f"/workspaces/{workspace}"
-        for path in ["", "/members", "/agents", "/boards", "/card-prefix", "/tree", "/events?limit=100"]:
+        # With several projects, a prefix is one of theirs.
+        prefix = "/card-prefix?project=casa" if workspace == "casa" and s.version >= (2, 3) else "/card-prefix"
+        for path in ["", "/members", "/agents", "/boards", prefix, "/tree", "/events?limit=100"]:
             get(root + path, who)
         for agent in get(f"{root}/agents", who)["items"]:
             get(f"{root}/agents/{agent['id']}", who)
@@ -497,8 +534,34 @@ def read(s):
     if s.has_files():
         for path in ["/attachments", "/boards?archived=true", "/pages/load-report/attachments", "/cards/CASA-1/attachments"]:
             get(casa + path)
+    if s.version >= (2, 3):
+        read_projects(s)
     first = get(f"{casa}/cards?limit=2")
     get(f"{casa}/cards?limit=2&cursor={first['next_cursor']}")
+
+
+def read_projects(s):
+    """What each project of `casa` has. tests/released.rs asks for these paths again, by name."""
+
+    def get(path):
+        return s.call("maestro", "GET", "/workspaces/casa" + path, final=True)
+
+    for archived in ["", "&archived=true"]:
+        for project in get("/projects" + archived.replace("&", "?"))["items"]:
+            slug = project["slug"]
+            get(f"/projects/{slug}")
+            get(f"/card-prefix?project={slug}")
+            get(f"/tree?project={slug}")
+            get(f"/events?project={slug}&limit=100")
+            get(f"/pages?project={slug}{archived}")
+            boards = get(f"/boards?project={slug}{archived}")["items"]
+            if archived:
+                # No list of cards has those of an archived project but its boards'.
+                for board in boards:
+                    for card in get(f"/cards?board={board['id']}")["items"]:
+                        get(f"/cards/{card['key']}")
+            else:
+                get(f"/cards?project={slug}")
 
 
 # No release leaves a row in these, or not one that is made as here.
