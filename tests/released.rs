@@ -644,6 +644,78 @@ async fn every_release_s_agents_and_people_find_their_work_after_an_upgrade() {
     }
 }
 
+/// What a list that the release answered has today, asked for again: the keys of its cards, or the ids of the rest.
+/// The same as then, and never nothing, which would prove nothing.
+async fn listed(router: &Router, release: &Release, path: &str) -> Vec<Value> {
+    let name = &release.name;
+    let recorded = release
+        .requests()
+        .iter()
+        .find(|entry| entry["final"] == true && entry["path"] == path)
+        .unwrap_or_else(|| panic!("{name}: the recording has no {path}: see {RECORD}"));
+    let token = &release.journal["tokens"][recorded["as"].as_str().unwrap()];
+    let (status, answer) = ask(router, token.as_str().unwrap(), recorded).await;
+    assert_eq!(status, StatusCode::OK, "{name}: {path}: {answer}");
+    let items = |answer: &Value| -> Vec<Value> {
+        let items = answer["items"].as_array().unwrap().iter();
+        items.cloned().collect()
+    };
+    let ids = |items: &[Value]| -> Vec<Value> {
+        let id = |item: &Value| item.get("key").unwrap_or(&item["id"]).clone();
+        items.iter().map(id).collect()
+    };
+    let now = items(&answer);
+    assert_eq!(
+        ids(&now),
+        ids(&items(&recorded["answer"])),
+        "{name}: {path}"
+    );
+    assert!(!now.is_empty(), "{name}: {path} has nothing");
+    now
+}
+
+/// From 2.3.0 on a recording has a workspace with several projects, one of them archived: today's code gives each of
+/// them the boards, cards and pages that its release did.
+#[tokio::test]
+async fn every_project_of_a_release_keeps_its_boards_cards_and_pages() {
+    let mut checked = 0;
+    for release in releases() {
+        if version(&release.name[1..]) < (2, 3, 0) {
+            continue;
+        }
+        let name = &release.name;
+        let dir = tempfile::tempdir().unwrap();
+        let router = http::router(App::open(release.put(&dir)).unwrap());
+        let projects = "/workspaces/casa/projects";
+        let open = listed(&router, &release, projects).await;
+        let archived = format!("{projects}?archived=true");
+        let archived = listed(&router, &release, &archived).await;
+        assert!(open.len() > 1, "{name}: one project proves too little");
+
+        for project in open.iter().chain(&archived) {
+            let slug = project["slug"].as_str().unwrap();
+            let of = |list: &str| format!("/workspaces/casa/{list}?project={slug}");
+            if project["archived_at"].is_null() {
+                for list in ["boards", "cards", "pages"] {
+                    listed(&router, &release, &of(list)).await;
+                }
+                continue;
+            }
+            let pages = format!("{}&archived=true", of("pages"));
+            listed(&router, &release, &pages).await;
+            let boards = format!("{}&archived=true", of("boards"));
+            // Its cards are in no list but those of its boards.
+            for board in listed(&router, &release, &boards).await {
+                let board = board["id"].as_str().unwrap();
+                let cards = format!("/workspaces/casa/cards?board={board}");
+                listed(&router, &release, &cards).await;
+            }
+        }
+        checked += 1;
+    }
+    assert!(checked > 0, "no recording has projects");
+}
+
 // ---- The contract ----
 
 /// What a tool takes: all it took is taken still, and nothing new has to be given.
