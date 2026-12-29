@@ -60,7 +60,7 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   written: SQL does not read markdown, and a text may come before the card. Texts from before that table are read once by a
   thread of `serve`, one workspace at a time, which writes a few at a time so that others can write too.
 - **A frame's body is code that nobody has looked at** (`service/canvas/`), so it leaves only as a string in JSON, or as text of a
-  tool or a command: no route of the API may answer with it as HTML. It is kept in the workspace's file with every version, as a
+  tool or a command, but for the one route that runs it (below). It is kept in the workspace's file with every version, as a
   page's is, and none is ever deleted, so three things have a bound, each with a refusal of its own (`canvas::Refusal`): a body
   (1 MB), the versions of a frame together (20 MB) and all of a workspace's (`max_canvases_total`, 256 MB). The sums come
   from an index that has the sizes alone. What the search gets is what can be read on it: `canvas/text.rs` goes over the body once, from the start to the end,
@@ -117,6 +117,22 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   sends the text to a sandboxed frame without an origin, whose own policy allows no request, and shows the drawing in a
   second one, which only has a picture. The page never takes markup from either. A drawing that takes over 8 seconds is
   given up along with its frame. A renderer in Rust was tried, and would have added about 33 MB to the binary.
+- **What a frame of a canvas runs is alone with itself.** One route answers with it as a document (`web/canvas/document.rs`), to
+  who may see the workspace and only to an `<iframe>`: opened by itself, under feedme's address, it could pass for a page of
+  feedme's, so it leads to the frame's page. Browsers say which it is in `Sec-Fetch-Dest`, but not over plain HTTP. One that does not say
+  gets the document at an address with a proof that only a page of the same session has, and else the frame's page too. The document's
+  policy is a sandbox without an origin, in which only what is in it works: inline scripts and styles, and images, fonts and media
+  as `data:` or `blob:`. Every feature that a browser asks about is denied, `Connection-Allowlist` closes the network under the
+  policy, and the `frame-src` of our own page keeps the frame from going elsewhere. A script of ours runs before the body
+  (`assets/canvas/guard.js`), for what those leave open in some browser: it takes away WebRTC, the session's history, messages
+  between frames and documents inside of the frame.
+- **The page takes nothing from a frame**, and listens to no message. A frame that nobody uses gets no click and no key, and one that
+  takes the focus all the same gives it back, and is stopped if it does it again. Esc in a frame moves the focus back to the page,
+  which is what the page sees. `tests/browser.rs` has a frame that tries all of it.
+- **A frame begins again when it is put in the page again**, which is what `live.js` does with what it updates. So the live region of a
+  canvas is a list of its frames, which is also what there is without JavaScript, and `assets/canvas/canvas.js` follows that list: it
+  moves, adds, takes away and loads only what the list says is different, and leaves what somebody is using or moving for later.
+  At most 24 frames run at a time, those nearest to the middle of the view, and fewer where they hold the page up.
 - **Attached files are in a store beside the database** (`src/store`): a directory by default, so that self-hosting
   stays one binary, or a bucket of any service that speaks S3's protocol. The workspace's file has what is known about them,
   and the objects are named by ids alone, `workspace/attachment`, so a workspace's files are one prefix. No call to

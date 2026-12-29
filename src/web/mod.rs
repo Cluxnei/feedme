@@ -52,6 +52,7 @@ pub fn router() -> Router<App> {
         .merge(comments::router())
         .merge(connect::router())
         .merge(wiki::router())
+        .merge(canvas::router())
         .merge(activity::router())
         .merge(analytics::router())
         .merge(search::router())

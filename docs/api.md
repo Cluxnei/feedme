@@ -435,7 +435,9 @@ document with its CSS and JavaScript in it, or an SVG image. A screen, a prototy
 think of it at a point of the frame, and an agent publishes the next version.
 
 **A frame runs without network, session or storage**, so everything goes inline: no CDN, no fonts or data from
-elsewhere, and images as `data:` URIs.
+elsewhere, and images as `data:` or `blob:` URIs. No frames inside of it, no forms that send, no dialogs of the browser
+(`alert`), no other pages, and `document.write` only adds. It has the keyboard once somebody clicks on it, so a field
+that asks for the focus as it opens does not get it. An SVG with a `viewBox` fills its frame.
 
 Paths are under `/workspaces/{ws}`. `{canvas}` is a canvas's id or slug, `{frame}` a frame's id.
 

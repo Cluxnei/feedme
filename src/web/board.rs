@@ -423,7 +423,7 @@ pub(super) async fn card_page(
     let content = html! {
         div.card-page {
             @if latest {
-                (cx.live(&format!("{path}/content"), &["card", "column", "board", "page"], content))
+                (cx.live(&format!("{path}/content"), &["card", "column", "board", "page", "frame"], content))
             } @else {
                 (content)
                 p.card-section { a href=(path) { (say!(lang, board::back_to_latest_comments)) } }
@@ -630,11 +630,14 @@ fn facts(cx: &Cx, card: &Card) -> Html {
     }
 }
 
-/// The cards and pages it is linked to, and then what cites it in a text, which is not to be taken for what somebody
+/// The cards, pages and frames it is linked to, and then what cites it in a text, which is not to be taken for what somebody
 /// linked to it. Nothing if there are none.
 fn linked(cx: &Cx, card: &Card, mentions: &Page<Mention>) -> Html {
     let lang = cx.lang;
-    let none = card.blocked_by.is_empty() && card.blocks.is_empty() && card.pages.is_empty();
+    let none = card.blocked_by.is_empty()
+        && card.blocks.is_empty()
+        && card.pages.is_empty()
+        && card.frames.is_empty();
     let cards = |title: &str, links: &[Link]| {
         html! {
             @if !links.is_empty() {
@@ -653,6 +656,16 @@ fn linked(cx: &Cx, card: &Card, mentions: &Page<Mention>) -> Html {
                         ul.links {
                             @for page in &card.pages {
                                 (page_link(lang, &page.title, &wiki::page_url(cx.slug(), &page.slug), page.archived))
+                            }
+                        }
+                    }
+                }
+                @if !card.frames.is_empty() {
+                    section {
+                        h2 { (say!(lang, board::frames)) }
+                        ul.links {
+                            @for frame in &card.frames {
+                                (page_link(lang, &frame.title, &canvas::frame_url(cx.slug(), &frame.id), frame.archived))
                             }
                         }
                     }

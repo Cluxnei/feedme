@@ -11,7 +11,7 @@
   const states = new WeakMap(); // region -> { timer, loading, stale }
   const stateOf = (region) => states.get(region) ?? states.set(region, {}).get(region);
 
-  // Do not pull the page from under someone. The value of a disabled field, a task's box, never equals its default.
+  // Do not pull the page from under someone. The value of a disabled field never equals its default.
   const inUse = (region) =>
     region.querySelector('dialog[open], :popover-open') ||
     (!getSelection().isCollapsed && getSelection().containsNode(region, true)) ||
@@ -30,7 +30,6 @@
     state.loading = true;
     state.stale = false;
     try {
-      // Its connection may have died without a word.
       const response = await fetch(region.dataset.live, { headers: { 'X-Page-Language': root.lang }, signal: AbortSignal.timeout(20000) });
       // Signed out, or gone: a full load says so. Not over a comment being written: posting asks to log in.
       const gone = response.status >= 400 && response.status < 500 && response.status !== 429;
@@ -136,19 +135,20 @@
     source.addEventListener('ping', () => { silent = 0; });
     source.onerror = () => {
       status('off');
-      // The browser reconnects unless it was refused.
+      // It reconnects unless it was refused.
       if (source.readyState !== EventSource.CLOSED) return;
-      // Asking once says why, if the session ended.
+      // Asking once says why.
       if (!retry) regions().forEach(refresh);
       retry = setTimeout(connect, 5000);
     };
     source.onmessage = ({ data, lastEventId }) => {
       silent = 0;
       last = lastEventId;
-      const { type } = JSON.parse(data).subject;
+      const { verb, subject } = JSON.parse(data);
       for (const region of regions()) {
-        const on = region.dataset.liveOn;
-        if (!on || on.split(' ').includes(type)) refresh(region);
+        const on = region.dataset.liveOn.split(' ');
+        // Only for who shows the frame.
+        if ((!on[0] || on.includes(subject.type)) && (verb !== 'placed' || on.includes(verb))) refresh(region);
       }
     };
   }
@@ -162,7 +162,7 @@
     // A hidden tab lets go of its connection, as browsers allow six per site.
     const follow = () => (document.hidden ? disconnect() : connect());
     document.addEventListener('visibilitychange', follow);
-    // Back from the back/forward cache: no connection survives it.
+    // From the back/forward cache, without its connection.
     addEventListener('pageshow', (event) => { if (event.persisted) { disconnect(); follow(); } });
     addEventListener('pagehide', disconnect);
     follow();

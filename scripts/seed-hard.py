@@ -493,6 +493,45 @@ def write_ordinary(mcp, count):
             mcp("create_page", title=f"Ordinary page {number}", body=f"See [[ordinary-page-{number - 2}]].", card=key)
 
 
+# Frames that are hard on the page around them, or that try to be. Some of it asks for example.com, which nothing should.
+HARD_FRAMES = {
+    "No doctype, no style, only words": "Just <b>words</b>, and a <a href='https://example.com' target='_top'>link out</a>.",
+    "Taller than its frame <b>and with tags in its title</b>, which goes on for longer than any title has to, "
+    "so that it is cut somewhere": "<h1>Top</h1>" + "<p>Scroll me.</p>" * 200 + "<h1>End</h1>",
+    "عنوان من اليمين إلى اليسار": "<body dir=rtl><h1>مرحبا</h1><p>نص من اليمين إلى اليسار</p>",
+    "SemNenhumEspaçoParaQuebrarATituloQueContinuaEContinuaAteOFim": "<body style='background:#000;color:#0f0'><pre>" + "x" * 900,
+    "Wants everything": """<body style="font:16px sans-serif"><p id=o>…</p><img src="https://example.com/a.png" alt="no picture">
+        <script>o.textContent='cookie: ';try{o.textContent+=document.cookie}catch(e){o.textContent+=e.name}
+        fetch('https://example.com').catch(e=>o.textContent+=', fetch: '+e.name);
+        try{top.location='https://example.com'}catch(e){o.textContent+=', top: '+e.name}</script>""",
+    "Takes the keyboard": "<body><input id=i autofocus><p>I ask for the focus again and again.</p>"
+        "<script>const d=document.body.appendChild(document.createElement('dialog'));d.textContent='Mine!';"
+        "setInterval(()=>{d.close();d.showModal()},300)</script>",
+    "Never still": """<body style="margin:0;overflow:hidden;background:#111"><canvas id=c></canvas><script>
+        const x=c.getContext('2d');c.width=innerWidth;c.height=innerHeight;let t=0;(function f(){t+=.02;
+        x.fillStyle='#1114';x.fillRect(0,0,c.width,c.height);for(let i=0;i<400;i++){x.fillStyle=`hsl(${i+t*40} 90% 60%)`;
+        x.fillRect(c.width/2+Math.cos(t+i)*i,c.height/2+Math.sin(t*1.3+i)*i*.7,4,4)}requestAnimationFrame(f)})()</script>""",
+}
+
+
+def write_canvases(mcp, cli):
+    """One canvas with what is hard, one with as many frames as fit, and an empty one."""
+    hard = cli("canvas", "create", "Hard <i>frames</i> " + "with a name that goes on")["slug"]
+    for title, body in HARD_FRAMES.items():
+        mcp("publish_frame", canvas=hard, title=title, body=body, width=640, height=420)
+    mcp("publish_frame", canvas=hard, title="An SVG without its namespace", kind="svg", width=300, height=300,
+        body='<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="tomato"/></svg>')
+    mcp("publish_frame", canvas=hard, title="The smallest", body="x", width=40, height=40)
+    mcp("publish_frame", canvas=hard, title="Far away", body="<h1>Here!</h1>")
+    far = next(frame for frame in cli("frame", "list", hard)["items"] if frame["title"] == "Far away")
+    cli("frame", "move", far["id"], "--x", "20000", "--y=-8000")
+    many = cli("canvas", "create", "Two hundred")["slug"]
+    for number in range(200):
+        colour = f"hsl({number * 47 % 360} 70% 80%)"
+        mcp("publish_frame", canvas=many, title=f"Frame {number}", body=f"<body style='background:{colour}'><h1>{number}")
+    cli("canvas", "create", "Nothing on it yet")
+
+
 def write_projects(admin, cli):
     """More projects, last: from then on, whoever creates something has to say in which."""
     first = cli("project", "list")["items"][0]["slug"]
@@ -568,6 +607,7 @@ def main():
             together.submit(write_titles, mcp, cli),
             together.submit(write_long_page, mcp),
             together.submit(write_mentions, mcp, web),
+            together.submit(write_canvases, mcp, cli),
         ]
         jobs += [together.submit(write_text, mcp, cli, web, number, *text) for number, text in enumerate(TEXTS.items())]
     for job in jobs:

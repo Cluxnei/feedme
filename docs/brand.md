@@ -40,12 +40,12 @@ The symbol says what is going on where it is shown. One a screen, beside words t
 
 | State | Looks like | When |
 | --- | --- | --- |
-| Hungry | Mouth open, a dashed card in front of it | Waiting for the first card or page: a workspace that has none |
+| Hungry | Mouth open, a dashed card in front of it | Waiting for the first card, page or canvas: a workspace that has none |
 | Working | The symbol itself, a card in the mouth | The brand everywhere, and work under way |
 | Satisfied | Mouth shut | The work is done, and nothing is left to do |
 | Idle | Mouth shut, in grey (`#b9aea2`) | There is nothing here: error pages, a search that finds nothing |
 
-In the web UI they are `ui::brand::symbol`, and all four are on `/design`. It shows hungry on an empty board and an empty wiki, idle on error pages and where a search finds nothing, and satisfied where the instance's admins would read of what needs attention, when nothing does. The login page is on the orange, with the symbol large, the name and the tagline.
+In the web UI they are `ui::brand::symbol`, and all four are on `/design`. It shows hungry on an empty board, an empty wiki and a project without a canvas, idle on error pages and where a search finds nothing, and satisfied where the instance's admins would read of what needs attention, when nothing does. The login page is on the orange, with the symbol large, the name and the tagline.
 
 ## Colours
 
@@ -91,6 +91,7 @@ The tokens are in [`assets/css/00-tokens.css`](../assets/css/00-tokens.css), and
 - The column heads are a little darker than the support colours, so that white words of 14 px pass AA on them.
 - On a card, the orange means one thing: an agent is at work on it. It has an edge in the orange of text and, along its end, a strip in the orange with the agent and its last sign of life. There the agent's square is filled with ink, as the symbol is on the orange. Among the agents, who works is shown in the same way, with its cards.
 - A label has one of eight soft colours, by its text: the same label looks the same everywhere, and nobody chooses it. None of them is the orange.
+- A canvas is on the ground of the board, with dots that move with it, so that one sees it move where it is empty. A frame is as its author made it: its corners are not rounded, and nothing of ours is over it. The one in use has an edge in blue.
 - Things lie on the ground by a soft shadow, `--shadow`, and are lifted by `--shadow-high`: a menu, a card under the pointer. A line only separates what is in the same box.
 - Corners are of 6, 8 or 12 px, from the smallest things to columns and boxes.
 

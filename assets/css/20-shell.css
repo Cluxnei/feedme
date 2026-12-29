@@ -101,16 +101,18 @@
 @media (max-width: 1100px) {
   .shell > .lockup { width: 25px; margin-inline: 2px 0; }
 }
-/* And so do the six words here, beside the field to search and a long name of a workspace. */
-@media (min-width: 901px) and (max-width: 1200px) {
+/* And so do the seven words here, beside the field to search and a long name of a workspace. */
+@media (min-width: 901px) and (max-width: 1260px) {
   .shell nav svg { display: none; }
 }
 /* However long the name of the other, there is something to read in both the workspace and its project. */
 @media (max-width: 1200px) {
   .shell:has(.project-switcher) > .switcher { min-width: 76px; }
 }
-@media (min-width: 901px) and (max-width: 1100px) {
-  .shell nav a { padding-inline: 8px; }
+@media (min-width: 901px) and (max-width: 1180px) {
+  .shell { gap: var(--gap-s); }
+  .shell nav { gap: 0; }
+  .shell nav a { padding-inline: 5px; }
 }
 @media (max-width: 900px) {
   html { scroll-padding-bottom: 76px; }
@@ -120,7 +122,7 @@
   .shell .find { display: none; }
   .shell > .language { margin-inline-start: auto; }
   /* As wide as each word, so that two long ones side by side stay apart in every language. */
-  .shell nav { display: grid; grid-template-columns: repeat(6, auto); }
+  .shell nav { display: grid; grid-template-columns: repeat(7, auto); }
   .app > .shell nav {
     position: fixed;
     inset: auto 0 0;

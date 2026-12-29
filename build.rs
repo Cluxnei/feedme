@@ -64,7 +64,9 @@ fn main() {
         "vendor/mermaid.txt",
     ]
     .map(|name| fs::read_to_string(format!("assets/{name}")).unwrap());
-    (&css, &rich, &js, &later, &diagram, &favicon, &font).hash(&mut hasher);
+    let canvas = ["canvas.css", "canvas.js"]
+        .map(|name| fs::read_to_string(format!("assets/canvas/{name}")).unwrap());
+    (&css, &rich, &js, &later, &diagram, &canvas, &favicon, &font).hash(&mut hasher);
     let version = format!("{:016x}", hasher.finish());
     println!("cargo:rustc-env=ASSET_VERSION={version}");
     // Kept for good by browsers, like the rest, and asked for from the styles, which name it here.

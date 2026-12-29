@@ -9,6 +9,7 @@ use crate::texts::say;
 pub enum Nav {
     Board,
     Wiki,
+    Canvas,
     Activity,
     Analytics,
     Agents,
@@ -16,9 +17,10 @@ pub enum Nav {
 }
 
 impl Nav {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::Board,
         Self::Wiki,
+        Self::Canvas,
         Self::Activity,
         Self::Analytics,
         Self::Agents,
@@ -37,6 +39,11 @@ impl Nav {
                 say!(lang, shell::wiki),
                 "wiki",
                 "M3.5 2.5h9v11h-9zM6 5.5h4M6 8h4",
+            ),
+            Self::Canvas => (
+                say!(lang, shell::canvas),
+                "canvas",
+                "M1.5 2.5h7v6h-7zM10.5 5.5h4v8h-9v-3",
             ),
             Self::Activity => (
                 say!(lang, shell::activity),
@@ -98,9 +105,10 @@ pub struct Projects<'a> {
     pub choices: Vec<(String, &'a str, bool)>,
     /// The same page of all of them, where there is one.
     pub all: Option<String>,
-    /// Where the board and the wiki of the navigation are.
+    /// Where the board, the wiki and the canvases of the navigation are.
     pub board: String,
     pub wiki: String,
+    pub canvas: String,
 }
 
 /// The ids of the headings of a text have no colon, and one may well be called “Projects”.
@@ -156,6 +164,7 @@ pub fn navigation(shell: &Shell) -> Html {
                     @let href = match (&shell.projects, item) {
                         (Some(projects), Nav::Board) => projects.board.clone(),
                         (Some(projects), Nav::Wiki) => projects.wiki.clone(),
+                        (Some(projects), Nav::Canvas) => projects.canvas.clone(),
                         _ => format!("/w/{slug}/{path}"),
                     };
                     a.finds[item == Nav::Search] href=(href)
@@ -252,6 +261,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         all: None,
         board: "#".into(),
         wiki: "#".into(),
+        canvas: "#".into(),
     };
     let shell = Shell {
         lang,

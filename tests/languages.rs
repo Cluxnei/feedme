@@ -15,6 +15,10 @@ use feedme::service::board::boards::{self, NewBoard};
 use feedme::service::board::cards::{self, CardPatch, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
 use feedme::service::board::{Priority, comments, pages};
+use feedme::service::canvas::comments::{self as frame_comments, NewComment};
+use feedme::service::canvas::frames::{self, FramePatch, NewFrame};
+use feedme::service::canvas::versions::{self, Publish};
+use feedme::service::canvas::{self, Canvas, CanvasPatch, NewCanvas};
 use feedme::service::projects::{self, NewProject, ProjectPatch};
 use feedme::service::reports::{self, NewReport, What};
 use feedme::service::suspensions::{self, Kind, NewSuspension};
@@ -400,6 +404,7 @@ fn outside_the_files(html: &str) -> BTreeSet<String> {
             "aria-label",
             "placeholder",
             "data-done",
+            "data-failed",
             "data-too-large",
         ] {
             if let Some((_, rest)) = tag.split_once(&format!(" {name}=\"")) {
@@ -498,12 +503,84 @@ fn is_data(text: &str) -> bool {
         || is_counted(text)
 }
 
+/// A canvas with frames, one linked to a card, one that is archived, and one with nothing on it.
+fn furnish_canvases(w: &World, card: &str) -> Vec<String> {
+    let (app, root) = (&w.app, &w.root);
+    let canvas = |name: &str| {
+        let new = NewCanvas {
+            name: name.into(),
+            ..NewCanvas::default()
+        };
+        canvas::create(app, root, "zz", new).unwrap()
+    };
+    let (full, old, bare) = (canvas("zz screens"), canvas("zz old"), canvas("zz bare"));
+    let frame = |canvas: &Canvas, title: &str| {
+        let new = NewFrame {
+            title: title.into(),
+            body: "zz".into(),
+            card: Some(card.into()),
+            summary: Some("zz first".into()),
+            ..NewFrame::default()
+        };
+        frames::create(app, root, "zz", &canvas.id, new).unwrap()
+    };
+    let shown = frame(&full, "zz shown");
+    let gone = frame(&full, "zz gone");
+    frame(&old, "zz of old");
+    for base_version in 1..3 {
+        let new = Publish {
+            base_version,
+            body: Some(format!("zz {base_version}")),
+            ..Publish::default()
+        };
+        versions::publish(app, root, "zz", &shown.id, new).unwrap();
+    }
+    let said = NewComment {
+        body: "zz said".into(),
+        ..NewComment::default()
+    };
+    frame_comments::create(app, root, "zz", &shown.id, said).unwrap();
+    let away = FramePatch {
+        archived: Some(true),
+        ..FramePatch::default()
+    };
+    frames::update(app, root, "zz", &gone.id, away).unwrap();
+    let away = CanvasPatch {
+        archived: Some(true),
+        ..CanvasPatch::default()
+    };
+    canvas::update(app, root, "zz", &old.id, away).unwrap();
+    let mut paths = vec!["canvas".to_owned(), "canvas/list".to_owned()];
+    for canvas in [&full, &old, &bare] {
+        paths.push(format!("canvases/{}", canvas.slug));
+        paths.push(format!("canvases/{}/frames", canvas.id));
+    }
+    for part in [
+        "",
+        "/content",
+        "/around",
+        "/versions",
+        "/versions?limit=1",
+        "/versions/1",
+        "/versions/3",
+    ] {
+        paths.push(format!("frames/{}{part}", shown.id));
+    }
+    paths.push(format!("frames/{}", gone.id));
+    paths
+        .into_iter()
+        .map(|path| format!("/w/zz/{path}"))
+        .collect()
+}
+
 /// Texts that are the same in both languages. What people wrote in the test's world has `zz`.
 fn may_be_shared(text: &str) -> bool {
     const SHARED: &[&str] = &[
         "Board",
         "Boards",
         "Wiki",
+        "Canvas",
+        "Frames",
         "Cards",
         "card",
         "frame",
@@ -544,6 +621,10 @@ fn may_be_shared(text: &str) -> bool {
     ];
     // Why files are refused, as the settings call it, beside the words.
     if text == "type_not_allowed" || Concern::of_code(text).is_some() {
+        return true;
+    }
+    // How many frames there are.
+    if text.ends_with(" frame") || text.ends_with(" frames") {
         return true;
     }
     // A size in a report, which is the same unless it has a point.
@@ -949,6 +1030,7 @@ fn furnish(w: &World) -> Vec<String> {
     ] {
         paths.push(format!("/admin{path}"));
     }
+    paths.extend(furnish_canvases(w, &main));
     paths.push("/w/loja/board".into());
     paths.push("/w/zz/projects".into());
     paths.extend(furnish_projects(w));

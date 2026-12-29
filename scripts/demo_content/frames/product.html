@@ -1,0 +1,20 @@
+<!doctype html>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;color:#1b2430;background:#fff}
+.top{position:relative;height:330px;background:linear-gradient(160deg,#cfe0f1,#f4f1ea);display:grid;place-items:center;overflow:hidden}
+.cover{width:170px;height:240px;border-radius:5px 9px 9px 5px;background:linear-gradient(90deg,#0004 0 8px,#0000 14px),radial-gradient(circle at 70% 25%,#f2b632 0 34px,#0000 35px),linear-gradient(#24476f 55%,#17304d);box-shadow:0 22px 40px -12px #17304d99;color:#fff;padding:120px 18px 0 26px;font:700 20px/1.15 Georgia,serif;transition:transform .5s;transform:perspective(700px) rotateY(-14deg)}
+.cover:hover{transform:perspective(700px) rotateY(8deg)}
+main{padding:20px 20px 110px}h1{margin:0;font:700 24px/1.2 Georgia,serif}.by{color:#5d6875}.stars{color:#d98a00;letter-spacing:2px}
+.kinds{display:flex;gap:8px;margin:16px 0}.kinds button{flex:1;padding:10px 4px;border:2px solid #dfe3e8;border-radius:11px;background:#fff;font:600 14px system-ui}.kinds .on{border-color:#1f3a5f;background:#eef4fb}.kinds small{display:block;color:#5d6875;font-weight:400}
+.buy{position:fixed;inset:auto 0 0;display:flex;gap:12px;align-items:center;padding:14px 20px;background:#fff;box-shadow:0 -4px 18px #1b243018}.buy b{font-size:20px}.buy button{flex:1;padding:14px;border:0;border-radius:12px;background:#e4572e;color:#fff;font:700 16px system-ui}
+</style>
+<div class="top"><div class="cover">Vidas Secas</div></div>
+<main><h1>Vidas Secas</h1><div class="by">Graciliano Ramos · 1938</div><div class="stars">★★★★★</div>
+<div class="kinds"><button class="on" data-p="R$ 54,90">{{paper}}<small>R$ 54,90</small></button><button data-p="R$ 29,90">{{ebook}}<small>R$ 29,90</small></button><button data-p="R$ 38,00">{{audio}}<small>R$ 38,00</small></button></div>
+<p>{{about}}</p></main>
+<div class="buy"><b id="p">R$ 54,90</b><button id="add">{{add}}</button></div>
+<script>
+const all=document.querySelectorAll('.kinds button');let n=0;
+all.forEach(b=>b.onclick=()=>{all.forEach(o=>o.className='');b.className='on';p.textContent=b.dataset.p});
+add.onclick=()=>add.textContent='{{added}} ('+(++n)+')';
+</script>

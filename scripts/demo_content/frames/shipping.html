@@ -1,0 +1,13 @@
+<!doctype html>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:26px;font:16px/1.5 system-ui,sans-serif;color:#1b2430;background:#fffdf8}h1{margin:0 0 4px;font:700 23px Georgia,serif}p{margin:0 0 20px;color:#5d6875}
+label{display:block;margin:18px 0 4px;font-weight:600}label output{float:right;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:#e4572e}
+.o{display:flex;align-items:center;gap:12px;margin-top:12px;padding:14px 16px;border:1px solid #e3ddcf;border-radius:12px;background:#fff}.o b{margin-left:auto;font-size:19px;font-variant-numeric:tabular-nums}.o small{display:block;color:#5d6875}
+</style>
+<h1>{{ship}}</h1><p>{{ship_hint}}</p>
+<label>{{weight}}<output id="w"></output></label><input type="range" id="k" min="1" max="60" value="8">
+<label>{{distance}}<output id="d"></output></label><input type="range" id="m" min="10" max="3000" step="10" value="430">
+<div class="o"><span>PAC<small id="t1"></small></span><b id="p1"></b></div><div class="o"><span>Sedex<small id="t2"></small></span><b id="p2"></b></div>
+<script>
+const r=n=>'R$ '+n.toFixed(2).replace('.',','),up=()=>{const a=k.value/10,b=+m.value;w.textContent=a.toFixed(1).replace('.',',')+' kg';d.textContent=b+' km';p1.textContent=b<100&&a<2?'{{free}}':r(9+a*2.1+b*.006);p2.textContent=r(16+a*3.9+b*.013);t1.textContent=(3+Math.ceil(b/400))+' {{days}}';t2.textContent=(1+Math.ceil(b/1200))+' {{days}}'};k.oninput=m.oninput=up;up();
+</script>

@@ -652,11 +652,11 @@ async fn show_cards(
 // ---- Versions ----
 
 /// What a version did, in its author's words if there are any.
-fn what(lang: Language, version: &VersionInfo) -> Html {
+pub(super) fn what(lang: Language, restored_from: Option<i64>, summary: Option<&str>) -> Html {
     html! {
-        @if let Some(number) = version.restored_from { (say!(lang, wiki::restored_version, number = number)) }
-        @if version.restored_from.is_some() && version.summary.is_some() { ": " }
-        @if let Some(summary) = &version.summary { (summary) }
+        @if let Some(number) = restored_from { (say!(lang, wiki::restored_version, number = number)) }
+        @if restored_from.is_some() && summary.is_some() { ": " }
+        @if let Some(summary) = summary { (summary) }
     }
 }
 
@@ -705,9 +705,10 @@ fn render_versions(cx: &Cx, history: &History) -> Html {
         .map(|(version, [href, diff, since])| VersionItem {
             number: version.version,
             href,
+            current: version.version == current,
             diff: (version.version > 1).then_some(diff),
             since: (version.version != current).then_some(since),
-            what: what(cx.lang, version),
+            what: what(cx.lang, version.restored_from, version.summary.as_deref()),
             by: author(cx.slug(), &version.author),
             at: version.created_at,
         })
@@ -865,7 +866,7 @@ async fn compare(
             @if step && to > 1 { a href={ (url) "/diff?to=" (to - 1) } { (say!(lang, wiki::previous_change)) } }
             @if step && to < found.current { a href={ (url) "/diff?to=" (to + 1) } { (say!(lang, wiki::next_change)) } }
         }
-        @if step && (new.summary.is_some() || new.restored_from.is_some()) { p.page-meta { (what(lang, new)) } }
+        @if step && (new.summary.is_some() || new.restored_from.is_some()) { p.page-meta { (what(lang, new.restored_from, new.summary.as_deref())) } }
         @if let Some(old) = old.filter(|old| old.title != new.title) {
             p.retitled {
                 (say_html!(lang, wiki::title_changed, from = old.title, to = new.title))

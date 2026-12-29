@@ -65,6 +65,11 @@ fn means(name: &str) -> Option<Means> {
         | "frame comment.edit" => FRAME_COMMENT,
         // From the disk of whoever publishes.
         "source" => Text(concat!(env!("CARGO_MANIFEST_DIR"), "/LICENSE")),
+        // Without what is in the other's browser, no page of this side's opens the other's.
+        "sec-fetch-dest" => Text("iframe"),
+        "proof" => Text("proof"),
+        // Which version of which release.
+        "GET /w/{ws}/frames/{frame}/versions/{version}/document.if-none-match" => Text("\"1\""),
         "x" | "y" => Number("0", None),
         "width" | "height" => Number("500", None),
 
@@ -254,6 +259,11 @@ const NEEDS: &[(&str, &str, Needs)] = {
     ];
     const OF_FRAME_ALONE: Needs = &[("frame", Side("frame")), ("base_version", Json("2"))];
     &[
+        (
+            "GET /w/{ws}/frames/{frame}/versions/{version}/document",
+            "",
+            &[("sec-fetch-dest", Json("\"iframe\""))],
+        ),
         ("PATCH /api/v1/workspaces/{ws}/canvases/{canvas}", "", NAME),
         (
             "PATCH /api/v1/workspaces/{ws}/canvases/{canvas}",

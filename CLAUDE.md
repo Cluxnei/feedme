@@ -2,7 +2,7 @@
 
 Agent-first board and wiki. Agents write through API/MCP/CLI; the web UI is for people to follow along,
 and its only writes are login, commenting (with images, and correcting that), reporting abuse, the choice of a
-language, what admins manage (projects, boards and columns, agents and their tokens), and what the instance's admins do about
+language, moving and resizing the frames of a canvas, what admins manage (projects, boards and columns, agents and their tokens), and what the instance's admins do about
 abuse, at `/admin`. docs/architecture.md says how it fits together,
 docs/api.md is the API, docs/mcp.md the MCP server and docs/cli.md the command line;
 docs/configuration.md, docs/operations.md and docs/moderation.md are for who runs it, and releases it.
@@ -31,12 +31,12 @@ cargo run -- admin init --username ana --workspace casa   # once; password on st
 cargo run -- serve                                        # http://localhost:3000, components at /design
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
 cargo test --test service                                 # one of tests/*.rs; --lib for unit tests
-cargo test --test browser -- --ignored                    # assets/live.js in Chrome; needs its ChromeDriver
+cargo test --test browser -- --ignored                    # assets/live.js and canvas/ in Chrome; needs its ChromeDriver
 scripts/seed-demo.py                                      # a realistic workspace, in either language; see its header
 scripts/seed-hard.py                                      # everything that is hard to show, to look at a change of the UI with
 uv run scripts/video/record.py                            # the demo videos and the README's; see its README.md
 python3 scripts/texts.py                                  # the UI's languages: what is wrong, missing or old
-scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 18 KB, gzipped; the font ≤ 40 KB
+scripts/check-asset-budget.sh                             # JS ≤ 5 KB, CSS ≤ 18 KB, gzipped; the font ≤ 40 KB; what only some pages load
 scripts/test-s3.sh                                        # the tests of files again, on a real S3 service
 docker build -t feedme . && scripts/smoke-test-image.sh feedme
 scripts/test-upgrade.py                                   # the last release's own folder and command line, on today's code, and back
@@ -63,7 +63,9 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 | `src/cli/remote/` | The commands for agents, over the API: `http.rs` is the client. Prints the API's JSON as it is |
 | `src/ui/` | Design system: functions from data to markup, no database |
 | `src/service/attachments/` | Files: what they are (`kinds`), what is refused or marked (`rules`), the antivirus, the background checks |
-| `src/service/canvas/` | Canvases, their frames and what is said on them: `versions` is the only way in for a body, `text` what the search gets of one, `space` where a frame goes. No pages in `src/web/` yet |
+| `src/service/canvas/` | Canvases, their frames and what is said on them: `versions` is the only way in for a body, `text` what the search gets of one, `space` where a frame goes |
+| `src/web/canvas/` | Their pages. `document.rs` is the only answer that runs what somebody wrote, with its policy |
+| `assets/canvas/` | `canvas.js`, the surface, which follows the list of frames in the page; `guard.js`, which runs in each frame before its body; `canvas.css`. Only the pages of canvases have them |
 | `src/store/` | Where the bytes of attached files are: a directory or S3, behind one trait. Only `service/attachments` uses it |
 | `texts/`, `build/texts.rs`, `src/texts.rs` | What the web UI says, in each language; the build checks and embeds it, `say!` says it |
 | `src/language.rs`, `src/web/language.rs` | Which language a request gets, and the chooser |
@@ -239,8 +241,16 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - An API field, status or MCP parameter of the last release stays (`tests/released.rs`). One that has to go is declared
   in `tests/released/breaking.txt`, and the pull request's title has a `!`.
 - Pages and frames linked to cards (`service/board/pages.rs`, `frames.rs`) are the card's events, never theirs.
-- The body of a frame is code that somebody wrote. It leaves in JSON, or as text of a tool or a command, and no route answers with it
-  as HTML or SVG. What goes over it (`service/canvas/text.rs`) does so once, whatever is in it: a test times hostile ones.
+- The body of a frame is code that somebody wrote. It leaves in JSON, or as text of a tool or a command, and one route answers with
+  it as a document: `web/canvas/document.rs`, and only to an `<iframe>`. Whatever is loosened there, in `guard.js` or in the `sandbox` of the
+  `<iframe>` is a hole for all of them: `a_hostile_frame_reaches_nothing` in `tests/browser.rs` first gets what it tries. What goes over it (`service/canvas/text.rs`) does so once, whatever is in it: a test times hostile ones.
+- Our page acts on nothing that a frame says: no listener for `message` where there are frames of canvases, nor anything read
+  of one. That the focus came back is the only way it knows that somebody pressed Esc in one (`leave` in `canvas.js`).
+- A frame that is put in the page again, or moved in it, begins again. What a live update swaps has no frame in it: `canvas.js` reads the
+  list (`ui::canvas::frame_list`), and changes what is different. What is above a frame is in that list too.
+- What is on the surface has the size of the screen, however large the canvas is, by `scale: calc(1 / var(--z))`. A frame that
+  fills the window is a popover, since the top layer is outside of the surface and nothing has to be moved to get there.
+- A live region that follows where frames are put says `placed` among its types. The others are not told of it (`live.js`).
 - A frame's `placed` is for streams alone: `events::list` leaves it out, asked for a subject or not. No feed shows it.
 - Whatever writes a text that may cite cards calls `mentions::write` in the same transaction, with the text before and
   after. `mentions::cited` and `ui::markdown` find the same keys: change both (`tests/hostile.rs` compares them).
