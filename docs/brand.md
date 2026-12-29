@@ -92,6 +92,8 @@ The tokens are in [`assets/css/00-tokens.css`](../assets/css/00-tokens.css), and
 - On a card, the orange means one thing: an agent is at work on it. It has an edge in the orange of text and, along its end, a strip in the orange with the agent and its last sign of life. There the agent's square is filled with ink, as the symbol is on the orange. Among the agents, who works is shown in the same way, with its cards.
 - A label has one of eight soft colours, by its text: the same label looks the same everywhere, and nobody chooses it. None of them is the orange.
 - A canvas is on the ground of the board, with dots that move with it, so that one sees it move where it is empty. A frame is as its author made it: its corners are not rounded, and nothing of ours is over it. The one in use has an edge in blue.
+- A comment on a frame is a pin with its number, in violet, whose sharp corner is the point it is about. One made on an older version has a
+  dashed edge, one that was resolved is grey and hidden until asked for, and one that is not sent yet is ink with an ellipsis.
 - Things lie on the ground by a soft shadow, `--shadow`, and are lifted by `--shadow-high`: a menu, a card under the pointer. A line only separates what is in the same box.
 - Corners are of 6, 8 or 12 px, from the smallest things to columns and boxes.
 

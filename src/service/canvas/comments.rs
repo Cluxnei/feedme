@@ -127,6 +127,62 @@ fn with_replies(connection: &Connection, mut threads: Vec<Thread>) -> Result<Vec
     Ok(threads)
 }
 
+/// One comment with its answers, by its id or by that of one of them.
+pub fn get(app: &App, actor: &Actor, slug: &str, frame: &str, comment: &str) -> Result<Thread> {
+    app.read(actor, slug, Role::Viewer, |connection, access| {
+        let frame = find(connection, access, frame)?;
+        thread(connection, &frame, comment)
+    })
+}
+
+/// What there is to show of a comment where its frame is, without its text.
+#[derive(Debug, Clone)]
+pub struct Mark {
+    pub id: String,
+    pub frame: String,
+    /// Which comment of its frame it is, counted from the first one: it stays the same, whatever is resolved.
+    pub number: i64,
+    pub author: Person,
+    pub version: i64,
+    /// None if it is about all of the frame.
+    pub point: Option<(f64, f64)>,
+    pub resolved: bool,
+}
+
+/// How many `marks` gives. Whoever opens a canvas gets all of them.
+const MOST_MARKS: i64 = 1000;
+
+const MARKS: &str = "
+    SELECT * FROM (
+        SELECT fc.id, fc.frame_id, row_number() OVER (PARTITION BY fc.frame_id ORDER BY fc.id),
+               fc.author_kind, fc.author_id, a.name, fc.version, fc.x, fc.y, fc.resolved_at IS NOT NULL AS resolved
+        FROM json_each(?1) wanted
+        CROSS JOIN frame_comments fc ON fc.frame_id = wanted.value AND fc.reply_to IS NULL
+        JOIN actors a ON a.id = fc.author_id
+    ) ORDER BY resolved, id DESC LIMIT ?2";
+
+/// The comments on some frames, by their ids, in one query: the open ones first, and of those the latest.
+pub fn marks(app: &App, actor: &Actor, slug: &str, frames: &[&str]) -> Result<Vec<Mark>> {
+    app.read(actor, slug, Role::Viewer, |connection, _| {
+        let params = (json!(frames).to_string(), MOST_MARKS);
+        query_all(connection, MARKS, params, |row| {
+            Ok(Mark {
+                id: row.get(0)?,
+                frame: row.get(1)?,
+                number: row.get(2)?,
+                author: Person {
+                    kind: row.get(3)?,
+                    id: row.get(4)?,
+                    name: row.get(5)?,
+                },
+                version: row.get(6)?,
+                point: row.get::<_, Option<f64>>(7)?.zip(row.get(8)?),
+                resolved: row.get(9)?,
+            })
+        })
+    })
+}
+
 /// The comment of a frame with that id, or the one that the answer with that id is to.
 fn thread(connection: &Connection, frame: &Frame, id: &str) -> Result<Thread> {
     let sql = format!(
@@ -393,6 +449,11 @@ mod tests {
             assert!(plan.contains(index), "{state:?}: {plan}");
             assert!(!plan.contains("TEMP B-TREE"), "{plan}");
         }
+        let plan = plan_of(MARKS);
+        assert!(
+            plan.contains("frame_comments_by_frame (frame_id=?"),
+            "{plan}"
+        );
         let plan = plan_of(&format!("{SELECT}{REPLIES}"));
         assert!(
             plan.contains("frame_comments_by_thread (reply_to=?)"),

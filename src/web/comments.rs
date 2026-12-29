@@ -23,7 +23,7 @@ use serde::Deserialize;
 
 use super::board::{card_page, card_path, comment_path};
 use super::session::{COOKIE, csrf_token, parse_form};
-use super::{Cx, Session, WebError, WebResult, login};
+use super::{Cx, Session, WebError, WebResult, canvas, login};
 use crate::files::Reading;
 use crate::service::attachments::{self, Upload};
 use crate::service::board::comments;
@@ -64,6 +64,8 @@ const POSTED_COOKIE: &str = "feedme_posted";
 /// The answer to a comment that was posted from the form with this `action`: on to `to`. The cookie has who
 /// wrote it and where, as the draft's name does, and nothing of the text.
 pub(super) fn posted(app: &App, cx: &Cx, action: &str, to: &str) -> Response {
+    // Where on a frame it points at may be in the address. The draft is the same.
+    let action = action.split('?').next().unwrap_or(action);
     let draft = format!("draft:{}:{action}", cx.session.user.id);
     let mut cookie = login::cookie(app, POSTED_COOKIE, draft, "/", SameSite::Lax);
     cookie.set_http_only(false);
@@ -186,7 +188,7 @@ impl NotTaken {
 }
 
 /// Browsers send a form's line breaks as CRLF.
-fn lines(sent: &str) -> String {
+pub(super) fn lines(sent: &str) -> String {
     sent.replace("\r\n", "\n")
 }
 
@@ -591,8 +593,13 @@ pub(super) async fn resume(
     if session.user.id != unsent.author {
         return None;
     }
-    let path: Vec<&str> = next.split('/').skip(1).collect();
+    let (place, query) = next.split_once('?').unwrap_or((next, ""));
+    let path: Vec<&str> = place.split('/').skip(1).collect();
     let (ws, card, comment) = match path[..] {
+        ["w", ws, "frames", ..] => {
+            let cx = Cx::open(app, lang, session, ws.into(), next.into()).await;
+            return canvas::comments::resume(app, &cx.ok()?, &path[3..], query, unsent).await;
+        }
         ["w", ws, "cards", card] => (ws, card, None),
         ["w", ws, "cards", card, "comments", id, "edit"] => (ws, card, Some(id)),
         _ => return None,
@@ -644,6 +651,7 @@ async fn edit_page(
         images: None,
         edited_at: comment.edited_at,
         cancel: Some(&cancel),
+        reply: false,
     };
     Back::fill(back, &mut form);
     let content = html! {

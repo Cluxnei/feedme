@@ -785,7 +785,7 @@ fn a_comment_on_a_frame_mentions_cards_as_one_on_a_card_does() {
     let card = cards::create(app, &w.root, "casa", card).unwrap();
     canvas(&w, "Home");
     let on = frame(&w, "home", "Login");
-    say(&w, &w.ana, &on.id, said("As in CAS-1")).unwrap();
+    let there = say(&w, &w.ana, &on.id, said("As in CAS-1")).unwrap();
     card_comments::create(app, &w.ana, "casa", "CAS-1", "CAS-1".into()).unwrap();
     let mentions = || {
         let page = PageRequest::default();
@@ -793,8 +793,9 @@ fn a_comment_on_a_frame_mentions_cards_as_one_on_a_card_does() {
         list.unwrap().items
     };
     match &mentions()[..] {
-        [Mention::Frame(frame)] => {
+        [Mention::Frame { frame, comment_id }] => {
             assert_eq!((&frame.id, &*frame.canvas), (&on.id, "home"));
+            assert_eq!(comment_id, &there.comment.id);
         }
         other => panic!("{other:?}"),
     }

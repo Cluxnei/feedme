@@ -6,7 +6,7 @@
 
 /* Without the script, the list is all there is. */
 .frame-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-.canvas, .frame-list > li > button, .frame-acts, .frame-using, .frame-stopped { display: none; }
+.canvas, .show-resolved, .frame-list .pins, .frame-list > li > button, .frame-acts, .frame-using, .frame-stopped { display: none; }
 .canvas-page { padding: var(--gap-l); }
 .frame-page .frame-list { display: none; }
 :root[data-script="on"] {
@@ -81,6 +81,64 @@ body:has(.canvas-page) > .unseen { inset-block-start: 0; }
 @container (max-width: 170px) { .frame-version { display: none; } }
 :root[data-script="on"] .small .frame-acts, .world .small > button { display: none; }
 
+/* What is said on a frame is over it, in our own page. While somebody chooses a point it takes every click. */
+.frame-marks { position: absolute; inset: 0; pointer-events: none; }
+.alone .frame-marks { inset-block-start: 32px; }
+.frame[popover] .frame-marks { inset-block-start: 44px; }
+.aiming .frame-marks { cursor: crosshair; pointer-events: auto; }
+.shut .frame iframe { pointer-events: none; }
+/* Its corner is the point. */
+.pin { position: absolute; display: grid; place-content: center; min-width: 26px; height: 26px; min-height: 0; padding: 0 6px; border: 2px solid var(--surface); border-radius: 13px 13px 13px 2px; background: var(--violet); box-shadow: var(--shadow-high); color: #fff; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; text-decoration: none; translate: 0 -100%; pointer-events: auto; cursor: pointer; }
+.world :is(.pin, .cross) { scale: calc(1 / var(--z)); }
+.world .pin { translate: 0 calc(-100% / var(--z)); transform-origin: 0 0; }
+.pin.back { border-radius: 13px 13px 2px; translate: -100% -100%; }
+.world .pin.back { translate: calc(-100% / var(--z)) calc(-100% / var(--z)); }
+.pin:is(:hover, .now) { z-index: 1; outline: 2px solid var(--violet); }
+.pin:focus-visible { z-index: 2; outline: 2px solid var(--text); outline-offset: 1px; }
+.pin.old { border: 2px dashed var(--violet); background: var(--surface); color: var(--text); }
+.pin.done { background: var(--surface); color: var(--muted); }
+.pin.done:not(.now), .pin[hidden] { display: none; }
+.resolved-too .pin.done, .talk-sample .pin { display: grid; }
+.pin.mine { background: var(--text); color: var(--surface); }
+.far .pin { min-width: 0; width: 12px; height: 12px; padding: 0; font-size: 0; }
+/* The keyboard chooses with it. */
+.cross { position: absolute; width: 32px; height: 32px; min-height: 0; margin: -16px; padding: 0; border: 0; background: linear-gradient(var(--violet) 0 0) center / 3px 100% no-repeat, linear-gradient(var(--violet) 0 0) center / 100% 3px no-repeat; cursor: crosshair; }
+.cross:not(:focus-visible) { opacity: 0; }
+.frame-open { display: flex; flex: none; align-items: center; gap: 3px; color: var(--muted); font-weight: 600; text-decoration: none; }
+.frame-open svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+:is(.canvas-tools, .show-resolved) [aria-pressed="true"] { background: var(--text); color: var(--surface); }
+:root[data-script="on"]:has(.pin.done) .show-resolved { display: block; margin: calc(-1 * var(--gap)) 0 var(--gap-l); text-align: end; }
+:root:not(:has(.pin.done)) [data-act="resolved"] { display: none; }
+.show-resolved button { display: inline-flex; align-items: center; gap: 6px; }
+.canvas-tools [data-act="comment"] { display: flex; align-items: center; gap: 6px; }
+.frame-comments { margin-bottom: var(--gap-xl); }
+.show-resolved svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+
+/* The panel with a comment, beside its pin. */
+.talk { position: fixed; inset: 0 auto auto 0; overflow: auto; box-sizing: border-box; width: 360px; max-height: min(560px, 100dvh - 16px); margin: 0; padding: var(--gap-l); border: 0; border-radius: var(--radius-l); background: var(--bg); box-shadow: var(--shadow-high); color: var(--text); overscroll-behavior: contain; }
+.talk > button { position: sticky; z-index: 1; inset-block-start: 0; float: inline-end; margin: -6px; }
+.talk > button svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.talk-hint { position: fixed; inset: calc(var(--bar) + 12px) 0 auto; align-items: center; gap: var(--gap-m); max-width: calc(100vw - 24px); margin: 0 auto; padding: 8px; padding-inline-start: 14px; border: 0; border-radius: var(--radius); background: var(--text); box-shadow: var(--shadow-high); color: var(--surface); }
+.talk-hint:popover-open { display: flex; }
+.talk-hint button { min-height: 0; padding: 4px 10px; border-color: currentColor; background: none; color: inherit; }
+.thread-view { max-width: 760px; margin-bottom: var(--gap-l); outline: 0; }
+.thread-view h2 { margin-bottom: var(--gap); }
+:is(.thread-view, .thread) p { margin-bottom: var(--gap); }
+:is(.thread-view, .thread) .comment + .comment { margin-inline-start: var(--gap-l); }
+.thread-view .comment-form { margin-top: var(--gap-m); }
+.thread-state { margin-top: var(--gap-m); }
+.thread { max-width: 760px; margin-bottom: var(--gap-xl); }
+.thread h3 { margin-bottom: 6px; font-size: var(--size); }
+.thread h3 a { color: inherit; }
+.thread-reply { margin-block-start: 6px; margin-inline-start: calc(32px + var(--gap-m)); }
+.frame-comments summary { margin-bottom: var(--gap-l); cursor: pointer; font-weight: 600; }
+.talk .comment { gap: var(--gap); }
+.talk .comment-form { gap: var(--gap); }
+.talk .comment-form textarea { width: 100%; }
+.talk-sample { position: relative; }
+.talk-sample .pins { display: flex; gap: var(--gap-m); margin-bottom: var(--gap-l); }
+.talk-sample .pin { position: static; translate: none; }
+
 /* One that fills the window, under our bar. */
 .frame[popover] {
   position: fixed;
@@ -115,7 +173,15 @@ body:has(.canvas-page) > .unseen { inset-block-start: 0; }
 
 @media (max-width: 900px) {
   :root[data-script="on"] .canvas-page { height: calc(100dvh - var(--bar) - 58px - env(safe-area-inset-bottom)); }
-  .canvas-how { display: none; }
+  .canvas-how, .canvas-tools [data-act="comment"] span { display: none; }
 }
-@media (pointer: coarse) { .used .frame-using { display: none; } }
-@media (pointer: coarse) { .canvas-tools button { min-width: 44px; height: 44px; } }
+@media (max-width: 640px) {
+  .talk { inset: auto 0 0; width: auto; max-height: 55dvh; padding-bottom: calc(var(--gap-l) + env(safe-area-inset-bottom)); border-radius: var(--radius-l) var(--radius-l) 0 0; translate: none !important; }
+}
+@media (pointer: coarse) {
+  .used .frame-using { display: none; }
+  .canvas-tools button { min-width: 44px; height: 44px; }
+  .pin { min-width: 34px; height: 34px; border-radius: 17px 17px 17px 2px; font-size: 14px; }
+  .pin.back { border-radius: 17px 17px 2px; }
+  .talk > button { margin-block-start: -12px; }
+}

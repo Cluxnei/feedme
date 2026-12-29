@@ -66,7 +66,7 @@ fn mentioned_in(w: &World, card: &str) -> Vec<String> {
     let places = list.items.iter().map(|mention| match mention {
         Mention::Card { card, texts } => format!("{} {}", card.key, texts.join(" ")),
         Mention::Page(page) => format!("page {}", page.slug),
-        Mention::Frame(frame) => frame.title.clone(),
+        Mention::Frame { frame, .. } => frame.title.clone(),
     });
     places.collect()
 }

@@ -385,6 +385,159 @@ en = "History"
 note = "<current> is a link."
 en = "This is an old version. <current>See the current one</current>."
 
+[canvas.comment_mode]
+note = "A button on a canvas. Then a click on a frame places a comment there. C is the key for it. A verb."
+max = "16"
+en = "Comment"
+
+[canvas.comment_mode_hint]
+note = "On hover, over the button. C is a key."
+en = "Comment on a frame (key C)"
+
+[canvas.comment_on]
+note = "A button above a frame: the next click on it places a comment there. {title} is the frame’s."
+en = "Comment on {title}"
+
+[canvas.click_to_comment]
+note = "Over the canvas, while the next click on a frame places a comment. Esc is a key."
+en = "Click where your comment goes. Esc to stop."
+
+[canvas.stop_commenting]
+note = "A button: clicks go to the frames again."
+max = "16"
+en = "Stop"
+
+[canvas.choose_point]
+note = "For screen readers: a cross over a frame, moved with the keyboard. {title} is the frame’s."
+en = "Where to comment on {title}: the arrow keys move it, Enter writes there"
+
+[canvas.point_at]
+note = "For screen readers, as the cross moves: “40% from the left, 62% from the top”."
+en = "{x} from the left, {y} from the top"
+
+[canvas.show_resolved]
+note = "A button that stays pressed: comments that were resolved then show on the frames too."
+en = "Show resolved comments"
+
+[canvas.comments]
+note = "Heading, over the comments on a frame."
+en = "Comments"
+
+[canvas.comment_number]
+note = "Heading of a comment with its replies. {number} says which comment on the frame it is, as the pin does."
+en = "Comment {number}"
+
+[canvas.pin]
+note = "For screen readers: a pin on a frame. {name} wrote the comment."
+en = "Comment {number}, by {name}"
+
+[canvas.pin_old]
+note = "For screen readers and on hover: a pin on a frame that has a newer version."
+en = "Comment {number}, by {name}, made on version {version}"
+
+[canvas.your_draft]
+note = "A pin where somebody began to write a comment. It opens it again."
+en = "Your comment, not sent yet"
+
+[canvas.new_comment]
+note = "Heading over the form."
+en = "New comment"
+
+[canvas.about_point]
+note = "Over the form of a comment."
+en = "About a point of version {number}."
+
+[canvas.newer_meanwhile]
+note = "Over the form of a comment, when an agent published a new version while somebody was writing."
+en = "A newer version was published meanwhile. Your comment will say that it is about the one you saw."
+
+[canvas.about_all]
+note = "On a comment without a pin."
+en = "About the whole frame"
+
+[canvas.made_on_old]
+note = "On a comment. <old> is a link to that version. {current} is the number of the one that the frame shows."
+en = "Made on <old>version {number}</old>. The frame is on version {current} now."
+
+[canvas.resolve]
+note = "A button: what the comment asked for is done."
+max = "14"
+en = "Resolve"
+
+[canvas.reopen]
+note = "A button on a comment that was resolved."
+max = "14"
+en = "Reopen"
+
+[canvas.resolved_this]
+note = "After a name, before a relative time: “codex resolved this 5 min ago”."
+en = "resolved this"
+
+[canvas.reply]
+note = "A button that sends a reply, and a link to where one is written. A verb."
+max = "16"
+en = "Reply"
+
+[canvas.reply_field]
+note = "Label of the field. A noun."
+en = "Your reply"
+
+[canvas.reply_hint]
+note = "Inside the empty field. Markdown is a way of formatting text; keep the word."
+en = "Write a reply (markdown)"
+
+[canvas.no_open]
+note = "In the place of the open comments of a frame."
+en = "No open comments."
+
+[canvas.resolved]
+note = "Heading, over the comments that were resolved. An adjective, in the plural."
+en = "Resolved"
+
+[canvas.more_open]
+note = "A link to the open comments that did not fit."
+en = "More open comments"
+
+[canvas.more_resolved]
+note = "A link to the resolved comments that did not fit."
+en = "More resolved comments"
+
+[canvas.all_comments]
+note = "A link, under one comment."
+en = "All the comments on this frame"
+
+[canvas.comments_on]
+note = "Title of a page. {title} is the frame’s."
+en = "Comments on {title}"
+
+[canvas.frame_takes_none]
+note = "In the place of the form for comments, and when one was not accepted."
+en = "This frame is archived, so it takes no more comments."
+
+[canvas.canvas_takes_none]
+note = "In the place of the form for comments, and when one was not accepted."
+en = "The canvas of this frame is archived, so it takes no more comments."
+
+[canvas.project_takes_none]
+note = "In the place of the form for comments, and when one was not accepted."
+en = "The project of this frame is archived, so it takes no more comments."
+
+[canvas.only_members_comment]
+note = "Somebody who only reads now had a form open."
+en = "Only members of the workspace comment, and you are not one any more."
+
+[canvas.too_many_replies]
+note = "A reply was not accepted."
+en = "This comment has all the replies that it can have. Make another comment."
+
+[canvas.not_sent]
+note = "Under a comment, when the server did not answer."
+en = "That was not sent. Your text is still here: try again."
+
+[canvas.close]
+note = "A button: closes the panel with a comment."
+en = "Close"
+
 
 [activity]
 note = "What somebody did, in the feed. The sentence goes on after a name that is already on the screen, as in “codex-api moved FEE-12 Publish the image from To do to In progress”, so it has no subject, or refers to the name before it. The name can be of an agent, a man, a woman or neither. {card}, {page}, {board}, {column} and whatever is a name are written by people, in any language, and cannot be inflected."
@@ -3891,6 +4044,9 @@ en = "Versions"
 
 [design.list_canvases]
 en = "List of canvases"
+
+[design.frame_comments]
+en = "Comments on a frame"
 
 [design.canvas_with_frames]
 en = "Canvas with its frames"

@@ -15,7 +15,7 @@ use feedme::service::board::boards::{self, NewBoard};
 use feedme::service::board::cards::{self, CardPatch, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
 use feedme::service::board::{Priority, comments, pages};
-use feedme::service::canvas::comments::{self as frame_comments, NewComment};
+use feedme::service::canvas::comments::{self as frame_comments, CommentPatch, NewComment};
 use feedme::service::canvas::frames::{self, FramePatch, NewFrame};
 use feedme::service::canvas::versions::{self, Publish};
 use feedme::service::canvas::{self, Canvas, CanvasPatch, NewCanvas};
@@ -539,7 +539,32 @@ fn furnish_canvases(w: &World, card: &str) -> Vec<String> {
         body: "zz said".into(),
         ..NewComment::default()
     };
-    frame_comments::create(app, root, "zz", &shown.id, said).unwrap();
+    let said = frame_comments::create(app, root, "zz", &shown.id, said).unwrap();
+    // One at a point of the version before, with an answer, and more of them than there is room for, half of them resolved.
+    let point = NewComment {
+        body: "zz point".into(),
+        version: Some(2),
+        x: Some(0.5),
+        y: Some(0.5),
+        ..NewComment::default()
+    };
+    let point = frame_comments::create(app, root, "zz", &shown.id, point).unwrap();
+    for n in 0..50 {
+        let more = NewComment {
+            body: format!("zz {n}"),
+            reply_to: (n == 0).then(|| point.comment.id.clone()),
+            ..NewComment::default()
+        };
+        let made = frame_comments::create(app, root, "zz", &shown.id, more).unwrap();
+        if n % 2 == 1 {
+            let patch = CommentPatch {
+                resolved: Some(true),
+                body: None,
+            };
+            let id = &made.comment.id;
+            frame_comments::update(app, root, "zz", &shown.id, id, patch).unwrap();
+        }
+    }
     let away = FramePatch {
         archived: Some(true),
         ..FramePatch::default()
@@ -563,8 +588,25 @@ fn furnish_canvases(w: &World, card: &str) -> Vec<String> {
         "/versions?limit=1",
         "/versions/1",
         "/versions/3",
+        "/versions/2/pins",
+        "/comments",
+        "/comments/list",
+        "/comments?state=resolved",
+        "/comments?version=2&x=0.5&y=0.5",
     ] {
         paths.push(format!("frames/{}{part}", shown.id));
+    }
+    for (id, part) in [
+        (&said, ""),
+        (&said, "/edit"),
+        (&said, "/thread"),
+        (&point, ""),
+        (&point, "/thread"),
+    ] {
+        paths.push(format!(
+            "frames/{}/comments/{}{part}",
+            shown.id, id.comment.id
+        ));
     }
     paths.push(format!("frames/{}", gone.id));
     paths

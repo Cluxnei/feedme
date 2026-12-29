@@ -351,7 +351,7 @@ fn mentioned_in(out: &mut String, card: &Card, mentions: &Page<Mention>) {
     let places = mentions.items.iter().map(|mention| match mention {
         Mention::Card { card, .. } => card.key.clone(),
         Mention::Page(page) => format!("page {}", page.slug),
-        Mention::Frame(frame) => format!("frame {}", frame.id),
+        Mention::Frame { frame, .. } => format!("frame {}", frame.id),
     });
     let places = places.collect::<Vec<_>>().join(", ");
     write!(out, "mentioned in: {places}").unwrap();

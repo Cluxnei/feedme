@@ -133,6 +133,16 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   canvas is a list of its frames, which is also what there is without JavaScript, and `assets/canvas/canvas.js` follows that list: it
   moves, adds, takes away and loads only what the list says is different, and leaves what somebody is using or moving for later.
   At most 24 frames run at a time, those nearest to the middle of the view, and fewer where they hold the page up.
+- **What people say on a frame is over it, in our own page** (`web/canvas/comments.rs`). A pin is at fractions of the frame's width and
+  height, so it is at its point at every zoom and size, but it does not know what the frame's own scrolling has there. While somebody chooses
+  where a comment goes, the layer with the pins takes every click, and the point is read of that layer: the frame gets nothing, and is asked
+  nothing. While a comment is open or written, a frame that fills the window has neither the mouse nor the keyboard, or it could take
+  what is typed.
+- **Every comment has a page**, `/w/{ws}/frames/{frame}/comments/{id}`, which is where the activity, the search and a card that is
+  mentioned lead, and where one is answered, resolved and edited without JavaScript. `canvas.js` takes the comment out of that page and shows
+  it beside its pin, posts the same forms, and asks for the answer in JSON so as to stay where it is. If the session ended, it sends the form
+  as a browser does, and the login takes the text along. The point of a new comment is in the address that its form posts to, and so
+  outlives the login. What is not sent stays in the browser, and shows as a pin where it was begun.
 - **Attached files are in a store beside the database** (`src/store`): a directory by default, so that self-hosting
   stays one binary, or a bucket of any service that speaks S3's protocol. The workspace's file has what is known about them,
   and the objects are named by ids alone, `workspace/attachment`, so a workspace's files are one prefix. No call to

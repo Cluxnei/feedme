@@ -338,8 +338,9 @@ state. It has to be a word of its own, in capitals, and not in code, a link or a
 text until there is such a card. The first 1000 different keys of a text count.
 
 `GET /cards/{card}/mentions` lists the cards and pages with a text that mentions the card, and the frames with a comment
-that does (`"kind": "frame"`, with `id`, `title` and the slug of its `canvas`), the latest made first, each once. For a card, `texts` says which of its texts do: its `description`, a `comment` or both. `GET /cards/{card}` has the
-first 20 in `mentioned_in`, whose `next_cursor` goes on in that list. A page has the cards that its text mentions in
+that does (`"kind": "frame"`, with `id`, `title`, the slug of its `canvas`, and the last such comment as `comment_id`), the latest
+made first, each once. For a card, `texts` says which of its texts do: its `description`, a `comment` or both. `GET /cards/{card}`
+has the first 20 in `mentioned_in`, whose `next_cursor` goes on in that list. A page has the cards that its text mentions in
 `mentions`, apart from its `cards`.
 
 ```json

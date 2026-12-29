@@ -237,7 +237,7 @@ async fn load_board(app: &App, cx: &Cx, board: Board) -> WebResult<(Board, Html)
 }
 
 /// `claim` is the active one of the card at hand, if any: all that is known of who is at work.
-fn person<'a>(ws: &str, person: &'a Person, claim: Option<&Claim>) -> Author<'a> {
+pub(super) fn person<'a>(ws: &str, person: &'a Person, claim: Option<&Claim>) -> Author<'a> {
     let works = claim.is_some_and(|claim| claim.agent.id == person.id);
     Author {
         who: match person.kind.as_str() {
@@ -678,7 +678,7 @@ fn linked(cx: &Cx, card: &Card, mentions: &Page<Mention>) -> Html {
                                 @match mention {
                                     Mention::Card { card, .. } => (linked_card(lang, cx.slug(), card)),
                                     Mention::Page(page) => (page_link(lang, &page.title, &wiki::page_url(cx.slug(), &page.slug), page.archived)),
-                                    Mention::Frame(frame) => (page_link(lang, &frame.title, &canvas::frame_url(cx.slug(), &frame.id), frame.archived)),
+                                    Mention::Frame { frame, comment_id } => (page_link(lang, &frame.title, &canvas::comment_url(cx.slug(), &frame.id, comment_id), frame.archived)),
                                 }
                             }
                         }
@@ -818,6 +818,7 @@ fn new_comment(app: &App, cx: &Cx, path: &str, back: Option<Back<'_>>) -> Html {
         images: Some(app.config().max_file),
         edited_at: None,
         cancel: None,
+        reply: false,
     };
     Back::fill(back, &mut form);
     comment_form(cx.lang, &form)
@@ -1101,7 +1102,10 @@ fn describe_card(
             let part = |key: &str| payload["in"][key].as_str().unwrap_or("?");
             let place = match part("kind") {
                 "page" => html! { a href=(wiki::page_url(ws, part("id"))) { (part("title")) } },
-                "frame" => html! { a href=(canvas::frame_url(ws, part("id"))) { (part("title")) } },
+                "frame" => {
+                    let comment = payload["source_id"].as_str().unwrap_or("?");
+                    html! { a href=(canvas::comment_url(ws, part("id"), comment)) { (part("title")) } }
+                }
                 _ => {
                     html! { a href=(card_path(ws, part("key"))) { (part("key")) " " (part("title")) } }
                 }

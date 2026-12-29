@@ -332,7 +332,13 @@ CANVAS = {
     "canvas": "Novo checkout",
     "ideas": "Capas para a campanha de outono",
     "old": "Primeiros rascunhos",
-    "comment": "O botão é difícil de ver no sol. Mais escuro, talvez?",
+    # What is said on the checkout: by the names in THREADS, of seed-demo.py.
+    "threads": {
+        "colour": ["O botão tem a cor da barra do topo, então ninguém olha para ele primeiro.", "Laranja desde a versão 3, e nada mais na página é."],
+        "fields": ["Com cartão, os campos empurram o botão para baixo. Ele continua na tela de um celular?"],
+        "voucher": ["Com um cupom, há mais uma linha aqui. Cabem duas?", "A API responde com uma lista de descontos, então pode haver mais de duas."],
+        "names": ["As duas formas de pagar precisam de um nome que o leitor de tela diga, com o preço."],
+    },
     "titles": {
         "checkout": "Checkout: forma de pagamento",
         "product": "Um livro, no celular",

@@ -16,6 +16,7 @@ pub mod database;
 pub mod diff;
 pub mod files;
 pub mod form;
+pub mod frame_comments;
 pub mod layout;
 pub mod live;
 pub mod login;
@@ -60,6 +61,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         diff::samples(lang),
         wiki::samples(lang),
         canvas::samples(lang),
+        frame_comments::samples(lang),
         activity::samples(lang),
         comment::samples(lang),
         files::samples(lang),
