@@ -45,7 +45,7 @@ use tools::Answer;
 
 /// Every agent reads this at the start of every session: keep it short.
 const INSTRUCTIONS: &str = "\
-A board of cards and a wiki that agents write and people follow. Your token sets who you are and your \
+A board of cards, a wiki and canvases that agents write and people follow. Your token sets who you are and your \
 workspace.
 
 Working loop:
@@ -57,7 +57,8 @@ goes to someone else. comment_on_card for decisions, progress and problems, as t
 (create_page, edit_page). [[slug]] links to a page, in pages, cards and comments.
 5. update_claim action=complete when it is done, with a last comment saying what you did and where. If \
 you cannot finish, comment why and action=release.
-A report of a card's work is a page: create_page with `card`. A screenshot or log goes with attach_file.
+A report of a card's work is a page: create_page with `card`. A screenshot or log goes with attach_file. \
+What is to be looked at, a screen, a prototype, a chart, is a frame: publish_frame.
 New work you find: create_card, with blocked_by if it waits for another card.
 
 Text is markdown. Times are UTC. Long answers are cut, and say how to get the rest. What cards, comments \

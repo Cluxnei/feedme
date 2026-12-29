@@ -12,7 +12,7 @@ use super::show_list;
 pub struct Search {
     #[arg(required = true)]
     words: Vec<String>,
-    /// Only these: card, page, agent…
+    /// Only these: card, page, frame, agent…
     #[arg(long)]
     kind: Option<String>,
     #[command(flatten)]
@@ -46,12 +46,15 @@ pub fn search(args: Search, client: &Client, output: Output) -> Result<()> {
 #[derive(clap::Args)]
 pub struct Activity {
     /// Only what happened to this card
-    #[arg(long, value_name = "KEY", conflicts_with_all = ["page", "kind"])]
+    #[arg(long, value_name = "KEY", conflicts_with_all = ["page", "frame", "kind"])]
     card: Option<String>,
     /// Only what happened to this page
-    #[arg(long, value_name = "SLUG", conflicts_with = "kind")]
+    #[arg(long, value_name = "SLUG", conflicts_with_all = ["frame", "kind"])]
     page: Option<String>,
-    /// Only what happened to a kind of thing: card, page, board, column, agent…
+    /// Only what happened to this frame of a canvas
+    #[arg(long, value_name = "ID", conflicts_with = "kind")]
+    frame: Option<String>,
+    /// Only what happened to a kind of thing: card, page, canvas, frame, board, column, agent…
     #[arg(long)]
     kind: Option<String>,
     /// Only what this agent did, by name or id, or this person, by username or id
@@ -71,9 +74,10 @@ pub struct Activity {
 }
 
 pub fn run(args: Activity, client: &Client, output: Output) -> Result<()> {
-    let subject = match (&args.card, &args.page) {
-        (Some(card), _) => Some(client.fetch(&["cards", card])?),
-        (_, Some(page)) => Some(client.ask(
+    let subject = match (&args.card, &args.page, &args.frame) {
+        (Some(card), ..) => Some(client.fetch(&["cards", card])?),
+        (.., Some(frame)) => Some(client.fetch(&["frames", frame])?),
+        (_, Some(page), _) => Some(client.ask(
             ureq::http::Method::GET,
             &["pages", page],
             &[("view", "outline".into())],
@@ -102,7 +106,7 @@ pub fn run(args: Activity, client: &Client, output: Output) -> Result<()> {
         }),
     };
 
-    // A card or a page is in the project that it is in.
+    // A card, a page or a frame is in the project that it is in.
     let project = match &subject {
         Some(_) => args.of.given(),
         None => args.of.wanted(),
@@ -140,6 +144,8 @@ pub fn run(args: Activity, client: &Client, output: Output) -> Result<()> {
             && is(&args.kind, text(&event, "/subject/type"))
             && is(&actor, text(&event, "/actor/id"))
             && is(&project, text(&event, "/project/id"))
+            // Where a frame was put is for who shows the canvas: the list leaves it out, too.
+            && text(&event, "/verb") != "placed"
         {
             output.show(&event, line);
         }

@@ -14,7 +14,7 @@ use unicode_normalization::char::is_combining_mark;
 
 use super::access::{Access, Actor, Role};
 use super::attachments::SCHEME;
-use super::projects::{ProjectRef, Projects, project_of_card};
+use super::projects::{ProjectRef, Projects, frame_archived_at, project_of_card};
 use super::query_all;
 use super::wiki::formulas::escaped;
 use super::wiki::text::{OPTIONS, without_accent};
@@ -25,7 +25,8 @@ use crate::{App, Result};
 
 /// What a module puts in the index for one of its subjects.
 pub struct Entry<'a> {
-    /// The subject type, as in the event log: `card`, `page`. A `comment` finds its card.
+    /// The subject type, as in the event log: `card`, `page`, `frame`. A `comment` finds its card, and a `frame_comment`
+    /// its frame.
     pub kind: &'a str,
     pub subject_id: &'a str,
     pub title: &'a str,
@@ -515,6 +516,9 @@ pub struct Hit {
     pub id: String,
     /// Of a page, which its commands and addresses take. None of anything else.
     pub slug: Option<String>,
+    /// Of a frame: the slug of the canvas that it is on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub canvas: Option<String>,
     /// None of what is in none, a member say.
     pub project: Option<ProjectRef>,
     pub title: String,
@@ -892,26 +896,33 @@ pub(super) const MATCHING: &str =
     "SELECT rowid AS id FROM search_words WHERE search_words MATCH :words";
 
 /// `project` is that of a match, and null for what is in none. A page of an archived project is not found, nor its files:
-/// they are still in the index, unlike those of a page that was archived itself.
+/// they are still in the index, unlike those of a page that was archived itself. Nor is an archived frame, which always is.
 const SEARCH: &str = concat!(
     "WITH matches (id, rank) AS MATERIALIZED (
          SELECT rowid, bm25(search_words, 8.0, 1.0, 1.0) FROM search_words WHERE search_words MATCH :words
      ), found AS (
-         SELECT m.id, m.rank, s.updated_at, iif(cc.id IS NULL, s.kind, 'card') AS kind,
-                coalesce(cc.card_id, s.subject_id) AS subject_id,
+         SELECT m.id, m.rank, s.updated_at,
+                CASE s.kind WHEN 'comment' THEN 'card' WHEN 'frame_comment' THEN 'frame' ELSE s.kind END AS kind,
+                coalesce(cc.card_id, fr.id, s.subject_id) AS subject_id,
                 CASE WHEN cc.id IS NOT NULL THEN ",
     project_of_card!("cc.card_id"),
     "                WHEN s.kind = 'card' THEN ",
     project_of_card!("s.subject_id"),
     "                WHEN s.kind = 'attachment' THEN coalesce(op.project_id, ",
     project_of_card!("f.card_id"),
-    ")               ELSE op.project_id END AS project,
+    ")               WHEN fr.id IS NOT NULL THEN cv.project_id
+                     ELSE op.project_id END AS project,
                 op.id AS of_page
          FROM matches m JOIN search_entries s ON s.id = m.id
          LEFT JOIN card_comments cc ON s.kind = 'comment' AND cc.id = s.subject_id
          LEFT JOIN attachments f ON s.kind = 'attachment' AND f.id = s.subject_id
          LEFT JOIN pages op ON op.id = iif(s.kind = 'page', s.subject_id, f.page_id)
-         WHERE s.project_id = :workspace
+         LEFT JOIN frame_comments fc ON s.kind = 'frame_comment' AND fc.id = s.subject_id
+         LEFT JOIN frames fr ON fr.id = iif(s.kind = 'frame', s.subject_id, fc.frame_id)
+         LEFT JOIN canvases cv ON cv.id = fr.canvas_id
+         WHERE s.project_id = :workspace AND (fr.id IS NULL OR ",
+    frame_archived_at!(),
+    " IS NULL)
      ), best AS (
          SELECT *, row_number() OVER (PARTITION BY kind, subject_id ORDER BY rank, id) AS n
          FROM found WHERE (:kind IS NULL OR kind = :kind) AND (:project IS NULL OR project = :project)
@@ -926,8 +937,10 @@ const SEARCH: &str = concat!(
             (SELECT body FROM search_entries WHERE id = p.id),
             max(p.updated_at, s.updated_at),
             (SELECT slug FROM pages WHERE p.kind = 'page' AND id = p.subject_id),
-            (SELECT subject_id FROM search_entries WHERE id = p.id AND kind = 'comment'),
-            p.project
+            (SELECT subject_id FROM search_entries WHERE id = p.id AND kind IN ('comment', 'frame_comment')),
+            p.project,
+            (SELECT cv.slug FROM frames fr JOIN canvases cv ON cv.id = fr.canvas_id
+             WHERE p.kind = 'frame' AND fr.id = p.subject_id)
      FROM page p JOIN search_entries s
        ON s.project_id = :workspace AND s.kind = p.kind AND s.subject_id = p.subject_id
      ORDER BY p.named DESC, p.rank, p.id"
@@ -951,8 +964,8 @@ impl<'a> From<Option<&'a str>> for Narrow<'a> {
 }
 
 /// Best match first, but for a query that is a card's key, in any case: that card, and then the others that it matches,
-/// such as `LIV-35` for `LIV-3`. A query with no words finds nothing. Of a card and its comments, only the one that
-/// matches best, as the card.
+/// such as `LIV-35` for `LIV-3`. A query with no words finds nothing. Of a card or a frame and its comments, only the one
+/// that matches best, as the card or the frame.
 pub fn search<'a>(
     app: &App,
     actor: &Actor,
@@ -997,6 +1010,7 @@ pub fn search<'a>(
                         snippet: Snippet::of(&Plain::of(row.get_ref(3)?.as_str()?), &asked),
                         updated_at: row.get(4)?,
                         slug: row.get(5)?,
+                        canvas: row.get(8)?,
                         comment: row.get(6)?,
                         project: row
                             .get::<_, Option<String>>(7)?

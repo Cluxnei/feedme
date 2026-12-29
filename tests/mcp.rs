@@ -13,6 +13,7 @@ use feedme::App;
 use feedme::service::attachments::{self, Owner, Upload};
 use feedme::service::audit::Via;
 use feedme::service::board::{boards, cards, claims, comments};
+use feedme::service::canvas::comments::{self as frame_comments, NewComment};
 use feedme::service::suspensions::{self, NewSuspension};
 use feedme::service::usage::{self, Limits, Window};
 use feedme::service::{Role, agents, members, tokens, wiki};
@@ -134,7 +135,7 @@ async fn serves_both_transports_and_both_generations_of_the_protocol() {
     ] {
         let info = serde_json::to_value(client.0.peer_info()).unwrap();
         has(&info.to_string(), &["Working loop", "feedme"]);
-        assert_eq!(client.0.list_all_tools().await.unwrap().len(), 19);
+        assert_eq!(client.0.list_all_tools().await.unwrap().len(), 23);
         let overview = client.ok("overview", json!({})).await;
         has(
             &overview,
@@ -1461,7 +1462,7 @@ async fn definitions_are_strict_annotated_and_small() {
     }
     // Every session of every agent pays for this: some 4 characters a token.
     let size = tools.to_string().len();
-    assert!(size < 14_300, "tools/list has {size} bytes");
+    assert!(size < 17_900, "tools/list has {size} bytes");
 }
 
 /// Follows the cursors to the end, and returns the lines of every answer.
@@ -2156,4 +2157,223 @@ async fn an_agent_is_told_of_projects_where_there_are_several() {
         &["nothing was changed", "takes project"],
     )
     .await;
+}
+
+/// The first word of an answer that begins with an id.
+fn id_in(answer: &str) -> String {
+    answer.split([' ', ':']).next().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn an_agent_publishes_what_people_ask_for_on_a_canvas() {
+    let s = serve().await;
+    let (app, ana) = (&s.w.app, &s.w.ana);
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    bot.ok("create_card", json!({ "title": "Card" })).await;
+    assert_eq!(bot.ok("read_canvas", json!({})).await, "no canvases");
+    assert!(!bot.ok("overview", json!({})).await.contains("canvases"));
+    let made = bot
+        .ok("organize_canvas", json!({ "name": "Onboarding" }))
+        .await;
+    assert_eq!(made, "onboarding, 0 frames — Onboarding");
+    has(
+        &bot.ok("overview", json!({})).await,
+        &["canvases: onboarding"],
+    );
+
+    let code = "<!doctype html>\n<h1>Log in</h1>\n<script>let hidden = 1</script>";
+    let new = json!({
+        "canvas": "onboarding", "title": "Login", "body": code, "width": 390, "height": 844, "card": "CAS-1",
+    });
+    let frame = bot.ok("publish_frame", new).await;
+    has(
+        &frame,
+        &["html rev 1", "390x844 at 0,0", "— Login", "on onboarding"],
+    );
+    let id = id_in(&frame);
+    let listed = bot
+        .ok("read_canvas", json!({ "canvas": "onboarding" }))
+        .await;
+    has(&listed, &["onboarding, 1 frames", &id, "Login"]);
+    has(
+        &bot.ok("get_card", json!({ "card": "CAS-1" })).await,
+        &["frames 1", &format!("{id} on onboarding — Login")],
+    );
+    let found = json!({ "query": "log in", "kind": "frame" });
+    has(
+        &bot.ok("search", found).await,
+        &[&format!("frame {id} on onboarding — Login")],
+    );
+
+    // A person says what is wrong, at a point.
+    let point = NewComment {
+        body: "Larger, please".into(),
+        x: Some(0.5),
+        y: Some(0.25),
+        ..NewComment::default()
+    };
+    let point = frame_comments::create(app, ana, "casa", &id, point).unwrap();
+    let point = point.comment.id;
+    let read = bot.ok("read_canvas", json!({ "frame": id })).await;
+    let asked = format!("- {point}, rev 1, at x=0.500 y=0.250, ana (user)");
+    has(&read, &["cards: CAS-1", &asked, ":\n  Larger, please"]);
+    assert!(!read.contains("<h1>"), "{read}");
+    let read = bot
+        .ok("read_canvas", json!({ "frame": id, "body": true }))
+        .await;
+    assert!(read.ends_with(code), "{read}");
+
+    let change = |base: i64| {
+        let replace = json!({ "old": "<h1>", "new": "<h1 style=\"font-size: 3em\">" });
+        json!({ "frame": id, "base_version": base, "replace": replace, "summary": "Larger" })
+    };
+    has(&bot.ok("publish_frame", change(1)).await, &["html rev 2"]);
+    let next = "read_canvas body=true, then publish again with base_version=2";
+    bot.refused("publish_frame", change(1), &["based on rev 1", next])
+        .await;
+    bot.refused(
+        "publish_frame",
+        change(2),
+        &["copy `old` exactly from read_canvas"],
+    )
+    .await;
+    let answer =
+        json!({ "frame": id, "comment": point, "body": "Done in rev 2", "resolved": true });
+    let done = format!("replied and resolved: {point}");
+    assert_eq!(bot.ok("comment_on_frame", answer).await, done);
+    let read = bot.ok("read_canvas", json!({ "frame": id })).await;
+    assert!(!read.contains("Larger, please"), "{read}");
+    let again = json!({ "frame": id, "comment": point, "resolved": false });
+    let again = bot.ok("comment_on_frame", again).await;
+    assert_eq!(again, format!("open again: {point}"));
+    let read = bot.ok("read_canvas", json!({ "frame": id })).await;
+    has(&read, &["\n  - bot (agent)", ":\n    Done in rev 2"]);
+
+    let old = bot
+        .ok("read_canvas", json!({ "frame": id, "version": 1 }))
+        .await;
+    has(&old, &["rev 1", "current rev 2"]);
+    assert!(old.ends_with(code), "{old}");
+    let back = json!({ "frame": id, "base_version": 2, "restore": 1 });
+    has(&bot.ok("publish_frame", back).await, &["html rev 3"]);
+
+    let organize = |change: Value| {
+        let mut arguments = json!({ "frame": id });
+        let all = arguments.as_object_mut().unwrap();
+        all.extend(change.as_object().unwrap().clone());
+        arguments
+    };
+    let moved = organize(json!({ "x": 100, "y": -40, "title": "Sign in" }));
+    has(
+        &bot.ok("organize_canvas", moved).await,
+        &["at 100,-40", "— Sign in"],
+    );
+    let history = bot.ok("activity", json!({ "frame": id })).await;
+    has(
+        &history,
+        &[
+            "published frame",
+            "rev: 2",
+            "restored frame",
+            "renamed frame",
+        ],
+    );
+    assert!(!history.contains("placed"), "{history}");
+    let unlink = organize(json!({ "unlink_card": "CAS-1" }));
+    assert_eq!(
+        bot.ok("organize_canvas", unlink).await,
+        "unlinked from CAS-1"
+    );
+    let away = organize(json!({ "archived": true }));
+    has(&bot.ok("organize_canvas", away).await, &["archived"]);
+    let back = "Next: organize_canvas archived=false";
+    bot.refused("publish_frame", change(3), &["archived", back])
+        .await;
+    let archived = json!({ "canvas": "onboarding", "archived": true });
+    has(&bot.ok("read_canvas", archived).await, &[&id]);
+
+    // What makes no sense changes nothing, and says what would.
+    for (tool, arguments, why) in [
+        (
+            "read_canvas",
+            json!({ "canvas": "nope" }),
+            "read_canvas lists them",
+        ),
+        (
+            "read_canvas",
+            json!({ "frame": "nope" }),
+            "lists its frames",
+        ),
+        ("read_canvas", json!({ "body": true }), "go with frame"),
+        (
+            "publish_frame",
+            json!({ "canvas": "onboarding", "title": "x" }),
+            "a new frame takes",
+        ),
+        (
+            "publish_frame",
+            json!({ "title": "x", "body": "x" }),
+            "give canvas",
+        ),
+        (
+            "publish_frame",
+            json!({ "frame": id, "body": "x" }),
+            "give base_version",
+        ),
+        (
+            "publish_frame",
+            json!({ "canvas": "onboarding", "title": "x", "body": "<p>", "kind": "svg" }),
+            "SVG alone",
+        ),
+        (
+            "comment_on_frame",
+            json!({ "frame": id }),
+            "nothing was changed",
+        ),
+        (
+            "comment_on_frame",
+            json!({ "frame": id, "resolved": true, "body": "x" }),
+            "nothing was changed",
+        ),
+        ("organize_canvas", json!({ "title": "x" }), "give `frame`"),
+        (
+            "organize_canvas",
+            json!({ "frame": id, "name": "x" }),
+            "frame goes without",
+        ),
+    ] {
+        bot.refused(tool, arguments, &[why]).await;
+    }
+    let (_, viewer) = s.agent("viewer", Role::Viewer).await;
+    viewer
+        .ok("read_canvas", json!({ "frame": id, "body": true }))
+        .await;
+    for (tool, arguments) in [
+        ("publish_frame", change(3)),
+        ("comment_on_frame", json!({ "frame": id, "body": "x" })),
+        ("organize_canvas", json!({ "name": "x" })),
+    ] {
+        viewer
+            .refused(tool, arguments, &["needs the member role"])
+            .await;
+    }
+}
+
+#[tokio::test]
+async fn the_largest_frame_goes_in_and_comes_out_in_pieces() {
+    let s = serve().await;
+    let (_, bot) = s.agent("bot", Role::Member).await;
+    bot.ok("organize_canvas", json!({ "name": "Home" })).await;
+    let image = "A".repeat(feedme::service::canvas::MAX_BODY - 40);
+    let code = format!("<img src=\"data:image/png;base64,{image}\">");
+    let new = json!({ "canvas": "home", "title": "Large", "body": code });
+    let id = id_in(&bot.ok("publish_frame", new).await);
+    let cut = bot
+        .ok("read_canvas", json!({ "frame": id, "body": true }))
+        .await;
+    assert!(cut.chars().count() < 16_500);
+    has(&cut, &["cut: characters 0 to", "offset="]);
+    let more = json!({ "canvas": "home", "title": "Larger", "body": code + &"A".repeat(40) });
+    bot.refused("publish_frame", more, &["at most 1 MB", "smaller images"])
+        .await;
 }

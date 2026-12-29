@@ -12,6 +12,7 @@
 | `--limit-…` | `FEEDME_LIMIT_…` | generous | [How many requests and changes a minute](moderation.md#the-brake) are far too many. `0` is no limit |
 | `--max-file-mb` | `FEEDME_MAX_FILE_MB` | `10` | The most that one attached file can have, from 1 to 100. A reverse proxy has a limit too: give it four times this and 1 MB, for the images of a comment |
 | `--max-files-total-mb` | `FEEDME_MAX_FILES_TOTAL_MB` | `1024` | The most that a workspace's files can have together. `0` takes none. Those removed lately count apart, up to as much again |
+| `--max-canvases-total-mb` | `FEEDME_MAX_CANVASES_TOTAL_MB` | `256` | The most that all the frames of a workspace's [canvases](api.md#canvases) can have together, with every version. They are in the workspace's database, and never deleted, so this is what it can grow by, and each backup of it. `0` takes none |
 | `--keep-removed-files-days` | `FEEDME_KEEP_REMOVED_FILES_DAYS` | `30` | How long after a file is removed what was in it is deleted. What is restored from an older backup than this misses files |
 | `--watch-database` | `FEEDME_WATCH_DATABASE` | `true` | Count what the database does, for [`/admin/database`](operations.md#what-the-database-is-doing). In memory: one or two MB, and [0% to 4% of a request](operations.md#what-the-database-is-doing) |
 | `--slow-query-ms` | `FEEDME_SLOW_QUERY_MS` | `200` | Log a statement that takes this many milliseconds, with what asked for it and none of its values, at most once a minute each. `0` logs none |

@@ -989,6 +989,126 @@ fn pages_from_files_and_back() {
 }
 
 #[test]
+fn frames_from_files_and_back() {
+    let s = Server::new();
+    let (cli, viewer) = (s.member(), s.agent("viewer", Role::Viewer));
+    cli.card("Card");
+    cli.ok(&["canvas", "create", "Home"]);
+    std::fs::create_dir_all(&cli.home).unwrap();
+    let file = |name: &str, text: &str| {
+        let path = cli.home.join(name);
+        std::fs::write(&path, text).unwrap();
+        path.to_str().unwrap().to_owned()
+    };
+    let page = file("page.html", "<h1>One</h1>\n");
+    let made = ["frame", "create", "home", "Login", &page, "--card", "CAS-1"];
+    let made = cli.json(&made);
+    assert_eq!(
+        (&made["kind"], &made["version"]),
+        (&json!("html"), &json!(1))
+    );
+    let id = made["id"].as_str().unwrap();
+    let chart = file("chart.SVG", "<svg/>");
+    let chart = cli.json(&["frame", "create", "home", "Chart", &chart]);
+    assert_eq!(chart["kind"], "svg");
+    assert!(
+        cli.ok(&["frame", "list", "home"])
+            .contains(&format!("{id}: Login, html, version 1"))
+    );
+    assert!(
+        cli.ok(&["card", "show", "CAS-1"])
+            .contains(&format!("frames: {id}"))
+    );
+    assert!(
+        cli.ok(&["search", "one"])
+            .contains(&format!("frame: Login ({id})"))
+    );
+
+    // Out as it is, and in again.
+    let out = viewer.run(&["frame", "show", id, "--body"]).exits(0);
+    assert_eq!(out.out, "<h1>One</h1>\n");
+    out.says("version 1");
+    let publish = ["frame", "publish", id, "-"];
+    cli.pipe(&publish, "<h1>Two</h1>")
+        .exits(2)
+        .says("--base-version");
+    let publish = [&publish[..], &["--base-version", "1"]].concat();
+    cli.pipe(&publish, "").exits(2).says("stdin is empty");
+    cli.pipe(&publish, "<h1>Two</h1>").exits(0);
+    cli.pipe(&publish, "<h1>Three</h1>")
+        .exits(4)
+        .says("frame show");
+    assert_eq!(
+        cli.ok(&["frame", "show", id, "--body", "--at", "1"]),
+        "<h1>One</h1>\n"
+    );
+    viewer.pipe(&publish, "x").exits(6);
+    cli.ok(&["frame", "restore", id, "1", "--base-version", "2"]);
+    assert!(
+        cli.ok(&["frame", "versions", id])
+            .contains("(version 1 again)")
+    );
+
+    cli.run(&["frame", "move", id]).exits(2).says("where to?");
+    let moved = cli.json(&["frame", "move", id, "--x", "-20", "--y", "5"]);
+    assert_eq!((&moved["x"], &moved["y"]), (&json!(-20), &json!(5)));
+    let comment = [
+        "frame", "comment", id, "--body", "Hm", "--x", "0.5", "--y", "0.5",
+    ];
+    let comment = cli.json(&comment);
+    let comment = comment["id"].as_str().unwrap();
+    let said = viewer.ok(&["frame", "comments", id]);
+    assert!(
+        said.contains("at 0.500,0.500") && said.contains("\n  Hm"),
+        "{said}"
+    );
+    cli.ok(&[
+        "frame",
+        "comment",
+        id,
+        "--body",
+        "Done",
+        "--reply-to",
+        comment,
+        "--resolve",
+    ]);
+    assert!(cli.ok(&["frame", "comments", id]).contains("no comments"));
+    cli.ok(&["frame", "reopen", id, comment]);
+    cli.ok(&["frame", "comment", id, "--body", "Hmm", "--edit", comment]);
+    cli.ok(&["frame", "resolve", id, comment]);
+    let resolved = cli.ok(&["frame", "comments", id, "--state", "resolved"]);
+    assert!(
+        resolved.contains("Hmm") && resolved.contains("    Done"),
+        "{resolved}"
+    );
+
+    cli.ok(&["frame", "unlink", id, "CAS-1"]);
+    cli.ok(&["frame", "link", id, "CAS-1"]);
+    let history = cli.ok(&["activity", "--frame", id]);
+    assert!(
+        history.contains("published frame") && !history.contains("placed"),
+        "{history}"
+    );
+    cli.ok(&["canvas", "archive", "home"]);
+    cli.run(&["frame", "rename", id, "x"])
+        .exits(4)
+        .says("canvas unarchive");
+    assert!(
+        cli.ok(&["canvas", "list", "--archived"])
+            .contains("home: Home (archived)")
+    );
+    cli.ok(&["canvas", "unarchive", "home"]);
+    cli.ok(&["canvas", "rename", "home", "Start", "--slug", "start"]);
+    cli.run(&["canvas", "show", "home"])
+        .exits(3)
+        .says("canvas list");
+    assert!(
+        cli.ok(&["canvas", "show", "start"])
+            .starts_with("start: Start, 2 frames")
+    );
+}
+
+#[test]
 fn cards_say_what_mentions_them() {
     let s = Server::new();
     let cli = s.agent("bot", Role::Member);

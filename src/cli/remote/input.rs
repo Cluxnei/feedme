@@ -37,7 +37,7 @@ pub fn either(text: Option<String>, file: Option<String>) -> Result<Option<Strin
     }
 }
 
-fn read_file(file: &str) -> Result<String> {
+pub fn read_file(file: &str) -> Result<String> {
     let mut text = String::new();
     let read = if file == "-" {
         std::io::stdin().lock().read_to_string(&mut text)

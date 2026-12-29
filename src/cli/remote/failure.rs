@@ -110,13 +110,26 @@ impl Failure {
             _ if ends("card") => "`feedme card list` or `feedme search WORDS` finds its key",
             _ if ends("page") => "`feedme page list` or `feedme search WORDS` finds its slug",
             _ if ends("board") => "`feedme board list` has them all",
+            _ if ends("canvas") => "`feedme canvas list` has them all",
+            _ if ends("frame") => {
+                "`feedme frame list CANVAS` or `feedme search WORDS` finds its id"
+            }
+            _ if reason == Some("canvas_archived") => {
+                "`feedme canvas unarchive CANVAS` brings it back, with its frames"
+            }
+            _ if reason == Some("frame_archived") => {
+                "`feedme frame unarchive FRAME` brings it back"
+            }
+            _ if reason == Some("frame_history_full") => {
+                "`feedme frame create` publishes it as a new one, and `feedme frame archive` puts this one away"
+            }
             _ if ends("project") => "`feedme project list` has them all",
             _ if reason == Some("which_project") => {
                 "here that is --project SLUG, or FEEDME_PROJECT for every command"
             }
             _ if reason == Some("which_board") => "with --project SLUG, its name will do too",
             _ if reason == Some("project_archived") => {
-                "`feedme project unarchive PROJECT` brings it back, with its boards and pages"
+                "`feedme project unarchive PROJECT` brings it back, with its boards, pages and canvases"
             }
             _ if ends("column") => {
                 "`feedme board list` shows each board's columns; `feedme column create` adds one"

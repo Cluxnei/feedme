@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 use super::comments::{Back, NotTaken, Posted, posted, why_refused};
 use super::files;
-use super::{Cx, WebResult, activity, board_settings, wiki};
+use super::{Cx, WebResult, activity, board_settings, canvas, wiki};
 use crate::page::{Page, PageRequest};
 use crate::service::board::boards::{self, Board};
 use crate::service::board::cards::{self, Card, Link};
@@ -665,6 +665,7 @@ fn linked(cx: &Cx, card: &Card, mentions: &Page<Mention>) -> Html {
                                 @match mention {
                                     Mention::Card { card, .. } => (linked_card(lang, cx.slug(), card)),
                                     Mention::Page(page) => (page_link(lang, &page.title, &wiki::page_url(cx.slug(), &page.slug), page.archived)),
+                                    Mention::Frame(frame) => (page_link(lang, &frame.title, &canvas::frame_url(cx.slug(), &frame.id), frame.archived)),
                                 }
                             }
                         }
@@ -1055,6 +1056,27 @@ fn describe_card(
                 )
             }
         }
+        "frame_linked" | "frame_unlinked" => {
+            let part = |key: &str| payload["frame"][key].as_str().unwrap_or("?");
+            let frame = html! { a href=(canvas::frame_url(ws, part("id"))) { (part("title")) } };
+            if event.verb == "frame_linked" {
+                of_card!(
+                    lang,
+                    card,
+                    card_frame_linked,
+                    this_card_frame_linked,
+                    frame = frame
+                )
+            } else {
+                of_card!(
+                    lang,
+                    card,
+                    card_frame_unlinked,
+                    this_card_frame_unlinked,
+                    frame = frame
+                )
+            }
+        }
         "file_attached" if let Some(count) = activity::file_count(event) => of_card!(
             lang,
             card,
@@ -1066,6 +1088,7 @@ fn describe_card(
             let part = |key: &str| payload["in"][key].as_str().unwrap_or("?");
             let place = match part("kind") {
                 "page" => html! { a href=(wiki::page_url(ws, part("id"))) { (part("title")) } },
+                "frame" => html! { a href=(canvas::frame_url(ws, part("id"))) { (part("title")) } },
                 _ => {
                     html! { a href=(card_path(ws, part("key"))) { (part("key")) " " (part("title")) } }
                 }

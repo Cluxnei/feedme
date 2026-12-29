@@ -119,6 +119,9 @@ const PROJECT: &str = concat!(
     project_of_card!("e.subject_id"),
     "     WHEN 'page' THEN (SELECT project_id FROM pages WHERE id = e.subject_id)
           WHEN 'board' THEN (SELECT project_id FROM boards WHERE id = e.subject_id)
+          WHEN 'canvas' THEN (SELECT project_id FROM canvases WHERE id = e.subject_id)
+          WHEN 'frame' THEN (SELECT pv.project_id FROM frames pf JOIN canvases pv ON pv.id = pf.canvas_id
+                             WHERE pf.id = e.subject_id)
           WHEN 'column' THEN (SELECT pb.project_id FROM board_columns pl JOIN boards pb ON pb.id = pl.board_id
                               WHERE pl.id = e.subject_id)
           WHEN 'project' THEN e.subject_id END)"
@@ -133,6 +136,8 @@ const SUBJECTS: &str = "
               WHERE bo.project_id = ?7
     UNION ALL SELECT id, NULL FROM boards WHERE project_id = ?7
     UNION ALL SELECT id, NULL FROM pages WHERE project_id = ?7
+    UNION ALL SELECT id, NULL FROM canvases WHERE project_id = ?7
+    UNION ALL SELECT fr.id, NULL FROM canvases cv JOIN frames fr ON fr.canvas_id = cv.id WHERE cv.project_id = ?7
     UNION ALL SELECT ?7, 'project'";
 
 const COLUMNS: &str = "
@@ -194,6 +199,9 @@ fn conditions(filter: &Filter, after: bool) -> String {
         (filter.subject_id.is_some(), " AND e.subject_id = ?5"),
         // Told in the history of the card that is cited. Here, the text that cites it is told already.
         (filter.subject_id.is_none(), " AND e.verb <> 'mentioned'"),
+        // Where a frame was put, for who watches its canvas: a stream (`since`) has it, and no list, however often
+        // somebody moves things around.
+        (true, " AND e.verb <> 'placed'"),
     ];
     conditions
         .into_iter()
@@ -517,7 +525,7 @@ mod tests {
             all.contains("events_by_subject (project_id=? AND subject_id=? AND id<?)"),
             "{all}"
         );
-        for step in ["SCAN e", "SCAN n", "SCAN c", "SCAN events"] {
+        for step in ["SCAN e", "SCAN n", "SCAN c", "SCAN events", "SCAN fr"] {
             assert!(
                 !all.lines().any(|line| line.trim() == step),
                 "{step}: {all}"

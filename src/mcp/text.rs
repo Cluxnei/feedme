@@ -16,6 +16,10 @@ use crate::service::board::cards::{Card, Link};
 use crate::service::board::claims::Claim;
 use crate::service::board::comments::Comment;
 use crate::service::board::mentions::Mention;
+use crate::service::canvas::Canvas;
+use crate::service::canvas::comments::{Comment as FrameComment, Thread};
+use crate::service::canvas::frames::Frame;
+use crate::service::canvas::versions::VersionInfo as FrameVersion;
 use crate::service::events::Event;
 use crate::service::members::Member;
 use crate::service::projects::{Project, ProjectRef};
@@ -347,6 +351,7 @@ fn mentioned_in(out: &mut String, card: &Card, mentions: &Page<Mention>) {
     let places = mentions.items.iter().map(|mention| match mention {
         Mention::Card { card, .. } => card.key.clone(),
         Mention::Page(page) => format!("page {}", page.slug),
+        Mention::Frame(frame) => format!("frame {}", frame.id),
     });
     let places = places.collect::<Vec<_>>().join(", ");
     write!(out, "mentioned in: {places}").unwrap();
@@ -380,6 +385,7 @@ pub fn card(card: &Card, me: &str, comments: &Page<Comment>, mentions: &Page<Men
         (card.blocked_by.len(), "blocked by"),
         (card.blocks.len(), "blocks"),
         (card.pages.len(), "pages"),
+        (card.frames.len(), "frames"),
         (mentioned, "mentioned in"),
         (card.attachments.len(), "files"),
         (card.comments as usize, "comments"),
@@ -415,6 +421,14 @@ pub fn card(card: &Card, me: &str, comments: &Page<Comment>, mentions: &Page<Men
         for page in &card.pages {
             let archived = if page.archived { " (archived)" } else { "" };
             writeln!(out, "  {}{archived} — {}", page.slug, page.title).unwrap();
+        }
+    }
+    if !card.frames.is_empty() {
+        out.push_str("frames (read_canvas shows one):\n");
+        for frame in &card.frames {
+            let archived = if frame.archived { " (archived)" } else { "" };
+            let (id, canvas) = (&frame.id, &frame.canvas);
+            writeln!(out, "  {id} on {canvas}{archived} — {}", frame.title).unwrap();
         }
     }
     mentioned_in(&mut out, card, mentions);
@@ -535,6 +549,113 @@ pub fn version(slug: &str, version: &VersionInfo) -> String {
         "{slug} rev {n}, {size} characters, {} {at} — {}",
         version.author.name, version.title
     )
+}
+
+fn open(count: i64) -> String {
+    match count {
+        0 => String::new(),
+        1 => ", 1 open comment".into(),
+        _ => format!(", {count} open comments"),
+    }
+}
+
+/// One line: `onboarding in site, 4 frames, 2 open comments — Onboarding`
+pub fn canvas(canvas: &Canvas, out: &mut String) {
+    let project = in_project(&canvas.project);
+    let archived = match canvas.archived_at {
+        Some(_) => " (archived)",
+        None => "",
+    };
+    let (slug, frames, open) = (&canvas.slug, canvas.frames, open(canvas.open_comments));
+    write!(
+        out,
+        "{slug}{project}{archived}, {frames} frames{open} — {}",
+        canvas.name
+    )
+    .unwrap();
+}
+
+/// One line: `0197… html rev 3, 5120 bytes, 1280x800 at 0,0, 1 open comment, bot 2026-12-22 14:03 — Login`
+pub fn frame_line(frame: &Frame, out: &mut String) {
+    let area = &frame.area;
+    write!(
+        out,
+        "{} {} rev {}, {} bytes, {}x{} at {},{}{}",
+        frame.id,
+        frame.kind.as_str(),
+        frame.version,
+        frame.size,
+        area.width,
+        area.height,
+        area.x,
+        area.y,
+        open(frame.open_comments)
+    )
+    .unwrap();
+    if frame.archived_at.is_some() {
+        out.push_str(", archived");
+    }
+    let (by, at) = (&frame.updated_by.name, time(frame.updated_at));
+    write!(out, ", {by} {at} — {}", frame.title).unwrap();
+}
+
+/// A frame alone, after a change to it or before what is on it.
+pub fn frame(frame: &Frame) -> String {
+    let mut out = String::new();
+    frame_line(frame, &mut out);
+    let project = in_project(&frame.project);
+    write!(out, "\non {}{project}", frame.canvas.slug).unwrap();
+    out
+}
+
+pub fn frame_version(frame: &Frame, version: &FrameVersion) -> String {
+    let (n, size, at) = (version.version, version.size, time(version.created_at));
+    format!(
+        "{} {} rev {n}, {size} bytes, {} {at}, current rev {} — {}",
+        frame.id,
+        frame.kind.as_str(),
+        version.author.name,
+        frame.version,
+        frame.title
+    )
+}
+
+/// Each with its id, which answers and resolves it, and below it what was answered.
+pub fn threads(page: &Page<Thread>) -> String {
+    fn said(out: &mut String, comment: &FrameComment, indent: &str) {
+        let (author, at) = (&comment.author, time(comment.created_at));
+        let edited = if comment.edited_at.is_some() {
+            ", edited"
+        } else {
+            ""
+        };
+        write!(out, "{} ({}) {at}{edited}", author.name, author.kind).unwrap();
+        out.push_str(":\n");
+        for line in comment.body.lines() {
+            writeln!(out, "{indent}{line}").unwrap();
+        }
+    }
+    let mut out = String::new();
+    for thread in &page.items {
+        let comment = &thread.comment;
+        write!(out, "- {}, rev {}", comment.id, comment.version).unwrap();
+        if let (Some(x), Some(y)) = (thread.x, thread.y) {
+            write!(out, ", at x={x:.3} y={y:.3}").unwrap();
+        }
+        if let Some(by) = &thread.resolved_by {
+            write!(out, ", resolved by {}", by.name).unwrap();
+        }
+        out.push_str(", ");
+        said(&mut out, comment, "  ");
+        for reply in &thread.replies {
+            out.push_str("  - ");
+            said(&mut out, reply, "    ");
+        }
+    }
+    if let Some(cursor) = &page.next_cursor {
+        writeln!(out, "more comments: cursor={cursor}").unwrap();
+    }
+    out
 }
 
 /// One line: `2026-12-22 14:03 codex-api moved card FM-12 Limit login attempts (from: A fazer, …)`

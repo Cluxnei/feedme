@@ -1,11 +1,11 @@
-//! Projects: what a workspace's boards, wiki and card prefixes are sorted into.
+//! Projects: what a workspace's boards, wiki, canvases and card prefixes are sorted into.
 //!
 //! - They are organisation, not permission: whoever is in the workspace reads all of them, and does in each what their role
 //!   allows. Projects themselves are changed by whoever may change boards (`boards::may_manage`).
-//! - Boards and pages say which project they are of. A card is of its board's, a comment or a file of its card's or
-//!   page's, and an event of what it is about, as that is now. Keys, slugs and links are the whole workspace's.
-//! - An archived project is one date. What is archived because of it is found by `board_archived_at!` and
-//!   `page_archived_at!`, which every query that asks whether a board or a page is archived goes through.
+//! - Boards, pages and canvases say which project they are of. A card is of its board's, a frame of its canvas's, a comment
+//!   or a file of what it is on, and an event of what it is about, as that is now. Keys, slugs and links are the whole workspace's.
+//! - An archived project is one date. What is archived because of it is found by `board_archived_at!`, `page_archived_at!`,
+//!   `canvas_archived_at!` and `frame_archived_at!`, which every query that asks whether one of them is goes through.
 //! - Nothing here guesses: whoever puts something in a workspace with several projects says which, or is told which there are.
 
 use rusqlite::{Connection, OptionalExtension};
@@ -38,7 +38,19 @@ macro_rules! page_archived_at {
         "coalesce(p.archived_at, (SELECT archived_at FROM projects WHERE id = p.project_id))"
     };
 }
-pub(super) use {board_archived_at, page_archived_at};
+/// The same of a canvas, `cv` in the query.
+macro_rules! canvas_archived_at {
+    () => {
+        "coalesce(cv.archived_at, (SELECT archived_at FROM projects WHERE id = cv.project_id))"
+    };
+}
+/// The same of a frame, `fr` in the query, on its canvas `cv`.
+macro_rules! frame_archived_at {
+    () => {
+        "coalesce(fr.archived_at, cv.archived_at, (SELECT archived_at FROM projects WHERE id = cv.project_id))"
+    };
+}
+pub(super) use {board_archived_at, canvas_archived_at, frame_archived_at, page_archived_at};
 
 /// The project of the card with an id.
 macro_rules! project_of_card {
@@ -81,7 +93,7 @@ pub struct Project {
     pub name: String,
     /// Of the keys of its new cards.
     pub card_prefix: String,
-    /// Set while it is archived, and its boards and pages with it.
+    /// Set while it is archived, and its boards, pages and canvases with it.
     pub archived_at: Option<Timestamp>,
     pub created_at: Timestamp,
 }

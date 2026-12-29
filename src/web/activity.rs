@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use std::collections::HashMap;
 
-use super::{Cx, View, WebResult, board, projects, wiki};
+use super::{Cx, View, WebResult, board, canvas, projects, wiki};
 use crate::page::{MAX_LIMIT, Page, PageRequest};
 use crate::service::board::{boards, comments};
 use crate::service::events::{self, Event, EventActor, Filter};
@@ -271,6 +271,7 @@ pub fn named(ws: &str, name: &str, id: Option<&str>) -> Html {
 fn describe(lang: Language, ws: &str, columns: &board::Columns, event: &Event) -> Html {
     board::describe(lang, ws, columns, event)
         .or_else(|| wiki::describe(lang, ws, event))
+        .or_else(|| canvas::describe(lang, ws, event))
         .or_else(|| projects::describe(lang, event))
         .or_else(|| describe_admin(lang, ws, event))
         .unwrap_or_else(|| html! { (event.subject.kind) ": " (event.verb) })

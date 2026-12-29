@@ -97,6 +97,12 @@ pub const NEW_IN_WORKSPACE: &[&str] = &[
     "applied_tasks",
     "projects",
     "card_prefixes",
+    // `undo` refuses a workspace that has any.
+    "canvases",
+    "frames",
+    "frame_versions",
+    "frame_comments",
+    "card_frames",
 ];
 
 pub type Columns = BTreeMap<String, Vec<String>>;

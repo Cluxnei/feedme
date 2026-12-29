@@ -25,7 +25,7 @@ const ADDS_AN_ACCOUNT: (&str, &str) =
     ("PUT /api/v1/workspaces/{ws}/members/{username}", "username");
 
 /// The parameters of commands that are not tried one by one, and why. Any other is.
-const ELSEWHERE: [(&str, &str); 16] = [
+const ELSEWHERE: [(&str, &str); 17] = [
     // Where on the caller's own disk it goes.
     ("attachment get", "output"),
     // They go on until something happens: `commands_that_wait`.
@@ -39,6 +39,7 @@ const ELSEWHERE: [(&str, &str); 16] = [
     ("card create", "body_file"),
     ("card edit", "body_file"),
     ("card comment", "body_file"),
+    ("frame comment", "body_file"),
     ("page create", "body_file"),
     ("page edit", "body_file"),
     ("page append", "body_file"),

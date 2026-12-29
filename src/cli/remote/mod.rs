@@ -7,6 +7,7 @@ mod activity;
 mod agents;
 mod attachment;
 mod board;
+mod canvas;
 mod card;
 pub mod config;
 pub mod failure;
@@ -38,6 +39,7 @@ one-time `--code` you were given. The token says which workspace. Then:
   feedme card heartbeat FM-12           keep the claim; it ends 15 minutes after the last one
   feedme card done FM-12
   feedme search login; feedme page show SLUG; feedme page append SLUG --body-file -
+  feedme frame create CANVAS TITLE page.html  a live page to look at; feedme frame comments ID
 
 Every command takes --json. Results go to stdout, errors and notes to stderr.
 
@@ -125,15 +127,19 @@ pub enum Command {
     Card(Noun<card::Command>),
     /// The wiki: read and edit pages
     Page(Noun<page::Command>),
+    /// Canvases: surfaces with frames, which are live pages, side by side
+    Canvas(Noun<canvas::Command>),
+    /// The frames of canvases: publish, read, move and comment on them
+    Frame(Noun<canvas::FrameCommand>),
     /// Files attached to cards and pages: list, download, delete. `card attach` and `page attach` add them
     Attachment(Noun<attachment::Command>),
-    /// Projects: what the boards, the wiki and the card prefixes of a workspace are sorted into
+    /// Projects: what the boards, the wiki, the canvases and the card prefixes of a workspace are sorted into
     Project(Noun<project::Command>),
     /// Boards
     Board(Noun<board::Command>),
     /// The columns of a board
     Column(Noun<board::ColumnCommand>),
-    /// Search cards, pages and the rest. Every word must match
+    /// Search cards, pages, frames and the rest. Every word must match
     Search(Verb<activity::Search>),
     /// Report a card, comment, page, file or the workspace as abuse to whoever runs the server
     Report(Verb<activity::Report>),
@@ -171,6 +177,8 @@ pub fn run(command: Command) -> ExitCode {
         Command::Member(noun) => &noun.options,
         Command::Card(noun) => &noun.options,
         Command::Page(noun) => &noun.options,
+        Command::Canvas(noun) => &noun.options,
+        Command::Frame(noun) => &noun.options,
         Command::Attachment(noun) => &noun.options,
         Command::Project(noun) => &noun.options,
         Command::Board(noun) => &noun.options,
@@ -217,6 +225,8 @@ fn dispatch(command: Command, client: Client, output: Output) -> Result<()> {
         Command::Member(noun) => workspace::run_member(noun.command, &client, output),
         Command::Card(noun) => card::run(noun.command, client, output),
         Command::Page(noun) => page::run(noun.command, &client, output),
+        Command::Canvas(noun) => canvas::run(noun.command, &client, output),
+        Command::Frame(noun) => canvas::run_frame(noun.command, &client, output),
         Command::Attachment(noun) => attachment::run(noun.command, &client, output),
         Command::Project(noun) => project::run(noun.command, &client, output),
         Command::Board(noun) => board::run(noun.command, &client, output),

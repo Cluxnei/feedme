@@ -530,6 +530,71 @@ en = "marked {card} as no longer blocked by {blocker}"
 [activity.this_card_unblocked]
 en = "marked the card as no longer blocked by {blocker}"
 
+[activity.created_canvas]
+note = "A canvas is a free surface with frames, live pages, side by side."
+en = "created the canvas {name}"
+
+[activity.renamed_canvas]
+en = "renamed the canvas {from} to {name}"
+
+[activity.changed_canvas_address]
+note = "The address is the last part of the canvas’s URL."
+en = "changed the address of the canvas {name} from {from} to {to}"
+
+[activity.archived_canvas]
+en = "archived the canvas {name}"
+
+[activity.unarchived_canvas]
+en = "unarchived the canvas {name}"
+
+[activity.created_frame]
+note = "A frame is a live page on a canvas. {frame} is its title and {canvas} the canvas’s name."
+en = "published {frame} on {canvas}"
+
+[activity.published_frame]
+en = "published version {number} of {frame}"
+
+[activity.restored_frame]
+en = "published version {old} of {frame} again, as version {number}"
+
+[activity.renamed_frame]
+en = "renamed the frame {from} to {frame}"
+
+[activity.archived_frame]
+en = "archived the frame {frame}"
+
+[activity.unarchived_frame]
+en = "unarchived the frame {frame}"
+
+[activity.commented_on_frame]
+en = "commented on the frame {frame}"
+
+[activity.replied_on_frame]
+en = "replied to a comment on the frame {frame}"
+
+[activity.edited_comment_on_frame]
+en = "edited a comment on the frame {frame}"
+
+[activity.resolved_comment_on_frame]
+note = "A comment is resolved once what it asks for was dealt with."
+en = "resolved a comment on the frame {frame}"
+
+[activity.reopened_comment_on_frame]
+en = "reopened a comment on the frame {frame}"
+
+[activity.card_frame_linked]
+note = "A frame of a canvas, linked to a card."
+en = "linked the frame {frame} to {card}"
+
+[activity.this_card_frame_linked]
+en = "linked the frame {frame} to the card"
+
+[activity.card_frame_unlinked]
+en = "unlinked the frame {frame} from {card}"
+
+[activity.this_card_frame_unlinked]
+en = "unlinked the frame {frame} from the card"
+
 [activity.card_page_linked]
 note = "A page of the wiki, linked to a card."
 en = "linked the page {page} to {card}"
@@ -1609,6 +1674,10 @@ en = "Nothing has all the words of “{q}”. Try fewer words, or just the start
 
 [search.more_results]
 en = "More results"
+
+[search.found_frame]
+note = "What kind of thing a result of the search is: a live page on a canvas."
+en = "frame"
 
 [search.found_file]
 note = "What kind of thing a result is."

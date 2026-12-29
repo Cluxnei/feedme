@@ -15,7 +15,11 @@ use feedme::service::audit::Via;
 use feedme::service::board::boards::{self, NewColumn};
 use feedme::service::board::cards::{self, CardPatch, NewCard};
 use feedme::service::board::claims::{self, ClaimRequest};
-use feedme::service::board::{Kind, Priority, comments, pages};
+use feedme::service::board::{Kind, Priority, comments, frames as card_frames, pages};
+use feedme::service::canvas::comments::{self as frame_comments, NewComment};
+use feedme::service::canvas::frames::{self, FramePatch, NewFrame};
+use feedme::service::canvas::versions::{self, Publish};
+use feedme::service::canvas::{self, CanvasPatch, NewCanvas};
 use feedme::service::projects::{self, NewProject, ProjectPatch};
 use feedme::service::reports::{self, NewReport, What};
 pub use feedme::service::suspensions::Kind as SubjectKind;
@@ -630,6 +634,74 @@ fn seed(app: &App, side: &mut Side) {
     pages::link(app, bot, word, &main.id, &format!("{word}-page")).unwrap();
     ids.insert("card_by_both", card("by both", NewCard::default()).key);
 
+    // Canvases: one with frames and what is said on them, one that is archived, and a frame that is.
+    let canvas = |name: &str| {
+        let new = NewCanvas {
+            name: format!("{capital} {name} {word}{SECRET}"),
+            slug: Some(format!("{word}-{name}")),
+            project: None,
+        };
+        canvas::create(app, bot, word, new).unwrap()
+    };
+    let surface = canvas("canvas");
+    let old = canvas("old-canvas");
+    let away = CanvasPatch {
+        archived: Some(true),
+        ..CanvasPatch::default()
+    };
+    canvas::update(app, bot, word, &old.id, away).unwrap();
+    canvas("other-canvas");
+    let shown = |n: i64| format!("<h1># Heading</h1><p>shared {word}{SECRET} {n}</p>");
+    let frame = |title: &str| {
+        let new = NewFrame {
+            title: format!("{capital} {title} {word}{SECRET}"),
+            body: shown(1),
+            summary: Some(format!("{word}{SECRET} summary")),
+            ..NewFrame::default()
+        };
+        frames::create(app, bot, word, &surface.id, new).unwrap()
+    };
+    let live = frame("frame");
+    for version in 1..versions {
+        let new = Publish {
+            base_version: version,
+            body: Some(shown(version + 1)),
+            summary: Some(format!("{word}{SECRET} summary")),
+            replace: None,
+        };
+        versions::publish(app, bot, word, &live.id, new).unwrap();
+    }
+    frame("another");
+    let gone = frame("archived");
+    let away = FramePatch {
+        archived: Some(true),
+        ..FramePatch::default()
+    };
+    frames::update(app, bot, word, &gone.id, away).unwrap();
+    let say = |actor: &Actor, reply_to: Option<&String>| {
+        let new = NewComment {
+            body: format!("point shared {word}{SECRET} [[{word}-page]] {prefix}-2"),
+            reply_to: reply_to.cloned(),
+            ..NewComment::default()
+        };
+        frame_comments::create(app, actor, word, &live.id, new).unwrap()
+    };
+    let point = say(bot, None).comment.id;
+    let reply = say(&person, Some(&point)).replies.remove(0).id;
+    say(&person, None);
+    card_frames::link(app, bot, word, &main.id, &live.id).unwrap();
+    for (key, value) in [
+        ("canvas", surface.slug),
+        ("canvas_id", surface.id.clone()),
+        ("archived_canvas", old.slug),
+        ("frame", live.id.clone()),
+        ("archived_frame", gone.id),
+        ("frame_comment", point),
+        ("frame_reply", reply),
+    ] {
+        ids.insert(key, value);
+    }
+
     // Files, on a card and on a page, and one that is no longer there.
     let attach = |owner: Owner, name: &str, bytes: Vec<u8>| {
         let upload = Upload::new(&format!("{word}-{name}"), bytes).unwrap();
@@ -755,6 +827,25 @@ fn more(app: &App, side: &Side) {
         wiki::create(app, bot, ws, page).unwrap();
     }
     claims::claim(app, bot, ws, ClaimRequest::default()).unwrap();
+    let new = NewCanvas {
+        name: format!("{ws} more"),
+        ..NewCanvas::default()
+    };
+    let more = canvas::create(app, bot, ws, new).unwrap();
+    for on in [&more.slug, side.id("canvas")] {
+        let new = NewFrame {
+            title: format!("{ws} more"),
+            body: "<p>shared amber</p>".into(),
+            card: Some(side.id("card").into()),
+            ..NewFrame::default()
+        };
+        frames::create(app, bot, ws, on, new).unwrap();
+    }
+    let new = NewComment {
+        body: format!("shared {prefix}-1"),
+        ..NewComment::default()
+    };
+    frame_comments::create(app, admin, ws, side.id("frame"), new).unwrap();
     let upload = Upload::new(&format!("{ws}-more.txt"), b"a shared file".to_vec()).unwrap();
     let owner = Owner::Card(side.id("card").into());
     attachments::attach(app, bot, ws, &owner, &upload).unwrap();

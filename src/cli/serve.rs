@@ -43,6 +43,11 @@ pub struct Args {
     #[arg(long, env = "FEEDME_MAX_FILES_TOTAL_MB", value_name = "MB", default_value_t = 1024,
           value_parser = clap::value_parser!(u64).range(0..=1024 * 1024))]
     max_files_total_mb: u64,
+    /// The most that all frames of a workspace's canvases can have together, with every version of each. They are
+    /// in the workspace's database
+    #[arg(long, env = "FEEDME_MAX_CANVASES_TOTAL_MB", value_name = "MB", default_value_t = 256,
+          value_parser = clap::value_parser!(u64).range(0..=1024 * 1024))]
+    max_canvases_total_mb: u64,
     /// How many days the bytes of a removed file are kept, so that a database restored from a backup
     /// still finds it
     #[arg(long, env = "FEEDME_KEEP_REMOVED_FILES_DAYS", value_name = "DAYS", default_value_t = 30,
@@ -169,6 +174,7 @@ pub fn run(args: Args) -> anyhow::Result<()> {
         keep_removed_days: args.keep_removed_files_days,
         max_file: args.max_file_mb * 1024 * 1024,
         max_files_total: args.max_files_total_mb * 1024 * 1024,
+        max_canvases_total: args.max_canvases_total_mb * 1024 * 1024,
         watch: Settings {
             on: args.watch_database,
             slow: (args.slow_query_ms > 0).then(|| Duration::from_millis(args.slow_query_ms)),

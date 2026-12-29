@@ -4,6 +4,7 @@
 use crate::service::attachments;
 use crate::service::attachments::Withheld;
 use crate::service::board::boards::Refusal;
+use crate::service::canvas;
 use crate::service::projects;
 use crate::service::suspensions::{self, Notice};
 
@@ -48,6 +49,9 @@ pub enum Error {
     /// A rule of projects.
     #[error(transparent)]
     Project(#[from] projects::Refusal),
+    /// A rule of canvases and their frames.
+    #[error(transparent)]
+    Canvas(#[from] canvas::Refusal),
     /// A rule of what admins do about abuse.
     #[error(transparent)]
     Suspending(#[from] suspensions::Refusal),
@@ -141,9 +145,11 @@ impl Error {
             Self::BadRequest(_) => "bad_request",
             Self::Invalid { .. } | Self::UnknownParameter { .. } | Self::File(_) => "invalid",
             Self::Project(refusal) if refusal.field().is_some() => "invalid",
+            Self::Canvas(refusal) if refusal.field().is_some() => "invalid",
             Self::Conflict(_)
             | Self::Board(_)
             | Self::Project(_)
+            | Self::Canvas(_)
             | Self::Suspending(_)
             | Self::Stale { .. }
             | Self::Withheld(_) => "conflict",
@@ -168,6 +174,7 @@ impl Error {
             Self::Stale { .. } => "version",
             Self::Board(refusal) => refusal.name(),
             Self::Project(refusal) => refusal.name(),
+            Self::Canvas(refusal) => refusal.name(),
             Self::File(refusal) => refusal.code(),
             Self::Withheld(why) => why.as_str(),
             Self::TooManyStreams { .. } => "streams",
@@ -187,9 +194,11 @@ impl Error {
             Self::BadRequest(_) => 400,
             Self::Invalid { .. } | Self::UnknownParameter { .. } | Self::File(_) => 422,
             Self::Project(refusal) if refusal.field().is_some() => 422,
+            Self::Canvas(refusal) if refusal.field().is_some() => 422,
             Self::Conflict(_)
             | Self::Board(_)
             | Self::Project(_)
+            | Self::Canvas(_)
             | Self::Suspending(_)
             | Self::Stale { .. }
             | Self::Withheld(_)
