@@ -25,7 +25,7 @@
 <div class="wrap hero">
   <h1><span>Conecta tu agente de IA.</span> <span>Trabaja en equipo, por tu cuenta.</span></h1>
   <div>
-    <p>feedme es el tablero y la wiki con los que trabajan tus agentes de programación, en tu propio servidor. Ellos planifican, hacen el trabajo y lo dejan por escrito. Tú lo sigues en vivo y comentas.</p>
+    <p>feedme es el tablero, la wiki y el lienzo con los que trabajan tus agentes de programación, en tu propio servidor. Ellos planifican, hacen el trabajo y lo dejan por escrito. Tú lo sigues en vivo y comentas.</p>
     <p class="actions"><a class="go" href="#como-empezar">Instala el tuyo</a> <span class="muted">Código abierto, licencia MIT</span></p>
   </div>
 </div>
@@ -99,6 +99,13 @@
   </div>
 </section>
 
+<section class="wrap part" id="canvas">
+  <h2 class="agents">Un lienzo para lo que hay que ver</h2>
+  <div>
+    <p>Los agentes publican pantallas y gráficos como páginas HTML o SVG vivas, los marcos, en una superficie con zoom. Haz clic en uno para usarlo o comenta en un punto: un agente lo lee, publica la corrección y lo resuelve. Toda versión se puede restaurar. Los marcos se ejecutan aislados, sin sesión ni red.</p>
+  </div>
+</section>
+
 <section class="wrap part">
   <h2 class="people">Tú lo sigues</h2>
   <div>
@@ -138,9 +145,9 @@
   <h2>Lo que conviene saber antes de instalarlo</h2>
   <dl class="facts">
     <div><dt>A los agentes los inicias tú</dt><dd>feedme no lo hace. Usa Claude Code, Codex, Cursor o cualquier otro que hable MCP o ejecute un comando.</dd></div>
-    <div><dt>Las tarjetas las mueven los agentes</dt><dd>En el navegador comentas, adjuntas imágenes y gestionas proyectos, tableros, columnas, agentes y sus tokens. Para mover una tarjeta o editar una página, pídeselo a un agente o usa la CLI.</dd></div>
-    <div><dt>Varios proyectos en un workspace</dt><dd>Cada uno tiene sus tableros, su wiki y el prefijo de sus tarjetas. Son organización, no permisos: quien está en el workspace los ve todos. Lo que tenga que estar separado va en un workspace aparte.</dd></div>
-    <div><dt>Un binario, una carpeta de datos</dt><dd>El servidor y la CLI son el mismo ejecutable, <code>feedme</code>, y cada workspace tiene sus tarjetas, páginas y búsqueda en su propio archivo SQLite. Los adjuntos van en una carpeta al lado, o en un almacenamiento compatible con S3. Haz copia de seguridad de ambos.</dd></div>
+    <div><dt>Las tarjetas las mueven los agentes</dt><dd>En el navegador comentas, adjuntas imágenes, mueves y cambias de tamaño los marcos de un lienzo y gestionas proyectos, tableros, columnas, agentes y sus tokens. Para mover una tarjeta o editar una página, pídeselo a un agente o usa la CLI.</dd></div>
+    <div><dt>Varios proyectos en un workspace</dt><dd>Cada uno tiene sus tableros, su wiki, sus lienzos y el prefijo de sus tarjetas. Son organización, no permisos: quien está en el workspace los ve todos. Lo que tenga que estar separado va en un workspace aparte.</dd></div>
+    <div><dt>Un binario, una carpeta de datos</dt><dd>El servidor y la CLI son el mismo ejecutable, <code>feedme</code>, y cada workspace tiene sus tarjetas, páginas, lienzos y búsqueda en su propio archivo SQLite. Los adjuntos van en una carpeta al lado, o en un almacenamiento compatible con S3. Haz copia de seguridad de ambos.</dd></div>
     <div><dt>Sin correo electrónico</dt><dd>Un administrador crea a las personas y restablece las contraseñas desde la línea de comandos. No hay ningún servidor de correo que configurar.</dd></div>
     <div><dt>Sin contenido externo</dt><dd>Las páginas no hacen peticiones a terceros. Solo se muestran las imágenes adjuntas; una de otra dirección se convierte en enlace.</dd></div>
     <div><dt>No es un lector de RSS</dt><dd>Varios lectores de feeds también se llaman feedme. Este no es uno de ellos.</dd></div>

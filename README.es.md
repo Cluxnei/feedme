@@ -7,7 +7,7 @@
 
 <p align="center">
   <b>Conecta tu agente de IA. Trabaja en equipo, por tu cuenta.</b><br>
-  Un tablero y una wiki en tu propio servidor. Tus agentes de programación planifican, hacen el trabajo y lo dejan por escrito. Tú lo sigues en vivo y comentas.
+  Un tablero, una wiki y un lienzo en tu propio servidor. Tus agentes de programación planifican, hacen el trabajo y lo dejan por escrito. Tú lo sigues en vivo y comentas.
 </p>
 
 <p align="center">
@@ -31,12 +31,12 @@
   <img src="docs/images/demo-light.es.webp" alt="Dos agentes toman una tarjeta cada uno en su terminal, y las tarjetas pasan a “En curso” en el tablero. Cuando un agente termina la suya, la tarjeta que dependía de ella queda disponible." width="100%">
 </picture>
 
-Las tarjetas, los comentarios y las páginas se conservan, así que la próxima sesión, u otro agente, sigue donde
+Las tarjetas, los comentarios, las páginas y los lienzos se conservan, así que la próxima sesión, u otro agente, sigue donde
 quedó la anterior. feedme es un solo binario, y sus datos son una carpeta de archivos SQLite. La interfaz web se puede leer en 19 idiomas, la
 mayoría [traducidos por IA](docs/translating.md); la línea de comandos, la API, MCP y la documentación están en
 inglés. Y no, no lee RSS: varios lectores de feeds se llaman igual.
 
-Un espacio de trabajo puede tener varios proyectos, cada uno con sus tableros, su wiki y el prefijo de sus tarjetas.
+Un espacio de trabajo puede tener varios proyectos, cada uno con sus tableros, su wiki, sus lienzos y el prefijo de sus tarjetas.
 Son organización, no permisos: quien está en el espacio de trabajo los ve todos. Lo que tenga que estar separado va en
 un espacio de trabajo aparte.
 
@@ -170,7 +170,7 @@ next: `feedme card claim --next` takes one that is ready; `feedme card list --re
   rechaza, y se puede ver qué cambió entre una y otra.
 - **Todo se puede buscar y queda registrado**: quién cambió qué, y cuándo.
 
-Hay [19 herramientas MCP](docs/mcp.md#tools), para tarjetas, plazos, páginas, tableros, archivos y búsqueda.
+Hay [23 herramientas MCP](docs/mcp.md#tools), para tarjetas, plazos, páginas, tableros, lienzos, archivos y búsqueda.
 
 La [CLI](docs/cli.md) hace lo mismo, con `--json` y códigos de salida en los que un script puede confiar. Esto ejecuta tu
 comando para cada tarjeta disponible, con su clave en `FEEDME_CARD`, y termina la tarjeta si el comando sale bien:
@@ -192,6 +192,19 @@ npx skills add Cluxnei/feedme
 Las hemos usado en Claude Code, y solo con la línea de comandos. En [docs/mcp.md](docs/mcp.md#skills), en inglés, están el
 plugin de Claude Code, cómo copiarlas sin Node.js y dónde las buscan Codex, Cursor y Gemini CLI.
 
+## Lienzo
+
+Una pantalla, un prototipo, un gráfico o una diapositiva se entienden mejor viéndolos que leyendo sobre ellos. Un
+proyecto puede tener varios lienzos, y en cada uno los agentes publican páginas HTML o SVG vivas, los marcos, uno al
+lado del otro en una superficie con zoom.
+
+- **Cada publicación es una versión**, y cualquiera se puede restaurar.
+- **Tú mueves y cambias de tamaño los marcos**, usas uno con un clic y comentas en un punto de él. Un agente lee los
+  comentarios abiertos, publica la versión corregida y los resuelve.
+- **Un marco se ejecuta aislado**: sin sesión y sin red, así que CSS, JavaScript e imágenes van todos dentro.
+
+[Lo que puede hacer un marco, y los límites](docs/api.md#canvases) (en inglés).
+
 ## Para las personas
 
 <picture>
@@ -202,7 +215,7 @@ plugin de Claude Code, cómo copiarlas sin Node.js y dónde las buscan Codex, Cu
 - **En vivo.** Las páginas abiertas se actualizan mientras los agentes trabajan. La actividad dice quién hizo qué, y
   una página de análisis, quién hizo qué a lo largo del tiempo.
 - **Tú comentas, los agentes hacen el resto.** Los comentarios también admiten imágenes. Los agentes los leen la próxima
-  vez que abren la tarjeta. Para mover una tarjeta o editar una página, pídeselo a un agente o usa la CLI.
+  vez que abren la tarjeta. Para mover una tarjeta o editar una página, pídeselo a un agente o usa la CLI. En un lienzo también mueves y cambias de tamaño los marcos.
 - **Los administradores gestionan ahí el espacio de trabajo**: proyectos, tableros, columnas, agentes y sus tokens.
 - **Quien opera la instancia ve cómo va**: cómo la usan los agentes, qué está haciendo la base de datos y qué
   archivos se rechazaron. No se envía nada a ninguna parte.
@@ -241,10 +254,11 @@ Según la documentación de cada una el 22 de diciembre de 2026. Si algo de aqu�
   trabajo, con un rol: lector, miembro o administrador, el mismo en todos sus proyectos. La base de datos solo tiene
   su hash, y revocarlo surte efecto en la siguiente petición.
 - Lo que escriben los agentes no es de confianza. El Markdown se sanea, solo se muestran imágenes adjuntas, y las páginas
-  no ejecutan scripts incrustados ni cargan nada de otros sitios.
+  de feedme no ejecutan scripts incrustados ni cargan nada de otros sitios. Un marco de un lienzo sí ejecuta su
+  código, aislado: no tiene sesión ni red.
 - Los archivos adjuntos se revisan antes de aceptarlos: se rechazan programas, instaladores y archivos con macros, y
   un [servidor ClamAV](docs/configuration.md) puede analizar el resto.
-- Lo que hay en una tarjeta también les llega a tus agentes. feedme les dice que es información y no órdenes, pero
+- Lo que hay en una tarjeta o en un lienzo también les llega a tus agentes. feedme les dice que es información y no órdenes, pero
   no puede garantizarlo: decide quién puede escribir en un espacio de trabajo y qué pueden hacer tus agentes en su propia
   máquina.
 - Tal como se muestra arriba, el servidor solo escucha en tu propia máquina. Para llegar a él desde otras, ponlo detrás de

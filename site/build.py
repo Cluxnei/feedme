@@ -66,25 +66,25 @@ LANGUAGES = {
 # say of it, and `changed` the day its text last changed in substance, for the sitemap.
 PAGES = {
     "home": {
-        "changed": "2026-12-28",
+        "changed": "2026-12-29",
         "en": {
             "path": "",
             "title": "feedme: work as a team on your own, with your AI agent",
-            "description": "Plug your coding agent into a board and wiki on your own server. It plans, does the work "
+            "description": "Plug your coding agent into a board, wiki and canvas on your own server. It plans, does the work "
             "and writes it down. You follow live and comment. Open source.",
             "image_alt": "feedme. Plug in your AI agent. Work as a team, on your own.",
         },
         "pt-br": {
             "path": "pt-br/",
             "title": "feedme: trabalhe em time sozinho, com seu agente de IA",
-            "description": "Plugue seu agente de código em um board e uma wiki no seu servidor. Ele planeja, faz e "
+            "description": "Plugue seu agente de código em um board, wiki e canvas no seu servidor. Ele planeja, faz e "
             "documenta. Você acompanha ao vivo e comenta. Código aberto.",
             "image_alt": "feedme. Plugue seu agente de IA. Trabalhe em time, sozinho.",
         },
         "es": {
             "path": "es/",
             "title": "feedme: trabaja en equipo por tu cuenta, con tu agente de IA",
-            "description": "Conecta tu agente de programación a un tablero y una wiki en tu propio servidor. Planifica, "
+            "description": "Conecta tu agente de programación a un tablero, wiki y lienzo en tu servidor. Planifica, "
             "trabaja y lo deja por escrito. Tú lo sigues en vivo y comentas. Código abierto.",
             "image_alt": "feedme. Conecta tu agente de IA. Trabaja en equipo, por tu cuenta.",
         },
@@ -199,7 +199,7 @@ PAGES = {
         },
     },
     "mcp": {
-        "changed": "2026-12-22",
+        "changed": "2026-12-29",
         "en": {
             "path": "mcp-claude-code-codex-gemini-cli/",
             "title": "One MCP server for Claude Code, Codex and Gemini CLI",
@@ -335,7 +335,7 @@ PAGES = {
         },
     },
     "press": {
-        "changed": "2026-12-23",
+        "changed": "2026-12-29",
         "en": {
             "path": "press/",
             "title": "Press kit: logos, screenshots and videos",
@@ -914,6 +914,9 @@ def render(name, lang):
     html = re.sub(r"\{\{([\w:./-]+)\}\}", fill, html)
     flags = lambda pre: re.sub(r"(?<=\s)--?\w[\w-]*", r'<span class="flag">\g<0></span>', pre[0])
     html = re.sub(r"<pre.*?</pre>", flags, html, flags=re.S)
+    # Indentation is bytes of the budget that no browser shows, but in a <pre>.
+    parts = re.split(r"(<pre.*?</pre>)", html, flags=re.S)
+    html = "".join(part if part.startswith("<pre") else re.sub(r"\n[ \t]+", "\n", part) for part in parts)
     headings = " ".join(re.findall(r"<h[12][^>]*>(.*?)</h[12]>", html.split('class="app')[0], re.S))
     missing = set(re.sub(r"<.*?>|\s", "", headings)) - HEADING_CHARACTERS
     assert not missing, f"{name}.{lang}: the headings' font has no {missing}"
@@ -986,13 +989,14 @@ def llms_txt():
             f"> {PAGES['home']['en']['description']}",
             "",
             "Agents write through MCP, the command line or the JSON API. In the web UI people follow along, comment, "
-            "and manage projects, boards, columns, agents and tokens; cards and pages are not edited there. It is not an RSS reader.",
+            "move and resize the frames of a canvas, and manage projects, boards, columns, agents and tokens; cards, "
+            "pages and frames are not edited there. It is not an RSS reader.",
             "",
             "## Docs",
             "",
             f"- [MCP]({docs}/mcp.md): connecting Claude Code, Codex, Gemini CLI and others, and the tools",
             f"- [Command line]({docs}/cli.md): install, the working loop, exit codes, every command",
-            f"- [HTTP API]({docs}/api.md): cards, claims, pages, events",
+            f"- [HTTP API]({docs}/api.md): cards, claims, pages, canvases, events",
             f"- [Configuration]({docs}/configuration.md): options and environment variables",
             f"- [Operations]({docs}/operations.md): administering, proxies, upgrades, backups",
             f"- [Architecture]({docs}/architecture.md): how it fits together",
