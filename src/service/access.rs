@@ -205,8 +205,8 @@ impl Access {
         }
     }
 
-    /// What the rows of its file are of: their column is called `project_id`, but in `boards`, `pages` and `board_settings`
-    /// that is a project (`service::projects`), and this is not to be compared with it.
+    /// What the rows of its file are of: their column is called `project_id`, but in `boards`, `pages`,
+    /// `canvases` and `board_settings` that is a project (`service::projects`), and this is not to be compared with it.
     pub fn workspace_id(&self) -> &str {
         &self.workspace.id
     }

@@ -51,7 +51,7 @@ pub enum Command {
         #[command(flatten)]
         paging: Paging,
     },
-    /// List the cards and pages whose texts mention a card, the latest made first
+    /// List the cards, pages and frames whose texts mention a card, the latest made first
     Mentions {
         card: String,
         #[command(flatten)]
@@ -429,6 +429,19 @@ fn pages(card: &Value) -> String {
     pages.collect::<Vec<_>>().join(", ")
 }
 
+fn frames(card: &Value) -> String {
+    let frames = card["frames"].as_array().into_iter().flatten();
+    let frames = frames.map(|frame| {
+        let archived = if frame["archived"] == true {
+            " (archived)"
+        } else {
+            ""
+        };
+        format!("{}{archived}", text(frame, "/id"))
+    });
+    frames.collect::<Vec<_>>().join(", ")
+}
+
 /// `complete` or `release`.
 pub fn act(client: &Client, card: &str, verb: &str) -> Result<Value> {
     client.ask(Method::POST, &["cards", card, verb], &[], None)
@@ -789,6 +802,7 @@ pub fn describe(card: &Value) -> String {
         ("blocked by", links("blocked_by")),
         ("blocks", links("blocks")),
         ("pages", pages(card)),
+        ("frames", frames(card)),
         ("mentioned in", mentioned_in(card)),
         ("comments", comments),
         ("archived", when(card, "/archived_at")),
@@ -807,6 +821,7 @@ pub fn describe(card: &Value) -> String {
 /// A card's key, or a page's slug.
 fn place_of(mention: &Value) -> String {
     match text(mention, "/key") {
+        "" if text(mention, "/kind") == "frame" => format!("frame {}", text(mention, "/id")),
         "" => format!("page {}", text(mention, "/slug")),
         key => key.into(),
     }

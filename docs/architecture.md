@@ -59,6 +59,14 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
 - **What cites a card is kept with the text**, in the same transaction (`service/board/mentions.rs`), by the key as it is
   written: SQL does not read markdown, and a text may come before the card. Texts from before that table are read once by a
   thread of `serve`, one workspace at a time, which writes a few at a time so that others can write too.
+- **A frame's body is code that nobody has looked at** (`service/canvas/`), so it leaves only as a string in JSON, or as text of a
+  tool or a command: no route of the API may answer with it as HTML. It is kept in the workspace's file with every version, as a
+  page's is, and none is ever deleted, so three things have a bound, each with a refusal of its own (`canvas::Refusal`): a body
+  (1 MB), the versions of a frame together (20 MB) and all of a workspace's (`max_canvases_total`, 256 MB). The sums come
+  from an index that has the sizes alone. What the search gets is what can be read on it: `canvas/text.rs` goes over the body once, from the start to the end,
+  leaves scripts and styles out, and stops at 200 KB, whatever somebody wrote.
+- **Where a frame was put is an event that only streams tell** (`placed`). Whoever shows the canvas follows it live, and `events::list` leaves
+  it out, or a feed would be full of somebody tidying up. The server finds a place for a frame that comes without one (`canvas/space.rs`).
 - **A token is shown once, a code goes in its place where text stays.** Only hashes of both are stored. The page that
   connects an agent answers the form with the token itself, never a redirect, so it is in no address, and loading the page
   again offers another. What is pasted into an agent has a one-time code, which the command line exchanges.
@@ -144,18 +152,18 @@ putting back an old one brings back no member, agent or token.
 Each file knows whose it is (`meta`), and is refused under another's name. The people and agents that rows name are in `actors`, by a
 real foreign key: how each was called when they last did something there. It is for names alone.
 
-**A workspace's projects** sort its boards and its wiki (`service/projects.rs`), and grant nothing. The first one has the workspace's
+**A workspace's projects** sort its boards, its wiki and its canvases (`service/projects.rs`), and grant nothing. The first one has the workspace's
 id. `project_id` is two things in these files:
 
 | It is the project in | It is the workspace in |
 |---|---|
-| `boards`, `pages`, `board_settings`, `card_prefixes` | `cards`, `page_names`, `events`, `search_entries`, `card_mentions`, `card_mentions_pending`, `attachments`, `unattached_files` |
+| `boards`, `pages`, `canvases`, `board_settings`, `card_prefixes` | `cards`, `page_names`, `events`, `search_entries`, `card_mentions`, `card_mentions_pending`, `attachments`, `unattached_files` |
 
 What the second column has is unique in the workspace: keys, and slugs, former ones included, by `page_names`. In Rust it is
 compared with `access.workspace_id()`, and what the first has with a `ProjectRef`. The column was not renamed, because the `sqlite-tool.py`
 that people have installed reads that of `attachments`.
 
-- **A card is of its board's project**, a comment or a file of its card's or page's, and an event of its subject's, as that is now. So
+- **A card is of its board's project**, a frame of its canvas's, a comment or a file of what it is on, and an event of its subject's, as that is now. So
   moving a board changes one row, and the log stays append-only. The events of one project are looked for among the newest of the
   workspace, and then by the project's own subjects (`service/events.rs`).
 - **In the web UI, one project is never mentioned**, and every page is what it was before there were projects. With several, a board
@@ -167,12 +175,12 @@ that people have installed reads that of `attachments`.
   again, and the bar is right.
 - **What is of no project** (activity, search, analytics, agents) leads back to the project whose board, wiki, card or page was opened last, by its
   id in the cookie `feedme_project`. No address means something else because of it, only those links do.
-- **An archived project is one date**, and nothing is written on its boards and pages. Every query that asks whether one of them is
-  archived does it with `board_archived_at!` or `page_archived_at!`.
+- **An archived project is one date**, and nothing is written on its boards, pages and canvases. Every query that asks whether one of
+  them is archived does it with `board_archived_at!`, `page_archived_at!`, `canvas_archived_at!` or, for what is on a canvas, `frame_archived_at!`.
 - **An event of a card that went to another board says between which** (`from_board_id`, `to_board_id`): the analytics judge a column by
   the board that the card was on then.
 - **A prefix has one project** (`card_prefixes`), and numbers only grow in a project, so no key is made twice, wherever cards go.
-- **For permission by project**, if it comes: boards and pages name their project, and all else is reached through them.
+- **For permission by project**, if it comes: boards, pages and canvases name their project, and all else is reached through them.
 
 ### Opening a file
 
@@ -266,7 +274,8 @@ workspace counts its events for itself, so two may have the same id, in differen
 the same way. In 1.x the events of all workspaces share one sequence. So those from before the conversion keep their ids,
 and the ones since are numbered again, after the highest id of any file. A client that follows a workspace
 through this is sent the events since the conversion once more, and misses none. The new `feedme.db` in its place is what decides
-there. A table or column that a later 2.x adds stops it, until somebody says here where it goes in 1.x.
+there. A table or column that a later 2.x adds stops it, until somebody says here where it goes in 1.x. A second project and a canvas
+have no place there: with one of them, going back is refused, and without them it is as it was.
 
 ## What the tests hold on to
 
@@ -293,7 +302,7 @@ command, with every parameter of each:
 - **The list is not kept by hand.** Routes come from the router, what a handler reads from its signature in
   `src/`, tools from `tools/list`, commands from clap (`inventory.rs`). A form or tool with several actions is
   checked once for each.
-- **Two sides hold the same things** (`sides.rs`): cards, claims, comments, pages, versions, links, files,
+- **Two sides hold the same things** (`sides.rs`): cards, claims, comments, pages, canvases, frames, versions, links, files,
   reports, agents, archived things. People and agents ask in each role; so do a member of both, somebody
   removed and the agent they left behind, an instance admin from outside, who is suspended, and credentials that
   are revoked or expired.

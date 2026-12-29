@@ -17,12 +17,12 @@ pub const ATTEMPTS: usize = 8;
 
 #[derive(clap::Args)]
 pub struct Saving {
-    /// The version you read. The edit is refused if the page has changed since
+    /// The version you read. The change is refused if there is a newer one
     #[arg(long, value_name = "N")]
-    base_version: Option<i64>,
-    /// What the edit does, for the page's history
+    pub base_version: Option<i64>,
+    /// What the change does, for the history
     #[arg(long)]
-    summary: Option<String>,
+    pub summary: Option<String>,
 }
 
 #[derive(clap::Subcommand)]

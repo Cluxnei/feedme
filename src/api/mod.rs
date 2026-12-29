@@ -4,6 +4,7 @@
 mod agents;
 mod attachments;
 mod board;
+mod canvas;
 mod events;
 mod params;
 mod projects;
@@ -42,6 +43,7 @@ pub fn router() -> Router<App> {
         .merge(projects::router())
         .merge(board::router())
         .merge(wiki::router())
+        .merge(canvas::router())
         .merge(attachments::router())
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .fallback(async || ApiError(Error::NotFound("endpoint")))
@@ -94,6 +96,7 @@ impl IntoResponse for ApiError {
             Error::Stale { current, .. } => Some(("current_version", json!(current))),
             Error::Suspended(notice) => Some(("suspension", json!(notice))),
             Error::Project(refusal) => refusal.field().map(|field| ("field", json!(field))),
+            Error::Canvas(refusal) => refusal.field().map(|field| ("field", json!(field))),
             _ => None,
         };
         // Why, where a program may want to do something about it.
@@ -101,6 +104,7 @@ impl IntoResponse for ApiError {
             Error::File(refusal) => Some(refusal.code()),
             Error::Withheld(why) => Some(why.as_str()),
             Error::Project(refusal) => Some(refusal.name()),
+            Error::Canvas(refusal) => Some(refusal.name()),
             _ => None,
         };
         // What there is to choose from.

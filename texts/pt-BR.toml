@@ -554,6 +554,86 @@ pt-BR = "removeu o bloqueio de {card} por {blocker}"
 en = "marked the card as no longer blocked by {blocker}"
 pt-BR = "removeu o bloqueio do card por {blocker}"
 
+[activity.created_canvas]
+en = "created the canvas {name}"
+pt-BR = "criou o canvas {name}"
+
+[activity.renamed_canvas]
+en = "renamed the canvas {from} to {name}"
+pt-BR = "renomeou o canvas {from} para {name}"
+
+[activity.changed_canvas_address]
+en = "changed the address of the canvas {name} from {from} to {to}"
+pt-BR = "mudou o endereço do canvas {name} de {from} para {to}"
+
+[activity.archived_canvas]
+en = "archived the canvas {name}"
+pt-BR = "arquivou o canvas {name}"
+
+[activity.unarchived_canvas]
+en = "unarchived the canvas {name}"
+pt-BR = "desarquivou o canvas {name}"
+
+[activity.created_frame]
+en = "published {frame} on {canvas}"
+pt-BR = "publicou {frame} em {canvas}"
+
+[activity.published_frame]
+en = "published version {number} of {frame}"
+pt-BR = "publicou a versão {number} de {frame}"
+
+[activity.restored_frame]
+en = "published version {old} of {frame} again, as version {number}"
+pt-BR = "publicou de novo a versão {old} de {frame}, como versão {number}"
+
+[activity.renamed_frame]
+en = "renamed the frame {from} to {frame}"
+pt-BR = "renomeou o frame {from} para {frame}"
+
+[activity.archived_frame]
+en = "archived the frame {frame}"
+pt-BR = "arquivou o frame {frame}"
+
+[activity.unarchived_frame]
+en = "unarchived the frame {frame}"
+pt-BR = "desarquivou o frame {frame}"
+
+[activity.commented_on_frame]
+en = "commented on the frame {frame}"
+pt-BR = "comentou no frame {frame}"
+
+[activity.replied_on_frame]
+en = "replied to a comment on the frame {frame}"
+pt-BR = "respondeu a um comentário no frame {frame}"
+
+[activity.edited_comment_on_frame]
+en = "edited a comment on the frame {frame}"
+pt-BR = "editou um comentário no frame {frame}"
+
+[activity.resolved_comment_on_frame]
+en = "resolved a comment on the frame {frame}"
+pt-BR = "resolveu um comentário no frame {frame}"
+
+[activity.reopened_comment_on_frame]
+en = "reopened a comment on the frame {frame}"
+pt-BR = "reabriu um comentário no frame {frame}"
+
+[activity.card_frame_linked]
+en = "linked the frame {frame} to {card}"
+pt-BR = "vinculou o frame {frame} a {card}"
+
+[activity.this_card_frame_linked]
+en = "linked the frame {frame} to the card"
+pt-BR = "vinculou o frame {frame} ao card"
+
+[activity.card_frame_unlinked]
+en = "unlinked the frame {frame} from {card}"
+pt-BR = "desvinculou o frame {frame} de {card}"
+
+[activity.this_card_frame_unlinked]
+en = "unlinked the frame {frame} from the card"
+pt-BR = "desvinculou o frame {frame} do card"
+
 [activity.card_page_linked]
 en = "linked the page {page} to {card}"
 pt-BR = "vinculou a página {page} a {card}"
@@ -1632,6 +1712,10 @@ pt-BR = "Nada tem todas as palavras de “{q}”. Tente menos palavras, ou só o
 [search.more_results]
 en = "More results"
 pt-BR = "Mais resultados"
+
+[search.found_frame]
+en = "frame"
+pt-BR = "frame"
 
 [search.found_file]
 en = "file"

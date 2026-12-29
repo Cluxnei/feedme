@@ -41,6 +41,8 @@ pub struct Config {
     pub max_file: u64,
     /// The most bytes of all the files of a workspace.
     pub max_files_total: u64,
+    /// The most bytes of all the frames of a workspace's canvases, with every version of each.
+    pub max_canvases_total: u64,
     /// Where the bytes of files are.
     pub storage: StorageConfig,
     /// How long the bytes of a removed file stay, for a database that is restored to know them.
@@ -71,6 +73,7 @@ impl Config {
             trust_proxy: false,
             max_file: 10 * 1024 * 1024,
             max_files_total: 1024 * 1024 * 1024,
+            max_canvases_total: 256 * 1024 * 1024,
             contact: None,
             limits: Limits::default(),
             watch: Settings::default(),

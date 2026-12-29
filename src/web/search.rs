@@ -5,7 +5,7 @@ use axum::{Router, routing::get};
 use maud::{Html, html};
 use serde::Deserialize;
 
-use super::{Cx, View, WebResult, board, wiki};
+use super::{Cx, View, WebResult, board, canvas, wiki};
 use crate::page::PageRequest;
 use crate::service::board::mentions::{self, InColumn};
 use crate::service::search::{self, Hit, Narrow};
@@ -142,6 +142,7 @@ async fn show(
 fn result(lang: Language, ws: &str, hit: &Hit, places: &HashMap<String, InColumn>) -> Html {
     let (kind, href) = board::link(lang, ws, &hit.kind, &hit.id)
         .or_else(|| wiki::link(lang, ws, &hit.kind, &hit.id))
+        .or_else(|| canvas::link(lang, ws, &hit.kind, &hit.id))
         .unwrap_or_else(|| match hit.kind.as_str() {
             "attachment" => (
                 say!(lang, search::found_file),

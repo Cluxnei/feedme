@@ -37,6 +37,7 @@ const PAGE: Means = Means::Is(&[
     "home",
 ]);
 const COLUMN: Means = Means::Is(&["column", "column_name"]);
+const FRAME_COMMENT: Means = Means::Is(&["frame_comment", "frame_reply"]);
 const AGENT: Means = Means::Is(&["agent", "agent_id"]);
 
 /// Looked up as `operation.parameter`, as `outer.parameter` for one inside another, then by name.
@@ -53,6 +54,19 @@ fn means(name: &str) -> Option<Means> {
         | "column create.after"
         | "column move.before"
         | "column move.after" => COLUMN,
+
+        "canvas" => Is(&["canvas", "canvas_id", "archived_canvas"]),
+        "frame" => Is(&["frame", "archived_frame"]),
+        "link_card" | "unlink_card" => CARD,
+        "reply_to" | "comment_on_frame.comment" => FRAME_COMMENT,
+        "PATCH /api/v1/workspaces/{ws}/frames/{frame}/comments/{comment}.comment"
+        | "frame resolve.comment"
+        | "frame reopen.comment"
+        | "frame comment.edit" => FRAME_COMMENT,
+        // From the disk of whoever publishes.
+        "source" => Text(concat!(env!("CARGO_MANIFEST_DIR"), "/LICENSE")),
+        "x" | "y" => Number("0", None),
+        "width" | "height" => Number("500", None),
 
         "page" | "parent" | "link_page" | "unlink_page" => PAGE,
         // The tree marks it as open.
@@ -87,7 +101,15 @@ fn means(name: &str) -> Option<Means> {
         // Of the command and of the tool: by name, whoever it is.
         "activity.actor" | "activity.agent" => Is(&["agent", "agent_id", "user"]),
         // Of the log: any id is somebody's.
-        "subject_id" => Is(&["card_id", "page_id", "comment", "agent_id", "board"]),
+        "subject_id" => Is(&[
+            "card_id",
+            "page_id",
+            "comment",
+            "agent_id",
+            "board",
+            "canvas_id",
+            "frame",
+        ]),
         "subject_type" | "kind" => Text("card"),
 
         "id" | "ids" | "file" | "remove" => Is(&["file", "image", "page_file"]),
@@ -143,7 +165,10 @@ fn means(name: &str) -> Option<Means> {
         "GET /admin/reports.done" => Is(&["report"]),
         "GET /admin/reports/{id}.id" | "POST /admin/reports/{id}.id" => Is(&["report"]),
 
-        "slug" => Names("fresh", &["page", "old_slug", "archived_page", "project"]),
+        "slug" => Names(
+            "fresh",
+            &["page", "old_slug", "archived_page", "project", "canvas"],
+        ),
         "name" => Names(
             "fresh",
             &["agent", "board_name", "column_name", "workspace_name"],
@@ -210,7 +235,119 @@ const NEEDS: &[(&str, &str, Needs)] = {
     const PASSWORD: Needs = &[("password", Side("password"))];
     const NEW: Take = Json("\"new\"");
     const ALONE: Needs = &[];
+    const TITLE: Needs = &[("title", NEW)];
+    const NAME: Needs = &[("name", NEW)];
+    // Both or neither.
+    const X: Needs = &[("x", Json("0"))];
+    const Y: Needs = &[("y", Json("0"))];
+    const BODY_X: Needs = &[("body", NEW), ("x", Json("0"))];
+    const BODY_Y: Needs = &[("body", NEW), ("y", Json("0"))];
+    const ANSWERS: Needs = &[("body", NEW), ("reply_to", Side("frame_comment"))];
+    const A_FRAME: Needs = &[("frame", Side("frame"))];
+    const ITS_TITLE: Needs = &[("frame", Side("frame")), ("title", NEW)];
+    // A new one on a canvas, and a new version of one.
+    const ON_CANVAS: Needs = &[("canvas", Side("canvas")), ("title", NEW), ("body", NEW)];
+    const OF_FRAME: Needs = &[
+        ("frame", Side("frame")),
+        ("base_version", Json("2")),
+        ("body", NEW),
+    ];
+    const OF_FRAME_ALONE: Needs = &[("frame", Side("frame")), ("base_version", Json("2"))];
     &[
+        ("PATCH /api/v1/workspaces/{ws}/canvases/{canvas}", "", NAME),
+        (
+            "PATCH /api/v1/workspaces/{ws}/canvases/{canvas}",
+            "archived",
+            ALONE,
+        ),
+        (
+            "POST /api/v1/workspaces/{ws}/canvases/{canvas}/frames",
+            "x",
+            Y,
+        ),
+        (
+            "POST /api/v1/workspaces/{ws}/canvases/{canvas}/frames",
+            "y",
+            X,
+        ),
+        ("PATCH /api/v1/workspaces/{ws}/frames/{frame}", "", TITLE),
+        (
+            "PATCH /api/v1/workspaces/{ws}/frames/{frame}",
+            "archived",
+            ALONE,
+        ),
+        (
+            "POST /api/v1/workspaces/{ws}/frames/{frame}/versions",
+            "",
+            &[("body", NEW)],
+        ),
+        (
+            "POST /api/v1/workspaces/{ws}/frames/{frame}/versions",
+            "replace",
+            ALONE,
+        ),
+        (
+            "POST /api/v1/workspaces/{ws}/frames/{frame}/comments",
+            "x",
+            Y,
+        ),
+        (
+            "POST /api/v1/workspaces/{ws}/frames/{frame}/comments",
+            "y",
+            X,
+        ),
+        (
+            "POST /api/v1/workspaces/{ws}/frames/{frame}/comments",
+            "resolve",
+            &[("reply_to", Side("frame_comment"))],
+        ),
+        (
+            "PATCH /api/v1/workspaces/{ws}/frames/{frame}/comments/{comment}",
+            "",
+            &[("body", NEW)],
+        ),
+        (
+            "PATCH /api/v1/workspaces/{ws}/frames/{frame}/comments/{comment}",
+            "resolved",
+            ALONE,
+        ),
+        ("read_canvas", "body", A_FRAME),
+        ("read_canvas", "version", A_FRAME),
+        ("read_canvas", "offset", A_FRAME),
+        ("publish_frame", "", ON_CANVAS),
+        ("publish_frame", "frame", OF_FRAME),
+        ("publish_frame", "base_version", OF_FRAME),
+        ("publish_frame", "replace", OF_FRAME_ALONE),
+        ("publish_frame", "restore", OF_FRAME_ALONE),
+        ("comment_on_frame", "", &[("body", NEW)]),
+        ("comment_on_frame", "x", BODY_Y),
+        ("comment_on_frame", "y", BODY_X),
+        (
+            "comment_on_frame",
+            "resolved",
+            &[("comment", Side("frame_comment"))],
+        ),
+        ("organize_canvas", "", NAME),
+        ("organize_canvas", "frame", TITLE),
+        ("organize_canvas", "title", A_FRAME),
+        ("organize_canvas", "x", ITS_TITLE),
+        ("organize_canvas", "y", ITS_TITLE),
+        ("organize_canvas", "width", ITS_TITLE),
+        ("organize_canvas", "height", ITS_TITLE),
+        ("organize_canvas", "archived", A_FRAME),
+        ("organize_canvas", "link_card", A_FRAME),
+        ("organize_canvas", "unlink_card", A_FRAME),
+        ("canvas rename", "", NAME),
+        ("frame create", "x", Y),
+        ("frame create", "y", X),
+        ("frame show", "at", &[("body", Json("true"))]),
+        ("frame publish", "", &[("base_version", Json("\"2\""))]),
+        ("frame restore", "", &[("base_version", Json("\"2\""))]),
+        ("frame move", "", X),
+        ("frame comment", "", &[("body", NEW)]),
+        ("frame comment", "x", BODY_Y),
+        ("frame comment", "y", BODY_X),
+        ("frame comment", "resolve", ANSWERS),
         (
             "POST /api/v1/workspaces/{ws}/cards/{card}/complete",
             "",

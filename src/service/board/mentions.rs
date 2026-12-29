@@ -1,4 +1,4 @@
-//! Cards cited by their keys (`FM-12`) in a card's description, a comment or a page.
+//! Cards cited by their keys (`FM-12`) in a card's description, a comment (on a card or a frame) or a page.
 //!
 //! - A mention is what a text says. It is neither a link that somebody chose (`pages`) nor a blocker, and
 //!   changes nothing about the card that is cited, not even when it was updated.
@@ -22,8 +22,9 @@ use super::cards::{self, Link};
 use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
+use crate::service::canvas::frames::{Frame, FrameRef};
 use crate::service::events::{self, NewEvent};
-use crate::service::projects::page_archived_at;
+use crate::service::projects::{frame_archived_at, page_archived_at};
 use crate::service::query_all;
 use crate::service::upkeep;
 use crate::service::wiki::{PageRef, text::OPTIONS};
@@ -191,7 +192,7 @@ pub fn places(
 
 /// A text that may cite cards.
 pub(in crate::service) struct Source<'a> {
-    /// `description`, `comment` or `page`.
+    /// `description`, `comment`, `page` or `frame_comment`.
     pub kind: &'static str,
     /// Of the card, the comment or the page.
     pub id: &'a str,
@@ -206,6 +207,7 @@ pub(in crate::service) enum Where<'a> {
         slug: &'a str,
         title: &'a str,
     },
+    Frame(&'a Frame),
 }
 
 impl Where<'_> {
@@ -213,6 +215,7 @@ impl Where<'_> {
         match self {
             Self::Card(card) => &card.id,
             Self::Page { id, .. } => id,
+            Self::Frame(frame) => &frame.id,
         }
     }
 
@@ -224,6 +227,11 @@ impl Where<'_> {
             }
             Self::Page { id, slug, title } => {
                 json!({ "kind": "page", "id": id, "slug": slug, "title": title })
+            }
+            Self::Frame(Frame {
+                id, title, canvas, ..
+            }) => {
+                json!({ "kind": "frame", "id": id, "title": title, "canvas": canvas.slug })
             }
         }
     }
@@ -304,7 +312,7 @@ pub(in crate::service) fn write(
 
 // ---- Read ----
 
-/// A card or a page that mentions a card.
+/// A card or a page that mentions a card, or a frame with a comment that does.
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Mention {
@@ -315,6 +323,7 @@ pub enum Mention {
         texts: Vec<String>,
     },
     Page(PageRef),
+    Frame(FrameRef),
 }
 
 impl Mention {
@@ -322,6 +331,7 @@ impl Mention {
         match self {
             Self::Card { card, .. } => &card.id,
             Self::Page(page) => &page.id,
+            Self::Frame(frame) => &frame.id,
         }
     }
 }
@@ -330,7 +340,7 @@ impl Mention {
 const OF_CARD: &str = concat!(
     "
     SELECT m.place_id, json_group_array(DISTINCT m.source_kind), c.key, c.title, col.kind = 'done',
-           p.slug, v.title
+           p.slug, v.title, fr.title, cv.slug
     FROM card_mentions m
     LEFT JOIN cards c ON c.id = m.place_id AND c.archived_at IS NULL
     LEFT JOIN board_columns col ON col.id = c.column_id
@@ -338,8 +348,11 @@ const OF_CARD: &str = concat!(
     page_archived_at!(),
     " IS NULL
     LEFT JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
+    LEFT JOIN frames fr ON fr.id = m.place_id LEFT JOIN canvases cv ON cv.id = fr.canvas_id
     WHERE m.project_id = ?1 AND m.card_key = ?2 AND m.place_id < ?3
-      AND (c.id IS NOT NULL OR p.id IS NOT NULL)
+      AND (c.id IS NOT NULL OR p.id IS NOT NULL OR fr.id IS NOT NULL AND ",
+    frame_archived_at!(),
+    " IS NULL)
     GROUP BY m.place_id ORDER BY m.place_id DESC LIMIT ?4"
 );
 
@@ -361,16 +374,24 @@ fn mention_from_row(row: &Row) -> rusqlite::Result<Mention> {
                 texts,
             }
         }
-        None => Mention::Page(PageRef {
-            id,
-            slug: row.get(5)?,
-            title: row.get(6)?,
-            archived: false,
-        }),
+        None => match row.get(5)? {
+            Some(slug) => Mention::Page(PageRef {
+                id,
+                slug,
+                title: row.get(6)?,
+                archived: false,
+            }),
+            None => Mention::Frame(FrameRef {
+                id,
+                title: row.get(7)?,
+                canvas: row.get(8)?,
+                archived: false,
+            }),
+        },
     })
 }
 
-/// The cards and pages with a text that cites this card: the latest made come first.
+/// The cards, pages and frames with a text that cites this card: the latest made come first.
 pub fn of_card(
     app: &App,
     actor: &Actor,

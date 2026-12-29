@@ -281,6 +281,87 @@ const ROUTES: &[(&str, Cover, Cover)] = &[
         By("page attach"),
         By("attach_file page"),
     ),
+    ("GET /canvases", By("canvas list"), By("read_canvas")),
+    (
+        "POST /canvases",
+        By("canvas create"),
+        By("organize_canvas name"),
+    ),
+    (
+        "GET /canvases/{canvas}",
+        By("canvas show"),
+        By("read_canvas canvas"),
+    ),
+    (
+        "PATCH /canvases/{canvas}",
+        By("canvas rename"),
+        By("organize_canvas canvas"),
+    ),
+    (
+        "GET /canvases/{canvas}/frames",
+        By("frame list"),
+        By("read_canvas canvas"),
+    ),
+    (
+        "POST /canvases/{canvas}/frames",
+        By("frame create"),
+        By("publish_frame canvas"),
+    ),
+    (
+        "GET /frames/{frame}",
+        By("frame show"),
+        By("read_canvas frame"),
+    ),
+    (
+        "PATCH /frames/{frame}",
+        By("frame move"),
+        By("organize_canvas frame"),
+    ),
+    (
+        "GET /frames/{frame}/versions",
+        By("frame versions"),
+        By("activity frame"),
+    ),
+    (
+        "POST /frames/{frame}/versions",
+        By("frame publish"),
+        By("publish_frame frame"),
+    ),
+    (
+        "GET /frames/{frame}/versions/{version}",
+        By("frame show --at"),
+        By("read_canvas version"),
+    ),
+    (
+        "POST /frames/{frame}/versions/{version}/restore",
+        By("frame restore"),
+        By("publish_frame restore"),
+    ),
+    (
+        "GET /frames/{frame}/comments",
+        By("frame comments"),
+        By("read_canvas frame"),
+    ),
+    (
+        "POST /frames/{frame}/comments",
+        By("frame comment"),
+        By("comment_on_frame"),
+    ),
+    (
+        "PATCH /frames/{frame}/comments/{comment}",
+        By("frame resolve"),
+        By("comment_on_frame resolved"),
+    ),
+    (
+        "PUT /cards/{card}/frames/{frame}",
+        By("frame link"),
+        By("organize_canvas link_card"),
+    ),
+    (
+        "DELETE /cards/{card}/frames/{frame}",
+        By("frame unlink"),
+        By("organize_canvas unlink_card"),
+    ),
     (
         "GET /attachments",
         By("attachment list"),

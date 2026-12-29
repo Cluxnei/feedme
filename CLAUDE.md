@@ -63,6 +63,7 @@ CI runs all of it. There is no Node in the build, and no JS framework or CSS lib
 | `src/cli/remote/` | The commands for agents, over the API: `http.rs` is the client. Prints the API's JSON as it is |
 | `src/ui/` | Design system: functions from data to markup, no database |
 | `src/service/attachments/` | Files: what they are (`kinds`), what is refused or marked (`rules`), the antivirus, the background checks |
+| `src/service/canvas/` | Canvases, their frames and what is said on them: `versions` is the only way in for a body, `text` what the search gets of one, `space` where a frame goes. No pages in `src/web/` yet |
 | `src/store/` | Where the bytes of attached files are: a directory or S3, behind one trait. Only `service/attachments` uses it |
 | `texts/`, `build/texts.rs`, `src/texts.rs` | What the web UI says, in each language; the build checks and embeds it, `say!` says it |
 | `src/language.rs`, `src/web/language.rs` | Which language a request gets, and the chooser |
@@ -127,7 +128,7 @@ title=(say!(lang, board::went_silent, name = agent))              // text: a Str
 
 ## Adding a module
 
-`board` and `wiki` already have their files, registered everywhere. Fill them in; the shared files
+`board`, `wiki` and `canvas` already have their files, registered everywhere. Fill them in; the shared files
 should not need to change.
 
 1. **Migration**: content in `migrations/workspace/`, accounts and what the instance's admins see in
@@ -191,10 +192,10 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   (`db::name_of_workspace`, `split::check_kept_as`): a backup may come from anywhere.
 - deploy/bin/sqlite-tool.py writes down a move of databases before it does it (`moving.json`), and each command first ends one that was
   cut short. A new one goes through `move`, and gets its line in scripts/test-sqlite-tool.py, which kills it at each moment.
-- `project_id` is a project in `boards`, `pages` and `board_settings`, and the workspace in every other table (docs/architecture.md).
+- `project_id` is a project in `boards`, `pages`, `canvases` and `board_settings`, and the workspace in every other table (docs/architecture.md).
   The first project has the workspace's id, so a query that mistakes them works until there is a second: `tests/files.rs` looks for it.
-- Whether a board or a page is archived is `board_archived_at!` or `page_archived_at!` in SQL (`service/projects.rs`), never its own
-  `archived_at`: it may be its project that is.
+- Whether a board, a page, a canvas or a frame is archived is `board_archived_at!`, `page_archived_at!`, `canvas_archived_at!` or
+  `frame_archived_at!` in SQL (`service/projects.rs`), never its own `archived_at`: it may be its project, or its canvas, that is.
 - What creates or chooses in a workspace takes a project, and refuses to guess (`Projects::for_new`, `to_put_in`).
 - The web UI says nothing of projects where there is one (`ProjectRef::told`, `Cx::has_several`): `tests/web_projects.rs`. The
   address of a board or a wiki is `cx.place(project, …)`, their live regions are `cx.live_in`, and a page of something in a project is
@@ -237,10 +238,13 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
 - `font-src 'self'` in the pages' CSP is for `assets/font.woff2` alone. Files and the frames of diagrams have no fonts.
 - An API field, status or MCP parameter of the last release stays (`tests/released.rs`). One that has to go is declared
   in `tests/released/breaking.txt`, and the pull request's title has a `!`.
-- Pages linked to cards (`service/board/pages.rs`) are the card's events, never the page's.
+- Pages and frames linked to cards (`service/board/pages.rs`, `frames.rs`) are the card's events, never theirs.
+- The body of a frame is code that somebody wrote. It leaves in JSON, or as text of a tool or a command, and no route answers with it
+  as HTML or SVG. What goes over it (`service/canvas/text.rs`) does so once, whatever is in it: a test times hostile ones.
+- A frame's `placed` is for streams alone: `events::list` leaves it out, asked for a subject or not. No feed shows it.
 - Whatever writes a text that may cite cards calls `mentions::write` in the same transaction, with the text before and
   after. `mentions::cited` and `ui::markdown` find the same keys: change both (`tests/hostile.rs` compares them).
-- A mention is neither a link (`card_pages`) nor a blocker, in words and on screen. Its event is left out of
+- A mention is neither a link (`card_pages`, `card_frames`) nor a blocker, in words and on screen. Its event is left out of
   `events::list` unless a subject is asked for.
 - A report never has a file's bytes, nor a way to them: name, type, size and hash (`reports::FileFacts`).
 - No call to `app.store()` inside a transaction: it may be a network away. The object goes in before its

@@ -775,9 +775,9 @@ fn files_are_opened_where_it_is_known_which() {
     );
 }
 
-/// In `boards`, `pages` and `board_settings`, `project_id` is a project, and everywhere else it is the workspace, whose id
+/// In `boards`, `pages`, `canvases` and `board_settings`, `project_id` is a project, and everywhere else it is the workspace, whose id
 /// the first project has: a query that mistakes one for the other works until there is a second project. So a statement that is
-/// given `workspace_id()` asks nothing of those three by it.
+/// given `workspace_id()` asks nothing of those four by it.
 #[test]
 fn no_board_or_page_is_looked_for_by_the_workspace() {
     let mistakes = |text: &str| -> Vec<String> {
@@ -804,7 +804,7 @@ fn no_board_or_page_is_looked_for_by_the_workspace() {
                 .filter(|word| !word.is_empty())
                 .collect();
             for (n, word) in words.iter().enumerate() {
-                if !["boards", "pages", "board_settings"].contains(word) {
+                if !["boards", "pages", "canvases", "board_settings"].contains(word) {
                     continue;
                 }
                 // `boards bo`, or `boards` alone.
@@ -832,6 +832,7 @@ fn no_board_or_page_is_looked_for_by_the_workspace() {
     );
     let alone = r#"tx.execute("UPDATE pages SET slug = ?2 WHERE project_id = ?1", (access.workspace_id(), slug))"#;
     assert_eq!(mistakes(alone).len(), 1);
+    assert_eq!(mistakes(&alone.replace("pages", "canvases")).len(), 1);
 
     let mut files = Vec::new();
     sources(

@@ -22,7 +22,15 @@ use crate::service::auth::Credential;
 use crate::service::board::boards::{ColumnPatch, NewBoard, NewColumn, Refusal};
 use crate::service::board::cards::{self, Card, CardFilter, CardPatch, NewCard};
 use crate::service::board::claims::{self, ClaimRequest};
-use crate::service::board::{Kind, Place, Priority, boards, comments, mentions, pages};
+use crate::service::board::{
+    Kind, Place, Priority, boards, comments, frames as card_frames, mentions, pages,
+};
+use crate::service::canvas::comments::{
+    self as frame_comments, CommentPatch, NewComment, State as CommentState,
+};
+use crate::service::canvas::frames::{self, FramePatch, NewFrame};
+use crate::service::canvas::versions::{self, Publish};
+use crate::service::canvas::{self, CanvasPatch, Kind as FrameKind, NewCanvas};
 use crate::service::projects::{self, NewProject, ProjectPatch};
 use crate::service::reports::{self, NewReport, What};
 use crate::service::wiki::text::slugify;
@@ -116,8 +124,8 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "search",
             Reads,
-            "Find cards, pages and files by words: titles, text, comments, file names. Every word must \
-             match.",
+            "Find cards, pages, frames and files by words: titles, text, comments, file names. Every word \
+             must match.",
             search,
         ),
         tool(
@@ -136,7 +144,7 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         tool(
             "get_card",
             Reads,
-            "One card in full: description, claim, blockers, linked pages, files and latest comments.",
+            "One card in full: description, claim, blockers, linked pages and frames, files and latest comments.",
             get_card,
         ),
         tool("create_card", Adds, "Add a card.", create_card),
@@ -224,6 +232,33 @@ pub static ALL: LazyLock<Vec<Tool>> = LazyLock::new(|| {
              delete a column. Only when asked to: everyone shares them.",
             organize_board,
         ),
+        tool(
+            "read_canvas",
+            Reads,
+            "The canvases, the frames of one with their ids, or one frame with its open comments. A frame is a live page that people look at.",
+            read_canvas,
+        ),
+        tool(
+            "publish_frame",
+            Changes(false),
+            "Publish a live page: a new frame (canvas, title, body), or a new rev of one (frame, base_version, and body, \
+             replace or restore). It runs without network, session or storage: everything goes inline, CSS, JS, and \
+             images as data: URIs; no CDN. Up to 1 MB.",
+            publish_frame,
+        ),
+        tool(
+            "comment_on_frame",
+            Adds,
+            "Comment on a frame or, with `comment`, reply, resolve or both. Resolve what your new rev deals with.",
+            comment_on_frame,
+        ),
+        tool(
+            "organize_canvas",
+            Changes(false),
+            "Create a canvas (name, slug, project), rename or archive one. Or a frame: change its title, place or size, \
+             archive it, link it to a card.",
+            organize_canvas,
+        ),
     ]
 });
 
@@ -234,6 +269,12 @@ pub fn advise(tool: &str, error: &Error) -> String {
             return format!(
                 "based on rev {base}, but the current rev is {current}. See what changed with \
                  read_page diff_from={base}, then edit again with base_version={current}"
+            );
+        }
+        Error::Stale { base, current } if tool == "publish_frame" => {
+            return format!(
+                "based on rev {base}, but the current rev is {current}. Take in what it has with read_canvas \
+                 body=true, then publish again with base_version={current}"
             );
         }
         Error::Stale { base, current } => {
@@ -251,10 +292,18 @@ pub fn advise(tool: &str, error: &Error) -> String {
         Error::NotFound("comment") if tool == "comment_on_card" => {
             "copy words from one of your own, from get_card: nobody else's can be replaced"
         }
+        Error::NotFound("comment") if tool == "comment_on_frame" => {
+            "read_canvas with `frame` lists its open comments with their ids"
+        }
         Error::NotFound("comment") => "copy its words exactly from get_card",
         Error::NotFound("agent" | "member") => "overview people=true lists who is here",
         Error::NotFound("card") => "search or list_cards finds its key",
         Error::NotFound("page") => "search or list_pages finds its slug",
+        Error::NotFound("canvas") => "read_canvas lists them",
+        Error::NotFound("frame") => "read_canvas with `canvas` lists its frames with their ids",
+        Error::NotFound("version") if tool != "read_page" && tool != "edit_page" => {
+            return "rev not found. Next: activity with `frame` lists its revs".into();
+        }
         Error::NotFound("version") => {
             return "rev not found. Next: activity with `page` lists its revs".into();
         }
@@ -285,7 +334,7 @@ pub fn advise(tool: &str, error: &Error) -> String {
                 "try again when they are done, or ask on the cards"
             }
             projects::Refusal::Archived(_) => {
-                "organize_board action=restore_project brings it back, with its boards and pages"
+                "organize_board action=restore_project brings it back, with its boards, pages and canvases"
             }
             // Each says by itself what to do.
             projects::Refusal::WhichProject { .. }
@@ -294,10 +343,31 @@ pub fn advise(tool: &str, error: &Error) -> String {
             | projects::Refusal::PrefixTaken { .. }
             | projects::Refusal::TooMany => return error.to_string(),
         },
+        Error::Canvas(refusal) => match refusal {
+            canvas::Refusal::BodyTooLarge(_) => {
+                "make it smaller: smaller images first, or several frames"
+            }
+            canvas::Refusal::NotSvg => "send the SVG alone, or publish it as html",
+            canvas::Refusal::HistoryFull(_) => {
+                "publish it as a new frame, and archive this one with organize_canvas"
+            }
+            canvas::Refusal::WorkspaceFull { .. } => {
+                "tell your user: only who runs the server can give more room"
+            }
+            canvas::Refusal::TooManyFrames => {
+                "archive some with organize_canvas, or use another canvas"
+            }
+            canvas::Refusal::SlugTaken => "choose another, or use that canvas",
+            canvas::Refusal::CanvasArchived(_) | canvas::Refusal::FrameArchived => {
+                "organize_canvas archived=false brings it back"
+            }
+            // It says so by itself.
+            canvas::Refusal::TooManyReplies => return error.to_string(),
+        },
         Error::NotFound("project") => "overview lists the projects",
         Error::NotFound("board" | "column") => "overview lists the boards and their columns",
         Error::NotFound("blocker") => "get_card lists the blockers it has",
-        Error::NotFound("link") => "get_card lists the pages it has",
+        Error::NotFound("link") => "get_card lists the pages and frames it has",
         Error::Invalid { field: "card", .. } => "search or list_cards finds its key",
         Error::Invalid {
             field: "assignee", ..
@@ -347,6 +417,9 @@ pub fn advise(tool: &str, error: &Error) -> String {
         Error::Invalid {
             field: "section", ..
         } => "read_page with outline=true lists the headings",
+        Error::Invalid {
+            field: "replace", ..
+        } if tool == "publish_frame" => "copy `old` exactly from read_canvas body=true",
         Error::Invalid {
             field: "replace", ..
         } => "copy `old` exactly from read_page",
@@ -507,6 +580,20 @@ fn overview(call: &Call, args: Overview) -> Result<String> {
     if top.len() > 20 {
         out.push_str("\n  and more: list_pages");
     }
+    let canvases = canvas::list(
+        app,
+        actor,
+        ws,
+        &canvas::Filter::default(),
+        &request(None, 5, None),
+    )?;
+    if !canvases.items.is_empty() {
+        let slugs: Vec<&str> = canvases.items.iter().map(|one| one.slug.as_str()).collect();
+        write!(out, "\ncanvases: {}", slugs.join(", ")).unwrap();
+    }
+    if canvases.next_cursor.is_some() {
+        out.push_str(" and more: read_canvas");
+    }
     Ok(out)
 }
 
@@ -520,6 +607,7 @@ fn several_projects(call: &Call, open: usize) -> Result<bool> {
 enum Found {
     Card,
     Page,
+    Frame,
     Attachment,
 }
 
@@ -539,6 +627,7 @@ fn search(call: &Call, args: Search) -> Result<String> {
     let kind = args.kind.map(|kind| match kind {
         Found::Card => "card",
         Found::Page => "page",
+        Found::Frame => "frame",
         Found::Attachment => "attachment",
     });
     let fetch = |limit| {
@@ -553,6 +642,10 @@ fn search(call: &Call, args: Search) -> Result<String> {
                 "attachment" => {
                     let found = attachments::get(app, actor, ws, &hit.id)?;
                     let on = found.card.or(found.page).unwrap_or_default();
+                    Some(format!("{} on {on}", hit.id))
+                }
+                "frame" => {
+                    let on = hit.canvas.as_deref().unwrap_or_default();
                     Some(format!("{} on {on}", hit.id))
                 }
                 _ => hit.slug.clone(),
@@ -586,6 +679,8 @@ fn search(call: &Call, args: Search) -> Result<String> {
 struct Activity {
     card: Option<String>,
     page: Option<String>,
+    /// Id
+    frame: Option<String>,
     /// Or a person, by username
     agent: Option<String>,
     project: Option<String>,
@@ -596,11 +691,12 @@ struct Activity {
 
 fn activity(call: &Call, args: Activity) -> Result<String> {
     let &Call { app, actor, ws, .. } = call;
-    let subject_id = match (args.card, args.page) {
-        (Some(_), Some(_)) => return Err(bad("give card or page, not both")),
-        (Some(card), None) => Some(cards::get(app, actor, ws, &card)?.id),
-        (None, Some(page)) => Some(wiki::get(app, actor, ws, &page, View::Outline)?.info.id),
-        (None, None) => None,
+    let subject_id = match (args.card, args.page, args.frame) {
+        (Some(card), None, None) => Some(cards::get(app, actor, ws, &card)?.id),
+        (None, Some(page), None) => Some(wiki::get(app, actor, ws, &page, View::Outline)?.info.id),
+        (None, None, Some(frame)) => Some(frames::get(app, actor, ws, &frame, false)?.frame.id),
+        (None, None, None) => None,
+        _ => return Err(bad("give one of card, page and frame")),
     };
     let agent = match args.agent {
         None => None,
@@ -1666,4 +1762,342 @@ fn attach_file(call: &Call, args: AttachFile) -> Result<String> {
         upload::MINUTES,
         call.base
     ))
+}
+
+// ---- Canvases ----
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ReadCanvas {
+    /// Slug
+    canvas: Option<String>,
+    /// Id
+    frame: Option<String>,
+    /// Its code too
+    body: Option<bool>,
+    /// This rev's code
+    version: Option<i64>,
+    project: Option<String>,
+    /// Only archived ones
+    archived: Option<bool>,
+    cursor: Option<String>,
+    /// Where a cut answer goes on
+    offset: Option<usize>,
+}
+
+fn read_canvas(call: &Call, args: ReadCanvas) -> Result<String> {
+    let &Call { app, actor, ws, .. } = call;
+    let (project, archived) = (args.project, args.archived);
+    let of_a_frame = args.body.is_some() || args.version.is_some() || args.offset.is_some();
+    let Some(frame) = args.frame else {
+        if of_a_frame {
+            return Err(bad("body, version and offset go with frame"));
+        }
+        let archived = archived.unwrap_or(false);
+        let page = |limit| request(Some(limit), limit, args.cursor.clone());
+        let Some(slug) = args.canvas else {
+            let filter = canvas::Filter { project, archived };
+            let fetch = |limit| canvas::list(app, actor, ws, &filter, &page(limit));
+            return text::list(50, "no canvases", fetch, || text::canvas);
+        };
+        if project.is_some() {
+            return Err(bad("project goes with neither canvas nor frame"));
+        }
+        let mut out = String::new();
+        text::canvas(&canvas::get(app, actor, ws, &slug)?, &mut out);
+        out.push('\n');
+        let fetch = |limit| frames::list(app, actor, ws, &slug, archived, &page(limit));
+        return Ok(out + &text::list(100, "no frames", fetch, || text::frame_line)?);
+    };
+    if args.canvas.is_some() || project.is_some() || archived.is_some() {
+        return Err(bad("frame goes without canvas, project and archived"));
+    }
+    if let Some(number) = args.version {
+        if args.cursor.is_some() {
+            return Err(bad(
+                "cursor is of the comments, and version shows the code alone",
+            ));
+        }
+        let now = frames::get(app, actor, ws, &frame, false)?.frame;
+        let version = versions::version(app, actor, ws, &frame, number)?;
+        let head = text::frame_version(&now, &version.info);
+        return Ok(with_text(&head, &version.body, args.offset));
+    }
+    let only_comments = args.cursor.is_some();
+    let page = request(None, 20, args.cursor);
+    let comments = frame_comments::list(app, actor, ws, &frame, Some(CommentState::Open), &page)?;
+    let threads = text::threads(&comments);
+    let whole = if only_comments {
+        threads
+    } else {
+        let read = frames::get(app, actor, ws, &frame, args.body == Some(true))?;
+        let mut whole = text::frame(&read.frame);
+        text::page_cards(&mut whole, "cards", &read.cards);
+        if !comments.items.is_empty() {
+            write!(whole, "\nopen comments, oldest first:\n{threads}").unwrap();
+        }
+        // Last, and as it is, so that it can be copied into `replace`.
+        if let Some(body) = &read.body {
+            write!(whole, "\n\ncode, to the end:\n{body}").unwrap();
+        }
+        whole
+    };
+    let (notice, part) = text::cut(&whole, args.offset.unwrap_or(0));
+    Ok(notice + part)
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct PublishFrame {
+    /// Slug
+    canvas: Option<String>,
+    /// Id
+    frame: Option<String>,
+    title: Option<String>,
+    /// Default: html
+    kind: Option<FrameKind>,
+    /// The whole document
+    body: Option<String>,
+    replace: Option<ReplaceText>,
+    /// Brings back this rev
+    restore: Option<i64>,
+    /// The rev you read
+    base_version: Option<i64>,
+    /// What changed and why, in a line
+    summary: Option<String>,
+    /// Default: 1280
+    width: Option<i64>,
+    /// Default: 800
+    height: Option<i64>,
+    /// Key of the card it is about
+    card: Option<String>,
+}
+
+fn publish_frame(call: &Call, args: PublishFrame) -> Result<String> {
+    let &Call { app, actor, ws, .. } = call;
+    let frame = match (args.canvas, args.frame) {
+        (Some(canvas), None) => {
+            let (Some(title), Some(body), None, None, None) = (
+                args.title,
+                args.body,
+                args.replace,
+                args.restore,
+                args.base_version,
+            ) else {
+                return Err(bad(
+                    "a new frame takes canvas, title and body, and not replace, restore or base_version",
+                ));
+            };
+            let new = NewFrame {
+                title,
+                kind: args.kind.unwrap_or_default(),
+                body,
+                width: args.width,
+                height: args.height,
+                summary: args.summary,
+                card: args.card,
+                // Beside the others. organize_canvas moves it.
+                ..NewFrame::default()
+            };
+            frames::create(app, actor, ws, &canvas, new)?
+        }
+        (None, Some(frame)) => {
+            let only_new = args.title.is_some()
+                || args.kind.is_some()
+                || args.card.is_some()
+                || args.width.is_some()
+                || args.height.is_some();
+            if only_new {
+                return Err(bad(
+                    "nothing was published: with `frame`, title, place, size and card change with \
+                     organize_canvas, and kind never",
+                ));
+            }
+            let base_version = args
+                .base_version
+                .ok_or_else(|| bad("give base_version, the rev you read"))?;
+            let summary = args.summary;
+            match (args.restore, args.body, args.replace) {
+                (Some(version), None, None) => {
+                    let how = Restore {
+                        base_version,
+                        summary,
+                    };
+                    versions::restore(app, actor, ws, &frame, version, how)?
+                }
+                (None, body, replace) if body.is_some() != replace.is_some() => {
+                    let new = Publish {
+                        base_version,
+                        body,
+                        replace: replace.map(|text| Replace {
+                            old: text.old,
+                            new: text.new,
+                        }),
+                        summary,
+                    };
+                    versions::publish(app, actor, ws, &frame, new)?
+                }
+                _ => return Err(bad("give one of body, replace and restore")),
+            }
+        }
+        _ => {
+            return Err(bad(
+                "give canvas, for a new frame, or frame, for a new rev of one",
+            ));
+        }
+    };
+    Ok(text::frame(&frame))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct CommentOnFrame {
+    /// Id
+    frame: String,
+    /// Id
+    comment: Option<String>,
+    /// Markdown
+    body: Option<String>,
+    /// false opens it again
+    resolved: Option<bool>,
+    /// Of a point: fraction of the width, 0 to 1
+    x: Option<f64>,
+    /// Of the height
+    y: Option<f64>,
+}
+
+fn comment_on_frame(call: &Call, args: CommentOnFrame) -> Result<String> {
+    let &Call { app, actor, ws, .. } = call;
+    let frame = args.frame.as_str();
+    if args.comment.is_some() && (args.x.is_some() || args.y.is_some()) {
+        return Err(bad("x and y are of a new comment, without `comment`"));
+    }
+    let (thread, done) = match (args.comment, args.body, args.resolved) {
+        (reply_to, Some(body), resolved @ (None | Some(true)))
+            if reply_to.is_some() || resolved.is_none() =>
+        {
+            let done = match (&reply_to, resolved) {
+                (None, _) => "commented",
+                (_, None) => "replied",
+                _ => "replied and resolved",
+            };
+            let new = NewComment {
+                body,
+                x: args.x,
+                y: args.y,
+                reply_to,
+                resolve: resolved.is_some(),
+                ..NewComment::default()
+            };
+            (frame_comments::create(app, actor, ws, frame, new)?, done)
+        }
+        (Some(comment), None, Some(resolved)) => {
+            let patch = CommentPatch {
+                body: None,
+                resolved: Some(resolved),
+            };
+            let done = if resolved { "resolved" } else { "open again" };
+            (
+                frame_comments::update(app, actor, ws, frame, &comment, patch)?,
+                done,
+            )
+        }
+        _ => {
+            return Err(bad(
+                "nothing was changed: give body for a comment; comment with body, resolved=true or both; or comment \
+                 with resolved=false",
+            ));
+        }
+    };
+    Ok(format!("{done}: {}", thread.comment.id))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct OrganizeCanvas {
+    /// Slug
+    canvas: Option<String>,
+    /// Id
+    frame: Option<String>,
+    name: Option<String>,
+    slug: Option<String>,
+    project: Option<String>,
+    title: Option<String>,
+    x: Option<i64>,
+    y: Option<i64>,
+    width: Option<i64>,
+    height: Option<i64>,
+    /// Key
+    link_card: Option<String>,
+    unlink_card: Option<String>,
+    /// false brings it back
+    archived: Option<bool>,
+}
+
+fn organize_canvas(call: &Call, args: OrganizeCanvas) -> Result<String> {
+    let &Call { app, actor, ws, .. } = call;
+    let patch = FramePatch {
+        title: args.title,
+        x: args.x,
+        y: args.y,
+        width: args.width,
+        height: args.height,
+        archived: args.archived,
+    };
+    let places = [patch.x, patch.y, patch.width, patch.height] != [None; 4];
+    let changes = patch.title.is_some() || places || patch.archived.is_some();
+    let links = args.link_card.is_some() || args.unlink_card.is_some();
+    let of_a_canvas = args.name.is_some() || args.slug.is_some() || args.project.is_some();
+    let nothing = |what| Err(bad(what));
+    let Some(frame) = args.frame else {
+        if patch.title.is_some() || places || links {
+            return nothing(
+                "nothing was changed: title, place, size and cards are of a frame: give `frame`",
+            );
+        }
+        let canvas = match (args.canvas, args.name, args.project) {
+            (None, Some(name), project) if args.archived.is_none() => {
+                let new = NewCanvas {
+                    name,
+                    slug: args.slug,
+                    project,
+                };
+                canvas::create(app, actor, ws, new)?
+            }
+            (Some(canvas), name, None) => {
+                let patch = CanvasPatch {
+                    name,
+                    slug: args.slug,
+                    archived: args.archived,
+                };
+                canvas::update(app, actor, ws, &canvas, patch)?
+            }
+            _ => {
+                return nothing(
+                    "nothing was changed: give name, and project if there are several, for a new canvas; or canvas, and \
+                     name, slug or archived",
+                );
+            }
+        };
+        let mut out = String::new();
+        text::canvas(&canvas, &mut out);
+        return Ok(out);
+    };
+    if args.canvas.is_some() || of_a_canvas {
+        return nothing("nothing was changed: frame goes without canvas, name, slug and project");
+    }
+    match (args.link_card, args.unlink_card) {
+        (None, None) => Ok(text::frame(&frames::update(app, actor, ws, &frame, patch)?)),
+        (Some(card), None) if !changes => {
+            let card = card_frames::link(app, actor, ws, &card, &frame)?;
+            Ok(format!("linked to {}", card.key))
+        }
+        (None, Some(card)) if !changes => {
+            let card = card_frames::unlink(app, actor, ws, &card, &frame)?;
+            Ok(format!("unlinked from {}", card.key))
+        }
+        _ => {
+            nothing("nothing was changed: link_card and unlink_card each go in a call of their own")
+        }
+    }
 }

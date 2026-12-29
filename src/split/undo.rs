@@ -152,21 +152,26 @@ fn check_known(connection: &Connection, columns: &Columns, platform: bool) -> Re
             return refuse(format!("the column {column} of {table}"));
         }
         // Everything of the only one there is has the workspace's id, as it had in 1.x.
-        if table == "boards" && !platform && projects(connection)? > 1 {
-            return refuse("a second project of a workspace".into());
+        if table == "boards" && !platform {
+            if count(connection, "projects")?.is_some_and(|projects| projects > 1) {
+                return refuse("a second project of a workspace".into());
+            }
+            // And with them all frames, their versions and what was said about them.
+            if count(connection, "canvases")?.is_some_and(|canvases| canvases > 0) {
+                return refuse("the canvases of a workspace".into());
+            }
         }
     }
     Ok(())
 }
 
-/// How many projects a workspace has. A file that this version did not open yet has no table of them.
-fn projects(connection: &Connection) -> Result<i64> {
-    let sql = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'projects'";
-    let there: i64 = connection.query_row(sql, [], |row| row.get(0))?;
-    if there == 0 {
-        return Ok(1);
+/// How many rows a table that 1.x did not have has. None in a file that this version did not open yet, without the table.
+fn count(connection: &Connection, table: &str) -> Result<Option<i64>> {
+    if !connection.table_exists(None, table)? {
+        return Ok(None);
     }
-    Ok(connection.query_row("SELECT count(*) FROM projects", [], |row| row.get(0))?)
+    let sql = format!("SELECT count(*) FROM {table}");
+    Ok(Some(connection.query_row(&sql, [], |row| row.get(0))?))
 }
 
 /// The last event of a workspace that `overview` has counted.

@@ -445,7 +445,7 @@ fn check_title(title: &str) -> Result<String> {
 }
 
 /// A summary is optional, so a blank one is none.
-fn check_summary(summary: Option<&str>) -> Result<Option<String>> {
+pub(super) fn check_summary(summary: Option<&str>) -> Result<Option<String>> {
     summary
         .filter(|summary| !summary.trim().is_empty())
         .map(|summary| check_text("summary", summary, 200))
@@ -453,7 +453,7 @@ fn check_summary(summary: Option<&str>) -> Result<Option<String>> {
 }
 
 /// Lines end in `\n`, and nothing is left of a terminal's codes, in everything that is stored or compared.
-fn unix_lines(text: &str) -> String {
+pub(super) fn unix_lines(text: &str) -> String {
     clean_text(text).replace("\r\n", "\n")
 }
 
@@ -549,7 +549,7 @@ fn write_labels(tx: &WriteTx, id: &str, labels: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn check_slug(slug: &str) -> Result<()> {
+pub(super) fn check_slug(slug: &str) -> Result<()> {
     if !slug.is_empty() && slugify(slug) == slug {
         return Ok(());
     }

@@ -95,14 +95,17 @@ pub(in crate::service) fn cards_of(connection: &Connection, page_id: &str) -> Re
          JOIN cards c ON c.id = cp.card_id JOIN board_columns col ON col.id = c.column_id
          WHERE cp.page_id = ?1 ORDER BY c.id",
         [page_id],
-        |row: &Row| {
-            Ok(Link {
-                id: row.get(0)?,
-                key: row.get(1)?,
-                title: row.get(2)?,
-                done: row.get(3)?,
-                archived: row.get(4)?,
-            })
-        },
+        link_from_row,
     )
+}
+
+/// A card that something is linked to: its id, its key, its title, and whether it is done and archived.
+pub(super) fn link_from_row(row: &Row) -> rusqlite::Result<Link> {
+    Ok(Link {
+        id: row.get(0)?,
+        key: row.get(1)?,
+        title: row.get(2)?,
+        done: row.get(3)?,
+        archived: row.get(4)?,
+    })
 }

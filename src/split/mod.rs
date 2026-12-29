@@ -638,6 +638,7 @@ pub fn forget(home: &Home) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use crate::service::canvas::{self, NewCanvas};
     use crate::service::projects::{self, NewProject, ProjectPatch};
     use std::collections::BTreeSet;
     use std::io::Read;
@@ -1298,6 +1299,25 @@ mod tests {
         let before = everything(&home);
         let refused = format!("{:?}", undo(&home).unwrap_err());
         assert!(refused.contains("second project"), "{refused}");
+        assert!(!is_database(&home.first).unwrap());
+        assert_eq!(everything(&home), before);
+    }
+
+    /// Without canvases going back is as it was, tables and all, and with one it is refused before anything is done.
+    #[test]
+    fn canvases_have_no_place_in_1x() {
+        let (_, bytes) = released().pop().unwrap();
+        let (_folder, home) = put(&bytes);
+        let app = App::open(Config::new(home.first.clone())).unwrap();
+        let new = NewCanvas {
+            name: "Home".into(),
+            ..NewCanvas::default()
+        };
+        canvas::create(&app, &Actor::System, "casa", new).unwrap();
+        drop(app);
+        let before = everything(&home);
+        let refused = format!("{:?}", undo(&home).unwrap_err());
+        assert!(refused.contains("the canvases of a workspace"), "{refused}");
         assert!(!is_database(&home.first).unwrap());
         assert_eq!(everything(&home), before);
     }

@@ -261,7 +261,7 @@ feedme admin split undo          # with 2.x, and then start 1.2.0
 ```
 
 It writes one database of 1.x as `feedme.db`, compares every row again, and moves what 2.x had to `undone/`. If it is cut short, run it
-again. It refuses if a workspace's file does not open, if a server runs, or if a workspace has more than one project, which 1.x has no place for.
+again. It refuses if a workspace's file does not open, if a server runs, or if a workspace has more than one project or any canvas, which 1.x has no place for.
 The name and the slug of an only project are lost, if it has others than its workspace. Agents that follow a workspace's events are sent
 the ones since the conversion once more, because 1.x numbers them again. Going back only to what 1.x had, without what was
 written since, is putting `feedme.v1.db` back under its name, with `platform.db` and `workspaces/` moved away.

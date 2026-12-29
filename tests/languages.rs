@@ -506,6 +506,7 @@ fn may_be_shared(text: &str) -> bool {
         "Wiki",
         "Cards",
         "card",
+        "frame",
         "item",
         "Workspace",
         "Workspaces",
@@ -1469,6 +1470,16 @@ async fn activity_sentences_are_whole_in_each_language() {
     let moved = json!({ "from": "A", "to": "B" });
     let other = json!({ "blocker": { "key": "X-2", "title": "QR" } });
     let linked = json!({ "page": { "id": "p", "title": "Guia" } });
+    let framed = json!({ "frame": { "id": "f", "title": "F" } });
+    let frame = |more: Value| {
+        let mut payload =
+            json!({ "title": "F", "canvas": { "id": "c", "slug": "c", "name": "C" } });
+        payload
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        payload
+    };
     let page = |from: Value, to: Value| json!({ "title": "P", "from": from, "to": to });
     let under = |id: &str| json!({ "place": "wiki", "parent": { "id": id, "title": id } });
     let top = json!({ "place": "wiki", "parent": null });
@@ -1553,6 +1564,25 @@ async fn activity_sentences_are_whole_in_each_language() {
         ("page", "moved", page(top.clone(), under("Q")), "moved P to Q", "moveu P para Q"),
         ("page", "moved", page(under("Q"), top), "moved P to the top of the tree", "moveu P para o topo da árvore"),
         ("page", "archived", json!({"title": "P", "descendants": 0}), "archived P", "arquivou P"),
+        ("canvas", "created", json!({"name": "C"}), "created the canvas C", "criou o canvas C"),
+        ("canvas", "renamed", json!({"from": "B", "name": "C"}), "renamed the canvas B to C", "renomeou o canvas B para C"),
+        ("canvas", "slug_changed", json!({"name": "C", "from": "b", "to": "c"}), "changed the address of the canvas C from b to c", "mudou o endereço do canvas C de b para c"),
+        ("canvas", "archived", json!({"name": "C"}), "archived the canvas C", "arquivou o canvas C"),
+        ("canvas", "unarchived", json!({"name": "C"}), "unarchived the canvas C", "desarquivou o canvas C"),
+        ("frame", "created", frame(json!({"summary": null})), "published F on C", "publicou F em C"),
+        ("frame", "published", frame(json!({"version": 3, "summary": "larger"})), "published version 3 of F: larger", "publicou a versão 3 de F: larger"),
+        ("frame", "restored", frame(json!({"version": 3, "restored_from": 1})), "published version 1 of F again, as version 3", "publicou de novo a versão 1 de F, como versão 3"),
+        ("frame", "renamed", frame(json!({"from": "E"})), "renamed the frame E to F", "renomeou o frame E para F"),
+        ("frame", "archived", frame(json!({})), "archived the frame F", "arquivou o frame F"),
+        ("frame", "unarchived", frame(json!({})), "unarchived the frame F", "desarquivou o frame F"),
+        ("frame", "commented", frame(json!({"comment_id": "c"})), "commented on the frame F", "comentou no frame F"),
+        ("frame", "commented", frame(json!({"comment_id": "c", "reply_to_id": "b"})), "replied to a comment on the frame F", "respondeu a um comentário no frame F"),
+        ("frame", "comment_edited", frame(json!({"comment_id": "c"})), "edited a comment on the frame F", "editou um comentário no frame F"),
+        ("frame", "comment_resolved", frame(json!({"comment_id": "c"})), "resolved a comment on the frame F", "resolveu um comentário no frame F"),
+        ("frame", "comment_reopened", frame(json!({"comment_id": "c"})), "reopened a comment on the frame F", "reabriu um comentário no frame F"),
+        ("card", "frame_linked", card(framed.clone()), "linked the frame F to X-1 Pix", "vinculou o frame F a X-1 Pix"),
+        ("card", "frame_unlinked", card(framed.clone()), "unlinked the frame F from X-1 Pix", "desvinculou o frame F de X-1 Pix"),
+        ("card", "mentioned", card(json!({"in": {"kind": "frame", "id": "f", "title": "F"}})), "mentioned X-1 Pix in F", "mencionou X-1 Pix em F"),
         ("page", "archived", json!({"title": "P", "descendants": 1}), "archived P and one page below it", "arquivou P e uma página abaixo dela"),
         ("page", "unarchived", json!({"title": "P", "descendants": 2}), "unarchived P and 2 pages below it", "desarquivou P e 2 páginas abaixo dela"),
     ];

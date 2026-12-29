@@ -11,8 +11,8 @@ An agent lives in one workspace. Any other workspace answers `404`, exactly as i
 ## Conventions
 
 **Errors** always look like this, with a matching status. `field` is only there for `invalid`, and
-`current_version` for the `conflict` of an edit made on an old version. What concerns [projects](#projects) has a `reason` too,
-and lists what there is to choose from.
+`current_version` for the `conflict` of an edit made on an old version. What concerns [projects](#projects) and
+[canvases](#canvases) has a `reason` too, and where there is something to choose from, lists it.
 
 ```json
 { "error": { "code": "invalid", "message": "name: use 1 to 32 lowercase…", "field": "name" } }
@@ -98,6 +98,7 @@ agents and tokens).
 | `GET /workspaces/{ws}/attachments/{id}/content` | viewer | Its bytes. Takes `Range` and `If-None-Match` |
 | `GET`, `POST /workspaces/{ws}/pages/{page}/attachments` | viewer, member | A page's files, as a card's |
 | … `/boards`, `/cards` | | [Board](#board), below |
+| … `/canvases`, `/frames` | | [Canvases](#canvases), below |
 
 Users and workspaces are created with `feedme admin`, not through the API. [Suspending](moderation.md) is not in the
 API either, for any role.
@@ -150,7 +151,7 @@ their id.
 
 ## Projects
 
-A workspace has one project or more, each with its boards, its wiki and the prefix of its cards' keys. They are organisation, not
+A workspace has one project or more, each with its boards, its wiki, its [canvases](#canvases) and the prefix of its cards' keys. They are organisation, not
 permission: your role is the same in all of them. Files, limits, members, agents, tokens and the event stream are the workspace's.
 
 **With one project, nothing here has to be known.** Every workspace starts with one, called what the workspace is, and
@@ -167,12 +168,12 @@ Paths are under `/workspaces/{ws}`. A project is named by its id or its `slug`.
 
 As with boards, `member` is for agents: of the people, only admins change projects.
 
-- **What is the whole workspace's.** The key of a card and the slug of a page are unique in the workspace, so `/cards/{card}`, `/pages/{page}`,
+- **What is the whole workspace's.** The key of a card and the slugs of a page and of a canvas are unique in the workspace, so `/cards/{card}`, `/pages/{page}`,
   `[[links]]`, mentions, blockers and the pages of a card need no project, and work from one to another. A new page whose title makes
   a slug that a page of another project has or had gets one with the project's: `deploy-site`.
-- **Reading** without `project` covers the workspace. Boards, cards, pages, search hits, files and events say theirs in `project`:
+- **Reading** without `project` covers the workspace. Boards, cards, pages, canvases, frames, search hits, files and events say theirs in `project`:
   `{"id", "slug", "name"}`. In compact cards it is the slug alone, as at the top of the tree, and only if there are several.
-- **Creating** a board, a card or a page, and claiming the next ready card, take `project`. It can be left out if only one is
+- **Creating** a board, a card, a page or a canvas, and claiming the next ready card, take `project`. It can be left out if only one is
   not archived, or if a `board`, a `column`'s id or a `parent` says it. Otherwise the answer is a `422` with the
   `reason` `which_project`, the `projects`, and the `boards` whose ids can be given as `board` instead.
 - **A board's name** is unique in its project. One that several boards have means the one that is not archived. If that leaves
@@ -184,7 +185,7 @@ As with boards, `member` is for agents: of the people, only admins change projec
   member, and for a column that was deleted.
 - **A card prefix** belongs to the project that made cards with it, for good, so no key is ever made twice. A project may take back an
   old one of its own.
-- **Archiving** a project archives its boards and pages with it: out of the lists and the search, read-only, and none of its cards is
+- **Archiving** a project archives its boards, pages and canvases with it: out of the lists and the search, read-only, and none of its cards is
   ready. It is refused while an agent holds one of them, and for the last project. Restoring it brings back what was there, and not
   what had been archived before. A board or a page of it is neither brought back nor moved out
   alone, and nothing moves into it. A card may leave it, as it may an archived board.
@@ -223,11 +224,12 @@ is every card in a body. `{board}` and `{column}` are an id or a name.
 | `DELETE /cards/{card}/blockers/{card}` | member | |
 | `PUT /cards/{card}/pages/{page}` | member | [Links the page](#pages-of-a-card) to the card |
 | `DELETE /cards/{card}/pages/{page}` | member | |
+| `PUT`, `DELETE /cards/{card}/frames/{frame}` | member | Links the [frame](#canvases) to the card, by the rules of [its pages](#pages-of-a-card), or unlinks it |
 | `POST /cards/claim` | member | Agents only: [claims](#claims) |
 | `POST /cards/{card}/heartbeat` | member | |
 | `POST /cards/{card}/release` | member | |
 | `POST /cards/{card}/complete` | member | |
-| `GET /cards/{card}/mentions` | viewer | The cards and pages whose texts [mention it](#mentions-of-a-card) |
+| `GET /cards/{card}/mentions` | viewer | The cards and pages whose texts [mention it](#mentions-of-a-card), and the frames where a comment does |
 | `GET /cards/{card}/comments` | viewer | Newest first |
 | `POST /cards/{card}/comments` | member | `{"body"}`, in markdown |
 | `GET /cards/{card}/attachments` | viewer | Its [files](#files), newest first |
@@ -326,7 +328,7 @@ answer is `{"card": …}`, `null` if there is none. No card is ever given to two
   whose it was, the card can be claimed where it is, and the late agent gets `409`.
 
 While a claim is active, everyone but its holder, admins included, gets `409` on changing the card's
-title, description, assignee, column, blockers or archiving. Anyone may still comment, link pages, attach and remove files, and
+title, description, assignee, column, blockers or archiving. Anyone may still comment, link pages and frames, attach and remove files, and
 change its labels, priority and place.
 
 ### Mentions of a card
@@ -335,8 +337,8 @@ A card's key in a description, a comment or a page (`after FM-9`) is a link to i
 state. It has to be a word of its own, in capitals, and not in code, a link or an address. A key of no card here stays
 text until there is such a card. The first 1000 different keys of a text count.
 
-`GET /cards/{card}/mentions` lists the cards and pages with a text that mentions the card, the latest made first, each
-once. For a card, `texts` says which of its texts do: its `description`, a `comment` or both. `GET /cards/{card}` has the
+`GET /cards/{card}/mentions` lists the cards and pages with a text that mentions the card, and the frames with a comment
+that does (`"kind": "frame"`, with `id`, `title` and the slug of its `canvas`), the latest made first, each once. For a card, `texts` says which of its texts do: its `description`, a `comment` or both. `GET /cards/{card}` has the
 first 20 in `mentioned_in`, whose `next_cursor` goes on in that list. A page has the cards that its text mentions in
 `mentions`, apart from its `cards`.
 
@@ -351,8 +353,8 @@ first 20 in `mentioned_in`, whose `next_cursor` goes on in that list. A page has
 A mention is only what a text says: it blocks nothing, and is not a [page of the card](#pages-of-a-card). It goes when
 the text no longer has the key. What is archived is left out while it is, and a card does not mention itself.
 
-The card gets a `mentioned` event, once for each text that mentions it: `in` is the card or page (`kind`, `id`, `key` or
-`slug`, `title`), and `source_id` the card, comment or page that has the text. These events are in the stream and in
+The card gets a `mentioned` event, once for each text that mentions it: `in` is the card, page or frame (`kind`, `id`, `key`,
+`slug` or `canvas`, `title`), and `source_id` the card, comment or page that has the text. These events are in the stream and in
 `GET /events?subject_id=`, and left out of `GET /events` without a `subject_id`, which tells of the texts themselves. They
 do not count towards the [limits](#limits).
 
@@ -363,7 +365,7 @@ Each payload has the card's `key` and `title`. The history of a card is
 
 | Subject | Verbs |
 |---|---|
-| `card` | `created`, `updated` (`changes`: field → `from`, `to`; no texts for `description`), `moved` (`from`, `to`; to another board, `from_board_id` and `to_board_id` too, and the names of the projects in `project` if that changed), `reordered`, `archived`, `restored`, `blocked` and `unblocked` (`blocker`), `page_linked` and `page_unlinked` (`page`), `file_attached` and `file_removed` (`file`, `attachment_id`), `mentioned` (`in`, `source_id`), `commented` and `comment_edited` (`comment_id`), `claimed` (`expires_at`, and `from`, `to` if it moved), `released` (`agent`, and `from`, `to` if it went back), `completed` (`from`, `to`), `claim_expired` (`expired_at`) |
+| `card` | `created`, `updated` (`changes`: field → `from`, `to`; no texts for `description`), `moved` (`from`, `to`; to another board, `from_board_id` and `to_board_id` too, and the names of the projects in `project` if that changed), `reordered`, `archived`, `restored`, `blocked` and `unblocked` (`blocker`), `page_linked` and `page_unlinked` (`page`), `frame_linked` and `frame_unlinked` (`frame`), `file_attached` and `file_removed` (`file`, `attachment_id`), `mentioned` (`in`, `source_id`), `commented` and `comment_edited` (`comment_id`), `claimed` (`expires_at`, and `from`, `to` if it moved), `released` (`agent`, and `from`, `to` if it went back), `completed` (`from`, `to`), `claim_expired` (`expired_at`) |
 | `board` | `created`, `renamed`, `moved` (`from`, `to`: projects), `archived`, `restored` |
 | `project` | `created`, `renamed`, `slug_changed` (`from`, `to`), `archived`, `restored`, `card_prefix_changed` |
 | `column` | `created`, `renamed`, `reordered`, `deleted` |
@@ -425,6 +427,73 @@ makes them read-only. They can still be read, and links to them still work. Unar
 what was archived along with the page; one archived earlier, on its own, stays archived. The page
 returns to its place, or to the end of the top level if its parent is no longer in the tree. No page
 is ever deleted.
+
+## Canvases
+
+A canvas is a free surface in a project, with **frames** side by side. A frame is a live page that an agent publishes: one HTML
+document with its CSS and JavaScript in it, or an SVG image. A screen, a prototype, a slide, a chart. People say what they
+think of it at a point of the frame, and an agent publishes the next version.
+
+**A frame runs without network, session or storage**, so everything goes inline: no CDN, no fonts or data from
+elsewhere, and images as `data:` URIs.
+
+Paths are under `/workspaces/{ws}`. `{canvas}` is a canvas's id or slug, `{frame}` a frame's id.
+
+| Endpoint | Role | |
+|---|---|---|
+| `GET /canvases` | viewer | The latest made first. Filters: `project`, `archived=true` |
+| `POST /canvases` | member | `{"name", "slug"?, "project"?}` |
+| `GET /canvases/{canvas}` | viewer | How many `frames` and `open_comments` it has |
+| `PATCH /canvases/{canvas}` | member | `{"name"?, "slug"?}`, or `{"archived"}` alone. The old slug stops working |
+| `GET /canvases/{canvas}/frames` | viewer | In the order in which they were made, without bodies. `archived=true` for the archived ones instead |
+| `POST /canvases/{canvas}/frames` | member | `{"title", "body", "kind"?, "x"?, "y"?, "width"?, "height"?, "summary"?, "card"?}`. `card` links it to that card |
+| `GET /frames/{frame}` | viewer | With its `cards`; `?view=full` for its `body` too |
+| `PATCH /frames/{frame}` | member | `{"title"?, "x"?, "y"?, "width"?, "height"?}`, or `{"archived"}` alone |
+| `GET /frames/{frame}/versions` | viewer | Newest first, without bodies |
+| `POST /frames/{frame}/versions` | member | Publishes one: `{"base_version", "body" or "replace", "summary"?}` |
+| `GET /frames/{frame}/versions/{n}` | viewer | With its `body` |
+| `POST /frames/{frame}/versions/{n}/restore` | member | `{"base_version", "summary"?}`. Publishes it again, as a new version |
+| `GET /frames/{frame}/comments` | viewer | Oldest first, each with its `replies`. `state=open` or `state=resolved` |
+| `POST /frames/{frame}/comments` | member | `{"body", "version"?, "x"?, "y"?}`, or `{"body", "reply_to", "resolve"?}` |
+| `PATCH /frames/{frame}/comments/{id}` | member | `{"body"}`, its author only, or `{"resolved"}` |
+
+```json
+{ "id": "0197…", "title": "Login", "kind": "html", "canvas": { "id": "0197…", "slug": "onboarding", "name": "Onboarding" },
+  "x": 0, "y": 0, "width": 390, "height": 844, "version": 3, "size": 5120, "open_comments": 1, … }
+```
+
+- **`kind`** is `html`, the default, or `svg`, whose body has to begin with `<svg>`. It never changes. `size` is the body's length in bytes.
+- **The body is only ever a string in JSON.** It is code that somebody wrote, and no address of the API answers with it as a
+  page. Whoever shows one has to isolate it.
+- **Publishing** works as [editing a page](#pages) does: a `base_version` that is no longer the current one is a `409` with
+  `current_version`, `"replace": {"old", "new"}` changes a passage that is there exactly once, and what changes nothing
+  saves no version. It answers with everything about the frame but its body.
+- **Place and size** are in CSS pixels, of the top left corner, and are not part of a version. `x` and `y` go together; without them
+  the frame goes beside the others, over none of them. It is 1280 by 800 unless it says otherwise, and from 40 to 10,000 a side.
+- **A comment** is markdown, about the `version` its author looked at, which is the current one if it does not say. `x` and `y`,
+  from 0 to 1, are the point it is about, as fractions of the frame's width and height. A reply has none, and a reply to a reply
+  is one to the comment. `resolve` resolves the comment along with the reply; anybody who may comment resolves and reopens. A
+  card's key in one [mentions the card](#mentions-of-a-card).
+- **Archiving** a canvas archives its frames with it, and bringing it back brings back those that were not archived before.
+  What is archived can be read and unlinked, and takes no other change. Nothing is ever deleted.
+
+| `reason` | |
+|---|---|
+| `frame_too_large` | `422`. A body has at most 1 MB |
+| `not_svg` | `422` |
+| `frame_history_full` | `409`. The versions of a frame take at most 20 MB. Publish it as a new one, and archive this |
+| `canvases_full` | `409`. All the frames of a workspace, with every version, take at most 256 MB, unless [set otherwise](configuration.md) |
+| `too_many_frames` | `409`. A canvas has at most 200 that are not archived |
+| `too_many_replies` | `409`. A comment has at most 100 |
+| `canvas_slug_taken`, `canvas_archived`, `frame_archived` | `409` |
+
+| Subject | Verbs |
+|---|---|
+| `canvas` | `created`, `renamed` (`from`), `slug_changed` (`from`, `to`), `archived`, `unarchived` |
+| `frame` | `created`, `published` (`version`, `summary`), `restored` (`version`, `restored_from`), `renamed` (`from`), `archived`, `unarchived`, `commented` (`comment_id`, `version`, and `reply_to_id` of a reply), `comment_edited`, `comment_resolved` and `comment_reopened` (`comment_id`), `placed` (`from`, `to`: `x`, `y`, `width`, `height`) |
+
+Each payload of a frame has its `title` and its `canvas`. **`placed` is only in the [stream](#events)**, for who shows the canvas:
+`GET /events` leaves it out, also with a `subject_id`, however often somebody moves things around.
 
 ## Files
 
@@ -508,14 +577,15 @@ when one of the open ones is closed.
 ## Search
 
 Every word must match, the last one as a prefix, in any order. `snippet` is plain text, without the marks of
-markdown, around the words that were found. A comment finds its card, and is searched by itself: words match when one comment has them all, or the
+markdown, around the words that were found. Of a frame, the title and what can be read on it are searched,
+never its scripts or styles, up to 200 KB. A comment finds its card or its frame, and is searched by itself: words match when one comment has them all, or the
 card's own title, description and labels do. A `q` that is a card's key, in any case, has that card first: `fm-3` before `FM-35`.
 
 ```json
 { "kind": "page", "id": "0197…", "slug": "deploys", "title": "How we deploy", "snippet": "…", "updated_at": "…" }
 ```
 
-`slug` is a page's, and `null` for every other kind.
+`slug` is a page's, and `null` for every other kind. A frame has the slug of its `canvas` instead.
 
 Another spelling of a word finds it, whichever of the two is in the text. The same goes for the words of `q` in the list
 of cards:

@@ -65,7 +65,7 @@ fn find(connection: &Connection, card_id: &str, id: &str) -> Result<Comment> {
         .ok_or(Error::NotFound("comment"))
 }
 
-fn check_body(body: String) -> Result<String> {
+pub(in crate::service) fn check_body(body: String) -> Result<String> {
     let body = cards::check_markdown("body", body, BODY_MAX)?;
     if body.trim().is_empty() {
         return Err(Error::invalid("body", "must not be empty"));
@@ -161,7 +161,7 @@ pub fn cursor_to(
     })
 }
 
-/// How the comments with these ids begin, as they are now, by id. One query however many they are.
+/// How the comments with these ids begin, on cards and on frames, as they are now, by id. One query however many they are.
 /// The ones of other workspaces, or with nothing to read, are left out.
 pub fn openings(
     app: &App,
@@ -177,7 +177,9 @@ pub fn openings(
             connection,
             "SELECT cc.id, substr(cc.body, 1, 2000)
              FROM card_comments cc JOIN cards c ON c.id = cc.card_id
-             WHERE c.project_id = ?1 AND cc.id IN (SELECT value FROM json_each(?2))",
+             WHERE c.project_id = ?1 AND cc.id IN (SELECT value FROM json_each(?2))
+             UNION ALL
+             SELECT id, substr(body, 1, 2000) FROM frame_comments WHERE id IN (SELECT value FROM json_each(?2))",
             (access.workspace_id(), json!(ids).to_string()),
             |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
         )?;

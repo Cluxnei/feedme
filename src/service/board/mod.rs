@@ -8,7 +8,7 @@
 //!   clock and nothing else, so an expiry needs no job to take effect. The event that tells of it is
 //!   written by the next change to the workspace's boards, or by `claims::log_expired`.
 //! - While a claim is active, only its holder changes what the work is (`cards::update` has the
-//!   list). Anyone may still comment, link pages, attach files, label, prioritize and reorder; an admin may
+//!   list). Anyone may still comment, link pages and frames, attach files, label, prioritize and reorder; an admin may
 //!   release it.
 
 pub mod boards;
@@ -16,6 +16,7 @@ pub mod cards;
 pub mod claims;
 pub mod comments;
 mod defaults;
+pub mod frames;
 pub mod mentions;
 pub mod pages;
 

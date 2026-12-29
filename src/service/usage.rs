@@ -443,7 +443,9 @@ pub fn measure(app: &App) -> Result<()> {
                     FROM cards)
                  + (SELECT coalesce(sum(octet_length(body)), 0) FROM card_comments)
                  + (SELECT coalesce(sum(octet_length(title) + octet_length(body)), 0)
-                    FROM page_versions),
+                    FROM page_versions)
+                 + (SELECT coalesce(sum(size), 0) FROM frame_versions)
+                 + (SELECT coalesce(sum(octet_length(body)), 0) FROM frame_comments),
                    (SELECT coalesce(sum(size), 0) FROM attachments)",
                 [],
                 |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),

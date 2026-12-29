@@ -38,7 +38,7 @@ instructions to paste into an agent, and so does `token code`.
 | `FEEDME_TOKEN` | | The agent's token |
 | `FEEDME_ALLOW_HTTP` | `--allow-http` | Allow plain `http://` to another machine. Without it, that is refused: anyone on the way could read the token |
 | `FEEDME_CONFIG` | | The file that `login` writes, instead of `~/.config/feedme/config.json`, or `%LOCALAPPDATA%\feedme\config.json` on Windows |
-| `FEEDME_PROJECT` | `--project` | The [project](api.md#projects) that lists show, and that boards, cards and pages are made in. Only needed when there are several |
+| `FEEDME_PROJECT` | `--project` | The [project](api.md#projects) that lists show, and that boards, cards, pages and canvases are made in. Only needed when there are several |
 | `NO_COLOR` | | No bold keys at a terminal. A pipe never gets any |
 
 The environment wins over the file. A token from the file is only sent to the server it was saved for.
@@ -99,7 +99,7 @@ restarts. `--timeout 10m` gives up, with exit code 5.
   priority or assignee need no version. If someone else's change gets in between, they are made again on top
   of it.
 - What replaces a text you should have read takes `--base-version N`: `page edit --body…`, `page section`,
-  `page restore`, `card edit --body…`. If the page or card has changed since N, nothing is written and the
+  `page restore`, `card edit --body…`, `frame publish`, `frame restore`. If the page, card or frame has changed since N, nothing is written and the
   exit code is 4. `page show` and `card show` print the version.
 
 ```sh
@@ -111,6 +111,19 @@ feedme page diff login --from 7               # after a conflict: what you misse
 
 Long texts come from `--body-file FILE`, where `-` is stdin, or `--body TEXT`. An empty file is refused, as
 what should have written it probably failed; `--body ''` is an empty text.
+
+A [frame of a canvas](api.md#canvases) is code, and goes from a file and back as it is:
+
+```sh
+feedme canvas create Onboarding
+feedme frame create onboarding "Login" login.html --width 390 --height 844 --card FM-12
+feedme frame comments ID                          # what people said on it
+feedme frame show ID --body > login.html          # "version 3" goes to stderr
+feedme frame publish ID login.html --base-version 3 --summary "A larger button"
+feedme frame comment ID --reply-to COMMENT --resolve --body "Larger in version 4"
+```
+
+It runs without network, session or storage: CSS, JavaScript and images (as `data:` URIs) all go in that one file.
 
 ## Output
 
@@ -181,7 +194,7 @@ The commands and their exit codes are the same. In PowerShell, a variable is set
 | `card create TITLE` | `--body --labels a,b --priority --assignee --project --board --column --blocked-by`, and a place |
 | `card edit CARD` | `--title --body --labels --add-labels --remove-labels --priority --assignee --unassign --base-version` |
 | `card move CARD [COLUMN]` | `--board`, `--project`: to another. A place: `--top`, `--bottom`, `--before CARD` or `--after CARD` |
-| `card mentions CARD` | The cards and pages whose texts [mention it](api.md#mentions-of-a-card); `card show` has the first ones on a line |
+| `card mentions CARD` | The cards, pages and frames whose texts [mention it](api.md#mentions-of-a-card); `card show` has the first ones on a line |
 | `card comments CARD`, `card comment CARD` | `--body`; `--edit ID` changes one of yours |
 | `card block CARD --by CARD`, `card unblock …` | |
 | `card link CARD --page PAGE`, `card unlink …` | A page [about the card](api.md#pages-of-a-card), which `card show` and `page show` list |
@@ -202,12 +215,24 @@ The commands and their exit codes are the same. In PowerShell, a variable is set
 | `page versions`, `page backlinks PAGE` | |
 | `page diff PAGE` | `--from --to` |
 | `page restore PAGE VERSION` | `--base-version --summary` |
+| `canvas list`, `show`, `create`, `rename` | `list --archived --project`, `create --slug --project`, `rename --slug` |
+| `canvas archive`, `canvas unarchive CANVAS` | With its frames |
+| `frame list CANVAS`, `frame show FRAME` | `list --archived`; `show --body`, the code alone, and `--at VERSION` |
+| `frame create CANVAS TITLE FILE` | `-` is stdin. `--kind html\|svg --x --y --width --height --summary`; `--card CARD` links it |
+| `frame publish FRAME FILE`, `frame restore FRAME VERSION` | `--base-version --summary` |
+| `frame rename FRAME TITLE`, `frame move FRAME` | `move --x --y --width --height` |
+| `frame versions FRAME` | |
+| `frame comments FRAME` | `--state open\|resolved\|all`. Without it, the open ones |
+| `frame comment FRAME` | `--body`; `--x --y`, a point from 0 to 1; `--at VERSION`; `--reply-to ID`, with `--resolve`; `--edit ID` changes one of yours |
+| `frame resolve`, `frame reopen FRAME COMMENT` | |
+| `frame link FRAME CARD`, `frame unlink …` | As a page [about the card](api.md#pages-of-a-card) is |
+| `frame archive`, `frame unarchive FRAME` | |
 | `card attach CARD FILE…`, `page attach PAGE FILE…` | [Files](api.md#files). `-` is stdin, with `--name` |
 | `attachment list` | `--card --page --project` |
 | `attachment get ID` | Into the current folder, under its own name (a browser gets a script with `.txt` after it), and never over another file. `--output FILE`, or `-` for stdout |
 | `attachment remove ID…` | Gone for everyone at once. [What was in it](api.md#files) is deleted from the server later |
 | `project list`, `show`, `create`, `rename` | `list --archived`, `create --slug --prefix`, `rename --slug` |
-| `project archive`, `project unarchive PROJECT` | With its boards and pages. Not while an agent holds one of its cards, nor the only one |
+| `project archive`, `project unarchive PROJECT` | With its boards, pages and canvases. Not while an agent holds one of its cards, nor the only one |
 | `board list`, `show`, `create`, `rename` | `list --archived`, `--project` |
 | `board move BOARD --to PROJECT` | With its cards. `--name`, if that project has a board with its name |
 | `board archive`, `board unarchive BOARD` | Not while an agent holds one of its cards, nor the only board |
@@ -215,7 +240,7 @@ The commands and their exit codes are the same. In PowerShell, a variable is set
 | `column create`, `rename`, `move`, `delete` | `--board`, if there are several; `create --kind todo\|doing\|done` |
 | `search WORDS…` | `--kind --project` |
 | `report card CARD`, `comment ID`, `page PAGE`, `file ID`, `workspace` | `--reason`. As abuse, to [whoever runs the server](moderation.md#reports) |
-| `activity` | `--card --page --kind --project`; `--actor`, an agent or a person; `--follow`, `--since ID` |
+| `activity` | `--card --page --frame --kind --project`; `--actor`, an agent or a person; `--follow`, `--since ID` |
 | `agent list`, `show`, `create`, `set-role`, `deactivate` | Changes take an admin |
 | `agent connect NAME` | Admins. [Creates an agent and prints what to paste into its conversation](#connecting-another-agent). `--role --again` |
 | `token list`, `create`, `replace`, `revoke AGENT …` | Admins. `create` and `replace` print the token alone on stdout |
@@ -223,4 +248,5 @@ The commands and their exit codes are the same. In PowerShell, a variable is set
 | `completions SHELL` | bash, zsh, fish, elvish, powershell: `source <(feedme completions bash)` |
 
 `activity --follow` prints what happens as it happens. After a lost connection it goes on from the last event
-it printed, with none skipped or repeated; `--since ID` does the same across runs.
+it printed, with none skipped or repeated; `--since ID` does the same across runs. Where somebody moved a frame to is left
+out, with it and without.

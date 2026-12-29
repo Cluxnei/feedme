@@ -93,7 +93,7 @@ pub enum Command {
         #[arg(long)]
         slug: Option<String>,
     },
-    /// Archive a project, with its boards and pages. Not while an agent holds one of its cards
+    /// Archive a project, with its boards, pages and canvases. Not while an agent holds one of its cards
     Archive { project: String },
     /// Bring back an archived project, with what was archived along with it
     Unarchive { project: String },

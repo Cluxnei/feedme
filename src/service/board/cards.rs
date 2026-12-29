@@ -14,8 +14,11 @@ use crate::db::WriteTx;
 use crate::page::{Page, PageRequest};
 use crate::service::access::{Access, Actor, Role};
 use crate::service::attachments::{self, FileRef};
+use crate::service::canvas::frames::FrameRef;
 use crate::service::events::{EventActor, NewEvent};
-use crate::service::projects::{self, ProjectRef, Projects, board_archived_at, page_archived_at};
+use crate::service::projects::{
+    self, ProjectRef, Projects, board_archived_at, frame_archived_at, page_archived_at,
+};
 use crate::service::search::{Entry, MATCHING, Query};
 use crate::service::wiki::PageRef;
 use crate::service::{check_labels, check_text, clean_text, directory, new_id, query_all};
@@ -24,10 +27,10 @@ use crate::{App, Error, Result};
 
 const TITLE_MAX: usize = 200;
 const DESCRIPTION_MAX: usize = 50_000;
-/// How many cards one can wait for, and how many pages it can have. Every change to a card reads them all
+/// How many cards one can wait for, and how many pages, and how many frames, it can have. Every change to a card reads them all
 /// while nobody else can write.
 pub(super) const LINKS_MAX: usize = 100;
-/// How many cards one can hold up, and how many a page can be linked to.
+/// How many cards one can hold up, and how many a page or a frame can be linked to.
 pub(super) const LINKED_FROM_MAX: usize = 500;
 
 #[derive(Debug, Clone, Serialize)]
@@ -57,6 +60,8 @@ pub struct Card {
     pub blocks: Vec<Link>,
     /// The pages linked to it; see `pages`. Not those that its texts link to, nor those that mention it.
     pub pages: Vec<PageRef>,
+    /// The frames of canvases linked to it; see `frames`.
+    pub frames: Vec<FrameRef>,
     /// In the order they were attached.
     pub attachments: Vec<FileRef>,
     /// The active claim.
@@ -227,6 +232,11 @@ fn select() -> String {
                  FROM card_pages cp JOIN pages p ON p.id = cp.page_id
                  JOIN page_versions v ON v.page_id = p.id AND v.number = p.version
                  WHERE cp.card_id = c.id) AS pages,
+                (SELECT json_group_array(json_object('id', fr.id, 'title', fr.title, 'canvas', cv.slug,
+                            'archived', json(iif({} IS NULL, 'false', 'true')))
+                        ORDER BY fr.id)
+                 FROM card_frames cf JOIN frames fr ON fr.id = cf.frame_id JOIN canvases cv ON cv.id = fr.canvas_id
+                 WHERE cf.card_id = c.id) AS frames,
                 {} AS attachments,
                 cl.agent_id, ca.name AS agent_name, cl.claimed_at, cl.expires_at, cl.lease_seconds,
                 cl.expiry_logged,
@@ -239,6 +249,7 @@ fn select() -> String {
         links("card_id", "blocker_id"),
         links("blocker_id", "card_id"),
         page_archived_at!(),
+        frame_archived_at!(),
         attachments::refs("card_id", "c.id"),
     )
 }
@@ -304,6 +315,7 @@ fn from_row(row: &Row, projects: &Projects, now: Timestamp) -> rusqlite::Result<
         blocked_by: serde_json::from_str(&json("blocked_by")?).unwrap_or_default(),
         blocks: serde_json::from_str(&json("blocks")?).unwrap_or_default(),
         pages: serde_json::from_str(&json("pages")?).unwrap_or_default(),
+        frames: serde_json::from_str(&json("frames")?).unwrap_or_default(),
         attachments: serde_json::from_str(&json("attachments")?).unwrap_or_default(),
         claim,
         expired_claim,

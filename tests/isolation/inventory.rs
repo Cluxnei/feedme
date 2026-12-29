@@ -590,7 +590,9 @@ impl Source {
         match (name.as_str(), inner.as_slice()) {
             ("String", _) => return Shape::Text,
             ("bool", _) => return Shape::Flag,
-            ("usize" | "i64" | "u64" | "i32" | "u32" | "u16" | "u8", _) => return Shape::Number,
+            ("usize" | "i64" | "u64" | "i32" | "u32" | "u16" | "u8" | "f64", _) => {
+                return Shape::Number;
+            }
             ("Option" | "Box", [inner]) => return self.shape(module, inner, place),
             ("Vec", [inner]) => return Shape::List(Box::new(self.shape(module, inner, place))),
             // build.rs writes it, from texts/languages.toml.

@@ -11,6 +11,7 @@ mod analytics;
 mod assets;
 mod board;
 mod board_settings;
+mod canvas;
 mod comments;
 mod connect;
 mod design;
