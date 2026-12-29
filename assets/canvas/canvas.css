@@ -56,9 +56,11 @@ body:has(.canvas-page) > .unseen { inset-block-start: 0; }
 /* Of the same size on the screen, however large the canvas is. */
 .world .frame-bar { position: absolute; inset-block-end: 100%; width: calc(100% * var(--z)); scale: calc(1 / var(--z)); transform-origin: 0 100%; }
 .frame-bar { display: flex; container-type: inline-size; align-items: center; gap: 6px; height: 32px; font-size: var(--small); white-space: nowrap; }
-.tight .frame-bar { height: 24px; padding-inline: 4px; background: var(--ground-end); }
+/* No higher than what the server leaves between two, or it would lie on the one above. */
+.tight .frame-bar { height: clamp(14px, 80px * var(--z), 24px); padding-inline: 4px; background: var(--ground-end); font-size: clamp(10px, 80px * var(--z) - 4px, 12px); }
 .tight .frame-bar button { padding: 3px; }
 .frame-bar .frame-title { overflow: hidden; min-width: 0; color: var(--text); font-size: 13px; font-weight: 600; text-decoration: none; text-overflow: ellipsis; }
+.tight .frame-bar .frame-title { font-size: inherit; }
 .frame-bar .frame-title:hover { text-decoration: underline; }
 .far .frame-bar, .far .frame > button { display: none; }
 .frame-version { color: var(--muted); }

@@ -85,7 +85,7 @@
       const { left, top, width, height } = onScreen(frame);
       const away = Math.max(-left - width, left - w, (-top - height) * w / h, (top - h) * w / h);
       // No room for its buttons.
-      frame.box.classList.toggle('small', width < 170 && frame !== used);
+      frame.box.classList.toggle('small', (width < 170 || view.z < 0.2) && frame !== used);
       const far = Math.hypot(left + width / 2 - w / 2, top + height / 2 - h / 2);
       if (frame === used || frame === held?.frame) near.unshift([frame, -1]);
       else if (away < w / 2 && width >= LEGIBLE && !(frame.taken > 1)) near.push([frame, Math.max(away, 0) * 9 + far]);
@@ -194,18 +194,22 @@
     // What was published meanwhile.
     follow();
     const now = document.activeElement;
-    if (now === document.body || now?.localName === 'iframe') act(frame, 'use')?.focus({ preventScroll: true });
+    // Its button to go back is not there any more.
+    if (now === document.body || now?.localName === 'iframe' || !now?.checkVisibility()) act(frame, 'use')?.focus({ preventScroll: true });
   }
 
   // The keyboard comes back to our page: by Esc, which the guard of a frame gives back (assets/canvas/guard.js), by the
-  // mouse or by Tab. Around one that fills the window there is nothing else to go to.
+  // mouse or by Tab. What is above the frame is its own: its buttons would be gone before the click. Around one that fills
+  // the window there is nothing else to go to.
   let pressed;
-  addEventListener('pointerdown', () => { pressed = true; setTimeout(() => { pressed = false; }); }, true);
+  addEventListener('pointerdown', ({ target }) => { pressed = target; }, true);
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { pressed = undefined; }, true);
   addEventListener('focus', () => {
     // It lets go of it by itself, when the document comes.
     if (used?.loads) return;
-    const inside = used?.box.popover && (pressed || used.box.contains(document.activeElement) && document.activeElement !== used.iframe);
-    if (used && !inside) leave();
+    if (!used || used.box.contains(pressed)) return;
+    const now = document.activeElement;
+    if (!used.box.popover || now === used.iframe || !used.box.contains(now)) leave();
   });
 
   // A frame that nobody uses can take the keyboard all the same, and with it what is being typed. It goes back at once, and
@@ -351,6 +355,8 @@
     if (moved) {
       moved = false;
       event.preventDefault();
+      // The keyboard goes back to where it was.
+      used?.iframe?.focus({ preventScroll: true });
       return;
     }
     const name = target.closest('[data-act]')?.dataset.act;
@@ -359,6 +365,7 @@
     if (name === 'use' || name === 'fill') use(frame, name === 'fill');
     else if (name === 'back') leave();
     else if (target.closest('.frame-body')) use(frame);
+    else if (frame === used && !name) frame.iframe?.focus({ preventScroll: true });
   });
 
   document.addEventListener('keydown', (event) => {
@@ -366,7 +373,7 @@
       if (held) letGo(true);
       else leave();
     }
-    if (!surface?.contains(event.target) || event.ctrlKey || event.metaKey || event.altKey || used) return;
+    if (!surface?.contains(event.target) || event.ctrlKey || event.metaKey || event.altKey || used?.box.popover) return;
     const arrow = ARROWS[event.key];
     const name = event.target.dataset.act;
     if (keys[event.key]) buttons[keys[event.key]]();
@@ -423,8 +430,9 @@
       if (fingers.size > 1) return held?.frame && letGo(true);
       const { target } = event;
       const frame = of(target);
+      if (used && frame !== used) leave();
       const sizing = !!target.closest('[data-act="size"]');
-      const moves = frame && !used && (sizing || target.closest('.frame-bar') && act(frame, 'move'));
+      const moves = frame && !frame.box.popover && (sizing || target.closest('.frame-bar') && act(frame, 'move'));
       held = { frame: moves ? frame : undefined, from: frame?.at, sizing, start: spot(event), x: view.x, y: view.y };
     });
     surface.addEventListener('pointermove', (event) => {

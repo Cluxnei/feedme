@@ -3504,6 +3504,59 @@ fn two_hundred_heavy_frames_leave_the_page_alive() {
     assert!(number("worst") < 1500, "{seen}");
 }
 
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_buttons_of_a_frame_in_use_take_the_mouse() {
+    let site = Site::new();
+    let slug = site.canvas("Screens");
+    let first = site.frame(&slug, "First", COUNTS);
+    let second = site.frame(&slug, "Second", COUNTS);
+    let browser = Browser::of(&site);
+    let fills = "document.querySelector('.used[popover] iframe')?.getBoundingClientRect().width === document.documentElement.clientWidth";
+    // On the canvas, and on the frame's own page: the mouse goes from what is in the frame to what is above it.
+    browser.canvas(&site, &slug);
+    browser.running("First");
+    browser.wait_inside("First", "window.n");
+    browser.click_at(browser.point("First", 0.5, 0.2));
+    browser.wait("its use", "box('First').matches('.used')");
+    browser.click_at(browser.point("First", 0.5, 0.2));
+    browser.wait_inside("First", "b.textContent === '1'");
+    browser.click(".used [data-act=fill]");
+    browser.wait("the whole window", fills);
+    browser.click(".used [data-act=back]");
+    browser.wait(
+        "the canvas again",
+        "!document.querySelector('.used, .frame[popover]') && document.activeElement.dataset.act === 'use'",
+    );
+    // Chrome learns with its next frames that the mouse is not for the document any more.
+    browser.run("setTimeout(() => { window.rested = true; }, 300)");
+    browser.wait("a moment", "window.rested");
+
+    // While one is in use, another is moved by its title as ever.
+    browser.click_at(browser.point("First", 0.5, 0.2));
+    browser.wait("its use", "box('First').matches('.used')");
+    let before = site.area(&second);
+    let (left, top) = browser.point("Second", 0.05, 0.0);
+    browser.drag((left, top - 14), (left + 40, top + 60));
+    let start = Instant::now();
+    while site.area(&second) == before {
+        assert!(start.elapsed() < PATIENCE, "it never moved");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!browser.holds("document.querySelector('.used')"));
+
+    browser.follow(&site.url(&format!("/w/casa/frames/{first}")));
+    browser.click(".alone .frame-body");
+    browser.wait("its use", "document.querySelector('.alone.used')");
+    browser.click(".used [data-act=fill]");
+    browser.wait("the whole window", fills);
+    browser.press(ESCAPE);
+    browser.wait(
+        "the page again",
+        "!document.querySelector('.used, .frame[popover]')",
+    );
+}
+
 /// Chrome runs a frame without an origin in a process of its own.
 #[test]
 #[ignore = "needs ChromeDriver"]
