@@ -183,5 +183,5 @@ body:has(.canvas-page) > .unseen { inset-block-start: 0; }
   .canvas-tools button { min-width: 44px; height: 44px; }
   .pin { min-width: 34px; height: 34px; border-radius: 17px 17px 17px 2px; font-size: 14px; }
   .pin.back { border-radius: 17px 17px 2px; }
-  .talk > button { margin-block-start: -12px; }
+  .talk > button { margin-block-start: -18px; }
 }

@@ -3747,6 +3747,27 @@ impl Browser {
         );
     }
 
+    /// Whether the pin is at this point of the frame, seen at once: the view may be on its way.
+    fn pinned(&self, title: &str, (x, y): (f64, f64)) {
+        let there = format!(
+            "(() => {{ const r = box('{title}').querySelector('.frame-body').getBoundingClientRect(), tip = {TIP};
+              return Math.hypot(r.x + r.width * {x} - tip[0], r.y + r.height * {y} - tip[1]) < 2; }})()"
+        );
+        self.wait("the pin at its point", &there);
+    }
+
+    /// Begins to choose a point. A browser aims a click by what it has drawn, and no person clicks before that.
+    fn choose_point(&self, button: &str) {
+        self.click(button);
+        self.drawn();
+    }
+
+    fn drawn(&self) {
+        self.wait("the mode", "document.body.matches('.aiming')");
+        self.run("window.drawn = false; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => { drawn = true }, 50)))");
+        self.wait("its picture", "window.drawn");
+    }
+
     /// Sends what is written in the panel, and waits for the comment and its pin.
     fn send(&self) {
         self.click(".talk .comment-form button.primary");
@@ -3784,7 +3805,7 @@ fn a_comment_goes_where_it_is_clicked_at_any_size() {
         from[1].as_f64().unwrap() as i64,
     );
     browser.drag(from, (from.0 + 130, from.1 - 40));
-    browser.click(".canvas-tools [data-act=comment]");
+    browser.choose_point(".canvas-tools [data-act=comment]");
     browser.wait(
         "the mode",
         "document.querySelector('.talk-hint:popover-open')",
@@ -3810,7 +3831,6 @@ fn a_comment_goes_where_it_is_clicked_at_any_size() {
     // The view moves, and the pin with the frame, and the panel with the pin.
     let panel = "document.querySelector('.talk').getBoundingClientRect().x";
     let before = browser.see(panel).as_f64().unwrap();
-    let far = (at.0, at.1 + 1);
     browser.press(ESCAPE);
     browser.press(ESCAPE);
     browser.wait("no mode", "!document.body.matches('.aiming, .shut')");
@@ -3818,14 +3838,11 @@ fn a_comment_goes_where_it_is_clicked_at_any_size() {
     browser.wait("the thread", "document.querySelector('.talk .comment')");
     browser.click(".canvas-tools [data-act=out]");
     browser.click(".canvas-tools [data-act=out]");
-    let zoomed = "document.querySelector('.zoom').textContent";
-    let there = browser.see(zoomed);
     browser.wait(
         "the panel by its pin",
         &format!("Math.abs({panel} - {before}) > 5"),
     );
-    browser.at_tip(browser.point("First", 0.7, 0.4));
-    assert_ne!((far, there), ((0, 0), json!("")));
+    browser.pinned("First", (0.7, 0.4));
 
     // One that fills the window goes on filling it, and takes no click.
     browser.press(ESCAPE);
@@ -3836,7 +3853,7 @@ fn a_comment_goes_where_it_is_clicked_at_any_size() {
     );
     browser.run("box('Second').querySelector('[data-act=fill]').click()");
     browser.wait("the window", "document.querySelector('.frame[popover]')");
-    browser.click(".frame[popover] [data-act=comment]");
+    browser.choose_point(".frame[popover] [data-act=comment]");
     let at = browser.point("Second", 0.2, 0.75);
     browser.click_at(at);
     browser.wait("the form", WRITING);
@@ -3853,7 +3870,7 @@ fn a_comment_goes_where_it_is_clicked_at_any_size() {
 
     // On the page of the frame, whose own list has it too.
     browser.follow(&site.url(&format!("/w/casa/frames/{first}")));
-    browser.click(".alone [data-act=comment]");
+    browser.choose_point(".alone [data-act=comment]");
     let at = browser.see("(() => { const r = document.querySelector('.alone .frame-body').getBoundingClientRect(); return [r.x + r.width * .25, r.y + r.height * .3]; })()");
     let at = (
         at[0].as_f64().unwrap() as i64,
@@ -3957,11 +3974,16 @@ fn what_is_written_on_a_canvas_is_never_lost() {
 
     // A version comes while a comment is being written: the frame shows it, and the comment is about what was seen.
     browser.press("c");
+    browser.drawn();
     browser.click_at(browser.point("First", 0.6, 0.6));
     browser.wait("the form", WRITING);
     browser.type_in(FIELD, "About the first");
     let new = json!({"base_version": 1, "body": "<h1>two</h1>"});
     site.agent("POST", &format!("/frames/{frame}/versions"), new);
+    browser.wait(
+        "version 2 alone",
+        "(() => { const all = box('First').querySelectorAll('iframe'); return all.length === 1 && all[0].src.includes('/versions/2/'); })()",
+    );
     browser.wait_inside("First", "document.body.textContent.includes('two')");
     browser.wait(
         "what says so",
@@ -3995,7 +4017,7 @@ fn what_is_written_on_a_canvas_is_never_lost() {
     // Refused: it says why, and the text stays.
     browser.press("c");
     browser.press(ESCAPE);
-    browser.click(".canvas-tools [data-act=comment]");
+    browser.choose_point(".canvas-tools [data-act=comment]");
     browser.click_at(browser.point("First", 0.4, 0.7));
     browser.wait("the form", WRITING);
     browser.type_in(FIELD, "Too late");
@@ -4063,7 +4085,7 @@ fn a_hostile_frame_gets_nothing_of_a_comment() {
     browser.running("Nosy");
     browser.wait_inside("Nosy", "window.got");
     let nothing = json!([]);
-    browser.click(".canvas-tools [data-act=comment]");
+    browser.choose_point(".canvas-tools [data-act=comment]");
     browser.drag(
         browser.point("Nosy", 0.1, 0.1),
         browser.point("Nosy", 0.3, 0.3),
@@ -4081,8 +4103,7 @@ fn a_hostile_frame_gets_nothing_of_a_comment() {
     browser.wait("the window", "document.querySelector('.frame[popover]')");
     browser.click_at(browser.point("Nosy", 0.3, 0.3));
     assert_ne!(browser.inside("Nosy", "got"), nothing);
-    browser.click(".frame[popover] [data-act=comment]");
-    browser.wait("the mode", "document.body.matches('.aiming')");
+    browser.choose_point(".frame[popover] [data-act=comment]");
     browser.inside("Nosy", "got.length = 0");
     browser.click_at(browser.point("Nosy", 0.6, 0.6));
     browser.wait("the form", WRITING);
