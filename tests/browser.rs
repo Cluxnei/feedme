@@ -2958,9 +2958,15 @@ impl Elsewhere {
         let _ = probe.connect("192.0.2.1:9");
         let ip = probe.local_addr().unwrap().ip();
         let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let udp = std::net::UdpSocket::bind((ip, 0)).unwrap();
+        // One number for both: a port that is free in UDP may be in use in TCP, and then another one is not.
+        let (udp, tcp) = (0..50)
+            .find_map(|_| {
+                let udp = std::net::UdpSocket::bind((ip, 0)).unwrap();
+                let tcp = TcpListener::bind(udp.local_addr().unwrap()).ok()?;
+                Some((udp, tcp))
+            })
+            .expect("a port that is free in both");
         let address = udp.local_addr().unwrap();
-        let tcp = TcpListener::bind(address).unwrap();
         let said = heard.clone();
         std::thread::spawn(move || {
             for stream in tcp.incoming().map_while(Result::ok) {
