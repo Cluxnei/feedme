@@ -3882,6 +3882,16 @@ fn a_comment_goes_where_it_is_clicked_at_any_size() {
     browser.send();
     browser.at_tip(at);
     assert_point(&site.said(&first)[1], 0.25, 0.3);
+    // Another point while one is on its way: it is not said twice.
+    browser.click_at((at.0 - 80, at.1 + 40));
+    browser.wait("the form", WRITING);
+    browser.type_in(FIELD, "Once");
+    browser.slow(600);
+    browser.click(".talk .comment-form button.primary");
+    browser.click_at((at.0 - 160, at.1 + 40));
+    browser.wait("the comment", "document.querySelector('.talk .comment')");
+    assert!(!browser.holds("document.querySelector('.mine:not([hidden])')"));
+    assert_eq!(site.said(&first).len(), 3);
     browser.wait(
         "the list",
         "document.querySelector('#comments').innerText.includes('On its page')",

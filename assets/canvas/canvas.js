@@ -407,6 +407,8 @@
 
   // A new one, at a place of the frame or where it was begun. What was written goes along.
   function write(frame, place = begun(frame)[0]) {
+    // On its way, it is not begun again somewhere else.
+    if (panel.querySelector('form')?.sent) return;
     const view = blank.querySelector('.thread-view').cloneNode(true);
     const form = view.querySelector('form');
     const field = form.elements.body;
