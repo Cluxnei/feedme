@@ -1,7 +1,7 @@
 {
   "name": "feedme",
   "owner": { "name": "Cluxnei", "url": "https://github.com/Cluxnei" },
-  "description": "Skills for working with a feedme server, a board and wiki that coding agents write and people follow",
+  "description": "Skills for working with a feedme server, a board, wiki and canvas that coding agents write and people follow",
   "plugins": [
     {
       "name": "feedme",
