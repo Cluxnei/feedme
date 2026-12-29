@@ -75,6 +75,7 @@ pub fn page_list(lang: Language, items: &[PageItem]) -> Html {
 pub struct VersionItem<'a> {
     pub number: i64,
     pub href: &'a str,
+    pub current: bool,
     /// What it changed. None for the first version.
     pub diff: Option<&'a str>,
     /// Everything that changed since. None for the current version.
@@ -91,7 +92,7 @@ pub fn version_list(lang: Language, items: &[VersionItem]) -> Html {
                 li id={ "version-" (item.number) } {
                     div.row {
                         a href=(item.href) { (say!(lang, wiki::version, number = item.number)) }
-                        @if item.since.is_none() { (tag(say!(lang, wiki::current))) }
+                        @if item.current { (tag(say!(lang, wiki::current))) }
                         span.what { (item.what) }
                     }
                     div.row {
@@ -171,6 +172,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
                         href: "#",
                         diff: Some("#"),
                         since: None,
+                        current: true,
                         what: html! { (say!(lang, design::explains_reconnection)) },
                         by: by(Who::Agent("codex-api")),
                         at: ago(12),
@@ -180,6 +182,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
                         href: "#",
                         diff: None,
                         since: Some("#"),
+                        current: false,
                         what: html! {},
                         by: by(Who::Human("Ana Lima")),
                         at: ago(1600),

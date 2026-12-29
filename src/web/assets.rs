@@ -34,6 +34,19 @@ pub fn router() -> Router<App> {
             get(async || asset("text/javascript", include_str!("../../assets/images.js"))),
         )
         .route(
+            "/assets/canvas.js",
+            get(async || {
+                asset(
+                    "text/javascript",
+                    include_str!("../../assets/canvas/canvas.js"),
+                )
+            }),
+        )
+        .route(
+            "/assets/canvas.css",
+            get(async || asset("text/css", include_str!("../../assets/canvas/canvas.css"))),
+        )
+        .route(
             "/assets/draw.js",
             get(async || {
                 asset(

@@ -27,3 +27,8 @@ check images.js 1024 assets/images.js
 # Only on a page with a diagram, and mermaid itself in a frame.
 check diagram 5120 assets/diagram/*.js
 check view.css 1024 assets/view.css
+# Only on the pages of canvases.
+check canvas.js 7168 assets/canvas/canvas.js
+check canvas.css 3072 assets/canvas/canvas.css
+# In each frame of a canvas.
+check guard.js 1536 assets/canvas/guard.js

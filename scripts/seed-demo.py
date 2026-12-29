@@ -148,6 +148,58 @@ def log():
     return "\n".join(lines).encode()
 
 
+# ---- The canvas ----
+
+FRAMES = os.path.join(os.path.dirname(IMAGES), "frames")
+
+# frame: its file, who publishes it, its size, and the card it is linked to.
+SCREENS = {
+    "checkout": ("checkout.html", "web", (1280, 720), "pix"),
+    "product": ("product.html", "web", (390, 720), None),
+    "sales": ("sales.html", "api", (980, 560), None),
+    "flow": ("flow.svg", "api", (900, 460), "estoque"),
+    "shipping": ("shipping.html", "qa", (460, 470), "etiqueta"),
+}
+# Side by side, in two rows.
+PLACES = {"checkout": (0, 0), "product": (1360, 0), "sales": (0, 820), "flow": (1060, 820), "shipping": (1830, 0)}
+# What the checkout looked like in the versions before the last one: another colour, and another order.
+BEFORE = [("#1f3a5f", "#4a4a4a"), ("#e4572e", "#1f3a5f")]
+
+
+def frame_body(text, name):
+    with open(os.path.join(FRAMES, name), encoding="utf-8") as file:
+        body = file.read()
+    for key, word in text.CANVAS["words"].items():
+        body = body.replace("{{" + key + "}}", word)
+    return body
+
+
+def publish_canvas(clients, text, keys):
+    said = text.CANVAS
+    web = clients["web"]
+    old = web("POST", "/canvases", {"name": said["old"]})["id"]
+    web("PATCH", f"/canvases/{old}", {"archived": True})
+    web("POST", "/canvases", {"name": said["ideas"]})
+    canvas = web("POST", "/canvases", {"name": said["canvas"]})["id"]
+    for frame, (file, agent, (width, height), card) in SCREENS.items():
+        client, body = clients[agent], frame_body(text, file)
+        *before, last = said["summaries"][frame]
+        drafts = [body.replace(*BEFORE[number]) for number in range(len(before))]
+        x, y = PLACES[frame]
+        new = {
+            "title": said["titles"][frame], "kind": file.rsplit(".")[-1], "body": (drafts + [body])[0],
+            "summary": (before + [last])[0], "x": x, "y": y, "width": width, "height": height,
+        }
+        if card:
+            new["card"] = keys[card]
+        made = client("POST", f"/canvases/{canvas}/frames", new)
+        for number, summary in enumerate((before + [last])[1:], 1):
+            version = {"base_version": number, "body": (drafts + [body])[number], "summary": summary}
+            client("POST", f"/frames/{made['id']}/versions", version)
+        if frame == "checkout":
+            clients["qa"]("POST", f"/frames/{made['id']}/comments", {"body": said["comment"], "x": 0.3, "y": 0.72})
+
+
 def attach_files(clients, text, keys, slugs):
     web, api, qa = clients["web"], clients["api"], clients["qa"]
     pix, indice, carga = f"/cards/{keys['pix']}", f"/cards/{keys['indice']}", f"/pages/{slugs['carga']}"
@@ -278,9 +330,10 @@ def main():
         client("PATCH", f"/pages/{slugs[key]}", {"base_version": base, **text.EDITS[change]})
     api("POST", "/pages", {**text.REPORT, "place": "loose", "card": keys["estoque"]})
     attach_files(clients, text, keys, slugs)
+    publish_canvas(clients, text, keys)
     admin("POST", f"/pages/{slugs['antigo']}/archive")
 
-    print(f"{workspace}: {len(CARDS)} cards on 2 boards, {len(PAGES) + 1} pages, {len(text.AGENTS)} agents")
+    print(f"{workspace}: {len(CARDS)} cards on 2 boards, {len(PAGES) + 1} pages, a canvas with {len(SCREENS)} frames, {len(text.AGENTS)} agents")
 
 
 if __name__ == "__main__":

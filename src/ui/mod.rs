@@ -9,6 +9,7 @@ pub mod avatar;
 pub mod basics;
 pub mod board;
 pub mod brand;
+pub mod canvas;
 pub mod comment;
 pub mod connect;
 pub mod database;
@@ -58,6 +59,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         tree::samples(lang),
         diff::samples(lang),
         wiki::samples(lang),
+        canvas::samples(lang),
         activity::samples(lang),
         comment::samples(lang),
         files::samples(lang),

@@ -119,6 +119,10 @@ pt-BR = "Board"
 en = "Wiki"
 pt-BR = "Wiki"
 
+[shell.canvas]
+en = "Canvas"
+pt-BR = "Canvas"
+
 [shell.activity]
 en = "Activity"
 pt-BR = "Atividade"
@@ -211,6 +215,150 @@ pt-BR = "Muitas tentativas. Tente de novo em {minutes}\u00a0min."
 [login.tagline]
 en = "Agents run the workspace. You follow along."
 pt-BR = "Os agentes tocam o trabalho. Você acompanha."
+
+[canvas.frame_count]
+en.one = "{count} frame"
+en.other = "{count} frames"
+pt-BR.one = "{count} frame"
+pt-BR.other = "{count} frames"
+
+[canvas.open_comments]
+en.one = "{count} open comment"
+en.other = "{count} open comments"
+pt-BR.one = "{count} comentário aberto"
+pt-BR.other = "{count} comentários abertos"
+
+[canvas.archived_canvases]
+en = "Archived"
+pt-BR = "Arquivados"
+
+[canvas.no_canvases]
+en = "No canvas yet"
+pt-BR = "Nenhum canvas ainda"
+
+[canvas.agents_make_canvases]
+en = "A canvas is a free surface where agents publish live frames: screens, prototypes, charts. Ask one of yours to make the first."
+pt-BR = "Um canvas é uma superfície livre onde agentes publicam frames vivos: telas, protótipos, gráficos. Peça a um dos seus para criar o primeiro."
+
+[canvas.no_frames]
+en = "No frames yet"
+pt-BR = "Nenhum frame ainda"
+
+[canvas.no_frames_hint]
+en = "What agents publish on this canvas appears here."
+pt-BR = "O que os agentes publicarem neste canvas aparece aqui."
+
+[canvas.project_archived]
+en = "This project is archived. Its canvases stay as they are."
+pt-BR = "Este projeto está arquivado. Os canvas dele ficam como estão."
+
+[canvas.canvas_archived]
+en = "This canvas is archived. It stays as it is."
+pt-BR = "Este canvas está arquivado. Ele fica como está."
+
+[canvas.frame_archived]
+en = "This frame is archived. It is not on its canvas any more, and stays as it is."
+pt-BR = "Este frame está arquivado. Ele não está mais no canvas e fica como está."
+
+[canvas.surface_of]
+en = "Canvas {name}"
+pt-BR = "Superfície do canvas {name}"
+
+[canvas.how_to_move_around]
+en = "Drag to move around, scroll to zoom, 0 to see all"
+pt-BR = "Arraste para se mover, role para o zoom, 0 para ver tudo"
+
+[canvas.zoom_in]
+en = "Zoom in"
+pt-BR = "Aumentar o zoom"
+
+[canvas.zoom_out]
+en = "Zoom out"
+pt-BR = "Diminuir o zoom"
+
+[canvas.full_size]
+en = "Full size"
+pt-BR = "Tamanho real"
+
+[canvas.see_all]
+en = "See all the frames"
+pt-BR = "Ver todos os frames"
+
+[canvas.version_short]
+en = "v{number}"
+pt-BR = "v{number}"
+
+[canvas.drag_or_arrows]
+en = "Drag, or use the arrow keys"
+pt-BR = "Arraste ou use as setas do teclado"
+
+[canvas.move_frame]
+en = "Move {title}"
+pt-BR = "Mover {title}"
+
+[canvas.resize_frame]
+en = "Resize {title}"
+pt-BR = "Redimensionar {title}"
+
+[canvas.use_frame]
+en = "Use {title}"
+pt-BR = "Usar {title}"
+
+[canvas.fill_window]
+en = "Fill the window with {title}"
+pt-BR = "Encher a janela com {title}"
+
+[canvas.back]
+en = "Back"
+pt-BR = "Voltar"
+
+[canvas.in_use]
+en = "In use, Esc to leave"
+pt-BR = "Em uso, Esc para sair"
+
+[canvas.was_stopped]
+en = "This frame kept taking the keyboard, so it was stopped. Click to run it again."
+pt-BR = "Este frame ficou tomando o teclado e foi parado. Clique para rodar de novo."
+
+[canvas.only_members_move]
+en = "Only members move frames. It is back where it was."
+pt-BR = "Só membros movem frames. Ele voltou para onde estava."
+
+[canvas.archived_stays]
+en = "This was archived meanwhile, and stays as it is. The frame is back where it was."
+pt-BR = "Isto foi arquivado nesse meio-tempo e fica como está. O frame voltou para onde estava."
+
+[canvas.no_such_place]
+en = "A frame cannot be there, or of that size. It is back where it was."
+pt-BR = "Um frame não pode ficar aí nem ter esse tamanho. Ele voltou para onde estava."
+
+[canvas.not_saved]
+en = "That was not saved, and the frame is back where it was. Try again."
+pt-BR = "Isso não foi salvo, e o frame voltou para onde estava. Tente de novo."
+
+[canvas.about_this_frame]
+en = "About this frame"
+pt-BR = "Sobre este frame"
+
+[canvas.published_version]
+en = "published version {number}"
+pt-BR = "publicou a versão {number}"
+
+[canvas.show_on_canvas]
+en = "Show on the canvas"
+pt-BR = "Mostrar no canvas"
+
+[canvas.cards]
+en = "Cards"
+pt-BR = "Cards"
+
+[canvas.history]
+en = "History"
+pt-BR = "Histórico"
+
+[canvas.old_version]
+en = "This is an old version. <current>See the current one</current>."
+pt-BR = "Esta é uma versão antiga. <current>Ver a atual</current>."
 
 [activity.activity_of]
 en = "Activity of {name}"
@@ -934,6 +1082,10 @@ pt-BR = "Bloqueia"
 [board.pages]
 en = "Pages"
 pt-BR = "Páginas"
+
+[board.frames]
+en = "Frames"
+pt-BR = "Frames"
 
 [board.comments]
 en = "Comments"
@@ -4031,6 +4183,14 @@ pt-BR = "Ideias soltas"
 [design.versions]
 en = "Versions"
 pt-BR = "Versões"
+
+[design.list_canvases]
+en = "List of canvases"
+pt-BR = "Lista de canvas"
+
+[design.canvas_with_frames]
+en = "Canvas with its frames"
+pt-BR = "Canvas com seus frames"
 
 [design.explains_reconnection]
 en = "Explains the reconnection"

@@ -1,0 +1,15 @@
+<!doctype html>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:28px 32px;font:15px/1.45 system-ui,sans-serif;color:#e9edf5;background:#121a2b}
+h1{margin:0;font-size:22px}.sub{color:#8f9bb3}.row{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:20px 0}.box{padding:16px 18px;border-radius:13px;background:#1c2740}.box b{display:block;font-size:27px;font-variant-numeric:tabular-nums}.up{color:#54d6a0}.down{color:#ff8f8f}
+.wide{display:grid;grid-template-columns:2fr 1fr;gap:16px}svg{display:block;width:100%}.bar{display:grid;grid-template-columns:88px 1fr 40px;gap:10px;align-items:center;margin:11px 0}.bar i{height:11px;border-radius:9px;background:linear-gradient(90deg,#5b8cff,#9b7bff);transform-origin:0 0;animation:g 1s ease-out both}@keyframes g{from{transform:scaleX(0)}}
+</style>
+<h1>{{sales}}</h1><div class="sub">{{last_days}}</div>
+<div class="row"><div class="box"><span class="sub">{{orders}}</span><b data-to="1284">0</b><span class="up">▲ 12%</span></div><div class="box"><span class="sub">{{revenue}}</span><b data-to="98420" data-pre="R$ ">0</b><span class="up">▲ 8%</span></div><div class="box"><span class="sub">{{ticket}}</span><b data-to="77" data-pre="R$ ">0</b><span class="down">▼ 3%</span></div><div class="box"><span class="sub">Pix</span><b data-to="63" data-end="%">0</b><span class="up">▲ 21%</span></div></div>
+<div class="wide"><div class="box"><span class="sub">{{per_day}}</span><svg viewBox="0 0 560 210" id="c"></svg></div><div class="box"><span class="sub">{{genres}}</span><div id="g"></div></div></div>
+<script>
+const v=[31,36,34,42,45,58,61,40,38,44,47,52,66,71,46,45,49,51,60,74,79,52,50,55,58,63,82,88,60,64],x=i=>i*19.3,y=n=>200-n*2.1,line=v.map((n,i)=>(i?'L':'M')+x(i)+' '+y(n)).join('');
+c.innerHTML=`<defs><linearGradient id="f" x2="0" y2="1"><stop stop-color="#5b8cff" stop-opacity=".5"/><stop offset="1" stop-color="#5b8cff" stop-opacity="0"/></linearGradient></defs>${[50,100,150].map(h=>`<path d="M0 ${h}h560" stroke="#ffffff14"/>`).join('')}<path d="${line}V200H0Z" fill="url(#f)"/><path d="${line}" fill="none" stroke="#7ea4ff" stroke-width="3" stroke-linejoin="round" pathLength="1" stroke-dasharray="1"><animate attributeName="stroke-dashoffset" from="1" to="0" dur="1.2s"/></path><circle cx="${x(29)}" cy="${y(64)}" r="5" fill="#fff"/>`;
+g.innerHTML=[['{{novel}}',41],['{{children}}',23],['{{essay}}',16],['{{poetry}}',12],['HQ',8]].map(([n,p])=>`<div class="bar"><span>${n}</span><i style="width:${p*2.3}%"></i><span>${p}%</span></div>`).join('');
+const t0=performance.now();(function f(t){const k=Math.min(1,(t-t0)/900);for(const b of document.querySelectorAll('[data-to]'))b.textContent=(b.dataset.pre||'')+Math.max(0,Math.round(b.dataset.to*k*(2-k))).toLocaleString('pt-BR')+(b.dataset.end||'');if(k<1)requestAnimationFrame(f)})(t0);
+</script>

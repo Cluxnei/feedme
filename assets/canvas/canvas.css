@@ -1,0 +1,119 @@
+/* The canvases of a project, one with its frames, and the page of a frame: ui/canvas.rs. */
+.apart-heading { margin: var(--gap-xl) 0 var(--gap); }
+.canvas-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+.canvas-list a { flex: 1 1 240px; color: inherit; font-weight: 600; }
+.canvas-list .facts { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); }
+
+/* Without the script, the list is all there is. */
+.frame-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.canvas, .frame-list > li > button, .frame-acts, .frame-using, .frame-stopped { display: none; }
+.canvas-page { padding: var(--gap-l); }
+.frame-page .frame-list { display: none; }
+:root[data-script="on"] {
+  .canvas { display: grid; }
+  .frame-list { display: none; }
+  .frame-acts { display: flex; }
+}
+
+.app > main:has(> .canvas-page) { width: 100%; padding: 0; background: linear-gradient(165deg, var(--ground), var(--ground-end) 60%) fixed; }
+.app > main:has(> .frame-page) { width: min(100%, 1200px); }
+:root[data-script="on"] .canvas-page { display: flex; overflow: clip; flex-direction: column; height: calc(100dvh - var(--bar)); padding: 0; }
+/* What is only read out would be a line under all of it. */
+body:has(.canvas-page) > .unseen { inset-block-start: 0; }
+.canvas-page > .page-header { margin: 0; padding: var(--gap) var(--gap-l); }
+.canvas-page .crumbs { flex: none; }
+.canvas-page h1 { font-size: var(--big); }
+.canvas-page .live { margin-inline-start: auto; color: inherit; }
+.canvas-page .notice { margin: 0 var(--gap-l) var(--gap); background: var(--surface); }
+.canvas-page .blank { margin: var(--gap-l) auto; }
+.canvas-page .canvas { flex: 1; min-height: 0; }
+.canvas-sample .canvas { height: 360px; border-radius: var(--radius-l); background: var(--ground-end); }
+
+/* What is on it is where its numbers say, in every language. */
+.canvas { position: relative; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.surface {
+  --x: 0px; --y: 0px; --z: 1;
+  direction: ltr;
+  position: relative;
+  overflow: clip;
+  background: radial-gradient(color-mix(in srgb, var(--text) 16%, transparent) 1px, transparent 1.5px) var(--x) var(--y) / 24px 24px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.surface:focus-visible { outline-offset: -2px; }
+.surface.busy { cursor: grabbing; }
+.world { position: absolute; width: 0; height: 0; translate: var(--x) var(--y); scale: var(--z); transform-origin: 0 0; }
+
+.frame { position: absolute; }
+.world > .frame.used { z-index: 1; }
+.frame-body { position: absolute; inset: 0; overflow: clip; background: var(--surface); box-shadow: var(--shadow); cursor: pointer; }
+.busy .frame-body { cursor: inherit; }
+.frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+:root[data-script="on"] .frame:not(.used) iframe, .busy iframe { pointer-events: none; }
+.used > .frame-body { outline: calc(3px / var(--z)) solid var(--sky); }
+/* Of the same size on the screen, however large the canvas is. */
+.world .frame-bar { position: absolute; inset-block-end: 100%; width: calc(100% * var(--z)); scale: calc(1 / var(--z)); transform-origin: 0 100%; }
+.frame-bar { display: flex; container-type: inline-size; align-items: center; gap: 6px; height: 32px; font-size: var(--small); white-space: nowrap; }
+.tight .frame-bar { height: 24px; padding-inline: 4px; background: var(--ground-end); }
+.tight .frame-bar button { padding: 3px; }
+.frame-bar .frame-title { overflow: hidden; min-width: 0; color: var(--text); font-size: 13px; font-weight: 600; text-decoration: none; text-overflow: ellipsis; }
+.frame-bar .frame-title:hover { text-decoration: underline; }
+.far .frame-bar, .far .frame > button { display: none; }
+.frame-version { color: var(--muted); }
+.frame-by { display: flex; flex: 0 1 auto; align-items: center; gap: 5px; min-width: 0; }
+.frame-bar .frame-by > :last-child { overflow: hidden; text-overflow: ellipsis; }
+.frame-by .avatar { width: 20px; height: 20px; font-size: 9px; }
+.frame-acts { flex: none; gap: 2px; margin-inline-start: auto; }
+.frame-bar button { min-height: 0; padding: 5px; color: inherit; }
+.frame button svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.surface .frame-bar:has([data-act="move"]) { cursor: move; }
+/* Outside of the corner, so that it covers nothing of the frame. */
+.world .frame > button { position: absolute; inset-block-start: 100%; inset-inline-start: 100%; min-height: 0; margin: calc(-6px / var(--z)); padding: 5px; border-radius: var(--radius-s); background: var(--surface); box-shadow: var(--shadow); scale: calc(1 / var(--z)); transform-origin: 0 0; cursor: nwse-resize; }
+@media (hover: hover) { .world .frame:not(:hover, :focus-within) > button { opacity: 0; } }
+.used .frame-using { display: block; color: var(--sky); font-weight: 600; }
+.used .frame-by, .used [data-act="use"], .frame:not(.used) [data-act="back"], .frame[popover] [data-act="fill"] { display: none; }
+.stopped .frame-stopped { position: absolute; z-index: 1; display: block; }
+@container (max-width: 300px) { .frame-by, .frame-using { display: none !important; } }
+@container (max-width: 170px) { .frame-version { display: none; } }
+:root[data-script="on"] .small .frame-acts, .world .small > button { display: none; }
+
+/* One that fills the window, under our bar. */
+.frame[popover] {
+  position: fixed;
+  inset: var(--bar) 0 0;
+  display: flex;
+  flex-direction: column;
+  width: auto !important;
+  height: auto !important;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  translate: none !important;
+  background: var(--bg);
+  color: var(--text);
+}
+.frame[popover] .frame-bar { position: static; width: auto; height: 44px; padding-inline: var(--gap-l); scale: none; }
+.frame[popover] .frame-body { position: relative; flex: 1; height: auto; outline: 0; }
+.frame[popover] iframe { width: 100%; height: 100%; scale: none; }
+.frame[popover] :is([data-act="move"], [data-act="size"]) { display: none; }
+
+.canvas-tools { position: absolute; inset-block-end: var(--gap-m); inset-inline-end: var(--gap-m); display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-high); }
+.canvas-tools button { min-width: 34px; height: 34px; padding: 0 8px; border: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.canvas-tools svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.canvas-how { padding-inline: 8px; color: var(--muted); font-size: var(--small); }
+.canvas-said { position: absolute; inset-block-start: var(--gap-m); justify-self: center; max-width: min(480px, 100% - 24px); padding: 10px 14px; border: 1px solid var(--danger); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-high); }
+
+/* On a page of its own. */
+.frame.alone { --z: 1; --height: 70vh; position: relative; margin-bottom: var(--gap-l); }
+.alone .frame-body { position: relative; height: var(--height); border-radius: var(--radius-l); }
+.alone iframe { width: calc(100% / var(--z)); height: calc(100% / var(--z)); scale: var(--z); transform-origin: 0 0; }
+.alone .frame-title, .alone .frame-by { display: none; }
+
+@media (max-width: 900px) {
+  :root[data-script="on"] .canvas-page { height: calc(100dvh - var(--bar) - 58px - env(safe-area-inset-bottom)); }
+  .canvas-how { display: none; }
+}
+@media (pointer: coarse) { .used .frame-using { display: none; } }
+@media (pointer: coarse) { .canvas-tools button { min-width: 44px; height: 44px; } }

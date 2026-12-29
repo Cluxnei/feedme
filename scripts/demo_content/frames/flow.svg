@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 460" font-family="system-ui, sans-serif" font-size="17" text-anchor="middle">
+<style>.n{fill:#fff;stroke:#1f3a5f;stroke-width:2}.q{fill:#fff4d6;stroke:#d98a00;stroke-width:2}.g{fill:#e3f5ea;stroke:#0b6b3a;stroke-width:2}.l{fill:none;stroke:#7b8794;stroke-width:2.5;marker-end:url(#a)}.dot{fill:#e4572e}.s{font-size:13px;fill:#5d6875}</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7b8794"/></marker></defs>
+<rect width="900" height="460" fill="#fbfaf7"/>
+<text x="40" y="46" text-anchor="start" font-size="22" font-weight="700" fill="#1b2430">{{flow}}</text>
+<path class="l" d="M210 170H300"/><path class="l" d="M470 170H560"/><path class="l" d="M645 210V300"/><path class="l" d="M560 340H470"/><path class="l" d="M300 340H210"/>
+<g fill="#1b2430"><rect class="n" x="50" y="130" width="160" height="80" rx="14"/><text x="130" y="176">{{store}}</text><rect class="n" x="300" y="130" width="170" height="80" rx="14"/><text x="385" y="168">API</text><text class="s" x="385" y="190">POST /orders</text><rect class="q" x="560" y="130" width="170" height="80" rx="14"/><text x="645" y="168">{{bank}}</text><text class="s" x="645" y="190">Pix</text><rect class="n" x="560" y="300" width="170" height="80" rx="14"/><text x="645" y="338">Webhook</text><text class="s" x="645" y="360">order.paid</text><rect class="q" x="300" y="300" width="170" height="80" rx="14"/><text x="385" y="346">{{queue}}</text><rect class="g" x="50" y="300" width="160" height="80" rx="14"/><text x="130" y="346">{{stock}}</text></g>
+<circle class="dot" r="7"><animateMotion dur="6s" repeatCount="indefinite" path="M130 170H645V340H130"/></circle>
+</svg>

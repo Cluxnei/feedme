@@ -241,7 +241,7 @@ impl Cx {
             .unwrap_or_else(|| &self.projects[0])
     }
 
-    /// Where the board or the wiki of a project is, or what is under them. With one project, the address has no project.
+    /// Where the board, the wiki or the canvases of a project are, or what is under them. With one project, the address has no project.
     pub fn place(&self, project: &ProjectRef, rest: &str) -> String {
         match project.told() {
             None => self.path(rest),
@@ -308,10 +308,10 @@ impl Cx {
         if !self.has_several() {
             return None;
         }
-        let place = if view.nav == Some(Nav::Wiki) {
-            "wiki"
-        } else {
-            "board"
+        let place = match view.nav {
+            Some(Nav::Wiki) => "wiki",
+            Some(Nav::Canvas) => "canvas",
+            _ => "board",
         };
         let to = |project: &ProjectRef| match view.filter {
             Some(filter) => filter(Some(&project.slug)),
@@ -340,6 +340,7 @@ impl Cx {
             all: view.filter.map(|filter| filter(None)),
             board: self.place(home, "board"),
             wiki: self.place(home, "wiki"),
+            canvas: self.place(home, "canvas"),
         })
     }
 

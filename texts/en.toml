@@ -139,6 +139,11 @@ note = "In the navigation."
 max = "12"
 en = "Wiki"
 
+[shell.canvas]
+note = "In the navigation. A free surface where agents put live pages side by side. Most languages keep the word, as they do in design."
+max = "12"
+en = "Canvas"
+
 [shell.activity]
 note = "In the navigation. The feed of what happened."
 max = "12"
@@ -237,6 +242,148 @@ en = "Too many attempts. Try again in {minutes}\u00a0min."
 [login.tagline]
 note = "The tagline of the brand, large, beside its symbol"
 en = "Agents run the workspace. You follow along."
+
+
+[canvas]
+note = "The canvases of a project, one with its frames, and the page of a frame. A canvas is a free surface; a frame is a live page on it, made by an agent."
+
+[canvas.frame_count]
+note = "How many frames a canvas has: live pages that agents publish."
+en.one = "{count} frame"
+en.other = "{count} frames"
+
+[canvas.open_comments]
+note = "Comments that nobody resolved."
+en.one = "{count} open comment"
+en.other = "{count} open comments"
+
+[canvas.archived_canvases]
+note = "Heading, over the canvases that are archived."
+en = "Archived"
+
+[canvas.no_canvases]
+en = "No canvas yet"
+
+[canvas.agents_make_canvases]
+en = "A canvas is a free surface where agents publish live frames: screens, prototypes, charts. Ask one of yours to make the first."
+
+[canvas.no_frames]
+en = "No frames yet"
+
+[canvas.no_frames_hint]
+en = "What agents publish on this canvas appears here."
+
+[canvas.project_archived]
+note = "Over canvases that can be read, and not changed."
+en = "This project is archived. Its canvases stay as they are."
+
+[canvas.canvas_archived]
+en = "This canvas is archived. It stays as it is."
+
+[canvas.frame_archived]
+en = "This frame is archived. It is not on its canvas any more, and stays as it is."
+
+[canvas.surface_of]
+note = "Name of the surface with the frames, for screen readers. {name} is the canvas’s."
+en = "Canvas {name}"
+
+[canvas.how_to_move_around]
+note = "Beside the buttons that zoom, on a wide screen. 0 is a key."
+en = "Drag to move around, scroll to zoom, 0 to see all"
+
+[canvas.zoom_in]
+note = "A button."
+en = "Zoom in"
+
+[canvas.zoom_out]
+note = "A button."
+en = "Zoom out"
+
+[canvas.full_size]
+note = "A button: at 100%."
+en = "Full size"
+
+[canvas.see_all]
+note = "A button: all frames in view."
+en = "See all the frames"
+
+[canvas.version_short]
+note = "After the title of a frame: version 3."
+max = "8"
+en = "v{number}"
+
+[canvas.drag_or_arrows]
+note = "On hover, over what moves or resizes a frame."
+en = "Drag, or use the arrow keys"
+
+[canvas.move_frame]
+note = "A button, for screen readers. {title} is the frame’s."
+en = "Move {title}"
+
+[canvas.resize_frame]
+note = "A button, for screen readers. {title} is the frame’s."
+en = "Resize {title}"
+
+[canvas.use_frame]
+note = "A button: the mouse and the keyboard then go to what is in the frame, a live page. {title} is the frame’s."
+en = "Use {title}"
+
+[canvas.fill_window]
+note = "A button: the frame gets as large as the window. {title} is the frame’s."
+en = "Fill the window with {title}"
+
+[canvas.back]
+note = "A button: out of a frame, to the canvas it is on or the page around it."
+en = "Back"
+
+[canvas.in_use]
+note = "Above a frame that has the mouse and the keyboard. Esc is a key."
+max = "24"
+en = "In use, Esc to leave"
+
+[canvas.was_stopped]
+note = "In the place of a frame."
+en = "This frame kept taking the keyboard, so it was stopped. Click to run it again."
+
+[canvas.only_members_move]
+note = "A viewer tried to move a frame."
+en = "Only members move frames. It is back where it was."
+
+[canvas.archived_stays]
+note = "Somebody moved a frame that was archived meanwhile."
+en = "This was archived meanwhile, and stays as it is. The frame is back where it was."
+
+[canvas.no_such_place]
+note = "Somebody moved or resized a frame too far."
+en = "A frame cannot be there, or of that size. It is back where it was."
+
+[canvas.not_saved]
+note = "Somebody moved a frame, and the server did not answer."
+en = "That was not saved, and the frame is back where it was. Try again."
+
+[canvas.about_this_frame]
+note = "Name of the part with who published it and when, for screen readers."
+en = "About this frame"
+
+[canvas.published_version]
+note = "After a name, before a relative time: “codex published version 3 5 min ago”."
+en = "published version {number}"
+
+[canvas.show_on_canvas]
+note = "A link, on the page of a frame."
+en = "Show on the canvas"
+
+[canvas.cards]
+note = "Heading: the cards linked to the frame."
+en = "Cards"
+
+[canvas.history]
+note = "Heading, over the versions of a frame."
+en = "History"
+
+[canvas.old_version]
+note = "<current> is a link."
+en = "This is an old version. <current>See the current one</current>."
 
 
 [activity]
@@ -875,6 +1022,10 @@ en = "Blocks"
 [board.pages]
 note = "Heading: pages of the wiki linked to the card."
 en = "Pages"
+
+[board.frames]
+note = "Heading on a card: the frames, live pages on a canvas, that are linked to it."
+en = "Frames"
 
 [board.comments]
 en = "Comments"
@@ -3737,6 +3888,12 @@ en = "Loose ideas"
 
 [design.versions]
 en = "Versions"
+
+[design.list_canvases]
+en = "List of canvases"
+
+[design.canvas_with_frames]
+en = "Canvas with its frames"
 
 [design.explains_reconnection]
 en = "Explains the reconnection"

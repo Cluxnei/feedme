@@ -136,6 +136,10 @@ const HEADERS: &[(&str, &[&str])] = &[
         &["if-none-match", "if-range", "range"],
     ),
     ("GET /w/{ws}/files/{id}/thumbnail", &["if-none-match"]),
+    (
+        "GET /w/{ws}/frames/{frame}/versions/{version}/document",
+        &["sec-fetch-dest", "if-none-match"],
+    ),
     // For the length.
     ("POST /api/v1/workspaces/{ws}/cards/{card}/attachments", &[]),
     ("POST /api/v1/workspaces/{ws}/pages/{page}/attachments", &[]),
