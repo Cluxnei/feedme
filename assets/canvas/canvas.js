@@ -171,7 +171,7 @@
     if (used && used !== frame) leave();
     used = frame;
     frame.taken = 0;
-    frame.box.classList.remove('stopped');
+    frame.box.classList.remove('stopped', 'small');
     if (!frame.iframe) run(frame);
     if (!frame.iframe) return void (used = undefined);
     frame.box.classList.add('used');
@@ -587,6 +587,8 @@
     return true;
   }
 
+  // The window gets another size, or a phone is turned.
+  addEventListener('resize', () => { if (used?.box.popover) fit(used); });
   for (const type of ['scroll', 'resize']) addEventListener(type, beside, { capture: true, passive: true });
   new ResizeObserver(beside).observe(talk);
 

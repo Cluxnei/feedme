@@ -3955,6 +3955,21 @@ fn a_pin_is_on_the_same_thing_wherever_its_frame_shows() {
             there,
             "{title} in the window"
         );
+        // The window gets narrow, as when a phone is turned, and wide again: it is drawn for the room that there is now, in
+        // the middle, or all of it can be scrolled to.
+        for screen in [390, 1280] {
+            browser.width(screen);
+            let fitted = format!(
+                "(() => {{ const body = document.querySelector('.frame[popover] .frame-body'), m = body.querySelector('.frame-marks').getBoundingClientRect();
+                  const [w, h] = [innerWidth, innerHeight - body.getBoundingClientRect().top], z = Math.min(2, Math.max(.6, Math.min(w / {width}, h / {height})));
+                  const middle = Math.max(0, (w - {width} * z) / 2);
+                  return Math.abs(m.width - {width} * z) < 1 && Math.abs(m.x + body.scrollLeft - middle) < 1
+                      && body.matches('.larger') === ({width} * z > w + 1 || {height} * z > h + 1); }})()"
+            );
+            browser.wait(&format!("{title} for a window of {screen}"), &fitted);
+            browser.wait("the pin after it", on);
+        }
+        assert_eq!(browser.inside(title, button), there, "{title} after it");
         // On its page, on a computer and on a phone, and there in all of the window.
         for screen in [1280, 390] {
             browser.width(screen);
