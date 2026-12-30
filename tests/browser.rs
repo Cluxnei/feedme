@@ -2426,7 +2426,11 @@ fn a_diagram_is_drawn_apart_from_the_page_and_opens_larger() {
         "the focus",
         "document.activeElement.matches('.diagram .larger')",
     );
-    assert!(browser.holds("!document.querySelector('.viewer iframe')"));
+    // The focus is back before the viewer hears that it was closed, which is when it takes the frame out.
+    browser.wait(
+        "the frame's removal",
+        "!document.querySelector('.viewer iframe')",
+    );
 }
 
 /// The addresses in a text are its own: they move when it changes, and what is read, open or drawn does not.
