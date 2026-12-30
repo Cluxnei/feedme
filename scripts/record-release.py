@@ -58,6 +58,7 @@ CHECKSUMS = {
     "v2.2.0": "57a84d85ed30fc736fcb77f59b0235b639fdff439f7265431c67c0d3285daf20",
     "v2.3.0": "45ad124feee5dbf7904c59fff9e61310690eaa86787e412b7195e59584134933",
     "v2.4.0": "8095ae6f18c8c5a22246d0f0a51f44e930c7714db67760767b74fd3a0411ace0",
+    "v2.4.1": "57026c094aa65680b2f78581c82173d342a96c637ccb63adab70214eb59cd48d",
 }
 OUT = Path(__file__).resolve().parent.parent / "tests" / "released"
 PASSWORD = "correct horse battery"
@@ -524,7 +525,7 @@ def canvases(s, card, other):
     say("olheiro", "no", 403)
 
     # Archived: a frame alone, and a canvas with what is in it.
-    say("codex", "Before it goes.", status=201)
+    call("codex", "POST", f"/frames/{old}/comments", {"body": "Before it goes."}, 201)
     call("codex", "PATCH", f"/frames/{old}", {"archived": True})
     call("codex", "POST", f"/frames/{old}/versions", {"base_version": 1, "body": "x"}, 409)
     drafts = call("codex", "POST", "/canvases", {"name": "Drafts", "slug": "rascunhos"}, 201)["slug"]
