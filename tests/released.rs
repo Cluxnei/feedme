@@ -18,6 +18,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use common::{PASSWORD, config, text};
 use feedme::db::Home;
 use feedme::service::board::comments;
+use feedme::service::canvas::comments as frame_comments;
 use feedme::service::usage::Limits;
 use feedme::service::{Actor, Role, agents, auth, members, tokens, users, workspaces};
 use feedme::{App, Config, Error, Language, http};
@@ -675,7 +676,7 @@ async fn listed(router: &Router, release: &Release, path: &str) -> Vec<Value> {
 }
 
 /// From 2.3.0 on a recording has a workspace with several projects, one of them archived: today's code gives each of
-/// them the boards, cards and pages that its release did.
+/// them the boards, cards and pages that its release did, and from 2.4.0 on the canvases with their frames.
 #[tokio::test]
 async fn every_project_of_a_release_keeps_its_boards_cards_and_pages() {
     let mut checked = 0;
@@ -695,6 +696,21 @@ async fn every_project_of_a_release_keeps_its_boards_cards_and_pages() {
         for project in open.iter().chain(&archived) {
             let slug = project["slug"].as_str().unwrap();
             let of = |list: &str| format!("/workspaces/casa/{list}?project={slug}");
+            if version(&release.name[1..]) >= (2, 4, 0) {
+                // What is in an archived project is archived with it.
+                let gone = !project["archived_at"].is_null();
+                let (canvases, frames) = if gone {
+                    ("&archived=true", "?archived=true")
+                } else {
+                    ("", "")
+                };
+                let canvases = format!("{}{canvases}", of("canvases"));
+                for canvas in listed(&router, &release, &canvases).await {
+                    let canvas = canvas["slug"].as_str().unwrap();
+                    let path = format!("/workspaces/casa/canvases/{canvas}/frames{frames}");
+                    listed(&router, &release, &path).await;
+                }
+            }
             if project["archived_at"].is_null() {
                 for list in ["boards", "cards", "pages"] {
                     listed(&router, &release, &of(list)).await;
@@ -899,9 +915,21 @@ async fn a_client_of_the_last_release_still_gets_what_it_got() {
             }
         } else if let Some(person) = entry.get("person") {
             let person = users::by_username(&app, &Actor::System, person.as_str().unwrap());
-            let (card, body) = (entry["card"].as_str().unwrap(), entry["comment"].as_str());
             let actor = Actor::user(person.unwrap().id);
-            comments::create(&app, &actor, "casa", card, body.unwrap().into()).unwrap();
+            let body = entry["comment"].as_str().unwrap().into();
+            // On a frame, whose id is another in this instance, or on a card.
+            if let Some(frame) = request["frame"].as_str() {
+                let new = frame_comments::NewComment {
+                    body,
+                    x: entry["x"].as_f64(),
+                    y: entry["y"].as_f64(),
+                    ..Default::default()
+                };
+                frame_comments::create(&app, &actor, "casa", frame, new).unwrap();
+            } else {
+                let card = entry["card"].as_str().unwrap();
+                comments::create(&app, &actor, "casa", card, body).unwrap();
+            }
         } else {
             let token = token(&entry["as"]);
             let (status, answer) = ask(&router, &token, &request).await;

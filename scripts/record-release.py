@@ -57,12 +57,23 @@ CHECKSUMS = {
     "v2.1.0": "7c4c350ec765833df7bb341d99e1f43937b8453f13c28094c5dbc81b2e35e905",
     "v2.2.0": "57a84d85ed30fc736fcb77f59b0235b639fdff439f7265431c67c0d3285daf20",
     "v2.3.0": "45ad124feee5dbf7904c59fff9e61310690eaa86787e412b7195e59584134933",
+    "v2.4.0": "8095ae6f18c8c5a22246d0f0a51f44e930c7714db67760767b74fd3a0411ace0",
 }
 OUT = Path(__file__).resolve().parent.parent / "tests" / "released"
 PASSWORD = "correct horse battery"
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 )
+# What a frame shows is code that somebody wrote: here, a little of each kind.
+SCREEN = """<!doctype html>
+<meta charset="utf-8">
+<title>Login</title>
+<style>body { font: 16px sans-serif }</style>
+<h1>Entrar</h1>
+<button onclick="this.textContent = '…'">Entrar</button>
+<script>document.body.dataset.ready = "1"</script>
+"""
+CHART = '<svg viewBox="0 0 10 10"><rect width="3" height="8"/><rect x="4" width="3" height="5"/></svg>'
 
 
 def download(version, folder):
@@ -218,7 +229,7 @@ class Server:
         entry = {"as": who, "tool": name, "arguments": arguments, "refused": refused, "answer": answer["result"]}
         self.journal.append(entry if method == "tools/call" else {"tools": answer["result"]["tools"]})
 
-    def comment_as_a_person(self, username, path, body):
+    def comment_as_a_person(self, username, path, body, next_to=None):
         """Through the login page and the form, as in a browser."""
         cookies = {}
 
@@ -236,9 +247,9 @@ class Server:
             return re.search(r'name="csrf" value="([^"]+)"', page)[1]
 
         _, page = send("GET", "/login")
-        form = {"csrf": csrf(page), "username": username, "password": PASSWORD, "next": path}
+        form = {"csrf": csrf(page), "username": username, "password": PASSWORD, "next": next_to or path}
         response, _ = send("POST", "/login", form)
-        if response.status != 303 or response.getheader("Location") != path:
+        if response.status != 303 or response.getheader("Location") != (next_to or path):
             sys.exit(f"{username} cannot log in: {response.status}")
         _, page = send("GET", path)
         response, _ = send("POST", path, {"csrf": csrf(page), "body": body})
@@ -444,6 +455,9 @@ def write(s):
     s.call("vendas", "POST", "/workspaces/loja/cards", {"title": "Sell more"}, 201)
     s.call("vendas", "POST", "/workspaces/loja/pages", {"title": "Prices", "body": "secret queue"}, 201)
 
+    # What came with 2.4.0. Before the other projects, while `casa` has one and need not be told which.
+    frame = canvases(s, login, search) if s.version >= (2, 4) else None
+
     # What came with 2.3.0. Last of what is made: from here on `casa` has several projects, and has to be told which.
     if s.version >= (2, 3):
         projects(s, login)
@@ -452,6 +466,102 @@ def write(s):
     said = {"person": "ana", "card": login, "comment": "Obrigada! Vê o [[load-report]]."}
     s.comment_as_a_person("ana", f"/w/casa/cards/{login}", said["comment"])
     s.journal.append(said)
+    if frame:
+        said = {"person": "ana", "frame": frame, "x": 0.75, "y": 0.5, "comment": f"Aqui, como no {search}."}
+        s.comment_as_a_person("ana", f"/w/casa/frames/{frame}/comments/at?x={said['x']}&y={said['y']}", said["comment"])
+        s.journal.append(said)
+
+
+def canvases(s, card, other):
+    """Canvases, frames with their versions, and what is said on them. Returns a frame that takes comments."""
+
+    def call(who, method, path, body=None, status=200):
+        return s.call(who, method, "/workspaces/casa" + path, body, status)
+
+    def frame(who, canvas, title, body, **more):
+        new = {"title": title, "body": body, **more}
+        return call(who, "POST", f"/canvases/{canvas}/frames", new, 201)["id"]
+
+    def listed(canvas):
+        return call("codex", "GET", f"/canvases/{canvas}/frames")["items"]
+
+    canvas = call("codex", "POST", "/canvases", {"name": "Onboarding"}, 201)["slug"]
+    login = frame("codex", canvas, "Login", SCREEN, width=390, height=844, summary="first try", card=card)
+    chart = frame("claude", canvas, "Carga", CHART, kind="svg", x=-900, y=40)
+    old = frame("codex", canvas, "Old login", SCREEN)
+    call("codex", "POST", f"/canvases/{canvas}/frames", {"title": "No", "body": "<p>", "kind": "svg"}, 422)
+    call("olheiro", "POST", f"/canvases/{canvas}/frames", {"title": "No", "body": SCREEN}, 403)
+
+    # Versions: the whole body, a passage of it, one that is no longer current, nothing new, and an old one again.
+    versions = f"/frames/{login}/versions"
+    call("claude", "POST", versions, {"base_version": 1, "body": SCREEN + "<p>Esqueci a senha</p>\n", "summary": "a way back"})
+    passage = {"old": "<h1>Entrar</h1>", "new": "<h1>Boas-vindas</h1>"}
+    call("codex", "POST", versions, {"base_version": 2, "replace": passage})
+    call("codex", "POST", versions, {"base_version": 1, "body": "lost"}, 409)
+    call("codex", "POST", versions, {"base_version": 3, "replace": {"old": "Boas-vindas", "new": "Boas-vindas"}})
+    call("codex", "POST", f"{versions}/1/restore", {"base_version": 3, "summary": "as it was"})
+
+    call("codex", "PATCH", f"/frames/{login}", {"title": "Entrar", "x": 40, "y": -20, "width": 414, "height": 896})
+    call("codex", "PUT", f"/cards/{other}/frames/{chart}")
+    call("codex", "PUT", f"/cards/{card}/frames/{chart}")
+    call("codex", "DELETE", f"/cards/{card}/frames/{chart}")
+
+    # Comments, which are numbered: at a point, about all of the frame, answered, resolved and open again.
+    comments = f"/frames/{login}/comments"
+
+    def say(who, body, status=201, **more):
+        return call(who, "POST", comments, {"body": body, **more}, status)
+
+    point = say("maestro", "The button is **too low**.", x=0.5, y=0.9)["id"]
+    say("codex", "Moving it up.", reply_to=point)
+    whole = say("claude", f"Belongs to {card}. See [[queue]].", version=2)["id"]
+    say("codex", "Done.", reply_to=whole, resolve=True)
+    again = say("codex", "Contrast?", x=0.1, y=0.1)["id"]
+    call("claude", "PATCH", f"{comments}/{again}", {"resolved": True})
+    call("maestro", "PATCH", f"{comments}/{again}", {"resolved": False})
+    call("codex", "PATCH", f"{comments}/{again}", {"body": "Is the contrast enough?"})
+    call("claude", "PATCH", f"{comments}/{again}", {"body": "not mine"}, 403)
+    say("olheiro", "no", 403)
+
+    # Archived: a frame alone, and a canvas with what is in it.
+    say("codex", "Before it goes.", status=201)
+    call("codex", "PATCH", f"/frames/{old}", {"archived": True})
+    call("codex", "POST", f"/frames/{old}/versions", {"base_version": 1, "body": "x"}, 409)
+    drafts = call("codex", "POST", "/canvases", {"name": "Drafts", "slug": "rascunhos"}, 201)["slug"]
+    draft = frame("codex", drafts, "Sketch", SCREEN)
+    call("codex", "PATCH", f"/canvases/{drafts}", {"name": "Rascunhos", "slug": "drafts"})
+    call("codex", "PATCH", "/canvases/drafts", {"archived": True})
+    call("codex", "POST", f"/frames/{draft}/comments", {"body": "too late"}, 409)
+
+    # The same through MCP.
+    s.tool("codex", "organize_canvas", {"name": "From MCP"})
+    s.tool("codex", "publish_frame", {"canvas": "from-mcp", "title": "Settings", "body": SCREEN, "card": card})
+    made = listed("from-mcp")[0]["id"]
+    change = {"frame": made, "base_version": 1, "replace": passage, "summary": "a greeting"}
+    s.tool("codex", "publish_frame", change)
+    s.tool("codex", "publish_frame", change, refused=True)
+    s.tool("codex", "publish_frame", {"frame": made, "base_version": 2, "restore": 1})
+    s.tool("codex", "comment_on_frame", {"frame": made, "body": "A comment from MCP", "x": 0.2, "y": 0.3})
+    comment = call("codex", "GET", f"/frames/{made}/comments")["items"][0]["id"]
+    s.tool("codex", "comment_on_frame", {"frame": made, "comment": comment, "body": "Fixed", "resolved": True})
+    s.tool("codex", "comment_on_frame", {"frame": made, "comment": comment, "resolved": False})
+    s.tool("codex", "organize_canvas", {"frame": made, "x": 100, "y": 1000, "width": 800, "height": 600})
+    s.tool("codex", "organize_canvas", {"frame": made, "link_card": other})
+    s.tool("codex", "organize_canvas", {"frame": made, "unlink_card": other})
+    s.tool("codex", "organize_canvas", {"canvas": "from-mcp", "name": "Made with MCP"})
+    s.tool("codex", "read_canvas", {})
+    s.tool("codex", "read_canvas", {"canvas": canvas})
+    s.tool("codex", "read_canvas", {"frame": login})
+    s.tool("codex", "read_canvas", {"frame": login, "version": 2})
+    s.tool("codex", "read_canvas", {"frame": made, "body": True})
+    s.tool("codex", "get_card", {"card": card})
+    s.tool("codex", "search", {"query": "Entrar", "kind": "frame"})
+    s.tool("codex", "activity", {"frame": login, "limit": 5})
+    s.tool("codex", "overview", {})
+    s.tool("olheiro", "comment_on_frame", {"frame": login, "body": "no"}, refused=True)
+
+    s.call("vendas", "POST", "/workspaces/loja/canvases", {"name": "Window"}, 201)
+    return login
 
 
 def projects(s, elsewhere):
@@ -470,6 +580,11 @@ def projects(s, elsewhere):
         page = {"title": f"About the {slug}", "body": f"See [[queue]] and {second}.", "project": slug}
         page = call("POST", "/pages", page)["slug"]
         call("POST", "/pages", {"title": f"Notes of the {slug}", "body": "Loose.", "project": slug, "place": "loose"})
+        if s.version >= (2, 4):
+            canvas = call("POST", "/canvases", {"name": f"Screens of the {slug}", "project": slug})["slug"]
+            screen = {"title": f"Home of the {slug}", "body": SCREEN, "card": second}
+            frame = call("POST", f"/canvases/{canvas}/frames", screen)["id"]
+            call("POST", f"/frames/{frame}/comments", {"body": f"Not before {first}.", "x": 0, "y": 1})
         return first
 
     planned = fill_project("Web site", "site", "SITE")
@@ -514,6 +629,8 @@ def read(s):
                     get(name + path, who)
                 for version in range(1, page["version"] + 1):
                     get(f"{name}/versions/{version}", who)
+        if s.version >= (2, 4):
+            read_canvases(s, root, who)
     casa = "/workspaces/casa"
     for path in [
         "/pages/fila",  # The slug it had before.
@@ -536,8 +653,35 @@ def read(s):
             get(casa + path)
     if s.version >= (2, 3):
         read_projects(s)
+    if s.version >= (2, 4):
+        get(f"{casa}/search?q=Entrar&kind=frame")
+        get(f"{casa}/search?q=contrast")
+        get(f"{casa}/events?subject_type=frame")
     first = get(f"{casa}/cards?limit=2")
     get(f"{casa}/cards?limit=2&cursor={first['next_cursor']}")
+
+
+def read_canvases(s, root, who):
+    """Every canvas of a workspace, with all that its frames have."""
+
+    def get(path):
+        return s.call(who, "GET", root + path, final=True)
+
+    for archived in ["", "?archived=true"]:
+        for canvas in get("/canvases" + archived)["items"]:
+            name = f"/canvases/{canvas['slug']}"
+            get(name)
+            get(f"/events?subject_id={canvas['id']}")
+            for which in ["", "?archived=true"]:
+                for item in get(f"{name}/frames{which}")["items"]:
+                    frame = f"/frames/{item['id']}"
+                    for path in ["", "?view=full", "/versions", "/comments"]:
+                        get(frame + path)
+                    for state in ["open", "resolved"]:
+                        get(f"{frame}/comments?state={state}")
+                    for version in range(1, item["version"] + 1):
+                        get(f"{frame}/versions/{version}")
+                    get(f"/events?subject_id={item['id']}")
 
 
 def read_projects(s):
@@ -554,6 +698,8 @@ def read_projects(s):
             get(f"/tree?project={slug}")
             get(f"/events?project={slug}&limit=100")
             get(f"/pages?project={slug}{archived}")
+            if s.version >= (2, 4):
+                get(f"/canvases?project={slug}{archived}")
             boards = get(f"/boards?project={slug}{archived}")["items"]
             if archived:
                 # No list of cards has those of an archived project but its boards'.
