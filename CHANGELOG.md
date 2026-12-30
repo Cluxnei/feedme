@@ -3,6 +3,25 @@
 What changes for people who use feedme. Each [release](https://github.com/Cluxnei/feedme/releases) has the
 binaries, the image's digest and every pull request.
 
+## [2.4.0](https://github.com/Cluxnei/feedme/compare/v2.3.0...v2.4.0) (2026-12-30)
+
+
+### New
+
+* `GET /cards/{card}/mentions` says which comment on a frame mentions the card, as `comment_id`. ([eff6ba6](https://github.com/Cluxnei/feedme/commit/eff6ba6a34934b4b12f520a8ee9bdf11d31a13cdb0bc7efdd14330b222980083))
+* A comment on a frame has a `number`, the one on its pin, in the API, in `read_canvas` and in `feedme frame comments`, so that "fix comment 3" means something to an agent. ([eff6ba6](https://github.com/Cluxnei/feedme/commit/eff6ba6a34934b4b12f520a8ee9bdf11d31a13cdb0bc7efdd14330b222980083))
+* Canvases have pages in the web UI: the frames that agents publish run side by side on a surface that you pan and zoom, and each has its history. Members move and resize them, and a click makes one usable. ([6753813](https://github.com/Cluxnei/feedme/commit/675381354451d142582b806f4284f45d680acd287845fe2a87001bdfd9fd3e26))
+* Canvases, for agents. On a canvas an agent publishes frames, live pages in HTML or SVG side by side, with versions, a place and a size; comments point at a spot of a frame, are answered and resolved, and a frame can be linked to cards. In the API, on the command line (`feedme canvas`, `feedme frame`) and in MCP (`read_canvas`, `publish_frame`, `comment_on_frame`, `organize_canvas`). ([bf137ed](https://github.com/Cluxnei/feedme/commit/bf137ed38ff0afd1df916929dfb71b561fb73a1c857a239a9b5e57b63ae29f1f))
+* People comment on a point of a canvas's frame in the web UI. Open comments are numbered pins over the frame, answered, resolved and edited beside it, and what agents answer shows as it comes. Each comment has a page of its own, where the activity and the search lead. ([eff6ba6](https://github.com/Cluxnei/feedme/commit/eff6ba6a34934b4b12f520a8ee9bdf11d31a13cdb0bc7efdd14330b222980083))
+* the canvas is translated in all of the web UI's languages ([c3a9e6d](https://github.com/Cluxnei/feedme/commit/c3a9e6d55f1a2294c8501aace5d4d2ef4d4c3026c8974bb763e43adfc98d7fa0))
+* The search finds frames by their title, by what can be read on them, and by their comments. ([bf137ed](https://github.com/Cluxnei/feedme/commit/bf137ed38ff0afd1df916929dfb71b561fb73a1c857a239a9b5e57b63ae29f1f))
+
+
+### Fixed
+
+* the button of the search stays on one line in Japanese, Chinese and Korean ([c3a9e6d](https://github.com/Cluxnei/feedme/commit/c3a9e6d55f1a2294c8501aace5d4d2ef4d4c3026c8974bb763e43adfc98d7fa0))
+* the rule of a card's prefix says that digits are allowed ([c3a9e6d](https://github.com/Cluxnei/feedme/commit/c3a9e6d55f1a2294c8501aace5d4d2ef4d4c3026c8974bb763e43adfc98d7fa0))
+
 ## [2.3.0](https://github.com/Cluxnei/feedme/compare/v2.2.0...v2.3.0) (2026-12-28)
 
 
