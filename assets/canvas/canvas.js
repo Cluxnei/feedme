@@ -115,8 +115,16 @@
   }, 500);
 
   function stop(frame) {
-    frame.iframe.remove();
+    const { iframe } = frame;
     frame.iframe = undefined;
+    frame.loads = false;
+    drop(iframe);
+  }
+
+  // One taken out while loading never says so: its place is freed here.
+  function drop(iframe) {
+    iframe?.remove();
+    iframe?.over?.();
   }
 
   function run(frame) {
@@ -132,7 +140,7 @@
       done = () => {};
       loading--;
       later();
-      old?.remove();
+      drop(old);
       if (frame.iframe !== iframe) return;
       if (frame === used) {
         // The document that had the focus is gone. It is not given twice to what has it already.
@@ -143,6 +151,7 @@
     };
     loading++;
     frame.loads = true;
+    iframe.over = () => done();
     iframe.addEventListener('load', () => done());
     // One that never ends to load does not keep the others from it.
     setTimeout(() => done(), 3000);
@@ -664,6 +673,7 @@
     for (const [id, frame] of frames) {
       if (there.has(frame) || frame === used || frame === held?.frame) continue;
       if (frame === aiming) aim();
+      if (frame.iframe) stop(frame);
       frame.box.remove();
       frames.delete(id);
     }
