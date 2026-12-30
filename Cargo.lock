@@ -607,7 +607,7 @@ dependencies = [
 
 [[package]]
 name = "feedme"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "ammonia",
  "anyhow",
