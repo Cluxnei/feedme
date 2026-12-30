@@ -164,6 +164,7 @@ fn result(lang: Language, ws: &str, hit: &Hit, places: &HashMap<String, InColumn
         _ => Nav::Activity,
     };
     let href = match &hit.comment {
+        Some(comment) if hit.kind == "frame" => canvas::comment_url(ws, &hit.id, comment),
         // An old one is not on the card's first page, which opens all the same.
         Some(comment) => format!("{href}#comment-{comment}"),
         None => href,

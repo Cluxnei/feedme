@@ -3,6 +3,7 @@
 
 use maud::{Html, html};
 
+use super::frame_comments::{Pin, pins, talk};
 use super::layout::VERSION;
 use super::shell::csrf_field;
 use super::{Author, Sample, Who, relative_time};
@@ -63,29 +64,61 @@ pub struct FrameItem<'a> {
     pub version: i64,
     /// Who published that version.
     pub by: Author<'a>,
+    pub open_comments: i64,
+    /// The comments about a point of it, resolved ones too.
+    pub pins: Vec<Pin<'a>>,
+}
+
+/// What whoever looks may do with the frames, which is what the buttons above them are for.
+#[derive(Clone, Copy, Default)]
+pub struct May {
+    /// Move and resize them.
+    pub place: bool,
+    pub comment: bool,
 }
 
 /// The frames, one a line. The script takes from it where each one is, what it shows and what is above it, and follows it
-/// as it changes. With `may_move`, there is what moves and resizes them.
-pub fn frame_list(lang: Language, items: &[FrameItem], may_move: bool) -> Html {
+/// as it changes. The pins come last in each.
+pub fn frame_list(lang: Language, items: &[FrameItem], may: May) -> Html {
     html! {
         ul.frame-list.items {
             @for item in items {
-                li id={ "frame-" (item.id) } data-frame=(item.id) data-document=(item.document) data-place=(item.place)
+                li id={ "frame-" (item.id) } data-frame=(item.id) data-version=(item.version) data-document=(item.document) data-place=(item.place)
                   data-x=(item.area.x) data-y=(item.area.y) data-width=(item.area.width) data-height=(item.area.height) {
-                    (frame_bar(lang, item, may_move))
+                    (frame_bar(lang, item, may))
+                    (pins(lang, &item.pins))
                 }
             }
         }
     }
 }
 
+const BUBBLE: &str = "M2.5 3h11v8h-6l-3 2.5V11h-2z";
+/// One with a plus in it.
+const COMMENT: &str = "M2.5 3h11v8h-6l-3 2.5V11h-2zM8 5v4M6 7h4";
+/// One with a tick.
+const RESOLVED: &str = "M2.5 3h11v8h-6l-3 2.5V11h-2zM6 7l1.5 1.5L10.5 5.5";
+
+fn sign(outline: &str) -> Html {
+    html! { svg viewBox="0 0 16 16" aria-hidden="true" { path d=(outline) {} } }
+}
+
+/// Shows what was resolved, too. There only where something was.
+fn resolved_button(lang: Language, words: bool) -> Html {
+    let name = say!(lang, canvas::show_resolved);
+    html! {
+        button.quiet type="button" data-act="resolved" aria-label=(name) title=(name) aria-pressed="false" {
+            (sign(RESOLVED)) @if words { (name) }
+        }
+    }
+}
+
 /// What is above a frame. Its buttons work with the script alone, and show only then.
-fn frame_bar(lang: Language, item: &FrameItem, may_move: bool) -> Html {
+fn frame_bar(lang: Language, item: &FrameItem, may: May) -> Html {
     let button = |act: &str, name: String, hint: &str, outline: &str| {
         html! {
             button.quiet type="button" data-act=(act) aria-label=(name) title=[(!hint.is_empty()).then_some(hint)] {
-                svg viewBox="0 0 16 16" aria-hidden="true" { path d=(outline) {} }
+                (sign(outline))
             }
         }
     };
@@ -94,16 +127,21 @@ fn frame_bar(lang: Language, item: &FrameItem, may_move: bool) -> Html {
     html! {
         a.frame-title href=(item.href) dir="auto" { (title) }
         span.frame-version { (say!(lang, canvas::version_short, number = item.version)) }
+        @if item.open_comments > 0 {
+            @let open = say!(lang, canvas::open_comments, count = item.open_comments);
+            a.frame-open href={ (item.href) "#comments" } aria-label=(open) title=(open) { (sign(BUBBLE)) (item.open_comments) }
+        }
         span.frame-by { (item.by.avatar(lang)) (item.by.name()) }
         span.frame-acts {
-            @if may_move {
+            @if may.comment { (button("comment", say!(lang, canvas::comment_on, title = title), "", COMMENT)) }
+            @if may.place {
                 (button("move", say!(lang, canvas::move_frame, title = title), arrows, "M8 1.5v13M1.5 8h13M6 3.5l2-2 2 2M6 12.5l2 2 2-2M3.5 6l-2 2 2 2M12.5 6l2 2-2 2"))
             }
             (button("use", say!(lang, canvas::use_frame, title = title), "", "M4 2.5l8.5 5-3.8 1L6.5 12z"))
             (button("fill", say!(lang, canvas::fill_window, title = title), "", "M2.5 6v-3.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"))
             (button("back", say!(lang, canvas::back).to_owned(), "", "M3.5 3.5l9 9M12.5 3.5l-9 9"))
         }
-        @if may_move {
+        @if may.place {
             (button("size", say!(lang, canvas::resize_frame, title = title), arrows, "M13 5l-8 8M13 10l-3 3"))
         }
         span.frame-using { (say!(lang, canvas::in_use)) }
@@ -114,12 +152,13 @@ fn frame_bar(lang: Language, item: &FrameItem, may_move: bool) -> Html {
 /// A frame on a page of its own: live without the script too.
 pub fn one_frame(lang: Language, item: &FrameItem) -> Html {
     html! {
-        div.frame.alone data-alone=(item.id) data-document=(item.document) data-width=(item.area.width) data-height=(item.area.height) {
-            div.frame-bar { (frame_bar(lang, item, false)) }
+        div.frame.alone data-alone=(item.id) data-version=(item.version) data-document=(item.document) data-width=(item.area.width) data-height=(item.area.height) {
+            div.frame-bar { (frame_bar(lang, item, May::default())) }
             div.frame-body {
                 iframe src=(item.document) title=(item.title) sandbox=(SANDBOX) {}
             }
         }
+        p.show-resolved { (resolved_button(lang, true)) }
     }
 }
 
@@ -130,6 +169,7 @@ const PLACE: &str = "canvas:place";
 pub struct Surface<'a> {
     pub name: &'a str,
     pub csrf: &'a str,
+    pub may_comment: bool,
 }
 
 /// Where the script puts the frames, and what moves around on it.
@@ -148,6 +188,11 @@ pub fn surface(lang: Language, surface: &Surface) -> Html {
             p.canvas-said hidden {}
             div.canvas-tools {
                 span.canvas-how #(HOW) { (hint) }
+                @if surface.may_comment {
+                    @let name = say!(lang, canvas::comment_mode);
+                    button type="button" data-act="comment" aria-label=(name) title=(say!(lang, canvas::comment_mode_hint)) aria-keyshortcuts="C" aria-pressed="false" { (sign(COMMENT)) span { (name) } }
+                }
+                (resolved_button(lang, false))
                 (button("out", say!(lang, canvas::zoom_out), "-", html! { "−" }))
                 (button("full", say!(lang, canvas::full_size), "1", html! { span.zoom { "100%" } }))
                 (button("in", say!(lang, canvas::zoom_in), "+", html! { "+" }))
@@ -181,6 +226,8 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         },
         version,
         by: by(who),
+        open_comments: 2,
+        pins: Vec::new(),
     };
     let item = |id, name, frames, open_comments, minutes| CanvasItem {
         id,
@@ -221,8 +268,9 @@ pub fn samples(lang: Language) -> Vec<Sample> {
             say!(lang, design::canvas_with_frames),
             html! {
                 div.canvas-sample {
-                    (frame_list(lang, &screens, true))
-                    (surface(lang, &Surface { name: say!(lang, design::load_report), csrf: "" }))
+                    (frame_list(lang, &screens, May { place: true, comment: true }))
+                    (surface(lang, &Surface { name: say!(lang, design::load_report), csrf: "", may_comment: true }))
+                    (talk(lang, None))
                 }
             },
         ),

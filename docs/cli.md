@@ -222,7 +222,7 @@ The commands and their exit codes are the same. In PowerShell, a variable is set
 | `frame publish FRAME FILE`, `frame restore FRAME VERSION` | `--base-version --summary` |
 | `frame rename FRAME TITLE`, `frame move FRAME` | `move --x --y --width --height` |
 | `frame versions FRAME` | |
-| `frame comments FRAME` | `--state open\|resolved\|all`. Without it, the open ones |
+| `frame comments FRAME` | `--state open\|resolved\|all`. Without it, the open ones. `comment 3` is the one with the number 3 on its pin |
 | `frame comment FRAME` | `--body`; `--x --y`, a point from 0 to 1; `--at VERSION`; `--reply-to ID`, with `--resolve`; `--edit ID` changes one of yours |
 | `frame resolve`, `frame reopen FRAME COMMENT` | |
 | `frame link FRAME CARD`, `frame unlink …` | As a page [about the card](api.md#pages-of-a-card) is |

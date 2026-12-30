@@ -62,12 +62,24 @@ fn means(name: &str) -> Option<Means> {
         "PATCH /api/v1/workspaces/{ws}/frames/{frame}/comments/{comment}.comment"
         | "frame resolve.comment"
         | "frame reopen.comment"
-        | "frame comment.edit" => FRAME_COMMENT,
+        | "frame comment.edit"
+        | "GET /w/{ws}/frames/{frame}/comments/{comment}.comment"
+        | "POST /w/{ws}/frames/{frame}/comments/{comment}.comment"
+        | "GET /w/{ws}/frames/{frame}/comments/{comment}/thread.comment"
+        | "POST /w/{ws}/frames/{frame}/comments/{comment}/state.comment" => FRAME_COMMENT,
+        // People edit their own.
+        "GET /w/{ws}/frames/{frame}/comments/{comment}/edit.comment"
+        | "POST /w/{ws}/frames/{frame}/comments/{comment}/edit.comment" => {
+            Is(&["frame_reply", "frame_comment"])
+        }
+        "GET /w/{ws}/frames/{frame}/comments.state"
+        | "GET /w/{ws}/frames/{frame}/comments/at.state" => Text("open"),
         // From the disk of whoever publishes.
         "source" => Text(concat!(env!("CARGO_MANIFEST_DIR"), "/LICENSE")),
         // Without what is in the other's browser, no page of this side's opens the other's.
         "sec-fetch-dest" => Text("iframe"),
         "proof" => Text("proof"),
+        "accept" => Text("application/json"),
         // Which version of which release.
         "GET /w/{ws}/frames/{frame}/versions/{version}/document.if-none-match" => Text("\"1\""),
         "x" | "y" => Number("0", None),
@@ -264,6 +276,10 @@ const NEEDS: &[(&str, &str, Needs)] = {
             "",
             &[("sec-fetch-dest", Json("\"iframe\""))],
         ),
+        ("POST /w/{ws}/frames/{frame}/comments", "x", Y),
+        ("POST /w/{ws}/frames/{frame}/comments", "y", X),
+        ("POST /w/{ws}/frames/{frame}/comments/at", "x", Y),
+        ("POST /w/{ws}/frames/{frame}/comments/at", "y", X),
         ("PATCH /api/v1/workspaces/{ws}/canvases/{canvas}", "", NAME),
         (
             "PATCH /api/v1/workspaces/{ws}/canvases/{canvas}",
@@ -754,7 +770,17 @@ impl Meaning<'_> {
 fn addresses(side: &Side) -> Vec<String> {
     let card = format!("/w/{}/cards/{}", side.word, side.id("card"));
     let edit = format!("{card}/comments/{}/edit", side.id("person_comment"));
-    vec![card, edit]
+    let frame = format!("/w/{}/frames/{}/comments", side.word, side.id("frame"));
+    let answer = format!("{frame}/{}", side.id("frame_comment"));
+    let own = format!("{frame}/{}/edit", side.id("frame_reply"));
+    vec![
+        card,
+        edit,
+        frame.clone(),
+        format!("{frame}/at?version=1&x=0&y=0"),
+        answer,
+        own,
+    ]
 }
 
 /// A text that names things of a side in every way that is a link.

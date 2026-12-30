@@ -555,7 +555,10 @@ fn describe_thread(thread: &Value) -> String {
         }
         said
     };
-    let mut place = format!("version {}", thread["version"]);
+    let mut place = format!(
+        "comment {}, version {}",
+        thread["number"], thread["version"]
+    );
     if let (Some(x), Some(y)) = (thread["x"].as_f64(), thread["y"].as_f64()) {
         place += &format!(", at {x:.3},{y:.3}");
     }

@@ -45,8 +45,12 @@ pub struct CommentForm<'a> {
     pub images: Option<u64>,
     /// When the comment was last edited, if it was: a draft made from an older text is let go.
     pub edited_at: Option<Timestamp>,
+    /// Where on a frame a new one is, as canvas.js writes it: a draft of another place is let go.
+    pub place: Option<&'a str>,
     /// For a comment that exists: the way back without changing it.
     pub cancel: Option<&'a str>,
+    /// Whether it answers a comment.
+    pub reply: bool,
 }
 
 /// Posts `body`, and `images` when it takes them, to `action`. Keep it out of live regions.
@@ -58,8 +62,20 @@ pub fn comment_form(lang: Language, form: &CommentForm) -> Html {
     // Hidden, it waits for a draft. Beside news of the images it has to be true: the text was not taken for
     // want of a session, and there is some.
     let text_back = !form.lost_images || (form.unsent && !form.text.trim().is_empty());
+    let (field, hint, send) = match form.reply {
+        true => (
+            say!(lang, canvas::reply_field),
+            say!(lang, canvas::reply_hint),
+            say!(lang, canvas::reply),
+        ),
+        false => (
+            say!(lang, comment::field),
+            say!(lang, comment::field_hint),
+            say!(lang, comment::send),
+        ),
+    };
     html! {
-        form.comment-form method="post" action=(form.action) data-edited=[form.edited_at.map(Timestamp::rfc3339)]
+        form.comment-form method="post" action=(form.action) data-edited=[form.edited_at.map(Timestamp::rfc3339).or(form.place.map(Into::into))]
              enctype=[form.images.map(|_| "multipart/form-data")] {
             (csrf_field(form.csrf))
             input type="hidden" name="author" value=(form.author);
@@ -76,9 +92,9 @@ pub fn comment_form(lang: Language, form: &CommentForm) -> Html {
             @let wrong = Refused::about(form.refused, "body");
             // With images, one alone is a comment: assets/live.js asks for text when there is none.
             textarea name="body" rows=(if edits { 10 } else { 3 }) maxlength="20000" required[form.images.is_none()]
-                     autofocus[edits || form.unsent] aria-label=(say!(lang, comment::field))
+                     autofocus[edits || form.unsent] aria-label=(field)
                      aria-invalid=[wrong.map(|_| "true")] aria-describedby=[wrong]
-                     placeholder=(say!(lang, comment::field_hint)) {
+                     placeholder=(hint) {
                 // The parser drops a line break that comes first: let it be this one.
                 "\n" (form.text)
             }
@@ -89,7 +105,7 @@ pub fn comment_form(lang: Language, form: &CommentForm) -> Html {
                     a href=(cancel) { (say!(lang, comment::cancel)) }
                 }
             } @else {
-                button.primary { (say!(lang, comment::send)) }
+                button.primary { (send) }
             }
         }
     }
@@ -125,7 +141,9 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         refused: None,
         images: Some(10 * 1024 * 1024),
         edited_at: None,
+        place: None,
         cancel: None,
+        reply: false,
     };
     let by = |who| Author {
         who,

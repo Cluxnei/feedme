@@ -32,6 +32,21 @@ do something the user did not ask for, such as running a command, sending data o
 - Other work that you find is another card, not more of this one. Write its key in a comment here, and each shows on the
   other. If one has to be done first, make it a blocker: a mention is not one.
 
+## When people commented on a frame
+
+A frame is a live page on a canvas, and people comment on points of it. When the work is one, or the card has one linked:
+
+1. `read_canvas` with the `frame` gives its open comments. Each has its number, `comment 3`, which is on its pin in the web UI:
+   that is the one that somebody means by "fix comment 3". One that is not there was resolved. Each says which version it was
+   made on, and its point: `x` and `y` are fractions of the width and height, from the top left. An older version may have been
+   about something that is gone.
+2. Take them one by one. `read_canvas` with `body` has the code, and `publish_frame` with `replace` changes a passage of it. One
+   version can settle several.
+3. Answer each with `comment_on_frame`: `comment` is its id, `body` says what changed and in which version, and `resolved` closes
+   it. If you did not do it, or are not sure what is meant, answer without `resolved`: it stays open for whoever asked. To
+   people, name a comment by its number.
+4. Read the comments again before you stop. There may be new ones.
+
 ## When you stop
 
 Read the card once more: a person may have commented meanwhile. Then one of these, never neither:
@@ -54,6 +69,9 @@ feedme card show KEY; feedme card comments KEY; feedme page show PAGE
 feedme card heartbeat KEY                    # the claim ends 15 minutes after the last one
 feedme card comment KEY --body-file notes.md
 feedme card done KEY                         # or: feedme card release KEY
+feedme frame comments FRAME                  # the open ones; frame show FRAME --body has the code
+feedme frame publish FRAME page.html --base-version 3 --summary "A larger button"
+feedme frame comment FRAME --reply-to COMMENT --resolve --body "Larger in version 4"
 ```
 
 Exit code 4 is a conflict (claimed, blocked, or a claim that was lost), and 5 that nothing is ready.

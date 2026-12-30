@@ -16,7 +16,8 @@
     region.querySelector('dialog[open], :popover-open') ||
     (!getSelection().isCollapsed && getSelection().containsNode(region, true)) ||
     [...region.querySelectorAll('input:enabled, textarea:enabled')].some(
-      (field) => field === document.activeElement || field.value !== field.defaultValue);
+      (field) => field === document.activeElement || written(field));
+  const written = (field) => field.value !== field.defaultValue;
 
   const refresh = (region) => {
     const state = stateOf(region);
@@ -31,11 +32,10 @@
     state.stale = false;
     try {
       const response = await fetch(region.dataset.live, { headers: { 'X-Page-Language': root.lang }, signal: AbortSignal.timeout(20000) });
-      // Signed out, or gone: a full load says so. Not over a comment being written: posting asks to log in.
+      // Signed out, or gone: a full load says so. Not over a text: posting asks to log in.
       const gone = response.status >= 400 && response.status < 500 && response.status !== 429;
       if (response.redirected || gone) {
-        const text = document.querySelector('.comment-form textarea');
-        return text && text.value !== text.defaultValue || location.reload();
+        return [...document.querySelectorAll('textarea')].some(written) || location.reload();
       }
       if (!response.ok) throw new Error(response.status);
       const html = await response.text();
@@ -70,7 +70,7 @@
     // What is read stays where it is on the screen, in the page and in each column that scrolls: the field with the focus
     // or, below the very top, the first line, of the column under the pointer if any, that is still in its list.
     const active = document.activeElement;
-    const place = region.closest('.wiki-side, .wiki-main, main');
+    const place = region.closest('.wiki-side, .wiki-main, .talk, main');
     const boxes = [place.popover ? place : root, ...region.querySelectorAll('.cards')].map((box) => {
       const lines = [];
       const edge = box.id && box.getBoundingClientRect().top;
@@ -260,10 +260,10 @@
     const form = document.querySelector('.comment-form');
     const author = form?.elements.author.value;
     if (!author) return;
-    // The answer to logging in may be this page itself.
+    // The answer to logging in may be this page.
     if (location.pathname === '/login') history.replaceState(null, '', form.action);
     const field = form.elements.body;
-    const key = `draft:${author}:${form.getAttribute('action')}`;
+    const key = `draft:${author}:${form.getAttribute('action').split('?')[0]}`;
     const notice = form.querySelector('.notice');
     // It starts with the version of the comment that it corrects: not to come back over a newer one.
     const version = `${form.dataset.edited ?? ''}\n`;
@@ -284,7 +284,7 @@
         notice.hidden = true;
       }
     });
-    // Cancel, when correcting a comment.
+    // Cancel, in an edit.
     form.querySelector('a')?.addEventListener('click', () => { delete localStorage[key]; });
     form.addEventListener('submit', () => keep('\0'));
   }

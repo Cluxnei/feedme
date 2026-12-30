@@ -360,6 +360,154 @@ pt-BR = "Histórico"
 en = "This is an old version. <current>See the current one</current>."
 pt-BR = "Esta é uma versão antiga. <current>Ver a atual</current>."
 
+[canvas.comment_mode]
+en = "Comment"
+pt-BR = "Comentar"
+
+[canvas.comment_mode_hint]
+en = "Comment on a frame (key C)"
+pt-BR = "Comentar em um frame (tecla C)"
+
+[canvas.comment_on]
+en = "Comment on {title}"
+pt-BR = "Comentar em {title}"
+
+[canvas.click_to_comment]
+en = "Click where your comment goes. Esc to stop."
+pt-BR = "Clique onde vai o seu comentário. Esc para parar."
+
+[canvas.stop_commenting]
+en = "Stop"
+pt-BR = "Parar"
+
+[canvas.choose_point]
+en = "Where to comment on {title}: the arrow keys move it, Enter writes there"
+pt-BR = "Onde comentar em {title}: as setas movem, Enter escreve ali"
+
+[canvas.point_at]
+en = "{x} from the left, {y} from the top"
+pt-BR = "{x} a partir da esquerda, {y} a partir do alto"
+
+[canvas.show_resolved]
+en = "Show resolved comments"
+pt-BR = "Mostrar comentários resolvidos"
+
+[canvas.comments]
+en = "Comments"
+pt-BR = "Comentários"
+
+[canvas.comment_number]
+en = "Comment {number}"
+pt-BR = "Comentário {number}"
+
+[canvas.pin]
+en = "Comment {number}, by {name}"
+pt-BR = "Comentário {number}, de {name}"
+
+[canvas.pin_old]
+en = "Comment {number}, by {name}, made on version {version}"
+pt-BR = "Comentário {number}, de {name}, feito na versão {version}"
+
+[canvas.your_draft]
+en = "Your comment, not sent yet"
+pt-BR = "O seu comentário, ainda não enviado"
+
+[canvas.new_comment]
+en = "New comment"
+pt-BR = "Novo comentário"
+
+[canvas.about_point]
+en = "About a point of version {number}."
+pt-BR = "Sobre um ponto da versão {number}."
+
+[canvas.newer_meanwhile]
+en = "A newer version was published meanwhile. Your comment will say that it is about the one you saw."
+pt-BR = "Uma versão mais nova foi publicada nesse meio-tempo. O seu comentário vai dizer que é sobre a que você viu."
+
+[canvas.about_all]
+en = "About the whole frame"
+pt-BR = "Sobre o frame inteiro"
+
+[canvas.made_on_old]
+en = "Made on <old>version {number}</old>. The frame is on version {current} now."
+pt-BR = "Feito na <old>versão {number}</old>. O frame está na versão {current} agora."
+
+[canvas.resolve]
+en = "Resolve"
+pt-BR = "Resolver"
+
+[canvas.reopen]
+en = "Reopen"
+pt-BR = "Reabrir"
+
+[canvas.resolved_this]
+en = "resolved this"
+pt-BR = "resolveu isto"
+
+[canvas.reply]
+en = "Reply"
+pt-BR = "Responder"
+
+[canvas.reply_field]
+en = "Your reply"
+pt-BR = "Sua resposta"
+
+[canvas.reply_hint]
+en = "Write a reply (markdown)"
+pt-BR = "Escreva uma resposta (markdown)"
+
+[canvas.no_open]
+en = "No open comments."
+pt-BR = "Nenhum comentário aberto."
+
+[canvas.resolved]
+en = "Resolved"
+pt-BR = "Resolvidos"
+
+[canvas.more_open]
+en = "More open comments"
+pt-BR = "Mais comentários abertos"
+
+[canvas.more_resolved]
+en = "More resolved comments"
+pt-BR = "Mais comentários resolvidos"
+
+[canvas.all_comments]
+en = "All the comments on this frame"
+pt-BR = "Todos os comentários deste frame"
+
+[canvas.comments_on]
+en = "Comments on {title}"
+pt-BR = "Comentários em {title}"
+
+[canvas.frame_takes_none]
+en = "This frame is archived, so it takes no more comments."
+pt-BR = "Este frame está arquivado, então não recebe mais comentários."
+
+[canvas.canvas_takes_none]
+en = "The canvas of this frame is archived, so it takes no more comments."
+pt-BR = "O canvas deste frame está arquivado, então ele não recebe mais comentários."
+
+[canvas.project_takes_none]
+en = "The project of this frame is archived, so it takes no more comments."
+pt-BR = "O projeto deste frame está arquivado, então ele não recebe mais comentários."
+
+[canvas.only_members_comment]
+en = "Only members of the workspace comment, and you are not one any more."
+pt-BR = "Só membros do workspace comentam, e você não é mais um deles."
+
+[canvas.too_many_replies]
+en = "This comment has all the replies that it can have. Make another comment."
+pt-BR = "Este comentário já tem todas as respostas que pode ter. Faça outro comentário."
+
+[canvas.not_sent]
+en = "That was not sent. Your text is still here: try again."
+pt-BR = "Isso não foi enviado. O seu texto continua aqui: tente de novo."
+
+[canvas.close]
+en = "Close"
+pt-BR = "Fechar"
+
 [activity.activity_of]
 en = "Activity of {name}"
 pt-BR = "Atividade de {name}"
@@ -4187,6 +4335,10 @@ pt-BR = "Versões"
 [design.list_canvases]
 en = "List of canvases"
 pt-BR = "Lista de canvas"
+
+[design.frame_comments]
+en = "Comments on a frame"
+pt-BR = "Comentários em um frame"
 
 [design.canvas_with_frames]
 en = "Canvas with its frames"

@@ -701,6 +701,26 @@ fn a_comment_is_answered_and_resolved() {
     let reply = answered.replies[0].id.clone();
     let done = say(&w, &bot, &on, answer(&reply, true)).unwrap();
     assert_eq!((&done.comment.id, done.replies.len()), (id, 2));
+    // The number is its place among all of them, for good: neither an answer nor what is resolved changes one.
+    let all = comments::list(&w.app, &w.rui, "casa", &on, None, &PageRequest::default()).unwrap();
+    let numbers: Vec<i64> = all.items.iter().map(|thread| thread.number).collect();
+    assert_eq!(numbers, (1..=numbers.len() as i64).collect::<Vec<_>>());
+    assert_eq!((done.number, &all.items[0].comment.id), (1, id));
+    let open = Some(comments::State::Open);
+    let next = PageRequest {
+        limit: Some(1),
+        ..PageRequest::default()
+    };
+    let open = comments::list(&w.app, &w.rui, "casa", &on, open, &next).unwrap();
+    assert_eq!(open.items[0].number, 2);
+    let marks = comments::marks(&w.app, &w.rui, "casa", &[&on]).unwrap();
+    for thread in &all.items {
+        let mark = marks.iter().find(|mark| mark.id == thread.comment.id);
+        assert_eq!(mark.unwrap().number, thread.number);
+    }
+    let json = serde_json::to_value(&done).unwrap();
+    assert_eq!(json["number"], 1);
+    assert!(json["replies"][0].get("number").is_none());
     assert_eq!(done.resolved_by.unwrap().name, "bot");
     let pointed = NewComment {
         x: Some(0.0),
@@ -785,7 +805,7 @@ fn a_comment_on_a_frame_mentions_cards_as_one_on_a_card_does() {
     let card = cards::create(app, &w.root, "casa", card).unwrap();
     canvas(&w, "Home");
     let on = frame(&w, "home", "Login");
-    say(&w, &w.ana, &on.id, said("As in CAS-1")).unwrap();
+    let there = say(&w, &w.ana, &on.id, said("As in CAS-1")).unwrap();
     card_comments::create(app, &w.ana, "casa", "CAS-1", "CAS-1".into()).unwrap();
     let mentions = || {
         let page = PageRequest::default();
@@ -793,8 +813,9 @@ fn a_comment_on_a_frame_mentions_cards_as_one_on_a_card_does() {
         list.unwrap().items
     };
     match &mentions()[..] {
-        [Mention::Frame(frame)] => {
+        [Mention::Frame { frame, comment_id }] => {
             assert_eq!((&frame.id, &*frame.canvas), (&on.id, "home"));
+            assert_eq!(comment_id, &there.comment.id);
         }
         other => panic!("{other:?}"),
     }

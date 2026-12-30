@@ -1059,7 +1059,7 @@ fn frames_from_files_and_back() {
     let comment = comment["id"].as_str().unwrap();
     let said = viewer.ok(&["frame", "comments", id]);
     assert!(
-        said.contains("at 0.500,0.500") && said.contains("\n  Hm"),
+        said.contains("comment 1, version 3, at 0.500,0.500") && said.contains("\n  Hm"),
         "{said}"
     );
     cli.ok(&[

@@ -163,7 +163,8 @@ impl Frame {
         }
     }
 
-    pub(in crate::service) fn must_be_active(&self) -> Result<()> {
+    /// Refuses what is archived, itself or with what it is in, and says which it is.
+    pub fn must_be_active(&self) -> Result<()> {
         self.must_be_on_active_canvas()?;
         match self.own_archived {
             true => Err(Refusal::FrameArchived.into()),

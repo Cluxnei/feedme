@@ -165,6 +165,14 @@ PLACES = {"checkout": (0, 0), "product": (1360, 0), "sales": (0, 820), "flow": (
 # What the checkout looked like in the versions before the last one: another colour, and another order.
 BEFORE = [("#1f3a5f", "#4a4a4a"), ("#e4572e", "#1f3a5f")]
 
+# On the checkout: where, on which of its versions, who says it and who answers, and whether that settled it.
+THREADS = {
+    "colour": ((0.36, 0.52), 2, ("qa", "web"), True),
+    "fields": ((0.12, 0.4), 2, ("qa",), False),
+    "voucher": ((0.88, 0.6), 3, ("qa", "api"), False),
+    "names": (None, 3, ("api",), False),
+}
+
 
 def frame_body(text, name):
     with open(os.path.join(FRAMES, name), encoding="utf-8") as file:
@@ -197,7 +205,18 @@ def publish_canvas(clients, text, keys):
             version = {"base_version": number, "body": (drafts + [body])[number], "summary": summary}
             client("POST", f"/frames/{made['id']}/versions", version)
         if frame == "checkout":
-            clients["qa"]("POST", f"/frames/{made['id']}/comments", {"body": said["comment"], "x": 0.3, "y": 0.72})
+            talk_about(clients, said["threads"], f"/frames/{made['id']}/comments")
+
+
+def talk_about(clients, said, comments):
+    for name, (point, version, (first, *others), resolved) in THREADS.items():
+        opening, *answers = said[name]
+        new = {"body": opening, "version": version}
+        if point:
+            new["x"], new["y"] = point
+        thread = clients[first]("POST", comments, new)["id"]
+        for who, answer in zip(others, answers, strict=True):
+            clients[who]("POST", comments, {"body": answer, "reply_to": thread, "resolve": resolved})
 
 
 def attach_files(clients, text, keys, slugs):

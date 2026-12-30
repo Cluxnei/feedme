@@ -338,8 +338,9 @@ state. It has to be a word of its own, in capitals, and not in code, a link or a
 text until there is such a card. The first 1000 different keys of a text count.
 
 `GET /cards/{card}/mentions` lists the cards and pages with a text that mentions the card, and the frames with a comment
-that does (`"kind": "frame"`, with `id`, `title` and the slug of its `canvas`), the latest made first, each once. For a card, `texts` says which of its texts do: its `description`, a `comment` or both. `GET /cards/{card}` has the
-first 20 in `mentioned_in`, whose `next_cursor` goes on in that list. A page has the cards that its text mentions in
+that does (`"kind": "frame"`, with `id`, `title`, the slug of its `canvas`, and the last such comment as `comment_id`), the latest
+made first, each once. For a card, `texts` says which of its texts do: its `description`, a `comment` or both. `GET /cards/{card}`
+has the first 20 in `mentioned_in`, whose `next_cursor` goes on in that list. A page has the cards that its text mentions in
 `mentions`, apart from its `cards`.
 
 ```json
@@ -476,6 +477,8 @@ Paths are under `/workspaces/{ws}`. `{canvas}` is a canvas's id or slug, `{frame
   from 0 to 1, are the point it is about, as fractions of the frame's width and height. A reply has none, and a reply to a reply
   is one to the comment. `resolve` resolves the comment along with the reply; anybody who may comment resolves and reopens. A
   card's key in one [mentions the card](#mentions-of-a-card).
+- **`number`** says which comment of its frame one is, counted from the first, resolved ones too, so it never changes. It is what
+  its pin shows in the web UI, and how people name it. Replies have none, and it takes no place of an `id` in an address.
 - **Archiving** a canvas archives its frames with it, and bringing it back brings back those that were not archived before.
   What is archived can be read and unlinked, and takes no other change. Nothing is ever deleted.
 

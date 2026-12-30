@@ -323,7 +323,12 @@ pub enum Mention {
         texts: Vec<String>,
     },
     Page(PageRef),
-    Frame(FrameRef),
+    Frame {
+        #[serde(flatten)]
+        frame: FrameRef,
+        /// The comment on it that does, or the answer to one. The last one, if several do.
+        comment_id: String,
+    },
 }
 
 impl Mention {
@@ -331,7 +336,7 @@ impl Mention {
         match self {
             Self::Card { card, .. } => &card.id,
             Self::Page(page) => &page.id,
-            Self::Frame(frame) => &frame.id,
+            Self::Frame { frame, .. } => &frame.id,
         }
     }
 }
@@ -340,7 +345,7 @@ impl Mention {
 const OF_CARD: &str = concat!(
     "
     SELECT m.place_id, json_group_array(DISTINCT m.source_kind), c.key, c.title, col.kind = 'done',
-           p.slug, v.title, fr.title, cv.slug
+           p.slug, v.title, fr.title, cv.slug, max(m.source_id)
     FROM card_mentions m
     LEFT JOIN cards c ON c.id = m.place_id AND c.archived_at IS NULL
     LEFT JOIN board_columns col ON col.id = c.column_id
@@ -381,12 +386,15 @@ fn mention_from_row(row: &Row) -> rusqlite::Result<Mention> {
                 title: row.get(6)?,
                 archived: false,
             }),
-            None => Mention::Frame(FrameRef {
-                id,
-                title: row.get(7)?,
-                canvas: row.get(8)?,
-                archived: false,
-            }),
+            None => Mention::Frame {
+                frame: FrameRef {
+                    id,
+                    title: row.get(7)?,
+                    canvas: row.get(8)?,
+                    archived: false,
+                },
+                comment_id: row.get(9)?,
+            },
         },
     })
 }

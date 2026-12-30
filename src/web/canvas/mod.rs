@@ -3,8 +3,10 @@
 //! - Whatever changes is in a list of the frames, which is a live region, and all that there is without a script.
 //!   `assets/canvas/canvas.js` puts them on the surface, and only touches what the list says is different: a frame that is swapped
 //!   would start again.
-//! - Its only write is where a frame is (`place`). What a frame shows comes from `document`, and from nowhere else.
+//! - It writes where a frame is (`place`), and what people say on one (`comments`). What a frame shows comes from `document`,
+//!   and from nowhere else.
 
+pub(super) mod comments;
 mod document;
 
 use axum::Router;
@@ -21,6 +23,7 @@ use super::wiki::what;
 use super::{CsrfForm, Cx, View, WebResult};
 use crate::http::segment;
 use crate::page::{MAX_LIMIT, Page, PageRequest};
+use crate::service::canvas::comments::{Mark, marks};
 use crate::service::canvas::frames::{self, Frame, FramePatch, FrameView};
 use crate::service::canvas::versions::{self, VersionInfo};
 use crate::service::canvas::{self, Canvas, Filter, Refusal};
@@ -30,10 +33,11 @@ use crate::service::{Actor, Role};
 use crate::texts::{say, say_html};
 use crate::ui::brand::{self, symbol};
 use crate::ui::canvas::{
-    CanvasItem, FrameItem, Surface, assets, canvas_list, frame_list, one_frame, surface,
+    CanvasItem, FrameItem, May, Surface, assets, canvas_list, frame_list, one_frame, surface,
 };
 use crate::ui::connect::which_project;
 use crate::ui::empty_state;
+use crate::ui::frame_comments::Pin;
 use crate::ui::shell::{Nav, following, page_header};
 use crate::ui::wiki::{VersionItem, breadcrumb, byline, version_list};
 use crate::{App, Error, Language, Result};
@@ -56,6 +60,11 @@ pub fn router() -> Router<App> {
             "/w/{ws}/frames/{frame}/versions/{version}/document",
             get(document::show),
         )
+        .route(
+            "/w/{ws}/frames/{frame}/versions/{version}/pins",
+            get(version_pins),
+        )
+        .merge(comments::router())
 }
 
 /// The address of a canvas, by its slug or its id.
@@ -66,6 +75,17 @@ fn canvas_url(ws: &str, canvas: &str) -> String {
 /// The address of a frame's own page.
 pub fn frame_url(ws: &str, id: &str) -> String {
     format!("/w/{ws}/frames/{}", segment(id))
+}
+
+/// The address of what is said on a frame.
+fn comments_url(ws: &str, frame: &str) -> String {
+    format!("{}/comments", frame_url(ws, frame))
+}
+
+/// The address of a comment on a frame, or of an answer to one.
+pub fn comment_url(ws: &str, frame: &str, comment: &str) -> String {
+    let comment = segment(comment);
+    format!("{}/{comment}#comment-{comment}", comments_url(ws, frame))
 }
 
 fn version_url(ws: &str, frame: &str, version: i64) -> String {
@@ -191,24 +211,58 @@ fn archived_notice(lang: Language, canvas: &Canvas) -> Html {
     }
 }
 
-/// Members move frames, on a canvas that takes changes.
-fn may_move(cx: &Cx, canvas: &Canvas) -> bool {
-    cx.access.role >= Role::Member && canvas.archived_at.is_none()
+/// Members move frames and comment on them, on a canvas that takes changes.
+fn may(cx: &Cx, canvas: &Canvas) -> May {
+    let changes = cx.access.role >= Role::Member && canvas.archived_at.is_none();
+    May {
+        place: changes,
+        comment: changes,
+    }
 }
 
-async fn load_frames(app: &App, cx: &Cx, canvas: String) -> WebResult<(Canvas, Vec<Frame>)> {
+/// A canvas with its frames, and what is said on them.
+struct Furnished {
+    canvas: Canvas,
+    frames: Vec<Frame>,
+    marks: Vec<Mark>,
+}
+
+async fn load_frames(app: &App, cx: &Cx, canvas: String) -> WebResult<Furnished> {
     call(app, cx, move |app, actor, ws| {
         let canvas = canvas::get(app, actor, ws, &canvas)?;
         // Of an archived canvas, all of them are.
         let archived = canvas.archived_at.is_some();
         let frames = all(|page| frames::list(app, actor, ws, &canvas.id, archived, page))?;
-        Ok((canvas, frames))
+        let ids: Vec<&str> = frames.iter().map(|frame| frame.id.as_str()).collect();
+        let marks = marks(app, actor, ws, &ids)?;
+        Ok(Furnished {
+            canvas,
+            frames,
+            marks,
+        })
     })
     .await
 }
 
-fn frame_item<'a>(cx: &Cx, frame: &'a Frame) -> FrameItem<'a> {
+/// `marks` has what is said on it, and maybe on others.
+fn frame_item<'a>(cx: &Cx, frame: &'a Frame, marks: &'a [Mark]) -> FrameItem<'a> {
     let ws = cx.slug();
+    let pins = marks.iter().filter(|mark| mark.frame == frame.id);
+    let pins = pins.filter_map(|mark| {
+        Some(Pin {
+            id: &mark.id,
+            number: mark.number,
+            by: &mark.author.name,
+            href: format!("{}/{}", comments_url(ws, &frame.id), mark.id),
+            version: mark.version,
+            old: mark.version < frame.version,
+            resolved: mark.resolved,
+            at: mark.point?,
+        })
+    });
+    let mut pins: Vec<Pin> = pins.collect();
+    // In the order they were made, for the keyboard.
+    pins.sort_unstable_by_key(|pin| pin.number);
     FrameItem {
         id: &frame.id,
         title: &frame.title,
@@ -218,18 +272,26 @@ fn frame_item<'a>(cx: &Cx, frame: &'a Frame) -> FrameItem<'a> {
         area: frame.area,
         version: frame.version,
         by: author(ws, &frame.updated_by),
+        open_comments: frame.open_comments,
+        pins,
     }
 }
 
-fn render_frames(cx: &Cx, canvas: &Canvas, frames: &[Frame]) -> Html {
+fn render_frames(cx: &Cx, furnished: &Furnished) -> Html {
     let lang = cx.lang;
-    let items: Vec<FrameItem> = frames.iter().map(|frame| frame_item(cx, frame)).collect();
+    let Furnished {
+        canvas,
+        frames,
+        marks,
+    } = furnished;
+    let items = frames.iter().map(|frame| frame_item(cx, frame, marks));
+    let items: Vec<FrameItem> = items.collect();
     html! {
         (archived_notice(lang, canvas))
         @if items.is_empty() {
             div.sheet.blank { (empty_state(say!(lang, canvas::no_frames), html! { (say!(lang, canvas::no_frames_hint)) })) }
         }
-        (frame_list(lang, &items, may_move(cx, canvas)))
+        (frame_list(lang, &items, may(cx, canvas)))
     }
 }
 
@@ -238,14 +300,16 @@ async fn show(
     cx: Cx,
     Path((_, asked)): Path<(String, String)>,
 ) -> WebResult<Response> {
-    let (canvas, frames) = load_frames(&app, &cx, asked.clone()).await?;
+    let furnished = load_frames(&app, &cx, asked.clone()).await?;
+    let canvas = &furnished.canvas;
     let url = canvas_url(cx.slug(), &canvas.slug);
     if canvas.slug != asked {
         // Not a permanent redirect: another canvas may take that slug.
         return Ok(Redirect::temporary(&url).into_response());
     }
     let lang = cx.lang;
-    let list = render_frames(&cx, &canvas, &frames);
+    let list = render_frames(&cx, &furnished);
+    let may_comment = may(&cx, canvas).comment;
     let live = format!("{}/frames", canvas_url(cx.slug(), &canvas.id));
     let content = html! {
         (assets(true))
@@ -256,7 +320,8 @@ async fn show(
                 (following(lang))
             }
             (cx.live(&live, &["frame", "canvas", "placed"], list))
-            (surface(lang, &Surface { name: &canvas.name, csrf: &cx.session.csrf }))
+            (surface(lang, &Surface { name: &canvas.name, csrf: &cx.session.csrf, may_comment }))
+            (comments::panel(&cx, may_comment))
         }
     };
     let page = cx.page_in(&canvas.project, &canvas.name, Nav::Canvas, content);
@@ -268,8 +333,8 @@ async fn show_frames(
     cx: Cx,
     Path((_, canvas)): Path<(String, String)>,
 ) -> WebResult<Html> {
-    let (canvas, frames) = load_frames(&app, &cx, canvas).await?;
-    Ok(render_frames(&cx, &canvas, &frames))
+    let furnished = load_frames(&app, &cx, canvas).await?;
+    Ok(render_frames(&cx, &furnished))
 }
 
 #[derive(Deserialize)]
@@ -317,6 +382,7 @@ async fn place(
 /// The frame, and the first of its versions.
 struct Loaded {
     view: FrameView,
+    marks: Vec<Mark>,
     versions: Page<VersionInfo>,
 }
 
@@ -325,6 +391,7 @@ async fn load(app: &App, cx: &Cx, id: String, request: PageRequest) -> WebResult
         Ok(Loaded {
             view: frames::get(app, actor, ws, &id, false)?,
             versions: versions::versions(app, actor, ws, &id, &request)?,
+            marks: marks(app, actor, ws, &[&id])?,
         })
     })
     .await
@@ -352,8 +419,16 @@ fn path_row(cx: &Cx, steps: &[(String, String)], live: bool) -> Html {
     }
 }
 
+/// The buttons above a frame on a page of its own.
+fn may_on(cx: &Cx, frame: &Frame) -> May {
+    May {
+        place: false,
+        comment: comments::may_comment(cx, frame),
+    }
+}
+
 /// What is said of it above it.
-fn render_frame(cx: &Cx, frame: &Frame) -> Html {
+fn render_frame(cx: &Cx, frame: &Frame, marks: &[Mark]) -> Html {
     let lang = cx.lang;
     let on_canvas = format!(
         "{}#frame-{}",
@@ -369,10 +444,20 @@ fn render_frame(cx: &Cx, frame: &Frame) -> Html {
             @if frame.version > 1 {
                 (byline(lang, &author(cx.slug(), &frame.author), html! { (say!(lang, wiki::created)) }, frame.created_at))
             }
-            @if frame.open_comments > 0 { span { (say!(lang, canvas::open_comments, count = frame.open_comments)) } }
+            @if frame.open_comments > 0 { a href={ (frame_url(cx.slug(), &frame.id)) "#comments" } { (say!(lang, canvas::open_comments, count = frame.open_comments)) } }
             @if frame.archived_at.is_none() { a href=(on_canvas) { (say!(lang, canvas::show_on_canvas)) } }
         }
-        (frame_list(lang, &[frame_item(cx, frame)], false))
+        (frame_list(lang, &[frame_item(cx, frame, marks)], may_on(cx, frame)))
+    }
+}
+
+/// The frame, live, under what is said of it, and the panel for what is said on it.
+fn show_frame(cx: &Cx, frame: &Frame, marks: &[Mark]) -> Html {
+    let url = frame_url(cx.slug(), &frame.id);
+    html! {
+        (cx.live(&format!("{url}/content"), &["frame", "canvas"], render_frame(cx, frame, marks)))
+        (one_frame(cx.lang, &frame_item(cx, frame, marks)))
+        (comments::panel(cx, comments::may_comment(cx, frame)))
     }
 }
 
@@ -420,13 +505,17 @@ fn render_versions(cx: &Cx, loaded: &Loaded) -> Html {
     }
 }
 
-fn show_page(app: &App, cx: &Cx, frame: &Frame, title: &str, content: Html) -> Response {
+fn page(cx: &Cx, frame: &Frame, title: &str, content: Html) -> Html {
     let content = html! { (assets(true)) div.frame-page { (content) } };
     let view = View {
         project: Some(&frame.project),
         ..View::new(title, Nav::Canvas)
     };
-    cx.answer_in(app, &frame.project, cx.show(&view, content))
+    cx.show(&view, content)
+}
+
+fn show_page(app: &App, cx: &Cx, frame: &Frame, title: &str, content: Html) -> Response {
+    cx.answer_in(app, &frame.project, page(cx, frame, title, content))
 }
 
 async fn frame(
@@ -438,8 +527,8 @@ async fn frame(
     let frame = &loaded.view.frame;
     let url = frame_url(cx.slug(), &frame.id);
     let content = html! {
-        (cx.live(&format!("{url}/content"), &["frame", "canvas"], render_frame(&cx, frame)))
-        (one_frame(cx.lang, &frame_item(&cx, frame)))
+        (show_frame(&cx, frame, &loaded.marks))
+        (comments::section(&app, &cx, frame).await?)
         (cx.live(&format!("{url}/around"), &["frame", "card"], render_around(&cx, &loaded)))
     };
     Ok(show_page(&app, &cx, frame, &frame.title, content))
@@ -451,7 +540,7 @@ async fn frame_content(
     Path((_, id)): Path<(String, String)>,
 ) -> WebResult<Html> {
     let loaded = load(&app, &cx, id, PageRequest::default()).await?;
-    Ok(render_frame(&cx, &loaded.view.frame))
+    Ok(render_frame(&cx, &loaded.view.frame, &loaded.marks))
 }
 
 async fn frame_around(
@@ -486,6 +575,53 @@ async fn history(
     Ok(show_page(&app, &cx, frame, &title, content))
 }
 
+/// A frame, one of its versions, and what was said on that one.
+async fn load_version(
+    app: &App,
+    cx: &Cx,
+    id: String,
+    number: i64,
+) -> WebResult<(Frame, VersionInfo, Vec<Mark>)> {
+    call(app, cx, move |app, actor, ws| {
+        let frame = frames::get(app, actor, ws, &id, false)?.frame;
+        let version = versions::version(app, actor, ws, &id, number)?.info;
+        let mut marks = marks(app, actor, ws, &[&id])?;
+        marks.retain(|mark| mark.version == number);
+        Ok((frame, version, marks))
+    })
+    .await
+}
+
+fn version_item<'a>(
+    cx: &Cx,
+    frame: &'a Frame,
+    version: &'a VersionInfo,
+    marks: &'a [Mark],
+) -> FrameItem<'a> {
+    let mut item = FrameItem {
+        document: document_url(cx, &frame.id, version.version),
+        version: version.version,
+        by: author(cx.slug(), &version.author),
+        ..frame_item(cx, frame, marks)
+    };
+    for pin in &mut item.pins {
+        pin.old = false;
+    }
+    item
+}
+
+/// What of the page of a version follows what is said.
+async fn version_pins(
+    State(app): State<App>,
+    cx: Cx,
+    Path((_, id, version)): Path<(String, String, String)>,
+) -> WebResult<Html> {
+    let number: i64 = version.parse().map_err(|_| Error::NotFound("version"))?;
+    let (frame, version, marks) = load_version(&app, &cx, id, number).await?;
+    let item = version_item(&cx, &frame, &version, &marks);
+    Ok(frame_list(cx.lang, &[item], may_on(&cx, &frame)))
+}
+
 /// A version as it was, live too.
 async fn version(
     State(app): State<App>,
@@ -494,20 +630,13 @@ async fn version(
 ) -> WebResult<Response> {
     let lang = cx.lang;
     let number: i64 = version.parse().map_err(|_| Error::NotFound("version"))?;
-    let (frame, version) = call(&app, &cx, move |app, actor, ws| {
-        let frame = frames::get(app, actor, ws, &id, false)?.frame;
-        Ok((frame, versions::version(app, actor, ws, &id, number)?.info))
-    })
-    .await?;
+    let (frame, version, marks) = load_version(&app, &cx, id, number).await?;
     let url = frame_url(cx.slug(), &frame.id);
     let mut steps = way(&cx, &frame);
     steps.push((frame.title.clone(), url.clone()));
-    let item = FrameItem {
-        document: document_url(&cx, &frame.id, number),
-        version: number,
-        by: author(cx.slug(), &version.author),
-        ..frame_item(&cx, &frame)
-    };
+    let item = version_item(&cx, &frame, &version, &marks);
+    let pins = frame_list(lang, &[item], may_on(&cx, &frame));
+    let item = version_item(&cx, &frame, &version, &marks);
     let did = what(lang, version.restored_from, version.summary.as_deref());
     let title = say!(
         lang,
@@ -526,7 +655,9 @@ async fn version(
             @if version.summary.is_some() || version.restored_from.is_some() { span.what { (did) } }
             a href={ (url) "/versions" } { (say!(lang, wiki::all_versions)) }
         }
+        (cx.live(&format!("{}/pins", version_url(cx.slug(), &frame.id, number)), &["frame"], pins))
         (one_frame(lang, &item))
+        (comments::panel(&cx, comments::may_comment(&cx, &frame)))
     };
     Ok(show_page(&app, &cx, &frame, &title, content))
 }
@@ -565,7 +696,11 @@ pub fn describe(lang: Language, ws: &str, event: &Event) -> Option<Html> {
     if event.subject.kind != "frame" {
         return None;
     }
-    let frame = html! { a href=(frame_url(ws, &event.subject.id)) { (text("title")) } };
+    let href = match payload["comment_id"].as_str() {
+        Some(comment) => comment_url(ws, &event.subject.id, comment),
+        None => frame_url(ws, &event.subject.id),
+    };
+    let frame = html! { a href=(href) { (text("title")) } };
     let number = payload["version"].as_i64().unwrap_or(1);
     // Why, which ends the sentence about a version.
     let why = html! { @if let Some(summary) = payload["summary"].as_str() { ": " (summary) } };
