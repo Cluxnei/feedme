@@ -817,6 +817,7 @@ fn new_comment(app: &App, cx: &Cx, path: &str, back: Option<Back<'_>>) -> Html {
         refused: None,
         images: Some(app.config().max_file),
         edited_at: None,
+        place: None,
         cancel: None,
         reply: false,
     };

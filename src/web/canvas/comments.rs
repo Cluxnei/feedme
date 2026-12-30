@@ -102,7 +102,6 @@ pub(super) fn may_comment(cx: &Cx, frame: &Frame) -> bool {
 /// A comment with what it and its answers look like.
 struct Said {
     thread: Thread,
-    number: Option<i64>,
     /// In the order of `all_of`.
     bodies: Vec<Html>,
 }
@@ -116,15 +115,9 @@ fn all_of(thread: &Thread) -> impl Iterator<Item = &Comment> {
 const LISTED: &str = "listed-";
 
 /// One by one: an unclosed block of code in one must not swallow the links of the next.
-async fn draw(
-    app: &App,
-    cx: &Cx,
-    marks: &[Mark],
-    threads: Vec<Thread>,
-    ids: &'static str,
-) -> WebResult<Vec<Said>> {
+async fn draw(app: &App, cx: &Cx, threads: Vec<Thread>, ids: &'static str) -> WebResult<Vec<Said>> {
     let lang = cx.lang;
-    let mut said: Vec<Said> = call(app, cx, move |app, actor, ws| {
+    call(app, cx, move |app, actor, ws| {
         let draw = |thread: Thread| {
             let bodies = all_of(&thread).map(|item| {
                 let ids = format!("{ids}{}-", item.id);
@@ -132,18 +125,12 @@ async fn draw(
             });
             Ok(Said {
                 bodies: bodies.collect::<Result<_>>()?,
-                number: None,
                 thread,
             })
         };
         threads.into_iter().map(draw).collect()
     })
-    .await?;
-    for said in &mut said {
-        let mark = marks.iter().find(|mark| mark.id == said.thread.comment.id);
-        said.number = mark.map(|mark| mark.number);
-    }
-    Ok(said)
+    .await
 }
 
 fn item<'a>(cx: &Cx, frame: &Frame, said: &'a Said, href: &'a str, ids: &str) -> ThreadItem<'a> {
@@ -169,7 +156,7 @@ fn item<'a>(cx: &Cx, frame: &Frame, said: &'a Said, href: &'a str, ids: &str) ->
     let version = thread.comment.version;
     ThreadItem {
         id: &thread.comment.id,
-        number: said.number,
+        number: thread.number,
         href,
         pointed: thread.x.is_some(),
         old: (version < frame.version).then(|| OldVersion {
@@ -199,7 +186,6 @@ async fn list(
     app: &App,
     cx: &Cx,
     frame: &Frame,
-    marks: &[Mark],
     which: Which,
     cursor: Option<String>,
 ) -> WebResult<Listed> {
@@ -227,7 +213,7 @@ async fn list(
         )
     });
     Ok(Listed {
-        said: draw(app, cx, marks, items, LISTED).await?,
+        said: draw(app, cx, items, LISTED).await?,
         more,
     })
 }
@@ -243,10 +229,10 @@ fn render_listed(cx: &Cx, frame: &Frame, listed: &Listed, more: &str) -> Html {
 }
 
 /// The open ones, and then those that were resolved.
-async fn render_list(app: &App, cx: &Cx, frame: &Frame, marks: &[Mark]) -> WebResult<Html> {
+async fn render_list(app: &App, cx: &Cx, frame: &Frame) -> WebResult<Html> {
     let lang = cx.lang;
-    let open = list(app, cx, frame, marks, Which::Open, None).await?;
-    let resolved = list(app, cx, frame, marks, Which::Resolved, None).await?;
+    let open = list(app, cx, frame, Which::Open, None).await?;
+    let resolved = list(app, cx, frame, Which::Resolved, None).await?;
     Ok(html! {
         @if open.said.is_empty() { p.muted { (say!(lang, canvas::no_open)) } }
         (render_listed(cx, frame, &open, say!(lang, canvas::more_open)))
@@ -260,8 +246,8 @@ async fn render_list(app: &App, cx: &Cx, frame: &Frame, marks: &[Mark]) -> WebRe
 }
 
 /// The comments of a frame on its page, with the form for one about all of it.
-pub(super) async fn section(app: &App, cx: &Cx, frame: &Frame, marks: &[Mark]) -> WebResult<Html> {
-    let list = render_list(app, cx, frame, marks).await?;
+pub(super) async fn section(app: &App, cx: &Cx, frame: &Frame) -> WebResult<Html> {
+    let list = render_list(app, cx, frame).await?;
     let url = format!("{}/list", comments_url(cx.slug(), &frame.id));
     Ok(html! {
         section.frame-comments #comments {
@@ -277,8 +263,8 @@ async fn show_list(
     cx: Cx,
     Path((_, id)): Path<(String, String)>,
 ) -> WebResult<Html> {
-    let (frame, marks) = load_frame(&app, &cx, id).await?;
-    render_list(&app, &cx, &frame, &marks).await
+    let (frame, _) = load_frame(&app, &cx, id).await?;
+    render_list(&app, &cx, &frame).await
 }
 
 async fn load_frame(app: &App, cx: &Cx, id: String) -> WebResult<(Frame, Vec<Mark>)> {
@@ -309,6 +295,14 @@ impl Asked {
             ..Self::default()
         }
     }
+
+    /// The point that a new one is about, and on which version. canvas.js writes the same, to the last digit: the draft of
+    /// it begins with that.
+    fn place(&self) -> Option<String> {
+        let (x, y) = self.x.zip(self.y)?;
+        let version = self.version.map(|version| format!("version={version}&"));
+        Some(format!("{}x={x}&y={y}", version.unwrap_or_default()))
+    }
 }
 
 /// What is written in one.
@@ -325,12 +319,10 @@ impl Form {
         match self {
             Self::New(about) => {
                 let all = comments_url(ws, frame);
-                let version = about
-                    .version
-                    .map_or_else(String::new, |it| format!("version={it}"));
-                match about.x.zip(about.y) {
-                    Some((x, y)) => format!("{all}/at?{version}&x={x}&y={y}"),
-                    None => format!("{all}?{version}"),
+                match (about.place(), about.version) {
+                    (Some(place), _) => format!("{all}/at?{place}"),
+                    (None, Some(version)) => format!("{all}?version={version}"),
+                    (None, None) => all,
                 }
             }
             Self::Reply(id) => thread_url(ws, frame, id),
@@ -350,6 +342,7 @@ fn blank<'a>(cx: &'a Cx, action: &'a str, reply: bool) -> CommentForm<'a> {
         refused: None,
         images: None,
         edited_at: None,
+        place: None,
         cancel: None,
         reply,
     }
@@ -367,7 +360,12 @@ fn form_or_why(cx: &Cx, frame: &Frame, to: &Form, text: &str, back: Option<Back<
         }
     }
     let action = to.action(cx.slug(), &frame.id);
+    let place = match to {
+        Form::New(about) => about.place(),
+        _ => None,
+    };
     let mut form = blank(cx, &action, matches!(to, Form::Reply(_)));
+    form.place = place.as_deref();
     form.text = text;
     Back::fill(back, &mut form);
     comment_form(lang, &form)
@@ -408,15 +406,15 @@ async fn all_page(
     back: Option<Back<'_>>,
 ) -> WebResult<Shown> {
     let lang = cx.lang;
-    let (frame, marks) = load_frame(app, cx, id).await?;
+    let (frame, _) = load_frame(app, cx, id).await?;
     let mut steps = way(cx, &frame);
     steps.push((frame.title.clone(), frame_url(cx.slug(), &frame.id)));
     // A place in a list is one among the open ones, unless it says otherwise.
     let which = asked.state.or(asked.cursor.as_ref().map(|_| Which::Open));
     let list = match which {
-        None => render_list(app, cx, &frame, &marks).await?,
+        None => render_list(app, cx, &frame).await?,
         Some(which) => {
-            let listed = list(app, cx, &frame, &marks, which, asked.cursor.clone()).await?;
+            let listed = list(app, cx, &frame, which, asked.cursor.clone()).await?;
             let more = match which {
                 Which::Open => say!(lang, canvas::more_open),
                 Which::Resolved => say!(lang, canvas::more_resolved),
@@ -451,7 +449,7 @@ async fn load_thread(app: &App, cx: &Cx, frame: String, comment: String) -> WebR
     let found = call(app, cx, move |app, actor, ws| {
         comments::get(app, actor, ws, &id, &comment)
     });
-    let said = draw(app, cx, &marks, vec![found.await?], "").await?;
+    let said = draw(app, cx, vec![found.await?], "").await?;
     let said = said.into_iter().next().ok_or(Error::NotFound("comment"))?;
     Ok(Loaded { frame, marks, said })
 }
@@ -486,10 +484,7 @@ async fn thread_page(
         (thread_view(Some(id), followed, form))
         p.older { a href={ (frame_url(cx.slug(), &frame.id)) "#comments" } { (say!(lang, canvas::all_comments)) } }
     };
-    let title = match said.number {
-        Some(number) => say!(lang, canvas::comment_number, number = number),
-        None => say!(lang, comment::field).into(),
-    };
+    let title = say!(lang, canvas::comment_number, number = said.thread.number);
     let title = format!("{title} · {}", frame.title);
     Ok(Shown::new(cx, frame, &title, content))
 }

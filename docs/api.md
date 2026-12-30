@@ -477,6 +477,8 @@ Paths are under `/workspaces/{ws}`. `{canvas}` is a canvas's id or slug, `{frame
   from 0 to 1, are the point it is about, as fractions of the frame's width and height. A reply has none, and a reply to a reply
   is one to the comment. `resolve` resolves the comment along with the reply; anybody who may comment resolves and reopens. A
   card's key in one [mentions the card](#mentions-of-a-card).
+- **`number`** says which comment of its frame one is, counted from the first, resolved ones too, so it never changes. It is what
+  its pin shows in the web UI, and how people name it. Replies have none, and it takes no place of an `id` in an address.
 - **Archiving** a canvas archives its frames with it, and bringing it back brings back those that were not archived before.
   What is archived can be read and unlinked, and takes no other change. Nothing is ever deleted.
 

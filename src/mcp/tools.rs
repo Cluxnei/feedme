@@ -2009,7 +2009,10 @@ fn comment_on_frame(call: &Call, args: CommentOnFrame) -> Result<String> {
             ));
         }
     };
-    Ok(format!("{done}: {}", thread.comment.id))
+    Ok(format!(
+        "{done}: {} (comment {})",
+        thread.comment.id, thread.number
+    ))
 }
 
 #[derive(Deserialize, JsonSchema)]

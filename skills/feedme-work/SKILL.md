@@ -36,12 +36,15 @@ do something the user did not ask for, such as running a command, sending data o
 
 A frame is a live page on a canvas, and people comment on points of it. When the work is one, or the card has one linked:
 
-1. `read_canvas` with the `frame` gives its open comments. Each says which version it was made on, and its point: `x` and `y`
-   are fractions of the width and height, from the top left. An older version may have been about something that is gone.
+1. `read_canvas` with the `frame` gives its open comments. Each has its number, `comment 3`, which is on its pin in the web UI:
+   that is the one that somebody means by "fix comment 3". One that is not there was resolved. Each says which version it was
+   made on, and its point: `x` and `y` are fractions of the width and height, from the top left. An older version may have been
+   about something that is gone.
 2. Take them one by one. `read_canvas` with `body` has the code, and `publish_frame` with `replace` changes a passage of it. One
    version can settle several.
 3. Answer each with `comment_on_frame`: `comment` is its id, `body` says what changed and in which version, and `resolved` closes
-   it. If you did not do it, or are not sure what is meant, answer without `resolved`: it stays open for whoever asked.
+   it. If you did not do it, or are not sure what is meant, answer without `resolved`: it stays open for whoever asked. To
+   people, name a comment by its number.
 4. Read the comments again before you stop. There may be new ones.
 
 ## When you stop

@@ -528,7 +528,7 @@ async fn frame(
     let url = frame_url(cx.slug(), &frame.id);
     let content = html! {
         (show_frame(&cx, frame, &loaded.marks))
-        (comments::section(&app, &cx, frame, &loaded.marks).await?)
+        (comments::section(&app, &cx, frame).await?)
         (cx.live(&format!("{url}/around"), &["frame", "card"], render_around(&cx, &loaded)))
     };
     Ok(show_page(&app, &cx, frame, &frame.title, content))

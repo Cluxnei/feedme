@@ -620,7 +620,7 @@ pub fn frame_version(frame: &Frame, version: &FrameVersion) -> String {
     )
 }
 
-/// Each with its id, which answers and resolves it, and below it what was answered.
+/// Each with its number, by which people name it, and its id, which answers and resolves it. Below it is what was answered.
 pub fn threads(page: &Page<Thread>) -> String {
     fn said(out: &mut String, comment: &FrameComment, indent: &str) {
         let (author, at) = (&comment.author, time(comment.created_at));
@@ -638,7 +638,12 @@ pub fn threads(page: &Page<Thread>) -> String {
     let mut out = String::new();
     for thread in &page.items {
         let comment = &thread.comment;
-        write!(out, "- {}, rev {}", comment.id, comment.version).unwrap();
+        write!(
+            out,
+            "- comment {}: {}, rev {}",
+            thread.number, comment.id, comment.version
+        )
+        .unwrap();
         if let (Some(x), Some(y)) = (thread.x, thread.y) {
             write!(out, ", at x={x:.3} y={y:.3}").unwrap();
         }

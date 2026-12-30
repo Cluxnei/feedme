@@ -2215,7 +2215,7 @@ async fn an_agent_publishes_what_people_ask_for_on_a_canvas() {
     let point = frame_comments::create(app, ana, "casa", &id, point).unwrap();
     let point = point.comment.id;
     let read = bot.ok("read_canvas", json!({ "frame": id })).await;
-    let asked = format!("- {point}, rev 1, at x=0.500 y=0.250, ana (user)");
+    let asked = format!("- comment 1: {point}, rev 1, at x=0.500 y=0.250, ana (user)");
     has(&read, &["cards: CAS-1", &asked, ":\n  Larger, please"]);
     assert!(!read.contains("<h1>"), "{read}");
     let read = bot
@@ -2239,13 +2239,13 @@ async fn an_agent_publishes_what_people_ask_for_on_a_canvas() {
     .await;
     let answer =
         json!({ "frame": id, "comment": point, "body": "Done in rev 2", "resolved": true });
-    let done = format!("replied and resolved: {point}");
+    let done = format!("replied and resolved: {point} (comment 1)");
     assert_eq!(bot.ok("comment_on_frame", answer).await, done);
     let read = bot.ok("read_canvas", json!({ "frame": id })).await;
     assert!(!read.contains("Larger, please"), "{read}");
     let again = json!({ "frame": id, "comment": point, "resolved": false });
     let again = bot.ok("comment_on_frame", again).await;
-    assert_eq!(again, format!("open again: {point}"));
+    assert_eq!(again, format!("open again: {point} (comment 1)"));
     let read = bot.ok("read_canvas", json!({ "frame": id })).await;
     has(&read, &["\n  - bot (agent)", ":\n    Done in rev 2"]);
 

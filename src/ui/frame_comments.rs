@@ -59,7 +59,7 @@ pub struct OldVersion {
 pub struct Thread<'a> {
     pub id: &'a str,
     /// Which comment of the frame it is.
-    pub number: Option<i64>,
+    pub number: i64,
     /// Its own page.
     pub href: &'a str,
     /// Whether it is about a point of the frame.
@@ -72,11 +72,8 @@ pub struct Thread<'a> {
     pub may_answer: bool,
 }
 
-fn heading(lang: Language, number: Option<i64>) -> String {
-    match number {
-        Some(number) => say!(lang, canvas::comment_number, number = number),
-        None => say!(lang, comment::field).into(),
-    }
+fn heading(lang: Language, number: i64) -> String {
+    say!(lang, canvas::comment_number, number = number)
 }
 
 fn thread_body(lang: Language, thread: &Thread) -> Html {
@@ -191,7 +188,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
     ];
     let sample = Thread {
         id: "sample",
-        number: Some(3),
+        number: 3,
         href: "#",
         pointed: true,
         old: Some(OldVersion {
@@ -213,6 +210,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         refused: None,
         images: None,
         edited_at: None,
+        place: None,
         cancel: None,
         reply: true,
     };

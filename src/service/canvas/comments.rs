@@ -38,6 +38,9 @@ pub struct Comment {
 pub struct Thread {
     #[serde(flatten)]
     pub comment: Comment,
+    /// Which comment of its frame it is, counted from the first one: the number on its pin. It stays the same, whatever is
+    /// resolved.
+    pub number: i64,
     /// Where it points at, as fractions of the frame's width and height. Null, both, if it is about all of it.
     pub x: Option<f64>,
     pub y: Option<f64>,
@@ -86,6 +89,8 @@ fn thread_from_row(row: &Row) -> rusqlite::Result<Thread> {
     };
     Ok(Thread {
         comment: comment_from_row(row)?,
+        // `whole` counts it.
+        number: 0,
         x: row.get(9)?,
         y: row.get(10)?,
         resolved_at: row.get(11)?,
@@ -109,13 +114,24 @@ fn listing(state: Option<State>) -> String {
 
 const REPLIES: &str = " WHERE fc.reply_to IN (SELECT value FROM json_each(?1)) ORDER BY fc.id";
 
-fn with_replies(connection: &Connection, mut threads: Vec<Thread>) -> Result<Vec<Thread>> {
+/// The numbers of some comments of a frame, by going over all of its comments once. `MARKS` counts in the same way.
+const NUMBERS: &str = "
+    SELECT * FROM (SELECT id, row_number() OVER (ORDER BY id) FROM frame_comments
+                   WHERE frame_id = ?1 AND reply_to IS NULL)
+    WHERE id IN (SELECT value FROM json_each(?2))";
+
+/// With their numbers and replies.
+fn whole(connection: &Connection, frame: &Frame, mut threads: Vec<Thread>) -> Result<Vec<Thread>> {
     let ids: Vec<&str> = threads.iter().map(|it| it.comment.id.as_str()).collect();
     if ids.is_empty() {
         return Ok(threads);
     }
     let mut replies: HashMap<String, Vec<Comment>> = HashMap::new();
     let ids = json!(ids).to_string();
+    let numbers = query_all(connection, NUMBERS, (&frame.id, &ids), |row| {
+        Ok((row.get(0)?, row.get(1)?))
+    })?;
+    let numbers: HashMap<String, i64> = numbers.into_iter().collect();
     for (of, reply) in query_all(connection, &format!("{SELECT}{REPLIES}"), [ids], |row| {
         Ok((row.get(8)?, comment_from_row(row)?))
     })? {
@@ -123,6 +139,7 @@ fn with_replies(connection: &Connection, mut threads: Vec<Thread>) -> Result<Vec
     }
     for thread in &mut threads {
         thread.replies = replies.remove(&thread.comment.id).unwrap_or_default();
+        thread.number = numbers.get(&thread.comment.id).copied().unwrap_or(0);
     }
     Ok(threads)
 }
@@ -140,7 +157,7 @@ pub fn get(app: &App, actor: &Actor, slug: &str, frame: &str, comment: &str) -> 
 pub struct Mark {
     pub id: String,
     pub frame: String,
-    /// Which comment of its frame it is, counted from the first one: it stays the same, whatever is resolved.
+    /// As `Thread::number`.
     pub number: i64,
     pub author: Person,
     pub version: i64,
@@ -190,7 +207,7 @@ fn thread(connection: &Connection, frame: &Frame, id: &str) -> Result<Thread> {
              AND fc.id = (SELECT coalesce(reply_to, id) FROM frame_comments WHERE id = ?2)"
     );
     let found = query_all(connection, &sql, (&frame.id, id), thread_from_row)?;
-    let found = with_replies(connection, found)?;
+    let found = whole(connection, frame, found)?;
     found.into_iter().next().ok_or(Error::NotFound("comment"))
 }
 
@@ -213,7 +230,7 @@ pub fn list(
         )?;
         let page = Page::build(rows, page, |thread| thread.comment.id.clone());
         Ok(Page {
-            items: with_replies(connection, page.items)?,
+            items: whole(connection, &frame, page.items)?,
             ..page
         })
     })
@@ -449,6 +466,11 @@ mod tests {
             assert!(plan.contains(index), "{state:?}: {plan}");
             assert!(!plan.contains("TEMP B-TREE"), "{plan}");
         }
+        let plan = plan_of(NUMBERS);
+        assert!(
+            plan.contains("frame_comments_by_frame (frame_id=?"),
+            "{plan}"
+        );
         let plan = plan_of(MARKS);
         assert!(
             plan.contains("frame_comments_by_frame (frame_id=?"),

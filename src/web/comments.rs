@@ -650,6 +650,7 @@ async fn edit_page(
         // Its images are in its text, and stay.
         images: None,
         edited_at: comment.edited_at,
+        place: None,
         cancel: Some(&cancel),
         reply: false,
     };

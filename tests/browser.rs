@@ -4187,6 +4187,162 @@ fn what_is_written_on_a_canvas_is_never_lost() {
     assert_eq!(browser.see(left), 0);
 }
 
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_comment_at_a_point_outlives_a_login_and_what_comes_after_it() {
+    let site = Site::new();
+    let slug = site.canvas("Screens");
+    let frame = site.frame(&slug, "First", COUNTS);
+    let browser = Browser::of(&site);
+    browser.canvas(&site, &slug);
+    browser.running("First");
+    browser.press("c");
+    browser.drawn();
+    // One half of the way: a number that could be written in two ways.
+    browser.click_at(browser.point("First", 0.5, 0.7));
+    browser.wait("the form", WRITING);
+    browser.type_in(FIELD, "Kept");
+    browser.chrome("Network.clearBrowserCookies", json!({}));
+    browser.click(".talk button.primary");
+    browser.wait(
+        "the login page",
+        "document.querySelector('[name=password]')",
+    );
+    browser.type_in("[name=username]", "ana");
+    browser.type_in("[name=password]", PASSWORD);
+    browser.click(".login button.primary, form button.primary");
+    let text = "document.querySelector('.comment-form textarea')?.value === 'Kept' && document.readyState === 'complete'";
+    browser.wait("the text", text);
+    let place = "document.querySelector('.comment-form').getAttribute('action')";
+    let before = browser.see(place);
+    browser.mark();
+    browser.post("refresh", &json!({}));
+    browser.wait(
+        "the text after a reload",
+        &format!("!window.mark && {text}"),
+    );
+    assert_eq!(browser.see(place), before);
+
+    // On the canvas it is where it was begun, and nothing of it is left once it is sent.
+    browser.canvas(&site, &slug);
+    browser.wait(
+        "its pin",
+        "document.querySelector('.frame-marks .mine:not([hidden])')",
+    );
+    browser.click(".frame-marks .mine");
+    browser.wait("the form", WRITING);
+    assert_eq!(browser.see("document.activeElement.value"), "Kept");
+    browser.send();
+    let said = site.said(&frame);
+    assert_eq!((said.len(), &said[0]["body"]), (1, &json!("Kept")));
+    assert_point(&said[0], 0.5, 0.7);
+    let drafts = "Object.keys(localStorage).filter((key) => key.startsWith('draft:')).length";
+    assert_eq!(browser.see(drafts), 0);
+    browser.canvas(&site, &slug);
+    browser.wait("the frame", "document.querySelector('.frame-marks .pin')");
+    assert!(!browser.holds("document.querySelector('.mine:not([hidden])')"));
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_comment_that_comes_late_takes_no_place() {
+    let site = Site::new();
+    let slug = site.canvas("Screens");
+    let frame = site.frame(&slug, "First", COUNTS);
+    let thread = site.say(&frame, json!({"body": "Slow", "x": 0.2, "y": 0.3}));
+    let browser = Browser::of(&site);
+    browser.canvas(&site, &slug);
+    browser.running("First");
+    browser.choose_point(".canvas-tools [data-act=comment]");
+    browser.wait("the pin", "document.querySelector('.frame-marks .pin')");
+    browser.slow(1000);
+    let asked = format!(
+        "performance.getEntriesByType('resource').filter(({{ name }}) => name.includes('/comments/{thread}')).length"
+    );
+    // Its answer is there, and what the page does with it is done.
+    let answered = |times: i64| {
+        browser.wait("the late answer", &format!("{asked} === {times}"));
+        browser.run("window.settled = false; setTimeout(() => { settled = true }, 100)");
+        browser.wait("what follows it", "window.settled");
+    };
+    browser.click(".frame-marks .pin");
+    browser.click_at(browser.point("First", 0.6, 0.6));
+    browser.wait("the form", WRITING);
+    browser.type_in(FIELD, "Mine");
+    assert_eq!(browser.see(&asked), 0);
+    answered(1);
+    assert!(browser.holds(WRITING));
+    assert_eq!(browser.see("document.activeElement.value"), "Mine");
+
+    // The panel is closed, and then the mode is over: there is nothing to close when Esc comes.
+    browser.press(ESCAPE);
+    browser.press(ESCAPE);
+    browser.wait("no mode", "!document.body.matches('.aiming, .shut')");
+    browser.click(".frame-marks .pin");
+    browser.press(ESCAPE);
+    assert_eq!(browser.see(&asked), 1);
+    answered(2);
+    assert!(
+        browser.holds(
+            "!document.querySelector('.talk:popover-open') && !document.body.matches('.shut')"
+        )
+    );
+    // And one that nobody gave up on opens.
+    browser.click(".frame-marks .pin");
+    browser.wait("the comment", "document.querySelector('.talk .comment')");
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_link_in_a_comment_is_followed_unless_it_is_to_a_comment_here() {
+    let site = Site::new();
+    let slug = site.canvas("Screens");
+    let frame = site.frame(&slug, "First", COUNTS);
+    let other = site.say(&frame, json!({"body": "The other one"}));
+    let path = format!("/w/casa/frames/{frame}/comments/{other}");
+    // The same path, on another host.
+    let elsewhere = Elsewhere::new();
+    let body = format!(
+        "[here]({path}) and [there](http://{}{path})",
+        elsewhere.address
+    );
+    site.say(&frame, json!({"body": body, "x": 0.3, "y": 0.3}));
+    let browser = Browser::of(&site);
+    browser.canvas(&site, &slug);
+    browser.running("First");
+    let open = || {
+        browser.click(".frame-marks .pin");
+        browser.wait(
+            "the links",
+            "document.querySelectorAll('.talk .comment .markdown a').length === 2",
+        );
+    };
+    open();
+    browser.click(".talk .comment .markdown a:first-of-type");
+    browser.wait(
+        "the other comment",
+        "document.querySelector('.talk').innerText.includes('The other one')",
+    );
+    assert!(browser.is_marked());
+    browser.press(ESCAPE);
+    open();
+    // Our script leaves the click to the browser. It would get there too by asking for it first, which only the policy stops.
+    browser.run("addEventListener('click', (event) => { window.taken = event.defaultPrevented; event.preventDefault(); }, { once: true })");
+    browser.click(".talk .comment .markdown a:last-of-type");
+    assert_eq!(browser.see("window.taken"), false);
+    // Not into another tab, where this could not see it.
+    browser.run(
+        "document.querySelectorAll('.talk .comment .markdown a')[1].removeAttribute('target')",
+    );
+    browser.click(".talk .comment .markdown a:last-of-type");
+    browser.wait(
+        "the other host",
+        &format!("location.host === '{}'", elsewhere.address),
+    );
+    let asked = format!("GET {path} HTTP/1.1");
+    assert!(elsewhere.heard().iter().any(|line| line.contains(&asked)));
+}
+
 /// A time, as the database has it.
 fn archive_time() -> i64 {
     feedme::time::Timestamp::now().0

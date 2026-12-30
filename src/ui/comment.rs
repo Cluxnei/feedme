@@ -45,6 +45,8 @@ pub struct CommentForm<'a> {
     pub images: Option<u64>,
     /// When the comment was last edited, if it was: a draft made from an older text is let go.
     pub edited_at: Option<Timestamp>,
+    /// Where on a frame a new one is, as canvas.js writes it: a draft of another place is let go.
+    pub place: Option<&'a str>,
     /// For a comment that exists: the way back without changing it.
     pub cancel: Option<&'a str>,
     /// Whether it answers a comment.
@@ -73,7 +75,7 @@ pub fn comment_form(lang: Language, form: &CommentForm) -> Html {
         ),
     };
     html! {
-        form.comment-form method="post" action=(form.action) data-edited=[form.edited_at.map(Timestamp::rfc3339)]
+        form.comment-form method="post" action=(form.action) data-edited=[form.edited_at.map(Timestamp::rfc3339).or(form.place.map(Into::into))]
              enctype=[form.images.map(|_| "multipart/form-data")] {
             (csrf_field(form.csrf))
             input type="hidden" name="author" value=(form.author);
@@ -139,6 +141,7 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         refused: None,
         images: Some(10 * 1024 * 1024),
         edited_at: None,
+        place: None,
         cancel: None,
         reply: false,
     };

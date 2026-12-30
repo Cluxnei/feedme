@@ -425,11 +425,12 @@
     if (!used && narrow.matches) scrollBy({ top: Math.max(0, pin.getBoundingClientRect().bottom + 16 - talk.getBoundingClientRect().top), behavior: 'instant' });
   }
 
+  // Whatever was asked for does not open any more. Says whether there was something to close.
   function close() {
-    if (!shown) return;
+    turn++;
+    if (!shown) return false;
     const { frame, by } = shown;
     const pin = pinOf(shown);
-    turn++;
     shown = undefined;
     talk.togglePopover(false);
     panel.replaceChildren();
@@ -438,16 +439,19 @@
     current();
     [pin, by, aiming && cross, act(frame, 'comment'), act(frame, 'use')]
       .find((node) => node?.isConnected && node.checkVisibility())?.focus({ preventScroll: true });
+    return true;
   }
 
   // A new one, at a place of the frame or where it was begun. What was written goes along.
   function write(frame, place = begun(frame)[0]) {
     // On its way, it is not begun again somewhere else.
     if (panel.querySelector('form')?.sent) return;
+    turn++;
     const view = blank.querySelector('.thread-view').cloneNode(true);
     const form = view.querySelector('form');
     const field = form.elements.body;
     form.setAttribute('action', `${frame.page}/comments/at?${place}`);
+    form.dataset.edited = place;
     field.value = begun(frame)[1];
     const save = () => keep(newOn(frame), field.value.trim() && `${place}\n${field.value}`);
     save();
@@ -508,7 +512,7 @@
     } else if (!form.isConnected) return;
     else if (answer?.redirected || answer?.status === 401) {
       // The session ended. Sent as without this script, it goes through the login, and live.js knows it by its own name.
-      if (field && !place) keep(name, `${form.dataset.edited ?? ''}\n${field.value}\0`);
+      if (field) keep(name, `${form.dataset.edited ?? ''}\n${field.value}\0`);
       form.submit();
     } else {
       const note = form.querySelector('.error') ?? document.createElement('p');
@@ -567,7 +571,7 @@
     const { target } = event;
     const link = target.closest('a');
     const inside = talk.contains(link);
-    if (link && (link.dataset.comment || inside && link.pathname.startsWith(`${shown.frame.page}/comments/`))) {
+    if (link && (link.dataset.comment || inside && link.href.startsWith(`${location.origin}${shown.frame.page}/comments/`))) {
       // In another tab, it is a link.
       if (event.ctrlKey || event.metaKey || event.shiftKey) return true;
       event.preventDefault();
@@ -581,7 +585,7 @@
       const { left, top, width, height } = frame.marks.getBoundingClientRect();
       // Enter on the cross is a click without a place.
       if (event.detail) point((event.clientX - left) / width, (event.clientY - top) / height);
-      const [x, y] = aimed.map((part) => part.toFixed(4));
+      const [x, y] = aimed.map((part) => +part.toFixed(4));
       write(frame, `version=${frame.version}&x=${x}&y=${y}`);
     } else return false;
     return true;
@@ -712,9 +716,7 @@
       // It is of a way to type, or of an image that was opened.
       if (event.isComposing || document.querySelector('dialog[open]')) return;
       if (held) letGo(true);
-      else if (shown) close();
-      else if (aiming) aim();
-      else leave();
+      else if (!close()) aiming ? aim() : leave();
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const arrow = ARROWS[event.key];
