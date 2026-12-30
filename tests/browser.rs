@@ -2426,7 +2426,11 @@ fn a_diagram_is_drawn_apart_from_the_page_and_opens_larger() {
         "the focus",
         "document.activeElement.matches('.diagram .larger')",
     );
-    assert!(browser.holds("!document.querySelector('.viewer iframe')"));
+    // The focus is back before the viewer hears that it was closed, which is when it takes the frame out.
+    browser.wait(
+        "the frame's removal",
+        "!document.querySelector('.viewer iframe')",
+    );
 }
 
 /// The addresses in a text are its own: they move when it changes, and what is read, open or drawn does not.
@@ -3452,6 +3456,84 @@ fn a_frame_does_not_take_the_keyboard() {
     assert!(browser.holds("went.length > 9 && !went.includes('iframe')"));
 }
 
+/// Four load at a time. Here no load is heard and no wait for one runs out, so a place is free only if whoever took out
+/// what had it gave it back, however fast the machine is.
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_frame_taken_out_while_it_loads_gives_up_its_place() {
+    let site = Site::new();
+    let slug = site.canvas("Slow");
+    // Six in each of two places that are too far apart to be seen together.
+    let six = |name: &str, x: i64| -> Vec<String> {
+        (0..6)
+            .map(|n| {
+                let new = json!({ "title": format!("{name} {n}"), "body": "<p>x</p>",
+                    "x": x + n % 3 * 620, "y": n / 3 * 420, "width": 600, "height": 400 });
+                let frame = site.agent("POST", &format!("/canvases/{slug}/frames"), new);
+                frame["id"].as_str().unwrap().to_owned()
+            })
+            .collect()
+    };
+    let (here, there) = (six("Here", 0), six("There", 50_000));
+    let browser = Browser::of(&site);
+    let never = "window.late = []; window.soon = setTimeout.bind(window);
+        window.setTimeout = (run, wait, ...more) => (wait >= 1000 ? late.push(run) : soon(run, wait, ...more));
+        document.addEventListener('load', (event) => {
+            if (event.target.localName === 'iframe') event.stopImmediatePropagation();
+        }, true);";
+    browser.chrome(
+        "Page.addScriptToEvaluateOnNewDocument",
+        json!({ "source": never }),
+    );
+    browser.canvas(&site, &format!("{slug}#frame-{}", here[1]));
+    browser.run(
+        "window.running = (name) => [...document.querySelectorAll('.world .frame')].filter((box) =>
+            box.querySelector('.frame-title').textContent.startsWith(name) && box.querySelector('iframe')).length",
+    );
+    let only = |name: &str, other: &str| {
+        browser.wait(
+            name,
+            &format!("running('{name}') === 4 && running('{other}') === 0"),
+        );
+    };
+    let go = |frame: &str| browser.run(&format!("location.hash = 'frame-{frame}'"));
+    only("Here", "There");
+
+    // Away while all four load.
+    browser
+        .run("window.gone = [...document.querySelectorAll('.world iframe')]; window.waits = late.splice(0)");
+    go(&there[1]);
+    only("There", "Here");
+    // What those have left to say frees nothing a second time.
+    browser.run(
+        "gone.forEach((one) => one.dispatchEvent(new Event('load'))); waits.forEach((run) => run());
+         soon(() => { window.settled = true; }, 500)",
+    );
+    browser.wait("time for more", "window.settled");
+    only("There", "Here");
+
+    // With a new version loading over one that never did: both go, and both places are free.
+    site.agent(
+        "POST",
+        &format!("/frames/{}/versions", there[1]),
+        json!({ "base_version": 1, "body": "<p>y</p>" }),
+    );
+    browser.wait(
+        "the new version",
+        "box('There 1').querySelectorAll('iframe').length === 2",
+    );
+    go(&here[1]);
+    only("Here", "There");
+
+    // One that is archived meanwhile.
+    site.agent(
+        "PATCH",
+        &format!("/frames/{}", here[1]),
+        json!({ "archived": true }),
+    );
+    browser.wait("another one", "!box('Here 1') && running('Here') === 4");
+}
+
 #[test]
 #[ignore = "needs ChromeDriver"]
 fn two_hundred_heavy_frames_leave_the_page_alive() {
@@ -3483,7 +3565,11 @@ fn two_hundred_heavy_frames_leave_the_page_alive() {
              surface.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
              await sleep(16);
            }
-           await sleep(1500);
+           // The first of them take as long to load as the machine makes them, and hold the places of those that load at
+           // a time: the sixth is waited for, not the clock. Not before the page has had time to let go of what was only
+           // passed over, which would count.
+           const moved = performance.now();
+           while (performance.now() - moved < 500 || running().length <= 5 && performance.now() - moved < 10000) await sleep(20);
            seen.kept = running().filter((box) => before.includes(box)).length;
            seen.after = running().length;
            document.querySelector('.canvas-tools [data-act=all]').click();
