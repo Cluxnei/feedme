@@ -105,8 +105,8 @@ default_tools_approval_mode = "approve"</pre>
 <section class="wrap part">
   <h2>Cuánto cuesta, y qué ejecutamos</h2>
   <div>
-    <p>Las definiciones de las herramientas de un servidor pueden ocupar el contexto de cada sesión, se usen o no. Las 15 de feedme son unos 12 KB de JSON. Antes de conectar cualquier servidor, pasa su respuesta a <code>tools/list</code> por <code>wc -c</code> y sabrás cuánto ocupa.</p>
-    <p>Las salidas de esta página son de los clientes reales. No teníamos a mano una cuenta de OpenAI ni de Google, así que en Codex, en lugar de su modelo, usamos un sustituto que seguía un guion: consultó las 15 herramientas, leyó el resumen y tomó una tarjeta. Gemini CLI solo llegó hasta la conexión. Ninguno de los dos hizo aquí una tarea completa con su propio modelo, y nos gustaría saber cómo te va: <a href="https://github.com/Cluxnei/feedme/issues">abre un issue</a>.</p>
+    <p>Las definiciones de las herramientas de un servidor pueden ocupar el contexto de cada sesión, se usen o no. Las 23 de feedme son unos 18 KB de JSON. Antes de conectar cualquier servidor, pasa su respuesta a <code>tools/list</code> por <code>wc -c</code> y sabrás cuánto ocupa.</p>
+    <p>Las salidas de esta página son de los clientes reales. No teníamos a mano una cuenta de OpenAI ni de Google, así que en Codex, en lugar de su modelo, usamos un sustituto que seguía un guion: consultó las 15 herramientas que había entonces, leyó el resumen y tomó una tarjeta. Gemini CLI solo llegó hasta la conexión. Ninguno de los dos hizo aquí una tarea completa con su propio modelo, y nos gustaría saber cómo te va: <a href="https://github.com/Cluxnei/feedme/issues">abre un issue</a>.</p>
     <p>A continuación: <a href="{{page:memory}}">un solo archivo de instrucciones para los tres</a>, <a href="{{page:parallel}}">qué impide que tomen la misma tarea</a> o <a href="{{page:self-host}}">cómo poner el servidor detrás de HTTPS</a>.</p>
   </div>
 </section>
