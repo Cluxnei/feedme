@@ -3565,7 +3565,11 @@ fn two_hundred_heavy_frames_leave_the_page_alive() {
              surface.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
              await sleep(16);
            }
-           await sleep(1500);
+           // The first of them take as long to load as the machine makes them, and hold the places of those that load at
+           // a time: the sixth is waited for, not the clock. Not before the page has had time to let go of what was only
+           // passed over, which would count.
+           const moved = performance.now();
+           while (performance.now() - moved < 500 || running().length <= 5 && performance.now() - moved < 10000) await sleep(20);
            seen.kept = running().filter((box) => before.includes(box)).length;
            seen.after = running().length;
            document.querySelector('.canvas-tools [data-act=all]').click();
