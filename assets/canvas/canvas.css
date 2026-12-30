@@ -63,7 +63,7 @@ body:has(.canvas-page) > .unseen { inset-block-start: 0; }
 .tight .frame-bar .frame-title { font-size: inherit; }
 .frame-bar .frame-title:hover { text-decoration: underline; }
 .far .frame-bar, .far .frame > button { display: none; }
-.frame-version { color: var(--muted); }
+.frame-version { direction: ltr; unicode-bidi: isolate; color: var(--muted); }
 .frame-by { display: flex; flex: 0 1 auto; align-items: center; gap: 5px; min-width: 0; }
 .frame-bar .frame-by > :last-child { overflow: hidden; text-overflow: ellipsis; }
 .frame-by .avatar { width: 20px; height: 20px; font-size: 9px; }
@@ -120,7 +120,7 @@ body:has(.canvas-page) > .unseen { inset-block-start: 0; }
 .talk > button svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; }
 .talk-hint { position: fixed; inset: calc(var(--bar) + 12px) 0 auto; align-items: center; gap: var(--gap-m); max-width: calc(100vw - 24px); margin: 0 auto; padding: 8px; padding-inline-start: 14px; border: 0; border-radius: var(--radius); background: var(--text); box-shadow: var(--shadow-high); color: var(--surface); }
 .talk-hint:popover-open { display: flex; }
-.talk-hint button { min-height: 0; padding: 4px 10px; border-color: currentColor; background: none; color: inherit; }
+.talk-hint button { flex: none; min-height: 0; padding: 4px 10px; border-color: currentColor; background: none; color: inherit; }
 .thread-view { max-width: 760px; margin-bottom: var(--gap-l); outline: 0; }
 .thread-view h2 { margin-bottom: var(--gap); }
 :is(.thread-view, .thread) p { margin-bottom: var(--gap); }

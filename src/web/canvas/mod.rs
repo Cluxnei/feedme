@@ -442,7 +442,7 @@ fn render_frame(cx: &Cx, frame: &Frame, marks: &[Mark]) -> Html {
         section.page-meta aria-label=(say!(lang, canvas::about_this_frame)) {
             (byline(lang, &author(cx.slug(), &frame.updated_by), say_html!(lang, canvas::published_version, number = frame.version), frame.updated_at))
             @if frame.version > 1 {
-                (byline(lang, &author(cx.slug(), &frame.author), html! { (say!(lang, wiki::created)) }, frame.created_at))
+                (byline(lang, &author(cx.slug(), &frame.author), html! { (say!(lang, canvas::created)) }, frame.created_at))
             }
             @if frame.open_comments > 0 { a href={ (frame_url(cx.slug(), &frame.id)) "#comments" } { (say!(lang, canvas::open_comments, count = frame.open_comments)) } }
             @if frame.archived_at.is_none() { a href=(on_canvas) { (say!(lang, canvas::show_on_canvas)) } }
@@ -565,7 +565,7 @@ async fn history(
     let url = frame_url(cx.slug(), &frame.id);
     let mut steps = way(&cx, frame);
     steps.push((frame.title.clone(), url.clone()));
-    let title = say!(lang, wiki::versions_of, title = frame.title);
+    let title = say!(lang, canvas::versions_of, title = frame.title);
     let content = html! {
         (path_row(&cx, &steps, false))
         h1.page-heading { (say!(lang, wiki::versions)) }

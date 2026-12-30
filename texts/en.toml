@@ -369,6 +369,10 @@ en = "About this frame"
 note = "After a name, before a relative time: “codex published version 3 5 min ago”."
 en = "published version {number}"
 
+[canvas.created]
+note = "Of a frame. After a name, before a relative time: “codex created 5 min ago”."
+en = "created"
+
 [canvas.show_on_canvas]
 note = "A link, on the page of a frame."
 en = "Show on the canvas"
@@ -380,6 +384,10 @@ en = "Cards"
 [canvas.history]
 note = "Heading, over the versions of a frame."
 en = "History"
+
+[canvas.versions_of]
+note = "The title of the window. {title} is a frame's."
+en = "Versions of {title}"
 
 [canvas.old_version]
 note = "<current> is a link."
@@ -4517,7 +4525,7 @@ en = "Write a name of up to {max}\u00a0characters."
 en = "Use up to {max}\u00a0lowercase letters without accents, digits, hyphens or underscores, beginning with a letter or a digit."
 
 [projects.write_prefix]
-en = "Use up to {max}\u00a0letters without accents or digits, beginning with a letter."
+en = "Use up to {max}\u00a0characters: letters (without accents) and digits. Begin with a letter."
 
 [projects.slug_taken]
 en = "Another project has this address. Choose another one."

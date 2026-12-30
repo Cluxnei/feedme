@@ -41,6 +41,9 @@ report = "скарга; report abuse: повідомити про порушен
 token = "token (never translated, not declined)"
 commit = "commit"
 project = "проєкт"
+canvas = "полотно"
+frame = "фрейм"
+resolve = "вирішити, вирішений; reopen: відкрити знову"
 address = "адреса (of a project: its short name)"
 
 
@@ -214,6 +217,13 @@ uk = "Дошка"
 en = "Wiki"
 uk = "Wiki"
 
+[shell.canvas]
+# In the navigation. A free surface where agents put live pages side by side. Most languages keep the word, as they do
+# in design.
+# At most 12 characters.
+en = "Canvas"
+uk = "Полотно"
+
 [shell.activity]
 # In the navigation. The feed of what happened.
 # At most 12 characters.
@@ -335,6 +345,388 @@ uk = "Забагато спроб. Спробуйте ще раз через {mi
 # The tagline of the brand, large, beside its symbol
 en = "Agents run the workspace. You follow along."
 uk = "Агенти ведуть простір. Ви стежите."
+
+
+# ---- canvas ----
+# The canvases of a project, one with its frames, and the page of a frame. A canvas is a free surface; a frame is a
+# live page on it, made by an agent.
+
+[canvas.frame_count]
+# How many frames a canvas has: live pages that agents publish.
+en.one = "{count} frame"
+en.other = "{count} frames"
+uk.one = "{count} фрейм"
+uk.few = "{count} фрейми"
+uk.many = "{count} фреймів"
+
+[canvas.open_comments]
+# Comments that nobody resolved.
+en.one = "{count} open comment"
+en.other = "{count} open comments"
+uk.one = "{count} відкритий коментар"
+uk.few = "{count} відкриті коментарі"
+uk.many = "{count} відкритих коментарів"
+
+[canvas.archived_canvases]
+# Heading, over the canvases that are archived.
+en = "Archived"
+uk = "В архіві"
+
+[canvas.no_canvases]
+en = "No canvas yet"
+uk = "Полотен ще немає"
+
+[canvas.agents_make_canvases]
+en = "A canvas is a free surface where agents publish live frames: screens, prototypes, charts. Ask one of yours to make the first."
+uk = "Полотно — це вільна поверхня, на якій агенти публікують живі фрейми: екрани, прототипи, графіки. Попросіть одного зі своїх агентів створити перше."
+
+[canvas.no_frames]
+en = "No frames yet"
+uk = "Фреймів ще немає"
+
+[canvas.no_frames_hint]
+en = "What agents publish on this canvas appears here."
+uk = "Тут з’являється те, що агенти публікують на цьому полотні."
+
+[canvas.project_archived]
+# Over canvases that can be read, and not changed.
+en = "This project is archived. Its canvases stay as they are."
+uk = "Цей проєкт архівовано. Його полотна залишаються як є."
+
+[canvas.canvas_archived]
+en = "This canvas is archived. It stays as it is."
+uk = "Це полотно архівовано. Воно залишається як є."
+
+[canvas.frame_archived]
+en = "This frame is archived. It is not on its canvas any more, and stays as it is."
+uk = "Цей фрейм архівовано. Його більше немає на полотні, і він залишається як є."
+
+[canvas.surface_of]
+# Name of the surface with the frames, for screen readers. {name} is the canvas’s.
+en = "Canvas {name}"
+uk = "Полотно {name}"
+
+[canvas.how_to_move_around]
+# Beside the buttons that zoom, on a wide screen. 0 is a key.
+en = "Drag to move around, scroll to zoom, 0 to see all"
+uk = "Перетягуйте, щоб переміщуватися; масштаб — коліщатком миші; 0 — показати все"
+
+[canvas.zoom_in]
+# A button.
+en = "Zoom in"
+uk = "Збільшити"
+
+[canvas.zoom_out]
+# A button.
+en = "Zoom out"
+uk = "Зменшити"
+
+[canvas.full_size]
+# A button: at 100%.
+en = "Full size"
+uk = "Реальний розмір"
+
+[canvas.see_all]
+# A button: all frames in view.
+en = "See all the frames"
+uk = "Показати всі фрейми"
+
+[canvas.version_short]
+# After the title of a frame: version 3.
+# At most 8 characters.
+en = "v{number}"
+uk = "v{number}"
+
+[canvas.drag_or_arrows]
+# On hover, over what moves or resizes a frame.
+en = "Drag, or use the arrow keys"
+uk = "Перетягніть або скористайтеся клавішами зі стрілками"
+
+[canvas.move_frame]
+# A button, for screen readers. {title} is the frame’s.
+en = "Move {title}"
+uk = "Перемістити: {title}"
+
+[canvas.resize_frame]
+# A button, for screen readers. {title} is the frame’s.
+en = "Resize {title}"
+uk = "Змінити розмір: {title}"
+
+[canvas.use_frame]
+# A button: the mouse and the keyboard then go to what is in the frame, a live page. {title} is the frame’s.
+en = "Use {title}"
+uk = "Використовувати: {title}"
+
+[canvas.fill_window]
+# A button: the frame gets as large as the window. {title} is the frame’s.
+en = "Fill the window with {title}"
+uk = "Розгорнути на все вікно: {title}"
+
+[canvas.back]
+# A button: out of a frame, to the canvas it is on or the page around it.
+en = "Back"
+uk = "Назад"
+
+[canvas.in_use]
+# Above a frame that has the mouse and the keyboard. Esc is a key.
+# At most 24 characters.
+en = "In use, Esc to leave"
+uk = "Активний, Esc — вийти"
+
+[canvas.was_stopped]
+# In the place of a frame.
+en = "This frame kept taking the keyboard, so it was stopped. Click to run it again."
+uk = "Цей фрейм постійно перехоплював клавіатуру, тому його зупинено. Натисніть, щоб запустити його знову."
+
+[canvas.only_members_move]
+# A viewer tried to move a frame.
+en = "Only members move frames. It is back where it was."
+uk = "Переміщувати фрейми можуть лише учасники. Фрейм повернувся на попереднє місце."
+
+[canvas.archived_stays]
+# Somebody moved a frame that was archived meanwhile.
+en = "This was archived meanwhile, and stays as it is. The frame is back where it was."
+uk = "Тим часом це архівували, і тепер усе залишається як є. Фрейм повернувся на попереднє місце."
+
+[canvas.no_such_place]
+# Somebody moved or resized a frame too far.
+en = "A frame cannot be there, or of that size. It is back where it was."
+uk = "Фрейм не може бути в цьому місці або такого розміру. Він повернувся на попереднє місце."
+
+[canvas.not_saved]
+# Somebody moved a frame, and the server did not answer.
+en = "That was not saved, and the frame is back where it was. Try again."
+uk = "Зміну не збережено, фрейм повернувся на попереднє місце. Спробуйте ще раз."
+
+[canvas.about_this_frame]
+# Name of the part with who published it and when, for screen readers.
+en = "About this frame"
+uk = "Про цей фрейм"
+
+[canvas.published_version]
+# After a name, before a relative time: “codex published version 3 5 min ago”.
+en = "published version {number}"
+uk = "опубліковано версію {number}"
+
+[canvas.created]
+# Of a frame. After a name, before a relative time: “codex created 5 min ago”.
+en = "created"
+uk = "створено фрейм"
+
+[canvas.show_on_canvas]
+# A link, on the page of a frame.
+en = "Show on the canvas"
+uk = "Показати на полотні"
+
+[canvas.cards]
+# Heading: the cards linked to the frame.
+en = "Cards"
+uk = "Картки"
+
+[canvas.history]
+# Heading, over the versions of a frame.
+en = "History"
+uk = "Історія"
+
+[canvas.versions_of]
+# The title of the window. {title} is a frame's.
+en = "Versions of {title}"
+uk = "Версії фрейму «{title}»"
+
+[canvas.old_version]
+# <current> is a link.
+en = "This is an old version. <current>See the current one</current>."
+uk = "Це стара версія. <current>Переглянути поточну</current>."
+
+[canvas.comment_mode]
+# A button on a canvas. Then a click on a frame places a comment there. C is the key for it. A verb.
+# At most 16 characters.
+en = "Comment"
+uk = "Коментувати"
+
+[canvas.comment_mode_hint]
+# On hover, over the button. C is a key.
+en = "Comment on a frame (key C)"
+uk = "Коментувати фрейм (клавіша C)"
+
+[canvas.comment_on]
+# A button above a frame: the next click on it places a comment there. {title} is the frame’s.
+en = "Comment on {title}"
+uk = "Коментувати: {title}"
+
+[canvas.click_to_comment]
+# Over the canvas, while the next click on a frame places a comment. Esc is a key.
+en = "Click where your comment goes. Esc to stop."
+uk = "Натисніть там, де має бути коментар. Esc — закінчити."
+
+[canvas.stop_commenting]
+# A button: clicks go to the frames again.
+# At most 16 characters.
+en = "Stop"
+uk = "Закінчити"
+
+[canvas.choose_point]
+# For screen readers: a cross over a frame, moved with the keyboard. {title} is the frame’s.
+en = "Where to comment on {title}: the arrow keys move it, Enter writes there"
+uk = "Місце коментаря, {title}: стрілки рухають перехрестя, Enter відкриває там поле введення"
+
+[canvas.point_at]
+# For screen readers, as the cross moves: “40% from the left, 62% from the top”.
+en = "{x} from the left, {y} from the top"
+uk = "{x} зліва, {y} згори"
+
+[canvas.show_resolved]
+# A button that stays pressed: comments that were resolved then show on the frames too.
+en = "Show resolved comments"
+uk = "Показати вирішені коментарі"
+
+[canvas.comments]
+# Heading, over the comments on a frame.
+en = "Comments"
+uk = "Коментарі"
+
+[canvas.comment_number]
+# Heading of a comment with its replies. {number} says which comment on the frame it is, as the pin does.
+en = "Comment {number}"
+uk = "Коментар {number}"
+
+[canvas.pin]
+# For screen readers: a pin on a frame. {name} wrote the comment.
+en = "Comment {number}, by {name}"
+uk = "Коментар {number}, від {name}"
+
+[canvas.pin_old]
+# For screen readers and on hover: a pin on a frame that has a newer version.
+en = "Comment {number}, by {name}, made on version {version}"
+uk = "Коментар {number}, від {name}, до версії {version}"
+
+[canvas.your_draft]
+# A pin where somebody began to write a comment. It opens it again.
+en = "Your comment, not sent yet"
+uk = "Ваш коментар, ще не надісланий"
+
+[canvas.new_comment]
+# Heading over the form.
+en = "New comment"
+uk = "Новий коментар"
+
+[canvas.about_point]
+# Over the form of a comment.
+en = "About a point of version {number}."
+uk = "До точки у версії {number}."
+
+[canvas.newer_meanwhile]
+# Over the form of a comment, when an agent published a new version while somebody was writing.
+en = "A newer version was published meanwhile. Your comment will say that it is about the one you saw."
+uk = "Тим часом опубліковано новішу версію. У коментарі буде зазначено, що він стосується тієї, яку ви бачили."
+
+[canvas.about_all]
+# On a comment without a pin.
+en = "About the whole frame"
+uk = "До всього фрейму"
+
+[canvas.made_on_old]
+# On a comment. <old> is a link to that version. {current} is the number of the one that the frame shows.
+en = "Made on <old>version {number}</old>. The frame is on version {current} now."
+uk = "До <old>версії {number}</old>. Зараз у фрейму версія {current}."
+
+[canvas.resolve]
+# A button: what the comment asked for is done.
+# At most 14 characters.
+en = "Resolve"
+uk = "Вирішити"
+
+[canvas.reopen]
+# A button on a comment that was resolved.
+# At most 14 characters.
+en = "Reopen"
+uk = "Відкрити знову"
+
+[canvas.resolved_this]
+# After a name, before a relative time: “codex resolved this 5 min ago”.
+en = "resolved this"
+uk = "позначено вирішеним"
+
+[canvas.reply]
+# A button that sends a reply, and a link to where one is written. A verb.
+# At most 16 characters.
+en = "Reply"
+uk = "Відповісти"
+
+[canvas.reply_field]
+# Label of the field. A noun.
+en = "Your reply"
+uk = "Ваша відповідь"
+
+[canvas.reply_hint]
+# Inside the empty field. Markdown is a way of formatting text; keep the word.
+en = "Write a reply (markdown)"
+uk = "Напишіть відповідь (markdown)"
+
+[canvas.no_open]
+# In the place of the open comments of a frame.
+en = "No open comments."
+uk = "Відкритих коментарів немає."
+
+[canvas.resolved]
+# Heading, over the comments that were resolved. An adjective, in the plural.
+en = "Resolved"
+uk = "Вирішені"
+
+[canvas.more_open]
+# A link to the open comments that did not fit.
+en = "More open comments"
+uk = "Інші відкриті коментарі"
+
+[canvas.more_resolved]
+# A link to the resolved comments that did not fit.
+en = "More resolved comments"
+uk = "Інші вирішені коментарі"
+
+[canvas.all_comments]
+# A link, under one comment.
+en = "All the comments on this frame"
+uk = "Усі коментарі до цього фрейму"
+
+[canvas.comments_on]
+# Title of a page. {title} is the frame’s.
+en = "Comments on {title}"
+uk = "Коментарі: {title}"
+
+[canvas.frame_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "This frame is archived, so it takes no more comments."
+uk = "Цей фрейм архівовано, тож він більше не приймає коментарів."
+
+[canvas.canvas_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "The canvas of this frame is archived, so it takes no more comments."
+uk = "Полотно цього фрейму архівовано, тож фрейм більше не приймає коментарів."
+
+[canvas.project_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "The project of this frame is archived, so it takes no more comments."
+uk = "Проєкт цього фрейму архівовано, тож фрейм більше не приймає коментарів."
+
+[canvas.only_members_comment]
+# Somebody who only reads now had a form open.
+en = "Only members of the workspace comment, and you are not one any more."
+uk = "Коментувати можуть лише учасники робочого простору, а ви вже не серед них."
+
+[canvas.too_many_replies]
+# A reply was not accepted.
+en = "This comment has all the replies that it can have. Make another comment."
+uk = "У цього коментаря вже максимальна кількість відповідей. Залиште новий коментар."
+
+[canvas.not_sent]
+# Under a comment, when the server did not answer.
+en = "That was not sent. Your text is still here: try again."
+uk = "Надіслати не вдалося. Ваш текст досі тут: спробуйте ще раз."
+
+[canvas.close]
+# A button: closes the panel with a comment.
+en = "Close"
+uk = "Закрити"
 
 
 # ---- activity ----
@@ -726,6 +1118,91 @@ uk = "позначено, що картку {card} більше не блоку�
 en = "marked the card as no longer blocked by {blocker}"
 uk = "позначено, що картку більше не блокує {blocker}"
 
+[activity.created_canvas]
+# A canvas is a free surface with frames, live pages, side by side.
+en = "created the canvas {name}"
+uk = "створено полотно {name}"
+
+[activity.renamed_canvas]
+en = "renamed the canvas {from} to {name}"
+uk = "перейменовано полотно: {from} → {name}"
+
+[activity.changed_canvas_address]
+# The address is the last part of the canvas’s URL.
+en = "changed the address of the canvas {name} from {from} to {to}"
+uk = "змінено адресу полотна {name}: {from} → {to}"
+
+[activity.archived_canvas]
+en = "archived the canvas {name}"
+uk = "архівовано полотно {name}"
+
+[activity.unarchived_canvas]
+en = "unarchived the canvas {name}"
+uk = "повернуто з архіву полотно {name}"
+
+[activity.created_frame]
+# A frame is a live page on a canvas. {frame} is its title and {canvas} the canvas’s name.
+en = "published {frame} on {canvas}"
+uk = "опубліковано фрейм {frame} на полотні {canvas}"
+
+[activity.published_frame]
+en = "published version {number} of {frame}"
+uk = "опубліковано версію {number} фрейму {frame}"
+
+[activity.restored_frame]
+en = "published version {old} of {frame} again, as version {number}"
+uk = "знову опубліковано версію {old} фрейму {frame} як версію {number}"
+
+[activity.renamed_frame]
+en = "renamed the frame {from} to {frame}"
+uk = "перейменовано фрейм: {from} → {frame}"
+
+[activity.archived_frame]
+en = "archived the frame {frame}"
+uk = "архівовано фрейм {frame}"
+
+[activity.unarchived_frame]
+en = "unarchived the frame {frame}"
+uk = "повернуто з архіву фрейм {frame}"
+
+[activity.commented_on_frame]
+en = "commented on the frame {frame}"
+uk = "додано коментар до фрейму {frame}"
+
+[activity.replied_on_frame]
+en = "replied to a comment on the frame {frame}"
+uk = "додано відповідь на коментар до фрейму {frame}"
+
+[activity.edited_comment_on_frame]
+en = "edited a comment on the frame {frame}"
+uk = "відредаговано коментар до фрейму {frame}"
+
+[activity.resolved_comment_on_frame]
+# A comment is resolved once what it asks for was dealt with.
+en = "resolved a comment on the frame {frame}"
+uk = "вирішено коментар до фрейму {frame}"
+
+[activity.reopened_comment_on_frame]
+en = "reopened a comment on the frame {frame}"
+uk = "знову відкрито коментар до фрейму {frame}"
+
+[activity.card_frame_linked]
+# A frame of a canvas, linked to a card.
+en = "linked the frame {frame} to {card}"
+uk = "прив’язано фрейм {frame} до картки {card}"
+
+[activity.this_card_frame_linked]
+en = "linked the frame {frame} to the card"
+uk = "прив’язано фрейм {frame} до картки"
+
+[activity.card_frame_unlinked]
+en = "unlinked the frame {frame} from {card}"
+uk = "відв’язано фрейм {frame} від картки {card}"
+
+[activity.this_card_frame_unlinked]
+en = "unlinked the frame {frame} from the card"
+uk = "відв’язано фрейм {frame} від картки"
+
 [activity.card_page_linked]
 # A page of the wiki, linked to a card.
 en = "linked the page {page} to {card}"
@@ -1094,6 +1571,11 @@ uk = "Блокує"
 # Heading: pages of the wiki linked to the card.
 en = "Pages"
 uk = "Сторінки"
+
+[board.frames]
+# Heading on a card: the frames, live pages on a canvas, that are linked to it.
+en = "Frames"
+uk = "Фрейми"
 
 [board.comments]
 en = "Comments"
@@ -2091,6 +2573,11 @@ uk = "Ніде немає всіх слів із запиту «{q}». Спро�
 [search.more_results]
 en = "More results"
 uk = "Ще результати"
+
+[search.found_frame]
+# What kind of thing a result of the search is: a live page on a canvas.
+en = "frame"
+uk = "фрейм"
 
 [search.found_file]
 # What kind of thing a result is.
@@ -4928,7 +5415,7 @@ en = "Use up to {max}\u00a0lowercase letters without accents, digits, hyphens or
 uk = "До {max}\u00a0символів: малі літери без діакритики, цифри, дефіси або підкреслення; перший символ — літера або цифра."
 
 [projects.write_prefix]
-en = "Use up to {max}\u00a0letters without accents or digits, beginning with a letter."
+en = "Use up to {max}\u00a0characters: letters (without accents) and digits. Begin with a letter."
 uk = "До {max}\u00a0символів: літери без діакритики та цифри; перший символ — літера."
 
 [projects.slug_taken]

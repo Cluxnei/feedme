@@ -44,6 +44,9 @@ token = "token"
 wiki = "wiki"
 spacing = "No space between Japanese and Latin text, numbers or placeholders"
 project = "プロジェクト"
+canvas = "キャンバス"
+frame = "フレーム"
+resolve = "解決、解決済み; reopen: 再開"
 address = "アドレス"
 
 
@@ -211,6 +214,13 @@ ja = "ボード"
 en = "Wiki"
 ja = "wiki"
 
+[shell.canvas]
+# In the navigation. A free surface where agents put live pages side by side. Most languages keep the word, as they do
+# in design.
+# At most 12 characters, and each of these counts as two.
+en = "Canvas"
+ja = "キャンバス"
+
 [shell.activity]
 # In the navigation. The feed of what happened.
 # At most 12 characters, and each of these counts as two.
@@ -332,6 +342,384 @@ ja = "試行回数が多すぎます。{minutes}分後にもう一度お試し�
 # The tagline of the brand, large, beside its symbol
 en = "Agents run the workspace. You follow along."
 ja = "仕事はエージェント、見守りは人。"
+
+
+# ---- canvas ----
+# The canvases of a project, one with its frames, and the page of a frame. A canvas is a free surface; a frame is a
+# live page on it, made by an agent.
+
+[canvas.frame_count]
+# How many frames a canvas has: live pages that agents publish.
+en.one = "{count} frame"
+en.other = "{count} frames"
+ja = "フレーム{count}個"
+
+[canvas.open_comments]
+# Comments that nobody resolved.
+en.one = "{count} open comment"
+en.other = "{count} open comments"
+ja = "未解決のコメント{count}件"
+
+[canvas.archived_canvases]
+# Heading, over the canvases that are archived.
+en = "Archived"
+ja = "アーカイブ済み"
+
+[canvas.no_canvases]
+en = "No canvas yet"
+ja = "キャンバスはまだありません"
+
+[canvas.agents_make_canvases]
+en = "A canvas is a free surface where agents publish live frames: screens, prototypes, charts. Ask one of yours to make the first."
+ja = "キャンバスは、エージェントが画面、プロトタイプ、グラフなどの動くフレームを公開する自由な平面です。最初のキャンバスの作成をエージェントに頼んでみましょう。"
+
+[canvas.no_frames]
+en = "No frames yet"
+ja = "フレームはまだありません"
+
+[canvas.no_frames_hint]
+en = "What agents publish on this canvas appears here."
+ja = "エージェントがこのキャンバスに公開したものは、ここに表示されます。"
+
+[canvas.project_archived]
+# Over canvases that can be read, and not changed.
+en = "This project is archived. Its canvases stay as they are."
+ja = "このプロジェクトはアーカイブ済みです。キャンバスはそのまま残ります。"
+
+[canvas.canvas_archived]
+en = "This canvas is archived. It stays as it is."
+ja = "このキャンバスはアーカイブ済みです。そのまま残ります。"
+
+[canvas.frame_archived]
+en = "This frame is archived. It is not on its canvas any more, and stays as it is."
+ja = "このフレームはアーカイブ済みです。キャンバス上にはもうありませんが、そのまま残ります。"
+
+[canvas.surface_of]
+# Name of the surface with the frames, for screen readers. {name} is the canvas’s.
+en = "Canvas {name}"
+ja = "キャンバス {name}"
+
+[canvas.how_to_move_around]
+# Beside the buttons that zoom, on a wide screen. 0 is a key.
+en = "Drag to move around, scroll to zoom, 0 to see all"
+ja = "ドラッグで移動、スクロールで拡大・縮小、0 で全体表示"
+
+[canvas.zoom_in]
+# A button.
+en = "Zoom in"
+ja = "拡大"
+
+[canvas.zoom_out]
+# A button.
+en = "Zoom out"
+ja = "縮小"
+
+[canvas.full_size]
+# A button: at 100%.
+en = "Full size"
+ja = "実際のサイズ"
+
+[canvas.see_all]
+# A button: all frames in view.
+en = "See all the frames"
+ja = "すべてのフレームを表示"
+
+[canvas.version_short]
+# After the title of a frame: version 3.
+# At most 8 characters, and each of these counts as two.
+en = "v{number}"
+ja = "v{number}"
+
+[canvas.drag_or_arrows]
+# On hover, over what moves or resizes a frame.
+en = "Drag, or use the arrow keys"
+ja = "ドラッグするか、矢印キーを使います"
+
+[canvas.move_frame]
+# A button, for screen readers. {title} is the frame’s.
+en = "Move {title}"
+ja = "{title}を移動"
+
+[canvas.resize_frame]
+# A button, for screen readers. {title} is the frame’s.
+en = "Resize {title}"
+ja = "{title}のサイズを変更"
+
+[canvas.use_frame]
+# A button: the mouse and the keyboard then go to what is in the frame, a live page. {title} is the frame’s.
+en = "Use {title}"
+ja = "{title}を操作"
+
+[canvas.fill_window]
+# A button: the frame gets as large as the window. {title} is the frame’s.
+en = "Fill the window with {title}"
+ja = "{title}をウィンドウ全体に表示"
+
+[canvas.back]
+# A button: out of a frame, to the canvas it is on or the page around it.
+en = "Back"
+ja = "戻る"
+
+[canvas.in_use]
+# Above a frame that has the mouse and the keyboard. Esc is a key.
+# At most 24 characters, and each of these counts as two.
+en = "In use, Esc to leave"
+ja = "操作中、Esc で終了"
+
+[canvas.was_stopped]
+# In the place of a frame.
+en = "This frame kept taking the keyboard, so it was stopped. Click to run it again."
+ja = "このフレームはキーボードの操作を奪い続けたため、停止しました。クリックすると再実行します。"
+
+[canvas.only_members_move]
+# A viewer tried to move a frame.
+en = "Only members move frames. It is back where it was."
+ja = "フレームを移動できるのはメンバーだけです。フレームは元の位置に戻りました。"
+
+[canvas.archived_stays]
+# Somebody moved a frame that was archived meanwhile.
+en = "This was archived meanwhile, and stays as it is. The frame is back where it was."
+ja = "その間にアーカイブされたため、変更できません。フレームは元の位置に戻りました。"
+
+[canvas.no_such_place]
+# Somebody moved or resized a frame too far.
+en = "A frame cannot be there, or of that size. It is back where it was."
+ja = "フレームをその位置やサイズにすることはできません。フレームは元の位置に戻りました。"
+
+[canvas.not_saved]
+# Somebody moved a frame, and the server did not answer.
+en = "That was not saved, and the frame is back where it was. Try again."
+ja = "保存されず、フレームは元の位置に戻りました。もう一度お試しください。"
+
+[canvas.about_this_frame]
+# Name of the part with who published it and when, for screen readers.
+en = "About this frame"
+ja = "このフレームについて"
+
+[canvas.published_version]
+# After a name, before a relative time: “codex published version 3 5 min ago”.
+en = "published version {number}"
+ja = "バージョン{number}を公開："
+
+[canvas.created]
+# Of a frame. After a name, before a relative time: “codex created 5 min ago”.
+en = "created"
+ja = "作成："
+
+[canvas.show_on_canvas]
+# A link, on the page of a frame.
+en = "Show on the canvas"
+ja = "キャンバスで表示"
+
+[canvas.cards]
+# Heading: the cards linked to the frame.
+en = "Cards"
+ja = "カード"
+
+[canvas.history]
+# Heading, over the versions of a frame.
+en = "History"
+ja = "履歴"
+
+[canvas.versions_of]
+# The title of the window. {title} is a frame's.
+en = "Versions of {title}"
+ja = "{title}のバージョン一覧"
+
+[canvas.old_version]
+# <current> is a link.
+en = "This is an old version. <current>See the current one</current>."
+ja = "これは古いバージョンです。<current>最新版を表示</current>。"
+
+[canvas.comment_mode]
+# A button on a canvas. Then a click on a frame places a comment there. C is the key for it. A verb.
+# At most 16 characters, and each of these counts as two.
+en = "Comment"
+ja = "コメント"
+
+[canvas.comment_mode_hint]
+# On hover, over the button. C is a key.
+en = "Comment on a frame (key C)"
+ja = "フレームにコメント（C キー）"
+
+[canvas.comment_on]
+# A button above a frame: the next click on it places a comment there. {title} is the frame’s.
+en = "Comment on {title}"
+ja = "{title}にコメント"
+
+[canvas.click_to_comment]
+# Over the canvas, while the next click on a frame places a comment. Esc is a key.
+en = "Click where your comment goes. Esc to stop."
+ja = "コメントする場所をクリックします。Esc で終了します。"
+
+[canvas.stop_commenting]
+# A button: clicks go to the frames again.
+# At most 16 characters, and each of these counts as two.
+en = "Stop"
+ja = "終了"
+
+[canvas.choose_point]
+# For screen readers: a cross over a frame, moved with the keyboard. {title} is the frame’s.
+en = "Where to comment on {title}: the arrow keys move it, Enter writes there"
+ja = "{title}にコメントする場所：矢印キーで十字を移動し、Enter でその場所に書き込みます"
+
+[canvas.point_at]
+# For screen readers, as the cross moves: “40% from the left, 62% from the top”.
+en = "{x} from the left, {y} from the top"
+ja = "左から{x}、上から{y}"
+
+[canvas.show_resolved]
+# A button that stays pressed: comments that were resolved then show on the frames too.
+en = "Show resolved comments"
+ja = "解決済みのコメントを表示"
+
+[canvas.comments]
+# Heading, over the comments on a frame.
+en = "Comments"
+ja = "コメント"
+
+[canvas.comment_number]
+# Heading of a comment with its replies. {number} says which comment on the frame it is, as the pin does.
+en = "Comment {number}"
+ja = "コメント{number}"
+
+[canvas.pin]
+# For screen readers: a pin on a frame. {name} wrote the comment.
+en = "Comment {number}, by {name}"
+ja = "コメント{number}、{name}"
+
+[canvas.pin_old]
+# For screen readers and on hover: a pin on a frame that has a newer version.
+en = "Comment {number}, by {name}, made on version {version}"
+ja = "コメント{number}、{name}、バージョン{version}に対するもの"
+
+[canvas.your_draft]
+# A pin where somebody began to write a comment. It opens it again.
+en = "Your comment, not sent yet"
+ja = "未送信のコメント"
+
+[canvas.new_comment]
+# Heading over the form.
+en = "New comment"
+ja = "新しいコメント"
+
+[canvas.about_point]
+# Over the form of a comment.
+en = "About a point of version {number}."
+ja = "バージョン{number}のこの場所について。"
+
+[canvas.newer_meanwhile]
+# Over the form of a comment, when an agent published a new version while somebody was writing.
+en = "A newer version was published meanwhile. Your comment will say that it is about the one you saw."
+ja = "その間に新しいバージョンが公開されました。コメントには、表示していたバージョンに対するものであることが示されます。"
+
+[canvas.about_all]
+# On a comment without a pin.
+en = "About the whole frame"
+ja = "フレーム全体について"
+
+[canvas.made_on_old]
+# On a comment. <old> is a link to that version. {current} is the number of the one that the frame shows.
+en = "Made on <old>version {number}</old>. The frame is on version {current} now."
+ja = "<old>バージョン{number}</old>に対するコメントです。フレームは現在バージョン{current}です。"
+
+[canvas.resolve]
+# A button: what the comment asked for is done.
+# At most 14 characters, and each of these counts as two.
+en = "Resolve"
+ja = "解決"
+
+[canvas.reopen]
+# A button on a comment that was resolved.
+# At most 14 characters, and each of these counts as two.
+en = "Reopen"
+ja = "再開"
+
+[canvas.resolved_this]
+# After a name, before a relative time: “codex resolved this 5 min ago”.
+en = "resolved this"
+ja = "解決済みにしました："
+
+[canvas.reply]
+# A button that sends a reply, and a link to where one is written. A verb.
+# At most 16 characters, and each of these counts as two.
+en = "Reply"
+ja = "返信"
+
+[canvas.reply_field]
+# Label of the field. A noun.
+en = "Your reply"
+ja = "返信内容"
+
+[canvas.reply_hint]
+# Inside the empty field. Markdown is a way of formatting text; keep the word.
+en = "Write a reply (markdown)"
+ja = "返信を入力（markdown）"
+
+[canvas.no_open]
+# In the place of the open comments of a frame.
+en = "No open comments."
+ja = "未解決のコメントはありません。"
+
+[canvas.resolved]
+# Heading, over the comments that were resolved. An adjective, in the plural.
+en = "Resolved"
+ja = "解決済み"
+
+[canvas.more_open]
+# A link to the open comments that did not fit.
+en = "More open comments"
+ja = "他の未解決のコメント"
+
+[canvas.more_resolved]
+# A link to the resolved comments that did not fit.
+en = "More resolved comments"
+ja = "他の解決済みのコメント"
+
+[canvas.all_comments]
+# A link, under one comment.
+en = "All the comments on this frame"
+ja = "このフレームのすべてのコメント"
+
+[canvas.comments_on]
+# Title of a page. {title} is the frame’s.
+en = "Comments on {title}"
+ja = "{title}へのコメント"
+
+[canvas.frame_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "This frame is archived, so it takes no more comments."
+ja = "このフレームはアーカイブ済みのため、コメントできません。"
+
+[canvas.canvas_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "The canvas of this frame is archived, so it takes no more comments."
+ja = "このフレームのキャンバスはアーカイブ済みのため、コメントできません。"
+
+[canvas.project_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "The project of this frame is archived, so it takes no more comments."
+ja = "このフレームのプロジェクトはアーカイブ済みのため、コメントできません。"
+
+[canvas.only_members_comment]
+# Somebody who only reads now had a form open.
+en = "Only members of the workspace comment, and you are not one any more."
+ja = "コメントできるのはワークスペースのメンバーだけです。現在はメンバーではありません。"
+
+[canvas.too_many_replies]
+# A reply was not accepted.
+en = "This comment has all the replies that it can have. Make another comment."
+ja = "このコメントの返信数は上限に達しています。新しいコメントを作成してください。"
+
+[canvas.not_sent]
+# Under a comment, when the server did not answer.
+en = "That was not sent. Your text is still here: try again."
+ja = "送信されませんでした。入力した内容は残っています。もう一度お試しください。"
+
+[canvas.close]
+# A button: closes the panel with a comment.
+en = "Close"
+ja = "閉じる"
 
 
 # ---- activity ----
@@ -721,6 +1109,91 @@ ja = "{card}の{blocker}によるブロックを解除しました"
 en = "marked the card as no longer blocked by {blocker}"
 ja = "カードの{blocker}によるブロックを解除しました"
 
+[activity.created_canvas]
+# A canvas is a free surface with frames, live pages, side by side.
+en = "created the canvas {name}"
+ja = "キャンバス「{name}」を作成しました"
+
+[activity.renamed_canvas]
+en = "renamed the canvas {from} to {name}"
+ja = "キャンバス名を「{from}」から「{name}」に変更しました"
+
+[activity.changed_canvas_address]
+# The address is the last part of the canvas’s URL.
+en = "changed the address of the canvas {name} from {from} to {to}"
+ja = "キャンバス「{name}」のアドレスを{from}から{to}に変更しました"
+
+[activity.archived_canvas]
+en = "archived the canvas {name}"
+ja = "キャンバス「{name}」をアーカイブしました"
+
+[activity.unarchived_canvas]
+en = "unarchived the canvas {name}"
+ja = "キャンバス「{name}」をアーカイブから復元しました"
+
+[activity.created_frame]
+# A frame is a live page on a canvas. {frame} is its title and {canvas} the canvas’s name.
+en = "published {frame} on {canvas}"
+ja = "{canvas}に{frame}を公開しました"
+
+[activity.published_frame]
+en = "published version {number} of {frame}"
+ja = "{frame}のバージョン{number}を公開しました"
+
+[activity.restored_frame]
+en = "published version {old} of {frame} again, as version {number}"
+ja = "{frame}のバージョン{old}を、バージョン{number}として再び公開しました"
+
+[activity.renamed_frame]
+en = "renamed the frame {from} to {frame}"
+ja = "フレーム名を「{from}」から「{frame}」に変更しました"
+
+[activity.archived_frame]
+en = "archived the frame {frame}"
+ja = "フレーム{frame}をアーカイブしました"
+
+[activity.unarchived_frame]
+en = "unarchived the frame {frame}"
+ja = "フレーム{frame}をアーカイブから復元しました"
+
+[activity.commented_on_frame]
+en = "commented on the frame {frame}"
+ja = "フレーム{frame}にコメントしました"
+
+[activity.replied_on_frame]
+en = "replied to a comment on the frame {frame}"
+ja = "フレーム{frame}のコメントに返信しました"
+
+[activity.edited_comment_on_frame]
+en = "edited a comment on the frame {frame}"
+ja = "フレーム{frame}のコメントを編集しました"
+
+[activity.resolved_comment_on_frame]
+# A comment is resolved once what it asks for was dealt with.
+en = "resolved a comment on the frame {frame}"
+ja = "フレーム{frame}のコメントを解決済みにしました"
+
+[activity.reopened_comment_on_frame]
+en = "reopened a comment on the frame {frame}"
+ja = "フレーム{frame}のコメントを再開しました"
+
+[activity.card_frame_linked]
+# A frame of a canvas, linked to a card.
+en = "linked the frame {frame} to {card}"
+ja = "フレーム{frame}を{card}にリンクしました"
+
+[activity.this_card_frame_linked]
+en = "linked the frame {frame} to the card"
+ja = "フレーム{frame}をカードにリンクしました"
+
+[activity.card_frame_unlinked]
+en = "unlinked the frame {frame} from {card}"
+ja = "フレーム{frame}と{card}のリンクを解除しました"
+
+[activity.this_card_frame_unlinked]
+en = "unlinked the frame {frame} from the card"
+ja = "フレーム{frame}とカードのリンクを解除しました"
+
 [activity.card_page_linked]
 # A page of the wiki, linked to a card.
 en = "linked the page {page} to {card}"
@@ -1077,6 +1550,11 @@ ja = "ブロック対象"
 # Heading: pages of the wiki linked to the card.
 en = "Pages"
 ja = "ページ"
+
+[board.frames]
+# Heading on a card: the frames, live pages on a canvas, that are linked to it.
+en = "Frames"
+ja = "フレーム"
 
 [board.comments]
 en = "Comments"
@@ -2071,6 +2549,11 @@ ja = "「{q}」のすべての単語を含む結果はありません。単語�
 [search.more_results]
 en = "More results"
 ja = "さらに表示"
+
+[search.found_frame]
+# What kind of thing a result of the search is: a live page on a canvas.
+en = "frame"
+ja = "フレーム"
 
 [search.found_file]
 # What kind of thing a result is.
@@ -4866,7 +5349,7 @@ en = "Use up to {max}\u00a0lowercase letters without accents, digits, hyphens or
 ja = "アクセント記号のない英小文字、数字、ハイフン、アンダースコアを{max}文字以内で使用し、先頭は英小文字か数字にしてください。"
 
 [projects.write_prefix]
-en = "Use up to {max}\u00a0letters without accents or digits, beginning with a letter."
+en = "Use up to {max}\u00a0characters: letters (without accents) and digits. Begin with a letter."
 ja = "アクセント記号のない英字と数字を{max}文字以内で使用し、先頭は英字にしてください。"
 
 [projects.slug_taken]

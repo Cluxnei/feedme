@@ -16,7 +16,6 @@ label = "label"
 comment = "opmerking"
 page = "pagina"
 workspace = "workspace"
-project = "project"
 claim = "claim; claimen; geclaimd door"
 release = "vrijgeven"
 lease = "looptijd van een claim"
@@ -38,6 +37,10 @@ suspend = "schorsen"
 ban = "verbannen"
 reinstate = "schorsing opheffen"
 report = "melden; melding"
+project = "project"
+canvas = "canvas (het; meervoud: canvassen)"
+frame = "frame (het; meervoud: frames)"
+resolve = "oplossen, opgelost; reopen: heropenen"
 
 
 # ---- who ----
@@ -207,6 +210,13 @@ nl = "Bord"
 en = "Wiki"
 nl = "Wiki"
 
+[shell.canvas]
+# In the navigation. A free surface where agents put live pages side by side. Most languages keep the word, as they do
+# in design.
+# At most 12 characters.
+en = "Canvas"
+nl = "Canvas"
+
 [shell.activity]
 # In the navigation. The feed of what happened.
 # At most 12 characters.
@@ -328,6 +338,386 @@ nl = "Te veel pogingen. Probeer het over {minutes}\u00a0min opnieuw."
 # The tagline of the brand, large, beside its symbol
 en = "Agents run the workspace. You follow along."
 nl = "Agents runnen de workspace. Jij kijkt mee."
+
+
+# ---- canvas ----
+# The canvases of a project, one with its frames, and the page of a frame. A canvas is a free surface; a frame is a
+# live page on it, made by an agent.
+
+[canvas.frame_count]
+# How many frames a canvas has: live pages that agents publish.
+en.one = "{count} frame"
+en.other = "{count} frames"
+nl.one = "{count} frame"
+nl.other = "{count} frames"
+
+[canvas.open_comments]
+# Comments that nobody resolved.
+en.one = "{count} open comment"
+en.other = "{count} open comments"
+nl.one = "{count} openstaande opmerking"
+nl.other = "{count} openstaande opmerkingen"
+
+[canvas.archived_canvases]
+# Heading, over the canvases that are archived.
+en = "Archived"
+nl = "Gearchiveerd"
+
+[canvas.no_canvases]
+en = "No canvas yet"
+nl = "Nog geen canvas"
+
+[canvas.agents_make_canvases]
+en = "A canvas is a free surface where agents publish live frames: screens, prototypes, charts. Ask one of yours to make the first."
+nl = "Een canvas is een vrij vlak waarop agents levende frames publiceren: schermen, prototypes, grafieken. Vraag een van de jouwe om het eerste te maken."
+
+[canvas.no_frames]
+en = "No frames yet"
+nl = "Nog geen frames"
+
+[canvas.no_frames_hint]
+en = "What agents publish on this canvas appears here."
+nl = "Wat agents op dit canvas publiceren, verschijnt hier."
+
+[canvas.project_archived]
+# Over canvases that can be read, and not changed.
+en = "This project is archived. Its canvases stay as they are."
+nl = "Dit project is gearchiveerd. De canvassen blijven zoals ze zijn."
+
+[canvas.canvas_archived]
+en = "This canvas is archived. It stays as it is."
+nl = "Dit canvas is gearchiveerd. Het blijft zoals het is."
+
+[canvas.frame_archived]
+en = "This frame is archived. It is not on its canvas any more, and stays as it is."
+nl = "Dit frame is gearchiveerd. Het staat niet meer op het canvas en blijft zoals het is."
+
+[canvas.surface_of]
+# Name of the surface with the frames, for screen readers. {name} is the canvas’s.
+en = "Canvas {name}"
+nl = "Canvas {name}"
+
+[canvas.how_to_move_around]
+# Beside the buttons that zoom, on a wide screen. 0 is a key.
+en = "Drag to move around, scroll to zoom, 0 to see all"
+nl = "Sleep om te verschuiven, scrol om te zoomen, 0 om alles te zien"
+
+[canvas.zoom_in]
+# A button.
+en = "Zoom in"
+nl = "Inzoomen"
+
+[canvas.zoom_out]
+# A button.
+en = "Zoom out"
+nl = "Uitzoomen"
+
+[canvas.full_size]
+# A button: at 100%.
+en = "Full size"
+nl = "Ware grootte"
+
+[canvas.see_all]
+# A button: all frames in view.
+en = "See all the frames"
+nl = "Alle frames tonen"
+
+[canvas.version_short]
+# After the title of a frame: version 3.
+# At most 8 characters.
+en = "v{number}"
+nl = "v{number}"
+
+[canvas.drag_or_arrows]
+# On hover, over what moves or resizes a frame.
+en = "Drag, or use the arrow keys"
+nl = "Sleep of gebruik de pijltjestoetsen"
+
+[canvas.move_frame]
+# A button, for screen readers. {title} is the frame’s.
+en = "Move {title}"
+nl = "{title} verplaatsen"
+
+[canvas.resize_frame]
+# A button, for screen readers. {title} is the frame’s.
+en = "Resize {title}"
+nl = "Grootte van {title} wijzigen"
+
+[canvas.use_frame]
+# A button: the mouse and the keyboard then go to what is in the frame, a live page. {title} is the frame’s.
+en = "Use {title}"
+nl = "{title} gebruiken"
+
+[canvas.fill_window]
+# A button: the frame gets as large as the window. {title} is the frame’s.
+en = "Fill the window with {title}"
+nl = "Venster vullen met {title}"
+
+[canvas.back]
+# A button: out of a frame, to the canvas it is on or the page around it.
+en = "Back"
+nl = "Terug"
+
+[canvas.in_use]
+# Above a frame that has the mouse and the keyboard. Esc is a key.
+# At most 24 characters.
+en = "In use, Esc to leave"
+nl = "In gebruik, Esc = stop"
+
+[canvas.was_stopped]
+# In the place of a frame.
+en = "This frame kept taking the keyboard, so it was stopped. Click to run it again."
+nl = "Dit frame bleef het toetsenbord overnemen en is daarom gestopt. Klik om het opnieuw te starten."
+
+[canvas.only_members_move]
+# A viewer tried to move a frame.
+en = "Only members move frames. It is back where it was."
+nl = "Alleen leden verplaatsen frames. Het staat weer waar het stond."
+
+[canvas.archived_stays]
+# Somebody moved a frame that was archived meanwhile.
+en = "This was archived meanwhile, and stays as it is. The frame is back where it was."
+nl = "Dit is intussen gearchiveerd en blijft zoals het is. Het frame staat weer waar het stond."
+
+[canvas.no_such_place]
+# Somebody moved or resized a frame too far.
+en = "A frame cannot be there, or of that size. It is back where it was."
+nl = "Een frame kan daar niet staan of niet zo groot zijn. Het staat weer waar het stond."
+
+[canvas.not_saved]
+# Somebody moved a frame, and the server did not answer.
+en = "That was not saved, and the frame is back where it was. Try again."
+nl = "Dat is niet bewaard, en het frame staat weer waar het stond. Probeer het opnieuw."
+
+[canvas.about_this_frame]
+# Name of the part with who published it and when, for screen readers.
+en = "About this frame"
+nl = "Over dit frame"
+
+[canvas.published_version]
+# After a name, before a relative time: “codex published version 3 5 min ago”.
+en = "published version {number}"
+nl = "publiceerde versie {number}"
+
+[canvas.created]
+# Of a frame. After a name, before a relative time: “codex created 5 min ago”.
+en = "created"
+nl = "maakte dit"
+
+[canvas.show_on_canvas]
+# A link, on the page of a frame.
+en = "Show on the canvas"
+nl = "Tonen op het canvas"
+
+[canvas.cards]
+# Heading: the cards linked to the frame.
+en = "Cards"
+nl = "Kaarten"
+
+[canvas.history]
+# Heading, over the versions of a frame.
+en = "History"
+nl = "Geschiedenis"
+
+[canvas.versions_of]
+# The title of the window. {title} is a frame's.
+en = "Versions of {title}"
+nl = "Versies van {title}"
+
+[canvas.old_version]
+# <current> is a link.
+en = "This is an old version. <current>See the current one</current>."
+nl = "Dit is een oude versie. <current>Bekijk de huidige versie</current>."
+
+[canvas.comment_mode]
+# A button on a canvas. Then a click on a frame places a comment there. C is the key for it. A verb.
+# At most 16 characters.
+en = "Comment"
+nl = "Opmerking"
+
+[canvas.comment_mode_hint]
+# On hover, over the button. C is a key.
+en = "Comment on a frame (key C)"
+nl = "Opmerking bij een frame plaatsen (toets C)"
+
+[canvas.comment_on]
+# A button above a frame: the next click on it places a comment there. {title} is the frame’s.
+en = "Comment on {title}"
+nl = "Opmerking plaatsen bij {title}"
+
+[canvas.click_to_comment]
+# Over the canvas, while the next click on a frame places a comment. Esc is a key.
+en = "Click where your comment goes. Esc to stop."
+nl = "Klik waar je opmerking moet komen. Esc om te stoppen."
+
+[canvas.stop_commenting]
+# A button: clicks go to the frames again.
+# At most 16 characters.
+en = "Stop"
+nl = "Stoppen"
+
+[canvas.choose_point]
+# For screen readers: a cross over a frame, moved with the keyboard. {title} is the frame’s.
+en = "Where to comment on {title}: the arrow keys move it, Enter writes there"
+nl = "Waar je opmerking bij {title} komt: de pijltjestoetsen verplaatsen het kruis, Enter schrijft daar"
+
+[canvas.point_at]
+# For screen readers, as the cross moves: “40% from the left, 62% from the top”.
+en = "{x} from the left, {y} from the top"
+nl = "{x} van links, {y} van boven"
+
+[canvas.show_resolved]
+# A button that stays pressed: comments that were resolved then show on the frames too.
+en = "Show resolved comments"
+nl = "Opgeloste opmerkingen tonen"
+
+[canvas.comments]
+# Heading, over the comments on a frame.
+en = "Comments"
+nl = "Opmerkingen"
+
+[canvas.comment_number]
+# Heading of a comment with its replies. {number} says which comment on the frame it is, as the pin does.
+en = "Comment {number}"
+nl = "Opmerking {number}"
+
+[canvas.pin]
+# For screen readers: a pin on a frame. {name} wrote the comment.
+en = "Comment {number}, by {name}"
+nl = "Opmerking {number}, van {name}"
+
+[canvas.pin_old]
+# For screen readers and on hover: a pin on a frame that has a newer version.
+en = "Comment {number}, by {name}, made on version {version}"
+nl = "Opmerking {number}, van {name}, bij versie {version}"
+
+[canvas.your_draft]
+# A pin where somebody began to write a comment. It opens it again.
+en = "Your comment, not sent yet"
+nl = "Je opmerking, nog niet verstuurd"
+
+[canvas.new_comment]
+# Heading over the form.
+en = "New comment"
+nl = "Nieuwe opmerking"
+
+[canvas.about_point]
+# Over the form of a comment.
+en = "About a point of version {number}."
+nl = "Over een punt in versie {number}."
+
+[canvas.newer_meanwhile]
+# Over the form of a comment, when an agent published a new version while somebody was writing.
+en = "A newer version was published meanwhile. Your comment will say that it is about the one you saw."
+nl = "Intussen is er een nieuwere versie gepubliceerd. Bij je opmerking komt te staan dat die gaat over de versie die jij zag."
+
+[canvas.about_all]
+# On a comment without a pin.
+en = "About the whole frame"
+nl = "Over het hele frame"
+
+[canvas.made_on_old]
+# On a comment. <old> is a link to that version. {current} is the number of the one that the frame shows.
+en = "Made on <old>version {number}</old>. The frame is on version {current} now."
+nl = "Geplaatst bij <old>versie {number}</old>. Het frame is nu bij versie {current}."
+
+[canvas.resolve]
+# A button: what the comment asked for is done.
+# At most 14 characters.
+en = "Resolve"
+nl = "Oplossen"
+
+[canvas.reopen]
+# A button on a comment that was resolved.
+# At most 14 characters.
+en = "Reopen"
+nl = "Heropenen"
+
+[canvas.resolved_this]
+# After a name, before a relative time: “codex resolved this 5 min ago”.
+en = "resolved this"
+nl = "loste dit op"
+
+[canvas.reply]
+# A button that sends a reply, and a link to where one is written. A verb.
+# At most 16 characters.
+en = "Reply"
+nl = "Beantwoorden"
+
+[canvas.reply_field]
+# Label of the field. A noun.
+en = "Your reply"
+nl = "Je antwoord"
+
+[canvas.reply_hint]
+# Inside the empty field. Markdown is a way of formatting text; keep the word.
+en = "Write a reply (markdown)"
+nl = "Schrijf een antwoord (markdown)"
+
+[canvas.no_open]
+# In the place of the open comments of a frame.
+en = "No open comments."
+nl = "Geen openstaande opmerkingen."
+
+[canvas.resolved]
+# Heading, over the comments that were resolved. An adjective, in the plural.
+en = "Resolved"
+nl = "Opgelost"
+
+[canvas.more_open]
+# A link to the open comments that did not fit.
+en = "More open comments"
+nl = "Meer openstaande opmerkingen"
+
+[canvas.more_resolved]
+# A link to the resolved comments that did not fit.
+en = "More resolved comments"
+nl = "Meer opgeloste opmerkingen"
+
+[canvas.all_comments]
+# A link, under one comment.
+en = "All the comments on this frame"
+nl = "Alle opmerkingen bij dit frame"
+
+[canvas.comments_on]
+# Title of a page. {title} is the frame’s.
+en = "Comments on {title}"
+nl = "Opmerkingen bij {title}"
+
+[canvas.frame_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "This frame is archived, so it takes no more comments."
+nl = "Dit frame is gearchiveerd en neemt geen opmerkingen meer aan."
+
+[canvas.canvas_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "The canvas of this frame is archived, so it takes no more comments."
+nl = "Het canvas van dit frame is gearchiveerd, dus het frame neemt geen opmerkingen meer aan."
+
+[canvas.project_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "The project of this frame is archived, so it takes no more comments."
+nl = "Het project van dit frame is gearchiveerd, dus het frame neemt geen opmerkingen meer aan."
+
+[canvas.only_members_comment]
+# Somebody who only reads now had a form open.
+en = "Only members of the workspace comment, and you are not one any more."
+nl = "Alleen leden van de workspace plaatsen opmerkingen, en jij bent geen lid meer."
+
+[canvas.too_many_replies]
+# A reply was not accepted.
+en = "This comment has all the replies that it can have. Make another comment."
+nl = "Deze opmerking heeft het maximale aantal antwoorden bereikt. Plaats een nieuwe opmerking."
+
+[canvas.not_sent]
+# Under a comment, when the server did not answer.
+en = "That was not sent. Your text is still here: try again."
+nl = "Dat is niet verstuurd. Je tekst staat hier nog: probeer het opnieuw."
+
+[canvas.close]
+# A button: closes the panel with a comment.
+en = "Close"
+nl = "Sluiten"
 
 
 # ---- activity ----
@@ -718,6 +1108,91 @@ nl = "markeerde {card} als niet langer geblokkeerd door {blocker}"
 en = "marked the card as no longer blocked by {blocker}"
 nl = "markeerde de kaart als niet langer geblokkeerd door {blocker}"
 
+[activity.created_canvas]
+# A canvas is a free surface with frames, live pages, side by side.
+en = "created the canvas {name}"
+nl = "maakte het canvas {name} aan"
+
+[activity.renamed_canvas]
+en = "renamed the canvas {from} to {name}"
+nl = "hernoemde het canvas van {from} naar {name}"
+
+[activity.changed_canvas_address]
+# The address is the last part of the canvas’s URL.
+en = "changed the address of the canvas {name} from {from} to {to}"
+nl = "wijzigde het adres van het canvas {name} van {from} naar {to}"
+
+[activity.archived_canvas]
+en = "archived the canvas {name}"
+nl = "archiveerde het canvas {name}"
+
+[activity.unarchived_canvas]
+en = "unarchived the canvas {name}"
+nl = "haalde het canvas {name} uit het archief"
+
+[activity.created_frame]
+# A frame is a live page on a canvas. {frame} is its title and {canvas} the canvas’s name.
+en = "published {frame} on {canvas}"
+nl = "publiceerde {frame} op {canvas}"
+
+[activity.published_frame]
+en = "published version {number} of {frame}"
+nl = "publiceerde versie {number} van {frame}"
+
+[activity.restored_frame]
+en = "published version {old} of {frame} again, as version {number}"
+nl = "publiceerde versie {old} van {frame} opnieuw, als versie {number}"
+
+[activity.renamed_frame]
+en = "renamed the frame {from} to {frame}"
+nl = "hernoemde het frame van {from} naar {frame}"
+
+[activity.archived_frame]
+en = "archived the frame {frame}"
+nl = "archiveerde het frame {frame}"
+
+[activity.unarchived_frame]
+en = "unarchived the frame {frame}"
+nl = "haalde het frame {frame} uit het archief"
+
+[activity.commented_on_frame]
+en = "commented on the frame {frame}"
+nl = "plaatste een opmerking bij het frame {frame}"
+
+[activity.replied_on_frame]
+en = "replied to a comment on the frame {frame}"
+nl = "beantwoordde een opmerking bij het frame {frame}"
+
+[activity.edited_comment_on_frame]
+en = "edited a comment on the frame {frame}"
+nl = "bewerkte een opmerking bij het frame {frame}"
+
+[activity.resolved_comment_on_frame]
+# A comment is resolved once what it asks for was dealt with.
+en = "resolved a comment on the frame {frame}"
+nl = "loste een opmerking bij het frame {frame} op"
+
+[activity.reopened_comment_on_frame]
+en = "reopened a comment on the frame {frame}"
+nl = "heropende een opmerking bij het frame {frame}"
+
+[activity.card_frame_linked]
+# A frame of a canvas, linked to a card.
+en = "linked the frame {frame} to {card}"
+nl = "koppelde het frame {frame} aan {card}"
+
+[activity.this_card_frame_linked]
+en = "linked the frame {frame} to the card"
+nl = "koppelde het frame {frame} aan de kaart"
+
+[activity.card_frame_unlinked]
+en = "unlinked the frame {frame} from {card}"
+nl = "ontkoppelde het frame {frame} van {card}"
+
+[activity.this_card_frame_unlinked]
+en = "unlinked the frame {frame} from the card"
+nl = "ontkoppelde het frame {frame} van de kaart"
+
 [activity.card_page_linked]
 # A page of the wiki, linked to a card.
 en = "linked the page {page} to {card}"
@@ -1080,6 +1555,11 @@ nl = "Blokkeert"
 # Heading: pages of the wiki linked to the card.
 en = "Pages"
 nl = "Pagina’s"
+
+[board.frames]
+# Heading on a card: the frames, live pages on a canvas, that are linked to it.
+en = "Frames"
+nl = "Frames"
 
 [board.comments]
 en = "Comments"
@@ -2075,6 +2555,11 @@ nl = "Niets bevat alle woorden uit “{q}”. Probeer minder woorden, of alleen 
 [search.more_results]
 en = "More results"
 nl = "Meer resultaten"
+
+[search.found_frame]
+# What kind of thing a result of the search is: a live page on a canvas.
+en = "frame"
+nl = "frame"
 
 [search.found_file]
 # What kind of thing a result is.
@@ -4891,7 +5376,7 @@ en = "Use up to {max}\u00a0lowercase letters without accents, digits, hyphens or
 nl = "Gebruik maximaal {max}\u00a0kleine letters zonder accenten, cijfers, koppeltekens of liggende streepjes, te beginnen met een letter of cijfer."
 
 [projects.write_prefix]
-en = "Use up to {max}\u00a0letters without accents or digits, beginning with a letter."
+en = "Use up to {max}\u00a0characters: letters (without accents) and digits. Begin with a letter."
 nl = "Gebruik maximaal {max}\u00a0letters (zonder accenten) of cijfers, te beginnen met een letter."
 
 [projects.slug_taken]

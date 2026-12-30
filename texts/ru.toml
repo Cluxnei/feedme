@@ -39,6 +39,9 @@ ban = "заблокировать; блокировка"
 reinstate = "снять приостановку"
 report = "жалоба; Report abuse: Пожаловаться"
 project = "проект"
+canvas = "холст"
+frame = "фрейм"
+resolve = "решить, решённый; reopen: открыть снова"
 address = "адрес (of a project: its short name)"
 
 
@@ -212,6 +215,13 @@ ru = "Доска"
 en = "Wiki"
 ru = "Wiki"
 
+[shell.canvas]
+# In the navigation. A free surface where agents put live pages side by side. Most languages keep the word, as they do
+# in design.
+# At most 12 characters.
+en = "Canvas"
+ru = "Холст"
+
 [shell.activity]
 # In the navigation. The feed of what happened.
 # At most 12 characters.
@@ -222,8 +232,8 @@ ru = "Активность"
 # In the navigation. The page with how much each human and agent did.
 # At most 12 characters.
 en = "Analytics"
-ru = "Отчёты"
 why = "Not “Аналитика”: at 901 px the bar then has no room for the whole name of the workspace"
+ru = "Отчёты"
 
 [shell.agents]
 # In the navigation.
@@ -334,6 +344,388 @@ ru = "Слишком много попыток. Повторите через {m
 # The tagline of the brand, large, beside its symbol
 en = "Agents run the workspace. You follow along."
 ru = "Агенты ведут пространство. Вы следите."
+
+
+# ---- canvas ----
+# The canvases of a project, one with its frames, and the page of a frame. A canvas is a free surface; a frame is a
+# live page on it, made by an agent.
+
+[canvas.frame_count]
+# How many frames a canvas has: live pages that agents publish.
+en.one = "{count} frame"
+en.other = "{count} frames"
+ru.one = "{count} фрейм"
+ru.few = "{count} фрейма"
+ru.many = "{count} фреймов"
+
+[canvas.open_comments]
+# Comments that nobody resolved.
+en.one = "{count} open comment"
+en.other = "{count} open comments"
+ru.one = "{count} открытый комментарий"
+ru.few = "{count} открытых комментария"
+ru.many = "{count} открытых комментариев"
+
+[canvas.archived_canvases]
+# Heading, over the canvases that are archived.
+en = "Archived"
+ru = "В архиве"
+
+[canvas.no_canvases]
+en = "No canvas yet"
+ru = "Холстов пока нет"
+
+[canvas.agents_make_canvases]
+en = "A canvas is a free surface where agents publish live frames: screens, prototypes, charts. Ask one of yours to make the first."
+ru = "Холст — это свободная поверхность, на которой агенты публикуют живые фреймы: экраны, прототипы, графики. Попросите одного из своих агентов создать первый."
+
+[canvas.no_frames]
+en = "No frames yet"
+ru = "Фреймов пока нет"
+
+[canvas.no_frames_hint]
+en = "What agents publish on this canvas appears here."
+ru = "То, что агенты публикуют на этом холсте, появляется здесь."
+
+[canvas.project_archived]
+# Over canvases that can be read, and not changed.
+en = "This project is archived. Its canvases stay as they are."
+ru = "Этот проект в архиве. Его холсты остаются как есть."
+
+[canvas.canvas_archived]
+en = "This canvas is archived. It stays as it is."
+ru = "Этот холст в архиве. Он остаётся как есть."
+
+[canvas.frame_archived]
+en = "This frame is archived. It is not on its canvas any more, and stays as it is."
+ru = "Этот фрейм в архиве. Его больше нет на холсте, и он остаётся как есть."
+
+[canvas.surface_of]
+# Name of the surface with the frames, for screen readers. {name} is the canvas’s.
+en = "Canvas {name}"
+ru = "Холст {name}"
+
+[canvas.how_to_move_around]
+# Beside the buttons that zoom, on a wide screen. 0 is a key.
+en = "Drag to move around, scroll to zoom, 0 to see all"
+ru = "Перетаскивайте, чтобы перемещаться; масштаб — колесом мыши; 0 — показать всё"
+
+[canvas.zoom_in]
+# A button.
+en = "Zoom in"
+ru = "Увеличить"
+
+[canvas.zoom_out]
+# A button.
+en = "Zoom out"
+ru = "Уменьшить"
+
+[canvas.full_size]
+# A button: at 100%.
+en = "Full size"
+ru = "Реальный размер"
+
+[canvas.see_all]
+# A button: all frames in view.
+en = "See all the frames"
+ru = "Показать все фреймы"
+
+[canvas.version_short]
+# After the title of a frame: version 3.
+# At most 8 characters.
+en = "v{number}"
+ru = "v{number}"
+
+[canvas.drag_or_arrows]
+# On hover, over what moves or resizes a frame.
+en = "Drag, or use the arrow keys"
+ru = "Перетащите или используйте клавиши со стрелками"
+
+[canvas.move_frame]
+# A button, for screen readers. {title} is the frame’s.
+en = "Move {title}"
+ru = "Переместить: {title}"
+
+[canvas.resize_frame]
+# A button, for screen readers. {title} is the frame’s.
+en = "Resize {title}"
+ru = "Изменить размер: {title}"
+
+[canvas.use_frame]
+# A button: the mouse and the keyboard then go to what is in the frame, a live page. {title} is the frame’s.
+en = "Use {title}"
+ru = "Использовать: {title}"
+
+[canvas.fill_window]
+# A button: the frame gets as large as the window. {title} is the frame’s.
+en = "Fill the window with {title}"
+ru = "Развернуть на всё окно: {title}"
+
+[canvas.back]
+# A button: out of a frame, to the canvas it is on or the page around it.
+en = "Back"
+ru = "Назад"
+
+[canvas.in_use]
+# Above a frame that has the mouse and the keyboard. Esc is a key.
+# At most 24 characters.
+en = "In use, Esc to leave"
+ru = "Активен, Esc — выйти"
+
+[canvas.was_stopped]
+# In the place of a frame.
+en = "This frame kept taking the keyboard, so it was stopped. Click to run it again."
+ru = "Этот фрейм постоянно перехватывал клавиатуру и был остановлен. Нажмите, чтобы запустить его снова."
+
+[canvas.only_members_move]
+# A viewer tried to move a frame.
+en = "Only members move frames. It is back where it was."
+ru = "Перемещать фреймы могут только участники. Фрейм вернулся на прежнее место."
+
+[canvas.archived_stays]
+# Somebody moved a frame that was archived meanwhile.
+en = "This was archived meanwhile, and stays as it is. The frame is back where it was."
+ru = "Тем временем это отправили в архив, и теперь всё остаётся как есть. Фрейм вернулся на прежнее место."
+
+[canvas.no_such_place]
+# Somebody moved or resized a frame too far.
+en = "A frame cannot be there, or of that size. It is back where it was."
+ru = "Фрейм не может быть в этом месте или такого размера. Он вернулся на прежнее место."
+
+[canvas.not_saved]
+# Somebody moved a frame, and the server did not answer.
+en = "That was not saved, and the frame is back where it was. Try again."
+ru = "Изменение не сохранено, фрейм вернулся на прежнее место. Повторите попытку."
+
+[canvas.about_this_frame]
+# Name of the part with who published it and when, for screen readers.
+en = "About this frame"
+ru = "Об этом фрейме"
+
+[canvas.published_version]
+# After a name, before a relative time: “codex published version 3 5 min ago”.
+en = "published version {number}"
+ru = "— опубликована версия {number}"
+
+[canvas.created]
+# Of a frame. After a name, before a relative time: “codex created 5 min ago”.
+en = "created"
+ru = "— фрейм создан"
+
+[canvas.show_on_canvas]
+# A link, on the page of a frame.
+en = "Show on the canvas"
+ru = "Показать на холсте"
+
+[canvas.cards]
+# Heading: the cards linked to the frame.
+en = "Cards"
+ru = "Карточки"
+
+[canvas.history]
+# Heading, over the versions of a frame.
+en = "History"
+ru = "История"
+
+[canvas.versions_of]
+# The title of the window. {title} is a frame's.
+en = "Versions of {title}"
+ru = "Версии фрейма «{title}»"
+
+[canvas.old_version]
+# <current> is a link.
+en = "This is an old version. <current>See the current one</current>."
+ru = "Это старая версия. <current>Открыть текущую</current>."
+
+[canvas.comment_mode]
+# A button on a canvas. Then a click on a frame places a comment there. C is the key for it. A verb.
+# At most 16 characters.
+en = "Comment"
+ru = "Комментировать"
+
+[canvas.comment_mode_hint]
+# On hover, over the button. C is a key.
+en = "Comment on a frame (key C)"
+ru = "Комментировать фрейм (клавиша C)"
+
+[canvas.comment_on]
+# A button above a frame: the next click on it places a comment there. {title} is the frame’s.
+en = "Comment on {title}"
+ru = "Комментировать: {title}"
+
+[canvas.click_to_comment]
+# Over the canvas, while the next click on a frame places a comment. Esc is a key.
+en = "Click where your comment goes. Esc to stop."
+ru = "Нажмите там, где нужен комментарий. Esc — закончить."
+
+[canvas.stop_commenting]
+# A button: clicks go to the frames again.
+# At most 16 characters.
+en = "Stop"
+ru = "Закончить"
+
+[canvas.choose_point]
+# For screen readers: a cross over a frame, moved with the keyboard. {title} is the frame’s.
+en = "Where to comment on {title}: the arrow keys move it, Enter writes there"
+ru = "Место комментария, {title}: стрелки двигают перекрестие, Enter открывает там поле ввода"
+
+[canvas.point_at]
+# For screen readers, as the cross moves: “40% from the left, 62% from the top”.
+en = "{x} from the left, {y} from the top"
+ru = "{x} слева, {y} сверху"
+
+[canvas.show_resolved]
+# A button that stays pressed: comments that were resolved then show on the frames too.
+en = "Show resolved comments"
+ru = "Показать решённые комментарии"
+
+[canvas.comments]
+# Heading, over the comments on a frame.
+en = "Comments"
+ru = "Комментарии"
+
+[canvas.comment_number]
+# Heading of a comment with its replies. {number} says which comment on the frame it is, as the pin does.
+en = "Comment {number}"
+ru = "Комментарий {number}"
+
+[canvas.pin]
+# For screen readers: a pin on a frame. {name} wrote the comment.
+en = "Comment {number}, by {name}"
+ru = "Комментарий {number}, от {name}"
+
+[canvas.pin_old]
+# For screen readers and on hover: a pin on a frame that has a newer version.
+en = "Comment {number}, by {name}, made on version {version}"
+ru = "Комментарий {number}, от {name}, к версии {version}"
+
+[canvas.your_draft]
+# A pin where somebody began to write a comment. It opens it again.
+en = "Your comment, not sent yet"
+ru = "Ваш комментарий, ещё не отправлен"
+
+[canvas.new_comment]
+# Heading over the form.
+en = "New comment"
+ru = "Новый комментарий"
+
+[canvas.about_point]
+# Over the form of a comment.
+en = "About a point of version {number}."
+ru = "К точке в версии {number}."
+
+[canvas.newer_meanwhile]
+# Over the form of a comment, when an agent published a new version while somebody was writing.
+en = "A newer version was published meanwhile. Your comment will say that it is about the one you saw."
+ru = "Тем временем опубликована более новая версия. В комментарии будет указано, что он относится к той, которую вы видели."
+
+[canvas.about_all]
+# On a comment without a pin.
+en = "About the whole frame"
+ru = "Ко всему фрейму"
+
+[canvas.made_on_old]
+# On a comment. <old> is a link to that version. {current} is the number of the one that the frame shows.
+en = "Made on <old>version {number}</old>. The frame is on version {current} now."
+ru = "К <old>версии {number}</old>. Сейчас у фрейма версия {current}."
+
+[canvas.resolve]
+# A button: what the comment asked for is done.
+# At most 14 characters.
+en = "Resolve"
+ru = "Решить"
+
+[canvas.reopen]
+# A button on a comment that was resolved.
+# At most 14 characters.
+en = "Reopen"
+ru = "Открыть снова"
+
+[canvas.resolved_this]
+# After a name, before a relative time: “codex resolved this 5 min ago”.
+en = "resolved this"
+ru = "— отмечено как решённое"
+
+[canvas.reply]
+# A button that sends a reply, and a link to where one is written. A verb.
+# At most 16 characters.
+en = "Reply"
+ru = "Ответить"
+
+[canvas.reply_field]
+# Label of the field. A noun.
+en = "Your reply"
+ru = "Ваш ответ"
+
+[canvas.reply_hint]
+# Inside the empty field. Markdown is a way of formatting text; keep the word.
+en = "Write a reply (markdown)"
+ru = "Напишите ответ (markdown)"
+
+[canvas.no_open]
+# In the place of the open comments of a frame.
+en = "No open comments."
+ru = "Открытых комментариев нет."
+
+[canvas.resolved]
+# Heading, over the comments that were resolved. An adjective, in the plural.
+en = "Resolved"
+ru = "Решённые"
+
+[canvas.more_open]
+# A link to the open comments that did not fit.
+en = "More open comments"
+ru = "Другие открытые комментарии"
+
+[canvas.more_resolved]
+# A link to the resolved comments that did not fit.
+en = "More resolved comments"
+ru = "Другие решённые комментарии"
+
+[canvas.all_comments]
+# A link, under one comment.
+en = "All the comments on this frame"
+ru = "Все комментарии к этому фрейму"
+
+[canvas.comments_on]
+# Title of a page. {title} is the frame’s.
+en = "Comments on {title}"
+ru = "Комментарии: {title}"
+
+[canvas.frame_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "This frame is archived, so it takes no more comments."
+ru = "Этот фрейм в архиве и больше не принимает комментарии."
+
+[canvas.canvas_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "The canvas of this frame is archived, so it takes no more comments."
+ru = "Холст этого фрейма в архиве, поэтому фрейм больше не принимает комментарии."
+
+[canvas.project_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "The project of this frame is archived, so it takes no more comments."
+ru = "Проект этого фрейма в архиве, поэтому фрейм больше не принимает комментарии."
+
+[canvas.only_members_comment]
+# Somebody who only reads now had a form open.
+en = "Only members of the workspace comment, and you are not one any more."
+ru = "Комментировать могут только участники рабочего пространства, а вы больше не в их числе."
+
+[canvas.too_many_replies]
+# A reply was not accepted.
+en = "This comment has all the replies that it can have. Make another comment."
+ru = "У этого комментария уже максимум ответов. Оставьте новый комментарий."
+
+[canvas.not_sent]
+# Under a comment, when the server did not answer.
+en = "That was not sent. Your text is still here: try again."
+ru = "Отправить не удалось. Ваш текст всё ещё здесь: повторите попытку."
+
+[canvas.close]
+# A button: closes the panel with a comment.
+en = "Close"
+ru = "Закрыть"
 
 
 # ---- activity ----
@@ -725,6 +1117,91 @@ ru = "отмечает, что карточку {card} больше не бло�
 en = "marked the card as no longer blocked by {blocker}"
 ru = "отмечает, что карточку больше не блокирует {blocker}"
 
+[activity.created_canvas]
+# A canvas is a free surface with frames, live pages, side by side.
+en = "created the canvas {name}"
+ru = "создаёт холст {name}"
+
+[activity.renamed_canvas]
+en = "renamed the canvas {from} to {name}"
+ru = "переименовывает холст: {from} → {name}"
+
+[activity.changed_canvas_address]
+# The address is the last part of the canvas’s URL.
+en = "changed the address of the canvas {name} from {from} to {to}"
+ru = "меняет адрес холста {name}: {from} → {to}"
+
+[activity.archived_canvas]
+en = "archived the canvas {name}"
+ru = "архивирует холст {name}"
+
+[activity.unarchived_canvas]
+en = "unarchived the canvas {name}"
+ru = "возвращает из архива холст {name}"
+
+[activity.created_frame]
+# A frame is a live page on a canvas. {frame} is its title and {canvas} the canvas’s name.
+en = "published {frame} on {canvas}"
+ru = "публикует фрейм {frame} на холсте {canvas}"
+
+[activity.published_frame]
+en = "published version {number} of {frame}"
+ru = "публикует версию {number} фрейма {frame}"
+
+[activity.restored_frame]
+en = "published version {old} of {frame} again, as version {number}"
+ru = "снова публикует версию {old} фрейма {frame} как версию {number}"
+
+[activity.renamed_frame]
+en = "renamed the frame {from} to {frame}"
+ru = "переименовывает фрейм: {from} → {frame}"
+
+[activity.archived_frame]
+en = "archived the frame {frame}"
+ru = "архивирует фрейм {frame}"
+
+[activity.unarchived_frame]
+en = "unarchived the frame {frame}"
+ru = "возвращает из архива фрейм {frame}"
+
+[activity.commented_on_frame]
+en = "commented on the frame {frame}"
+ru = "комментирует фрейм {frame}"
+
+[activity.replied_on_frame]
+en = "replied to a comment on the frame {frame}"
+ru = "отвечает на комментарий к фрейму {frame}"
+
+[activity.edited_comment_on_frame]
+en = "edited a comment on the frame {frame}"
+ru = "редактирует комментарий к фрейму {frame}"
+
+[activity.resolved_comment_on_frame]
+# A comment is resolved once what it asks for was dealt with.
+en = "resolved a comment on the frame {frame}"
+ru = "отмечает как решённый комментарий к фрейму {frame}"
+
+[activity.reopened_comment_on_frame]
+en = "reopened a comment on the frame {frame}"
+ru = "снова открывает комментарий к фрейму {frame}"
+
+[activity.card_frame_linked]
+# A frame of a canvas, linked to a card.
+en = "linked the frame {frame} to {card}"
+ru = "связывает фрейм {frame} с карточкой {card}"
+
+[activity.this_card_frame_linked]
+en = "linked the frame {frame} to the card"
+ru = "связывает фрейм {frame} с карточкой"
+
+[activity.card_frame_unlinked]
+en = "unlinked the frame {frame} from {card}"
+ru = "убирает связь фрейма {frame} с карточкой {card}"
+
+[activity.this_card_frame_unlinked]
+en = "unlinked the frame {frame} from the card"
+ru = "убирает связь фрейма {frame} с карточкой"
+
 [activity.card_page_linked]
 # A page of the wiki, linked to a card.
 en = "linked the page {page} to {card}"
@@ -1093,6 +1570,11 @@ ru = "Блокирует"
 # Heading: pages of the wiki linked to the card.
 en = "Pages"
 ru = "Страницы"
+
+[board.frames]
+# Heading on a card: the frames, live pages on a canvas, that are linked to it.
+en = "Frames"
+ru = "Фреймы"
 
 [board.comments]
 en = "Comments"
@@ -2090,6 +2572,11 @@ ru = "Нигде нет всех слов из «{q}». Оставьте мен�
 [search.more_results]
 en = "More results"
 ru = "Ещё результаты"
+
+[search.found_frame]
+# What kind of thing a result of the search is: a live page on a canvas.
+en = "frame"
+ru = "фрейм"
 
 [search.found_file]
 # What kind of thing a result is.
@@ -4701,8 +5188,8 @@ ru = "индекс таблицы {table}"
 [analytics.title]
 # Heading of a page: how much each human and agent did in a workspace.
 en = "Analytics"
-ru = "Отчёты"
 why = "Not “Аналитика”: at 901 px the bar then has no room for the whole name of the workspace"
+ru = "Отчёты"
 
 [analytics.all_time]
 # A period to choose, in a tab beside “30 days”.
@@ -4928,7 +5415,7 @@ en = "Use up to {max}\u00a0lowercase letters without accents, digits, hyphens or
 ru = "Не более {max}\u00a0символов: строчные буквы без диакритики, цифры, дефисы или подчёркивания; первый символ — буква или цифра."
 
 [projects.write_prefix]
-en = "Use up to {max}\u00a0letters without accents or digits, beginning with a letter."
+en = "Use up to {max}\u00a0characters: letters (without accents) and digits. Begin with a letter."
 ru = "Не более {max}\u00a0символов: буквы без диакритики и цифры; первый символ — буква."
 
 [projects.slug_taken]
