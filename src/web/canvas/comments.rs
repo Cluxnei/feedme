@@ -41,6 +41,11 @@ pub fn router() -> Router<App> {
     Router::new()
         .route("/w/{ws}/frames/{frame}/comments", get(show_all).post(add))
         .route("/w/{ws}/frames/{frame}/comments/list", get(show_list))
+        // One about a point: another address, so that the browser keeps what is begun of both.
+        .route(
+            "/w/{ws}/frames/{frame}/comments/at",
+            get(show_all).post(add),
+        )
         .route(
             "/w/{ws}/frames/{frame}/comments/{comment}",
             get(show_one).post(answer),
@@ -319,14 +324,14 @@ impl Form {
     fn action(&self, ws: &str, frame: &str) -> String {
         match self {
             Self::New(about) => {
-                let mut query = Vec::new();
-                if let Some(version) = about.version {
-                    query.push(format!("version={version}"));
+                let all = comments_url(ws, frame);
+                let version = about
+                    .version
+                    .map_or_else(String::new, |it| format!("version={it}"));
+                match about.x.zip(about.y) {
+                    Some((x, y)) => format!("{all}/at?{version}&x={x}&y={y}"),
+                    None => format!("{all}?{version}"),
                 }
-                if let (Some(x), Some(y)) = (about.x, about.y) {
-                    query.push(format!("x={x}&y={y}"));
-                }
-                format!("{}?{}", comments_url(ws, frame), query.join("&"))
             }
             Self::Reply(id) => thread_url(ws, frame, id),
             Self::Edit(id) => format!("{}/edit", thread_url(ws, frame, id)),
@@ -599,7 +604,7 @@ pub async fn resume(
     unsent: &Unsent,
 ) -> Option<Html> {
     let (frame, form) = match *path {
-        [frame, "comments"] => (
+        [frame, "comments"] | [frame, "comments", "at"] => (
             frame,
             Form::New(serde_urlencoded::from_str(query).unwrap_or_default()),
         ),

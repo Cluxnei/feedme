@@ -2924,7 +2924,7 @@ impl Browser {
     /// A point of the screen that is this far into a frame, in fractions of it.
     fn point(&self, title: &str, x: f64, y: f64) -> (i64, i64) {
         let at = self.see(&format!(
-            "(() => {{ const r = box('{title}').querySelector('.frame-body').getBoundingClientRect();
+            "(() => {{ const r = box('{title}').querySelector('.frame-marks').getBoundingClientRect();
               return [r.x + r.width * {x}, r.y + r.height * {y}]; }})()"
         ));
         let at = |axis: usize| at[axis].as_f64().unwrap().round() as i64;
@@ -3201,8 +3201,10 @@ fn a_frame_is_used_and_given_back() {
     );
     browser.wait_inside("First", "document.body.textContent.includes('two')");
     browser.run("window.kept = box('First').querySelector('iframe'); box('First').querySelector('[data-act=fill]').click()");
-    let fills = "(() => { const r = box('First').querySelector('iframe').getBoundingClientRect();
-        return r.left === 0 && r.width === innerWidth && r.bottom === innerHeight && r.top > 52 })()";
+    // As large as there is room for, and of the same proportions: 600 by 400.
+    let fills = "(() => { const r = box('First').querySelector('iframe').getBoundingClientRect(), all = box('First').getBoundingClientRect();
+        return all.left === 0 && all.width === innerWidth && all.bottom === innerHeight && r.top > 52
+            && Math.abs(innerHeight - r.bottom) < 1 && Math.abs(r.width / r.height - 1.5) < .01 })()";
     browser.wait("the whole window", fills);
     browser.press(ESCAPE);
     browser.wait(
@@ -3518,7 +3520,7 @@ fn the_buttons_of_a_frame_in_use_take_the_mouse() {
     let first = site.frame(&slug, "First", COUNTS);
     let second = site.frame(&slug, "Second", COUNTS);
     let browser = Browser::of(&site);
-    let fills = "document.querySelector('.used[popover] iframe')?.getBoundingClientRect().width === document.documentElement.clientWidth";
+    let fills = "document.querySelector('.used[popover]')?.getBoundingClientRect().width === document.documentElement.clientWidth";
     // On the canvas, and on the frame's own page: the mouse goes from what is in the frame to what is above it.
     browser.canvas(&site, &slug);
     browser.running("First");
@@ -3750,7 +3752,7 @@ impl Browser {
     /// Whether the pin is at this point of the frame, seen at once: the view may be on its way.
     fn pinned(&self, title: &str, (x, y): (f64, f64)) {
         let there = format!(
-            "(() => {{ const r = box('{title}').querySelector('.frame-body').getBoundingClientRect(), tip = {TIP};
+            "(() => {{ const r = box('{title}').querySelector('.frame-marks').getBoundingClientRect(), tip = {TIP};
               return Math.hypot(r.x + r.width * {x} - tip[0], r.y + r.height * {y} - tip[1]) < 2; }})()"
         );
         self.wait("the pin at its point", &there);
@@ -3871,7 +3873,7 @@ fn a_comment_goes_where_it_is_clicked_at_any_size() {
     // On the page of the frame, whose own list has it too.
     browser.follow(&site.url(&format!("/w/casa/frames/{first}")));
     browser.choose_point(".alone [data-act=comment]");
-    let at = browser.see("(() => { const r = document.querySelector('.alone .frame-body').getBoundingClientRect(); return [r.x + r.width * .25, r.y + r.height * .3]; })()");
+    let at = browser.see("(() => { const r = document.querySelector('.alone .frame-marks').getBoundingClientRect(); return [r.x + r.width * .25, r.y + r.height * .3]; })()");
     let at = (
         at[0].as_f64().unwrap() as i64,
         at[1].as_f64().unwrap() as i64,
@@ -3896,6 +3898,97 @@ fn a_comment_goes_where_it_is_clicked_at_any_size() {
         "the list",
         "document.querySelector('#comments').innerText.includes('On its page')",
     );
+}
+
+/// What it shows depends on how wide it is laid out, as most pages do: a button at the right, under a text that wraps.
+const REFLOWS: &str = "<style>*{margin:0}main{display:flex;flex-wrap:wrap;gap:10px}main>div{flex:1 1 300px;height:120px;background:#eee}
+    button{display:block;margin-inline-start:auto;width:90px;height:40px}</style><main><div></div><div></div><div></div></main><button id=b>Pay</button>";
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_pin_is_on_the_same_thing_wherever_its_frame_shows() {
+    let site = Site::new();
+    let slug = site.canvas("Screens");
+    let mut frames = Vec::new();
+    for (title, width, height) in [("Phone", 390, 844), ("Wide", 1280, 720)] {
+        let new = json!({ "title": title, "body": REFLOWS, "width": width, "height": height });
+        let frame = site.agent("POST", &format!("/canvases/{slug}/frames"), new);
+        frames.push((
+            title,
+            width,
+            height,
+            frame["id"].as_str().unwrap().to_owned(),
+        ));
+    }
+    let browser = Browser::of(&site);
+    // Where the button is, in fractions of the frame as it is on the canvas.
+    let button = "(() => { const r = b.getBoundingClientRect(); return [innerWidth, innerHeight, (r.x + 45) / innerWidth, (r.y + 20) / innerHeight]; })()";
+    // The frame, and the pin at the point of the button on it: the layer is over exactly what is drawn.
+    let on = "(() => { const shown = document.querySelector('.frame[popover]') ?? document.querySelector('.alone') ?? window.box?.(window.which);
+        const [f, m] = ['iframe', '.frame-marks'].map((css) => shown.querySelector(css).getBoundingClientRect());
+        const pin = shown.querySelector('.pin');
+        if (!pin) return false;
+        const p = pin.getBoundingClientRect(), { x, y } = pin.dataset;
+        const tip = [pin.matches('.back') ? p.right : p.left, pin.matches('.under') ? p.top : p.bottom];
+        return ['x', 'y', 'width', 'height'].every((side) => Math.abs(f[side] - m[side]) < 1)
+            && Math.hypot(tip[0] - f.x - f.width * x, tip[1] - f.y - f.height * y) < 2; })()";
+    for (title, width, height, id) in &frames {
+        browser.canvas(&site, &slug);
+        browser.running(title);
+        browser.wait_inside(title, "window.b");
+        let there = browser.inside(title, button);
+        assert_eq!((&there[0], &there[1]), (&json!(width), &json!(height)));
+        site.say(
+            id,
+            json!({"body": "This one", "x": there[2], "y": there[3]}),
+        );
+        browser.run(&format!("window.which = '{title}'"));
+        browser.wait("the pin", on);
+        // In all of the window.
+        browser.run(&format!(
+            "box('{title}').querySelector('[data-act=fill]').click()"
+        ));
+        browser.wait("the window", "document.querySelector('.frame[popover]')");
+        browser.wait("the pin in the window", on);
+        assert_eq!(
+            browser.inside(title, button),
+            there,
+            "{title} in the window"
+        );
+        // On its page, on a computer and on a phone, and there in all of the window.
+        for screen in [1280, 390] {
+            browser.width(screen);
+            browser.follow(&site.url(&format!("/w/casa/frames/{id}")));
+            browser.run("window.box = () => document.querySelector('.alone')");
+            browser.wait_inside(title, "window.b");
+            browser.wait("the pin on its page", on);
+            assert_eq!(browser.inside(title, button), there, "{title} at {screen}");
+            browser.run("document.querySelector('.alone [data-act=fill]').click()");
+            browser.wait("the window", "document.querySelector('.frame[popover]')");
+            browser.wait("the pin in the window", on);
+            assert_eq!(
+                browser.inside(title, button),
+                there,
+                "{title} at {screen}, in the window"
+            );
+            // A comment made there is about the same button, which has to be scrolled to on a phone.
+            browser.choose_point(".frame[popover] [data-act=comment]");
+            browser.run("document.querySelector('.frame-marks .pin').scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })");
+            let at = browser.see("(() => { const r = document.querySelector('.frame-marks').getBoundingClientRect(), { x, y } = document.querySelector('.frame-marks .pin').dataset;
+                return [r.x + r.width * x, r.y + r.height * y + 6, 6 / r.height]; })()");
+            let below = at[2].as_f64().unwrap();
+            let at = |axis: usize| at[axis].as_f64().unwrap().round() as i64;
+            browser.click_at((at(0), at(1)));
+            browser.wait("the form", WRITING);
+            browser.type_in(FIELD, "The same");
+            browser.send();
+            let said = site.said(id);
+            // Six pixels under it, where the pin is not.
+            let (x, y) = (there[2].as_f64().unwrap(), there[3].as_f64().unwrap());
+            assert_point(said.last().unwrap(), x, y + below);
+        }
+        browser.width(1280);
+    }
 }
 
 #[test]
@@ -4048,6 +4141,11 @@ fn what_is_written_on_a_canvas_is_never_lost() {
         .execute("UPDATE frames SET archived_at = NULL", [])
         .unwrap();
 
+    let general = &format!(
+        "localStorage[Object.keys(localStorage).find((key) => key.endsWith('/frames/{frame}/comments'))]"
+    );
+    browser.run("const [draft] = Object.keys(localStorage).filter((key) => key.endsWith('/comments/at')); localStorage[draft.replace('/at', '')] = '\\nAbout all'");
+
     // The session ended: it goes through the login, and is there after it, about the same point.
     browser.chrome("Network.clearBrowserCookies", json!({}));
     browser.click(".talk button.primary");
@@ -4062,13 +4160,16 @@ fn what_is_written_on_a_canvas_is_never_lost() {
         "the text",
         "document.querySelector('.comment-form textarea')?.value === 'Too late'",
     );
+    // Of what was begun about all of the frame, nothing is lost.
+    assert_eq!(browser.see(general), "\nAbout all");
     browser.click(".comment-form button.primary");
     browser.wait("the comment", POSTED);
     let said = site.said(&frame);
     assert_eq!(said.last().unwrap()["body"], "Too late");
     assert_point(said.last().unwrap(), 0.4, 0.7);
-    let drafts = "Object.keys(localStorage).filter((key) => key.startsWith('draft:') && !key.includes('/comments/')).length";
-    assert_eq!(browser.see(drafts), 0);
+    assert_eq!(browser.see(general), "\nAbout all");
+    let left = "Object.keys(localStorage).filter((key) => key.endsWith('/comments/at')).length";
+    assert_eq!(browser.see(left), 0);
 }
 
 /// A time, as the database has it.

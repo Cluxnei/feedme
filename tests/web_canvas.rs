@@ -645,7 +645,7 @@ async fn a_comment_that_is_not_taken_comes_back_and_says_why() {
     let w = &site.w;
     let ana = site.session("ana");
     let (_, fields) = site.frame_page(&ana).await;
-    let at = "comments?version=1&x=0.25&y=0.5";
+    let at = "comments/at?version=1&x=0.25&y=0.5";
     let answer = site
         .post(&ana, at, &format!("{fields}&body=+"), false)
         .await;
@@ -655,7 +655,7 @@ async fn a_comment_that_is_not_taken_comes_back_and_says_why() {
     assert!(page.contains("About a point of version 1."));
     // Sent again, it is still about the point.
     let action = format!(
-        "action=\"/w/casa/frames/{}/comments?version=1&amp;x=0.25&amp;y=0.5\"",
+        "action=\"/w/casa/frames/{}/comments/at?version=1&amp;x=0.25&amp;y=0.5\"",
         site.frame.id
     );
     assert!(page.contains(&action), "{page}");

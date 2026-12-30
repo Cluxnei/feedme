@@ -179,6 +179,7 @@
       // The top layer is outside of the surface, and the frame gets there without being moved in the page.
       frame.box.popover = 'manual';
       frame.box.showPopover();
+      fit(frame);
     } else if (!frame.box.popover && surface && view.z < 0.5) see([frame]);
     rest(frame);
     frame.iframe.focus({ preventScroll: true });
@@ -193,6 +194,7 @@
     if (frame.box.popover) {
       frame.box.hidePopover();
       frame.box.popover = null;
+      fit(frame);
     }
     if (frame.iframe) rest(frame);
     tell('');
@@ -241,10 +243,36 @@
 
   function put(frame, at) {
     frame.at = at;
+    if (!surface) return fit(frame);
     const { style } = frame.box;
     style.width = `${at.width}px`;
     style.height = `${at.height}px`;
     style.translate = `${at.x}px ${at.y}px`;
+  }
+
+  // On a page of its own, and in all of the window, a frame has the size that it has on the canvas, and is drawn larger or
+  // smaller. If it were laid out again for the room that there is, its pins would be on something else. It is never so small
+  // that a page made for a computer cannot be read on a phone: then it scrolls.
+  function fit(frame) {
+    const { box, body, at: { width, height } } = frame;
+    const fills = !!box.popover;
+    if (!fills && surface) {
+      frame.tall = undefined;
+    } else {
+      const room = [box.clientWidth, fills ? box.clientHeight - box.firstElementChild.offsetHeight : Infinity];
+      const z = between(0.6, Math.min(room[0] / width, room[1] / height), fills ? 2 : 1);
+      const [w, h] = frame.drawn = [width * z, height * z];
+      const spare = (axis) => (fills ? Math.max(0, (room[axis] - frame.drawn[axis]) / 2) : 0);
+      for (const [name, value] of Object.entries({ w: width, h: height, left: spare(0), top: spare(1), 'drawn-w': w, 'drawn-h': h })) {
+        box.style.setProperty(`--${name}`, `${value}px`);
+      }
+      box.style.setProperty('--fit', z);
+      // Not for a part of a pixel.
+      body.classList.toggle('larger', w > room[0] + 1 || h > room[1] + 1);
+      frame.tall = h;
+    }
+    for (const pin of frame.marks.querySelectorAll('.pin')) lean(frame, pin);
+    beside();
   }
 
   // Moved by (x, y) pixels of the screen, or resized by them.
@@ -318,7 +346,7 @@
   }
 
   // What is not sent yet stays in this browser, in the way and by the names of `drafts` in live.js, which clears them at a
-  // logout. Of a new one, the first line is its place, and the name has a mark at the end: that page may have another.
+  // logout. Of a new one, the first line is its place. It has an address of its own, since one about all of the frame may be begun too.
   const kept = new Map(); // for a browser that stores nothing
   function keep(name, text) {
     kept.set(name, text);
@@ -331,10 +359,10 @@
     try { return localStorage[name] ?? ''; } catch { return kept.get(name) ?? ''; }
   }
   const nameOf = (form) => `draft:${author}:${form.getAttribute('action').split('?')[0]}`;
-  const newOn = (frame) => `draft:${author}:${frame.page}/comments?`;
+  const newOn = (frame) => `draft:${author}:${frame.page}/comments/at`;
   const begun = (frame) => {
     const [place, ...text] = blank ? recall(newOn(frame)).split('\n') : [''];
-    return [place, text.join('\n')];
+    return [place, text.join('\n').replace('\0', '')];
   };
 
   function spot(node, x, y) {
@@ -342,6 +370,11 @@
     node.style.top = `${y * 100}%`;
     // It leans to the middle, so that nothing of it is outside of the frame, over or under another one.
     node.classList.toggle('back', x > 0.5);
+  }
+
+  // Where what is outside of the frame is cut off, a pin near the top hangs from its point.
+  function lean(frame, pin) {
+    pin.classList.toggle('under', parseFloat(pin.style.top) / 100 * frame.tall < 40);
   }
 
   // Where somebody began to write.
@@ -352,6 +385,7 @@
     frame.mine.hidden = !place;
     const at = new URLSearchParams(place);
     spot(frame.mine, at.get('x'), at.get('y'));
+    lean(frame, frame.mine);
   }
 
   const pinOf = ({ frame, id }) => (id ? frame.marks.querySelector(`[data-comment="${id}"]`) : frame.mine);
@@ -385,9 +419,10 @@
     current();
     // Its pin, out from under the panel.
     const pin = pinOf(next);
-    if (used || !pin) return;
-    if (surface) bring(pin);
-    else if (narrow.matches) scrollBy({ top: Math.max(0, pin.getBoundingClientRect().bottom + 16 - talk.getBoundingClientRect().top), behavior: 'instant' });
+    if (!pin) return;
+    if (surface && !used) return bring(pin);
+    pin.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    if (!used && narrow.matches) scrollBy({ top: Math.max(0, pin.getBoundingClientRect().bottom + 16 - talk.getBoundingClientRect().top), behavior: 'instant' });
   }
 
   function close() {
@@ -412,7 +447,7 @@
     const view = blank.querySelector('.thread-view').cloneNode(true);
     const form = view.querySelector('form');
     const field = form.elements.body;
-    form.setAttribute('action', `${frame.page}/comments?${place}`);
+    form.setAttribute('action', `${frame.page}/comments/at?${place}`);
     field.value = begun(frame)[1];
     const save = () => keep(newOn(frame), field.value.trim() && `${place}\n${field.value}`);
     save();
@@ -454,7 +489,7 @@
     form.sent = true;
     const { frame, place, by } = shown;
     const field = form.elements.body;
-    const name = place ? newOn(frame) : nameOf(form);
+    const name = nameOf(form);
     if (field) field.readOnly = true;
     let answer, said;
     try {
@@ -473,10 +508,7 @@
     } else if (!form.isConnected) return;
     else if (answer?.redirected || answer?.status === 401) {
       // The session ended. Sent as without this script, it goes through the login, and live.js knows it by its own name.
-      if (field) {
-        keep(name, '');
-        keep(nameOf(form), `${form.dataset.edited ?? ''}\n${field.value}\0`);
-      }
+      if (field && !place) keep(name, `${form.dataset.edited ?? ''}\n${field.value}\0`);
       form.submit();
     } else {
       const note = form.querySelector('.error') ?? document.createElement('p');
@@ -565,9 +597,10 @@
   function add(item) {
     const box = document.createElement('article');
     box.className = 'frame';
-    box.innerHTML = '<div class="frame-bar"></div><div class="frame-body"></div>' + MARKS;
+    box.innerHTML = `<div class="frame-bar"></div><div class="frame-body">${MARKS}</div>`;
     world.append(box);
-    const frame = { box, body: box.children[1], marks: box.lastChild };
+    const body = box.lastChild;
+    const frame = { box, body, marks: body.lastChild };
     frames.set(item.dataset.frame, frame);
     return frame;
   }
@@ -586,7 +619,10 @@
         const [holder] = frame.marks.children;
         const focused = holder.contains(document.activeElement) && document.activeElement.dataset.comment;
         holder.innerHTML = frame.pins;
-        for (const pin of holder.children) spot(pin, pin.dataset.x, pin.dataset.y);
+        for (const pin of holder.children) {
+          spot(pin, pin.dataset.x, pin.dataset.y);
+          lean(frame, pin);
+        }
         if (focused) (holder.querySelector(`[data-comment="${focused}"]`) ?? act(frame, 'use'))?.focus({ preventScroll: true });
       }
       if (!frame.page) {
@@ -595,7 +631,7 @@
       }
       // What somebody has in their hands stays as it is until they let go of it.
       if (frame === used || frame === held?.frame) continue;
-      if (surface && !frame.saving) put(frame, listed(frame));
+      if (!frame.saving) put(frame, listed(frame));
       const bar = item.innerHTML.replace(pins.outerHTML, '');
       if (frame.bar !== bar) {
         frame.bar = bar;
@@ -755,6 +791,7 @@
     surface.addEventListener('pointerdown', (event) => {
       if (event.button > 1) return;
       moved = false;
+      if (used?.box.popover) return;
       // One that was let go of where nobody saw it.
       if (event.isPrimary) fingers.clear();
       fingers.set(event.pointerId, spot(event));
@@ -807,6 +844,8 @@
     // A link would be dragged itself.
     surface.addEventListener('dragstart', (event) => event.preventDefault());
     surface.addEventListener('wheel', (event) => {
+      // What fills the window scrolls by itself.
+      if (used?.box.popover) return;
       event.preventDefault();
       const line = event.deltaMode ? 24 : 1;
       const [x, y] = [event.deltaX * line, event.deltaY * line];
@@ -831,16 +870,12 @@
   if (alone) {
     const { alone: id, document: address, version, width, height } = alone.dataset;
     const body = alone.lastElementChild;
-    alone.insertAdjacentHTML('beforeend', MARKS);
-    const frame = { box: alone, body, marks: alone.lastChild, address, version, title: body.firstElementChild.title };
+    body.insertAdjacentHTML('beforeend', MARKS);
+    const at = { width: +width, height: +height };
+    const frame = { box: alone, body, marks: body.lastChild, at, address, version, title: body.firstElementChild.title };
     frames.set(id, frame);
     prepare(frame, body.firstElementChild);
-    // As it is on the canvas, but never so small that a page made for a computer cannot be read on a phone.
-    new ResizeObserver(() => {
-      const z = between(0.6, body.clientWidth / width, 1);
-      alone.style.setProperty('--z', z);
-      alone.style.setProperty('--height', `${height * z}px`);
-    }).observe(body);
+    new ResizeObserver(() => fit(frame)).observe(alone);
   }
   const list = document.querySelector('.frame-list')?.closest('[data-live]');
   if (list) new MutationObserver(follow).observe(list, { childList: true });

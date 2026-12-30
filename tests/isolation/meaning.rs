@@ -72,7 +72,8 @@ fn means(name: &str) -> Option<Means> {
         | "POST /w/{ws}/frames/{frame}/comments/{comment}/edit.comment" => {
             Is(&["frame_reply", "frame_comment"])
         }
-        "GET /w/{ws}/frames/{frame}/comments.state" => Text("open"),
+        "GET /w/{ws}/frames/{frame}/comments.state"
+        | "GET /w/{ws}/frames/{frame}/comments/at.state" => Text("open"),
         // From the disk of whoever publishes.
         "source" => Text(concat!(env!("CARGO_MANIFEST_DIR"), "/LICENSE")),
         // Without what is in the other's browser, no page of this side's opens the other's.
@@ -277,6 +278,8 @@ const NEEDS: &[(&str, &str, Needs)] = {
         ),
         ("POST /w/{ws}/frames/{frame}/comments", "x", Y),
         ("POST /w/{ws}/frames/{frame}/comments", "y", X),
+        ("POST /w/{ws}/frames/{frame}/comments/at", "x", Y),
+        ("POST /w/{ws}/frames/{frame}/comments/at", "y", X),
         ("PATCH /api/v1/workspaces/{ws}/canvases/{canvas}", "", NAME),
         (
             "PATCH /api/v1/workspaces/{ws}/canvases/{canvas}",
@@ -773,7 +776,8 @@ fn addresses(side: &Side) -> Vec<String> {
     vec![
         card,
         edit,
-        format!("{frame}?version=1&x=0&y=0"),
+        frame.clone(),
+        format!("{frame}/at?version=1&x=0&y=0"),
         answer,
         own,
     ]

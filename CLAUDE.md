@@ -250,12 +250,14 @@ A new module besides those two is also a line in `service/mod.rs`, `api/mod.rs`,
   list (`ui::canvas::frame_list`), and changes what is different. What is above a frame is in that list too.
 - What is on the surface has the size of the screen, however large the canvas is, by `scale: calc(1 / var(--z))`. A frame that
   fills the window is a popover, since the top layer is outside of the surface and nothing has to be moved to get there.
+- A frame is laid out at the size that it has on the canvas wherever it shows, and only drawn larger or smaller (`fit` in `canvas.js`): laid out
+  for another size, its pins would be on something else.
 - Where a comment goes is read of our layer over the frame (`.frame-marks`), never of a frame. While `shut()` in `canvas.js` holds, no frame has the
   mouse or the keyboard, not even the one that fills the window: what is written could go to it.
 - What `canvas.js` shows of a comment it takes out of the comment's page (`.thread-view`), and it posts that page's forms. So what is
   new there works without JavaScript first. A list that may be under the panel has other ids (`LISTED` in `web/canvas/comments.rs`).
 - A draft is kept by the path its form posts to, without the query (`drafts` in `live.js`, `posted` in `web/comments.rs`, `nameOf` in
-  `canvas.js`): change the three. A new comment at a point has a name of its own, which ends in `?`.
+  `canvas.js`): change the three. A new comment at a point posts to an address of its own (`comments/at`), so that it has another draft.
 - The number of a comment is its place among all of its frame's, resolved ones too (`comments::marks`), so it never changes.
 - A live region that follows where frames are put says `placed` among its types. The others are not told of it (`live.js`).
 - A frame's `placed` is for streams alone: `events::list` leaves it out, asked for a subject or not. No feed shows it.

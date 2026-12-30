@@ -592,7 +592,7 @@ fn furnish_canvases(w: &World, card: &str) -> Vec<String> {
         "/comments",
         "/comments/list",
         "/comments?state=resolved",
-        "/comments?version=2&x=0.5&y=0.5",
+        "/comments/at?version=2&x=0.5&y=0.5",
     ] {
         paths.push(format!("frames/{}{part}", shown.id));
     }

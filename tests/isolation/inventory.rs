@@ -152,6 +152,7 @@ const HEADERS: &[(&str, &[&str])] = &[
     ("GET /w/{ws}/events", &["last-event-id"]),
     // Whether canvas.js asks, which gets JSON.
     ("POST /w/{ws}/frames/{frame}/comments", &["accept"]),
+    ("POST /w/{ws}/frames/{frame}/comments/at", &["accept"]),
     (
         "POST /w/{ws}/frames/{frame}/comments/{comment}",
         &["accept"],

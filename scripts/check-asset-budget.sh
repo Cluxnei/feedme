@@ -28,7 +28,7 @@ check images.js 1024 assets/images.js
 check diagram 5120 assets/diagram/*.js
 check view.css 1024 assets/view.css
 # Only on the pages of canvases.
-check canvas.js 11264 assets/canvas/canvas.js
+check canvas.js 11776 assets/canvas/canvas.js
 check canvas.css 4096 assets/canvas/canvas.css
 # In each frame of a canvas.
 check guard.js 1536 assets/canvas/guard.js

@@ -134,7 +134,9 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   moves, adds, takes away and loads only what the list says is different, and leaves what somebody is using or moving for later.
   At most 24 frames run at a time, those nearest to the middle of the view, and fewer where they hold the page up.
 - **What people say on a frame is over it, in our own page** (`web/canvas/comments.rs`). A pin is at fractions of the frame's width and
-  height, so it is at its point at every zoom and size, but it does not know what the frame's own scrolling has there. While somebody chooses
+  height, so it is at its point at every zoom and size. For that, a frame is always laid out at the size that it has on the canvas, also on its own
+  page and in all of the window, where it is only drawn larger or smaller, or scrolls. A pin does not know what the frame's own scrolling
+  has there. While somebody chooses
   where a comment goes, the layer with the pins takes every click, and the point is read of that layer: the frame gets nothing, and is asked
   nothing. While a comment is open or written, a frame that fills the window has neither the mouse nor the keyboard, or it could take
   what is typed.

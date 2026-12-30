@@ -48,7 +48,7 @@ body:has(.canvas-page) > .unseen { inset-block-start: 0; }
 
 .frame { position: absolute; }
 .world > .frame.used { z-index: 1; }
-.frame-body { position: absolute; inset: 0; overflow: clip; background: var(--surface); box-shadow: var(--shadow); cursor: pointer; }
+.frame-body { position: absolute; inset: 0; background: var(--surface); box-shadow: var(--shadow); cursor: pointer; }
 .busy .frame-body { cursor: inherit; }
 .frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
 :root[data-script="on"] .frame:not(.used) iframe, .busy iframe { pointer-events: none; }
@@ -83,8 +83,6 @@ body:has(.canvas-page) > .unseen { inset-block-start: 0; }
 
 /* What is said on a frame is over it, in our own page. While somebody chooses a point it takes every click. */
 .frame-marks { position: absolute; inset: 0; pointer-events: none; }
-.alone .frame-marks { inset-block-start: 32px; }
-.frame[popover] .frame-marks { inset-block-start: 44px; }
 .aiming .frame-marks { cursor: crosshair; pointer-events: auto; }
 .shut .frame iframe { pointer-events: none; }
 /* Its corner is the point. */
@@ -93,6 +91,8 @@ body:has(.canvas-page) > .unseen { inset-block-start: 0; }
 .world .pin { translate: 0 calc(-100% / var(--z)); transform-origin: 0 0; }
 .pin.back { border-radius: 13px 13px 2px; translate: -100% -100%; }
 .world .pin.back { translate: calc(-100% / var(--z)) calc(-100% / var(--z)); }
+.pin.under { border-radius: 2px 13px 13px; translate: 0; }
+.pin.back.under { border-radius: 13px 2px 13px 13px; translate: -100% 0; }
 .pin:is(:hover, .now) { z-index: 1; outline: 2px solid var(--violet); }
 .pin:focus-visible { z-index: 2; outline: 2px solid var(--text); outline-offset: 1px; }
 .pin.old { border: 2px dashed var(--violet); background: var(--surface); color: var(--text); }
@@ -155,8 +155,7 @@ body:has(.canvas-page) > .unseen { inset-block-start: 0; }
   color: var(--text);
 }
 .frame[popover] .frame-bar { position: static; width: auto; height: 44px; padding-inline: var(--gap-l); scale: none; }
-.frame[popover] .frame-body { position: relative; flex: 1; height: auto; outline: 0; }
-.frame[popover] iframe { width: 100%; height: 100%; scale: none; }
+.frame[popover] .frame-body { position: relative; flex: 1; width: auto; height: auto; margin: 0; border-radius: 0; outline: 0; background: none; box-shadow: none; }
 .frame[popover] :is([data-act="move"], [data-act="size"]) { display: none; }
 
 .canvas-tools { position: absolute; inset-block-end: var(--gap-m); inset-inline-end: var(--gap-m); display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-high); }
@@ -166,9 +165,15 @@ body:has(.canvas-page) > .unseen { inset-block-start: 0; }
 .canvas-said { position: absolute; inset-block-start: var(--gap-m); justify-self: center; max-width: min(480px, 100% - 24px); padding: 10px 14px; border: 1px solid var(--danger); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-high); }
 
 /* On a page of its own. */
-.frame.alone { --z: 1; --height: 70vh; position: relative; margin-bottom: var(--gap-l); }
-.alone .frame-body { position: relative; height: var(--height); border-radius: var(--radius-l); }
-.alone iframe { width: calc(100% / var(--z)); height: calc(100% / var(--z)); scale: var(--z); transform-origin: 0 0; }
+.frame.alone { position: relative; margin-bottom: var(--gap-l); }
+.alone .frame-body { position: relative; width: min(100%, var(--drawn-w, 100%)); height: var(--drawn-h, 70vh); margin-inline: auto; border-radius: var(--radius-l); }
+/* Of the size that it has on the canvas, drawn as large as there is room for: `fit` in canvas.js. The pins are over that. */
+:is(.alone, .frame[popover]) { --z: 1; }
+:is(.alone, .frame[popover]) :is(iframe, .frame-marks) { inset: var(--top, 0) auto auto var(--left, 0); }
+:is(.alone, .frame[popover]) iframe { width: var(--w, 100%); height: var(--h, 100%); scale: var(--fit, 1); transform-origin: 0 0; }
+:is(.alone, .frame[popover]) .frame-marks { width: var(--drawn-w); height: var(--drawn-h); }
+.frame-body.larger { overflow: auto; direction: ltr; overscroll-behavior-x: contain; }
+:is(.alone, .frame[popover]) .frame-body:not(.larger) { overflow: clip; }
 .alone .frame-title, .alone .frame-by { display: none; }
 
 @media (max-width: 900px) {
@@ -176,6 +181,7 @@ body:has(.canvas-page) > .unseen { inset-block-start: 0; }
   .canvas-how, .canvas-tools [data-act="comment"] span { display: none; }
 }
 @media (max-width: 640px) {
+  body:has(.talk:popover-open) .frame[popover] .frame-body { overflow: auto; margin-block-end: 55dvh; }
   .talk { inset: auto 0 0; width: auto; max-height: 55dvh; padding-bottom: calc(var(--gap-l) + env(safe-area-inset-bottom)); border-radius: var(--radius-l) var(--radius-l) 0 0; translate: none !important; }
 }
 @media (pointer: coarse) {
@@ -183,5 +189,7 @@ body:has(.canvas-page) > .unseen { inset-block-start: 0; }
   .canvas-tools button { min-width: 44px; height: 44px; }
   .pin { min-width: 34px; height: 34px; border-radius: 17px 17px 17px 2px; font-size: 14px; }
   .pin.back { border-radius: 17px 17px 2px; }
+  .pin.under { border-radius: 2px 17px 17px; }
+  .pin.back.under { border-radius: 17px 2px 17px 17px; }
   .talk > button { margin-block-start: -18px; }
 }
