@@ -3,6 +3,13 @@
 What changes for people who use feedme. Each [release](https://github.com/Cluxnei/feedme/releases) has the
 binaries, the image's digest and every pull request.
 
+## [2.4.1](https://github.com/Cluxnei/feedme/compare/v2.4.0...v2.4.1) (2026-12-30)
+
+
+### Fixed
+
+* After moving around a canvas, the frames that come into view no longer stay blank for up to three seconds while waiting for those left behind. ([daf080e](https://github.com/Cluxnei/feedme/commit/daf080e76a8d300d0038e6c33845aad7d09815490750daedf40e7a394d658d91))
+
 ## [2.4.0](https://github.com/Cluxnei/feedme/compare/v2.3.0...v2.4.0) (2026-12-30)
 
 
