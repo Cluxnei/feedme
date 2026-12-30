@@ -39,6 +39,9 @@ ban = "बैन करना"
 reinstate = "निलंबन हटाना"
 report = "रिपोर्ट"
 project = "प्रोजेक्ट"
+canvas = "कैनवस"
+frame = "फ़्रेम"
+resolve = "हल करना, हल किया गया; reopen: फिर से खोलना"
 address = "पता (of a project: its short name)"
 
 
@@ -209,6 +212,13 @@ hi = "बोर्ड"
 en = "Wiki"
 hi = "Wiki"
 
+[shell.canvas]
+# In the navigation. A free surface where agents put live pages side by side. Most languages keep the word, as they do
+# in design.
+# At most 12 characters.
+en = "Canvas"
+hi = "कैनवस"
+
 [shell.activity]
 # In the navigation. The feed of what happened.
 # At most 12 characters.
@@ -330,6 +340,386 @@ hi = "बहुत ज़्यादा कोशिशें हुईं। {
 # The tagline of the brand, large, beside its symbol
 en = "Agents run the workspace. You follow along."
 hi = "वर्कस्पेस एजेंट चलाते हैं। आप नज़र रखें।"
+
+
+# ---- canvas ----
+# The canvases of a project, one with its frames, and the page of a frame. A canvas is a free surface; a frame is a
+# live page on it, made by an agent.
+
+[canvas.frame_count]
+# How many frames a canvas has: live pages that agents publish.
+en.one = "{count} frame"
+en.other = "{count} frames"
+hi.one = "{count} फ़्रेम"
+hi.other = "{count} फ़्रेम"
+
+[canvas.open_comments]
+# Comments that nobody resolved.
+en.one = "{count} open comment"
+en.other = "{count} open comments"
+hi.one = "{count} खुला कमेंट"
+hi.other = "{count} खुले कमेंट"
+
+[canvas.archived_canvases]
+# Heading, over the canvases that are archived.
+en = "Archived"
+hi = "आर्काइव किए गए"
+
+[canvas.no_canvases]
+en = "No canvas yet"
+hi = "अभी तक कोई कैनवस नहीं"
+
+[canvas.agents_make_canvases]
+en = "A canvas is a free surface where agents publish live frames: screens, prototypes, charts. Ask one of yours to make the first."
+hi = "कैनवस एक खुली सतह है, जहाँ एजेंट लाइव फ़्रेम प्रकाशित करते हैं: स्क्रीन, प्रोटोटाइप, चार्ट। अपने किसी एजेंट से पहला कैनवस बनाने को कहें।"
+
+[canvas.no_frames]
+en = "No frames yet"
+hi = "अभी तक कोई फ़्रेम नहीं"
+
+[canvas.no_frames_hint]
+en = "What agents publish on this canvas appears here."
+hi = "एजेंट इस कैनवस पर जो प्रकाशित करते हैं, वह यहाँ दिखता है।"
+
+[canvas.project_archived]
+# Over canvases that can be read, and not changed.
+en = "This project is archived. Its canvases stay as they are."
+hi = "यह प्रोजेक्ट आर्काइव में है। इसके कैनवस जैसे हैं, वैसे ही रहते हैं।"
+
+[canvas.canvas_archived]
+en = "This canvas is archived. It stays as it is."
+hi = "यह कैनवस आर्काइव में है। यह जैसा है, वैसा ही रहता है।"
+
+[canvas.frame_archived]
+en = "This frame is archived. It is not on its canvas any more, and stays as it is."
+hi = "यह फ़्रेम आर्काइव में है। यह अब अपने कैनवस पर नहीं है, और जैसा है, वैसा ही रहता है।"
+
+[canvas.surface_of]
+# Name of the surface with the frames, for screen readers. {name} is the canvas’s.
+en = "Canvas {name}"
+hi = "कैनवस {name}"
+
+[canvas.how_to_move_around]
+# Beside the buttons that zoom, on a wide screen. 0 is a key.
+en = "Drag to move around, scroll to zoom, 0 to see all"
+hi = "इधर-उधर जाने के लिए खींचें, ज़ूम के लिए स्क्रोल करें, सब देखने के लिए 0"
+
+[canvas.zoom_in]
+# A button.
+en = "Zoom in"
+hi = "ज़ूम इन करें"
+
+[canvas.zoom_out]
+# A button.
+en = "Zoom out"
+hi = "ज़ूम आउट करें"
+
+[canvas.full_size]
+# A button: at 100%.
+en = "Full size"
+hi = "असली आकार"
+
+[canvas.see_all]
+# A button: all frames in view.
+en = "See all the frames"
+hi = "सभी फ़्रेम देखें"
+
+[canvas.version_short]
+# After the title of a frame: version 3.
+# At most 8 characters.
+en = "v{number}"
+hi = "v{number}"
+
+[canvas.drag_or_arrows]
+# On hover, over what moves or resizes a frame.
+en = "Drag, or use the arrow keys"
+hi = "खींचें या ऐरो कुंजियाँ इस्तेमाल करें"
+
+[canvas.move_frame]
+# A button, for screen readers. {title} is the frame’s.
+en = "Move {title}"
+hi = "{title} को खिसकाएँ"
+
+[canvas.resize_frame]
+# A button, for screen readers. {title} is the frame’s.
+en = "Resize {title}"
+hi = "{title} का आकार बदलें"
+
+[canvas.use_frame]
+# A button: the mouse and the keyboard then go to what is in the frame, a live page. {title} is the frame’s.
+en = "Use {title}"
+hi = "{title} को इस्तेमाल करें"
+
+[canvas.fill_window]
+# A button: the frame gets as large as the window. {title} is the frame’s.
+en = "Fill the window with {title}"
+hi = "{title} को पूरी विंडो में दिखाएँ"
+
+[canvas.back]
+# A button: out of a frame, to the canvas it is on or the page around it.
+en = "Back"
+hi = "वापस"
+
+[canvas.in_use]
+# Above a frame that has the mouse and the keyboard. Esc is a key.
+# At most 24 characters.
+en = "In use, Esc to leave"
+hi = "चालू है, निकलें: Esc"
+
+[canvas.was_stopped]
+# In the place of a frame.
+en = "This frame kept taking the keyboard, so it was stopped. Click to run it again."
+hi = "यह फ़्रेम बार-बार कीबोर्ड पर कब्ज़ा कर रहा था, इसलिए इसे रोक दिया गया। फिर से चलाने के लिए क्लिक करें।"
+
+[canvas.only_members_move]
+# A viewer tried to move a frame.
+en = "Only members move frames. It is back where it was."
+hi = "फ़्रेम सिर्फ़ सदस्य खिसका सकते हैं। फ़्रेम वापस अपनी जगह पर है।"
+
+[canvas.archived_stays]
+# Somebody moved a frame that was archived meanwhile.
+en = "This was archived meanwhile, and stays as it is. The frame is back where it was."
+hi = "इस बीच इसे आर्काइव कर दिया गया, और यह जैसा है, वैसा ही रहता है। फ़्रेम वापस अपनी जगह पर है।"
+
+[canvas.no_such_place]
+# Somebody moved or resized a frame too far.
+en = "A frame cannot be there, or of that size. It is back where it was."
+hi = "फ़्रेम वहाँ या उस आकार में नहीं हो सकता। फ़्रेम वापस अपनी जगह पर है।"
+
+[canvas.not_saved]
+# Somebody moved a frame, and the server did not answer.
+en = "That was not saved, and the frame is back where it was. Try again."
+hi = "यह सहेजा नहीं गया, और फ़्रेम वापस अपनी जगह पर है। फिर से कोशिश करें।"
+
+[canvas.about_this_frame]
+# Name of the part with who published it and when, for screen readers.
+en = "About this frame"
+hi = "इस फ़्रेम के बारे में"
+
+[canvas.published_version]
+# After a name, before a relative time: “codex published version 3 5 min ago”.
+en = "published version {number}"
+hi = "ने वर्शन {number} प्रकाशित किया ·"
+
+[canvas.created]
+# Of a frame. After a name, before a relative time: “codex created 5 min ago”.
+en = "created"
+hi = "ने बनाया ·"
+
+[canvas.show_on_canvas]
+# A link, on the page of a frame.
+en = "Show on the canvas"
+hi = "कैनवस पर दिखाएँ"
+
+[canvas.cards]
+# Heading: the cards linked to the frame.
+en = "Cards"
+hi = "कार्ड"
+
+[canvas.history]
+# Heading, over the versions of a frame.
+en = "History"
+hi = "इतिहास"
+
+[canvas.versions_of]
+# The title of the window. {title} is a frame's.
+en = "Versions of {title}"
+hi = "{title} के वर्शन"
+
+[canvas.old_version]
+# <current> is a link.
+en = "This is an old version. <current>See the current one</current>."
+hi = "यह पुराना वर्शन है। <current>मौजूदा वर्शन देखें</current>।"
+
+[canvas.comment_mode]
+# A button on a canvas. Then a click on a frame places a comment there. C is the key for it. A verb.
+# At most 16 characters.
+en = "Comment"
+hi = "कमेंट करें"
+
+[canvas.comment_mode_hint]
+# On hover, over the button. C is a key.
+en = "Comment on a frame (key C)"
+hi = "किसी फ़्रेम पर कमेंट करें (C कुंजी)"
+
+[canvas.comment_on]
+# A button above a frame: the next click on it places a comment there. {title} is the frame’s.
+en = "Comment on {title}"
+hi = "{title} पर कमेंट करें"
+
+[canvas.click_to_comment]
+# Over the canvas, while the next click on a frame places a comment. Esc is a key.
+en = "Click where your comment goes. Esc to stop."
+hi = "जहाँ कमेंट करना है, वहाँ क्लिक करें। रुकने के लिए Esc।"
+
+[canvas.stop_commenting]
+# A button: clicks go to the frames again.
+# At most 16 characters.
+en = "Stop"
+hi = "रुकें"
+
+[canvas.choose_point]
+# For screen readers: a cross over a frame, moved with the keyboard. {title} is the frame’s.
+en = "Where to comment on {title}: the arrow keys move it, Enter writes there"
+hi = "{title} पर कमेंट की जगह: ऐरो कुंजियाँ निशान को खिसकाती हैं, Enter से वहीं लिखें"
+
+[canvas.point_at]
+# For screen readers, as the cross moves: “40% from the left, 62% from the top”.
+en = "{x} from the left, {y} from the top"
+hi = "बाएँ से {x}, ऊपर से {y}"
+
+[canvas.show_resolved]
+# A button that stays pressed: comments that were resolved then show on the frames too.
+en = "Show resolved comments"
+hi = "हल किए गए कमेंट दिखाएँ"
+
+[canvas.comments]
+# Heading, over the comments on a frame.
+en = "Comments"
+hi = "कमेंट"
+
+[canvas.comment_number]
+# Heading of a comment with its replies. {number} says which comment on the frame it is, as the pin does.
+en = "Comment {number}"
+hi = "कमेंट {number}"
+
+[canvas.pin]
+# For screen readers: a pin on a frame. {name} wrote the comment.
+en = "Comment {number}, by {name}"
+hi = "कमेंट {number}, {name} का"
+
+[canvas.pin_old]
+# For screen readers and on hover: a pin on a frame that has a newer version.
+en = "Comment {number}, by {name}, made on version {version}"
+hi = "कमेंट {number}, {name} का, वर्शन {version} पर"
+
+[canvas.your_draft]
+# A pin where somebody began to write a comment. It opens it again.
+en = "Your comment, not sent yet"
+hi = "आपका कमेंट, अभी भेजा नहीं गया"
+
+[canvas.new_comment]
+# Heading over the form.
+en = "New comment"
+hi = "नया कमेंट"
+
+[canvas.about_point]
+# Over the form of a comment.
+en = "About a point of version {number}."
+hi = "वर्शन {number} की एक जगह के बारे में।"
+
+[canvas.newer_meanwhile]
+# Over the form of a comment, when an agent published a new version while somebody was writing.
+en = "A newer version was published meanwhile. Your comment will say that it is about the one you saw."
+hi = "इस बीच नया वर्शन प्रकाशित हो गया। आपके कमेंट में लिखा रहेगा कि वह उस वर्शन के बारे में है जो आपने देखा था।"
+
+[canvas.about_all]
+# On a comment without a pin.
+en = "About the whole frame"
+hi = "पूरे फ़्रेम के बारे में"
+
+[canvas.made_on_old]
+# On a comment. <old> is a link to that version. {current} is the number of the one that the frame shows.
+en = "Made on <old>version {number}</old>. The frame is on version {current} now."
+hi = "<old>वर्शन {number}</old> पर किया गया। फ़्रेम अब वर्शन {current} पर है।"
+
+[canvas.resolve]
+# A button: what the comment asked for is done.
+# At most 14 characters.
+en = "Resolve"
+hi = "हल करें"
+
+[canvas.reopen]
+# A button on a comment that was resolved.
+# At most 14 characters.
+en = "Reopen"
+hi = "फिर से खोलें"
+
+[canvas.resolved_this]
+# After a name, before a relative time: “codex resolved this 5 min ago”.
+en = "resolved this"
+hi = "ने इसे हल किया ·"
+
+[canvas.reply]
+# A button that sends a reply, and a link to where one is written. A verb.
+# At most 16 characters.
+en = "Reply"
+hi = "जवाब दें"
+
+[canvas.reply_field]
+# Label of the field. A noun.
+en = "Your reply"
+hi = "आपका जवाब"
+
+[canvas.reply_hint]
+# Inside the empty field. Markdown is a way of formatting text; keep the word.
+en = "Write a reply (markdown)"
+hi = "जवाब लिखें (markdown)"
+
+[canvas.no_open]
+# In the place of the open comments of a frame.
+en = "No open comments."
+hi = "कोई खुला कमेंट नहीं।"
+
+[canvas.resolved]
+# Heading, over the comments that were resolved. An adjective, in the plural.
+en = "Resolved"
+hi = "हल किए गए"
+
+[canvas.more_open]
+# A link to the open comments that did not fit.
+en = "More open comments"
+hi = "और खुले कमेंट"
+
+[canvas.more_resolved]
+# A link to the resolved comments that did not fit.
+en = "More resolved comments"
+hi = "और हल किए गए कमेंट"
+
+[canvas.all_comments]
+# A link, under one comment.
+en = "All the comments on this frame"
+hi = "इस फ़्रेम के सभी कमेंट"
+
+[canvas.comments_on]
+# Title of a page. {title} is the frame’s.
+en = "Comments on {title}"
+hi = "{title} पर कमेंट"
+
+[canvas.frame_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "This frame is archived, so it takes no more comments."
+hi = "यह फ़्रेम आर्काइव में है, इसलिए इस पर अब कमेंट नहीं हो सकते।"
+
+[canvas.canvas_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "The canvas of this frame is archived, so it takes no more comments."
+hi = "इस फ़्रेम का कैनवस आर्काइव में है, इसलिए इस पर अब कमेंट नहीं हो सकते।"
+
+[canvas.project_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "The project of this frame is archived, so it takes no more comments."
+hi = "इस फ़्रेम का प्रोजेक्ट आर्काइव में है, इसलिए इस पर अब कमेंट नहीं हो सकते।"
+
+[canvas.only_members_comment]
+# Somebody who only reads now had a form open.
+en = "Only members of the workspace comment, and you are not one any more."
+hi = "कमेंट सिर्फ़ वर्कस्पेस के सदस्य कर सकते हैं, और आप अब सदस्य नहीं हैं।"
+
+[canvas.too_many_replies]
+# A reply was not accepted.
+en = "This comment has all the replies that it can have. Make another comment."
+hi = "इस कमेंट पर जवाबों की सीमा पूरी हो गई है। नया कमेंट करें।"
+
+[canvas.not_sent]
+# Under a comment, when the server did not answer.
+en = "That was not sent. Your text is still here: try again."
+hi = "यह भेजा नहीं गया। आपका लिखा हुआ अभी यहीं है: फिर से कोशिश करें।"
+
+[canvas.close]
+# A button: closes the panel with a comment.
+en = "Close"
+hi = "बंद करें"
 
 
 # ---- activity ----
@@ -720,6 +1110,91 @@ hi = "ने {card} पर से {blocker} का ब्लॉक हटाय�
 en = "marked the card as no longer blocked by {blocker}"
 hi = "ने कार्ड पर से {blocker} का ब्लॉक हटाया"
 
+[activity.created_canvas]
+# A canvas is a free surface with frames, live pages, side by side.
+en = "created the canvas {name}"
+hi = "ने कैनवस {name} बनाया"
+
+[activity.renamed_canvas]
+en = "renamed the canvas {from} to {name}"
+hi = "ने कैनवस का नाम {from} से बदलकर {name} किया"
+
+[activity.changed_canvas_address]
+# The address is the last part of the canvas’s URL.
+en = "changed the address of the canvas {name} from {from} to {to}"
+hi = "ने कैनवस {name} का पता {from} से बदलकर {to} किया"
+
+[activity.archived_canvas]
+en = "archived the canvas {name}"
+hi = "ने कैनवस {name} को आर्काइव किया"
+
+[activity.unarchived_canvas]
+en = "unarchived the canvas {name}"
+hi = "ने कैनवस {name} को आर्काइव से निकाला"
+
+[activity.created_frame]
+# A frame is a live page on a canvas. {frame} is its title and {canvas} the canvas’s name.
+en = "published {frame} on {canvas}"
+hi = "ने {canvas} पर {frame} को प्रकाशित किया"
+
+[activity.published_frame]
+en = "published version {number} of {frame}"
+hi = "ने {frame} का वर्शन {number} प्रकाशित किया"
+
+[activity.restored_frame]
+en = "published version {old} of {frame} again, as version {number}"
+hi = "ने {frame} का वर्शन {old} फिर से प्रकाशित किया, वर्शन {number} के रूप में"
+
+[activity.renamed_frame]
+en = "renamed the frame {from} to {frame}"
+hi = "ने फ़्रेम का नाम {from} से बदलकर {frame} किया"
+
+[activity.archived_frame]
+en = "archived the frame {frame}"
+hi = "ने फ़्रेम {frame} को आर्काइव किया"
+
+[activity.unarchived_frame]
+en = "unarchived the frame {frame}"
+hi = "ने फ़्रेम {frame} को आर्काइव से निकाला"
+
+[activity.commented_on_frame]
+en = "commented on the frame {frame}"
+hi = "ने फ़्रेम {frame} पर कमेंट किया"
+
+[activity.replied_on_frame]
+en = "replied to a comment on the frame {frame}"
+hi = "ने फ़्रेम {frame} पर एक कमेंट का जवाब दिया"
+
+[activity.edited_comment_on_frame]
+en = "edited a comment on the frame {frame}"
+hi = "ने फ़्रेम {frame} पर एक कमेंट संपादित किया"
+
+[activity.resolved_comment_on_frame]
+# A comment is resolved once what it asks for was dealt with.
+en = "resolved a comment on the frame {frame}"
+hi = "ने फ़्रेम {frame} पर एक कमेंट हल किया"
+
+[activity.reopened_comment_on_frame]
+en = "reopened a comment on the frame {frame}"
+hi = "ने फ़्रेम {frame} पर एक कमेंट फिर से खोला"
+
+[activity.card_frame_linked]
+# A frame of a canvas, linked to a card.
+en = "linked the frame {frame} to {card}"
+hi = "ने फ़्रेम {frame} को {card} से लिंक किया"
+
+[activity.this_card_frame_linked]
+en = "linked the frame {frame} to the card"
+hi = "ने फ़्रेम {frame} को कार्ड से लिंक किया"
+
+[activity.card_frame_unlinked]
+en = "unlinked the frame {frame} from {card}"
+hi = "ने फ़्रेम {frame} को {card} से अनलिंक किया"
+
+[activity.this_card_frame_unlinked]
+en = "unlinked the frame {frame} from the card"
+hi = "ने फ़्रेम {frame} को कार्ड से अनलिंक किया"
+
 [activity.card_page_linked]
 # A page of the wiki, linked to a card.
 en = "linked the page {page} to {card}"
@@ -1082,6 +1557,11 @@ hi = "इन्हें ब्लॉक करता है"
 # Heading: pages of the wiki linked to the card.
 en = "Pages"
 hi = "पेज"
+
+[board.frames]
+# Heading on a card: the frames, live pages on a canvas, that are linked to it.
+en = "Frames"
+hi = "फ़्रेम"
 
 [board.comments]
 en = "Comments"
@@ -2080,6 +2560,11 @@ hi = "“{q}” के सभी शब्द एक साथ कहीं न�
 [search.more_results]
 en = "More results"
 hi = "और नतीजे"
+
+[search.found_frame]
+# What kind of thing a result of the search is: a live page on a canvas.
+en = "frame"
+hi = "फ़्रेम"
 
 [search.found_file]
 # What kind of thing a result is.
@@ -4897,8 +5382,8 @@ en = "Use up to {max}\u00a0lowercase letters without accents, digits, hyphens or
 hi = "ज़्यादा से ज़्यादा {max}\u00a0बिना उच्चारण-चिह्न वाले छोटे अक्षर, अंक, हाइफ़न या अंडरस्कोर इस्तेमाल करें, और शुरुआत किसी अक्षर या अंक से करें।"
 
 [projects.write_prefix]
-en = "Use up to {max}\u00a0letters without accents or digits, beginning with a letter."
-hi = "ज़्यादा से ज़्यादा {max}\u00a0बिना उच्चारण-चिह्न वाले अक्षर या अंक इस्तेमाल करें, और शुरुआत किसी अक्षर से करें।"
+en = "Use up to {max}\u00a0characters: letters (without accents) and digits. Begin with a letter."
+hi = "ज़्यादा से ज़्यादा {max} कैरेक्टर इस्तेमाल करें: अक्षर (बिना उच्चारण-चिह्न के) और अंक। शुरुआत किसी अक्षर से करें।"
 
 [projects.slug_taken]
 en = "Another project has this address. Choose another one."

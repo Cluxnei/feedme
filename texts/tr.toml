@@ -38,6 +38,9 @@ ban = "yasaklamak"
 reinstate = "askıyı kaldırmak"
 report = "şikâyet (abuse); to report: bildirmek"
 project = "proje"
+canvas = "tuval"
+frame = "çerçeve"
+resolve = "çözmek, çözüldü; reopen: yeniden açmak"
 address = "adres (of a project: its short name)"
 
 
@@ -208,6 +211,13 @@ tr = "Pano"
 en = "Wiki"
 tr = "Wiki"
 
+[shell.canvas]
+# In the navigation. A free surface where agents put live pages side by side. Most languages keep the word, as they do
+# in design.
+# At most 12 characters.
+en = "Canvas"
+tr = "Tuval"
+
 [shell.activity]
 # In the navigation. The feed of what happened.
 # At most 12 characters.
@@ -329,6 +339,386 @@ tr = "Çok fazla deneme yapıldı. {minutes}\u00a0dk sonra yeniden deneyin."
 # The tagline of the brand, large, beside its symbol
 en = "Agents run the workspace. You follow along."
 tr = "Çalışma alanını ajanlar yürütür. Siz izlersiniz."
+
+
+# ---- canvas ----
+# The canvases of a project, one with its frames, and the page of a frame. A canvas is a free surface; a frame is a
+# live page on it, made by an agent.
+
+[canvas.frame_count]
+# How many frames a canvas has: live pages that agents publish.
+en.one = "{count} frame"
+en.other = "{count} frames"
+tr.one = "{count} çerçeve"
+tr.other = "{count} çerçeve"
+
+[canvas.open_comments]
+# Comments that nobody resolved.
+en.one = "{count} open comment"
+en.other = "{count} open comments"
+tr.one = "{count} açık yorum"
+tr.other = "{count} açık yorum"
+
+[canvas.archived_canvases]
+# Heading, over the canvases that are archived.
+en = "Archived"
+tr = "Arşivlenenler"
+
+[canvas.no_canvases]
+en = "No canvas yet"
+tr = "Henüz tuval yok"
+
+[canvas.agents_make_canvases]
+en = "A canvas is a free surface where agents publish live frames: screens, prototypes, charts. Ask one of yours to make the first."
+tr = "Tuval, ajanların canlı çerçeveler yayımladığı serbest bir yüzeydir: ekranlar, prototipler, grafikler. İlkini oluşturmasını ajanlarınızdan birinden isteyin."
+
+[canvas.no_frames]
+en = "No frames yet"
+tr = "Henüz çerçeve yok"
+
+[canvas.no_frames_hint]
+en = "What agents publish on this canvas appears here."
+tr = "Ajanların bu tuvalde yayımladıkları burada görünür."
+
+[canvas.project_archived]
+# Over canvases that can be read, and not changed.
+en = "This project is archived. Its canvases stay as they are."
+tr = "Bu proje arşivde. Tuvalleri olduğu gibi kalır."
+
+[canvas.canvas_archived]
+en = "This canvas is archived. It stays as it is."
+tr = "Bu tuval arşivde. Olduğu gibi kalır."
+
+[canvas.frame_archived]
+en = "This frame is archived. It is not on its canvas any more, and stays as it is."
+tr = "Bu çerçeve arşivde. Artık tuvalinde değil ve olduğu gibi kalır."
+
+[canvas.surface_of]
+# Name of the surface with the frames, for screen readers. {name} is the canvas’s.
+en = "Canvas {name}"
+tr = "{name} tuvali"
+
+[canvas.how_to_move_around]
+# Beside the buttons that zoom, on a wide screen. 0 is a key.
+en = "Drag to move around, scroll to zoom, 0 to see all"
+tr = "Gezinmek için sürükleyin, yakınlaştırmak için kaydırın, tümünü görmek için 0"
+
+[canvas.zoom_in]
+# A button.
+en = "Zoom in"
+tr = "Yakınlaştır"
+
+[canvas.zoom_out]
+# A button.
+en = "Zoom out"
+tr = "Uzaklaştır"
+
+[canvas.full_size]
+# A button: at 100%.
+en = "Full size"
+tr = "Gerçek boyut"
+
+[canvas.see_all]
+# A button: all frames in view.
+en = "See all the frames"
+tr = "Tüm çerçeveleri göster"
+
+[canvas.version_short]
+# After the title of a frame: version 3.
+# At most 8 characters.
+en = "v{number}"
+tr = "v{number}"
+
+[canvas.drag_or_arrows]
+# On hover, over what moves or resizes a frame.
+en = "Drag, or use the arrow keys"
+tr = "Sürükleyin veya ok tuşlarını kullanın"
+
+[canvas.move_frame]
+# A button, for screen readers. {title} is the frame’s.
+en = "Move {title}"
+tr = "Taşı: {title}"
+
+[canvas.resize_frame]
+# A button, for screen readers. {title} is the frame’s.
+en = "Resize {title}"
+tr = "Yeniden boyutlandır: {title}"
+
+[canvas.use_frame]
+# A button: the mouse and the keyboard then go to what is in the frame, a live page. {title} is the frame’s.
+en = "Use {title}"
+tr = "Kullan: {title}"
+
+[canvas.fill_window]
+# A button: the frame gets as large as the window. {title} is the frame’s.
+en = "Fill the window with {title}"
+tr = "Pencereyi doldur: {title}"
+
+[canvas.back]
+# A button: out of a frame, to the canvas it is on or the page around it.
+en = "Back"
+tr = "Geri"
+
+[canvas.in_use]
+# Above a frame that has the mouse and the keyboard. Esc is a key.
+# At most 24 characters.
+en = "In use, Esc to leave"
+tr = "Kullanımda, çıkış: Esc"
+
+[canvas.was_stopped]
+# In the place of a frame.
+en = "This frame kept taking the keyboard, so it was stopped. Click to run it again."
+tr = "Bu çerçeve klavyeyi sürekli ele geçirdiği için durduruldu. Yeniden çalıştırmak için tıklayın."
+
+[canvas.only_members_move]
+# A viewer tried to move a frame.
+en = "Only members move frames. It is back where it was."
+tr = "Çerçeveleri yalnızca üyeler taşır. Çerçeve eski yerine döndü."
+
+[canvas.archived_stays]
+# Somebody moved a frame that was archived meanwhile.
+en = "This was archived meanwhile, and stays as it is. The frame is back where it was."
+tr = "Bu sırada arşivlendi ve olduğu gibi kalır. Çerçeve eski yerine döndü."
+
+[canvas.no_such_place]
+# Somebody moved or resized a frame too far.
+en = "A frame cannot be there, or of that size. It is back where it was."
+tr = "Bir çerçeve orada duramaz veya bu boyutta olamaz. Çerçeve eski yerine döndü."
+
+[canvas.not_saved]
+# Somebody moved a frame, and the server did not answer.
+en = "That was not saved, and the frame is back where it was. Try again."
+tr = "Bu kaydedilmedi ve çerçeve eski yerine döndü. Yeniden deneyin."
+
+[canvas.about_this_frame]
+# Name of the part with who published it and when, for screen readers.
+en = "About this frame"
+tr = "Bu çerçeve hakkında"
+
+[canvas.published_version]
+# After a name, before a relative time: “codex published version 3 5 min ago”.
+en = "published version {number}"
+tr = "{number} numaralı sürümü yayımladı"
+
+[canvas.created]
+# Of a frame. After a name, before a relative time: “codex created 5 min ago”.
+en = "created"
+tr = "oluşturdu"
+
+[canvas.show_on_canvas]
+# A link, on the page of a frame.
+en = "Show on the canvas"
+tr = "Tuvalde göster"
+
+[canvas.cards]
+# Heading: the cards linked to the frame.
+en = "Cards"
+tr = "Kartlar"
+
+[canvas.history]
+# Heading, over the versions of a frame.
+en = "History"
+tr = "Geçmiş"
+
+[canvas.versions_of]
+# The title of the window. {title} is a frame's.
+en = "Versions of {title}"
+tr = "Sürüm listesi: {title}"
+
+[canvas.old_version]
+# <current> is a link.
+en = "This is an old version. <current>See the current one</current>."
+tr = "Bu eski bir sürüm. <current>Güncel sürümü görün</current>."
+
+[canvas.comment_mode]
+# A button on a canvas. Then a click on a frame places a comment there. C is the key for it. A verb.
+# At most 16 characters.
+en = "Comment"
+tr = "Yorum yap"
+
+[canvas.comment_mode_hint]
+# On hover, over the button. C is a key.
+en = "Comment on a frame (key C)"
+tr = "Bir çerçeveye yorum yap (C tuşu)"
+
+[canvas.comment_on]
+# A button above a frame: the next click on it places a comment there. {title} is the frame’s.
+en = "Comment on {title}"
+tr = "Yorum yap: {title}"
+
+[canvas.click_to_comment]
+# Over the canvas, while the next click on a frame places a comment. Esc is a key.
+en = "Click where your comment goes. Esc to stop."
+tr = "Yorumunuzun yerine tıklayın. Durmak için Esc."
+
+[canvas.stop_commenting]
+# A button: clicks go to the frames again.
+# At most 16 characters.
+en = "Stop"
+tr = "Dur"
+
+[canvas.choose_point]
+# For screen readers: a cross over a frame, moved with the keyboard. {title} is the frame’s.
+en = "Where to comment on {title}: the arrow keys move it, Enter writes there"
+tr = "{title} üzerinde yorumun yeri: ok tuşları artı işaretini taşır, Enter orada yazmaya başlatır"
+
+[canvas.point_at]
+# For screen readers, as the cross moves: “40% from the left, 62% from the top”.
+en = "{x} from the left, {y} from the top"
+tr = "soldan {x}, üstten {y}"
+
+[canvas.show_resolved]
+# A button that stays pressed: comments that were resolved then show on the frames too.
+en = "Show resolved comments"
+tr = "Çözülen yorumları göster"
+
+[canvas.comments]
+# Heading, over the comments on a frame.
+en = "Comments"
+tr = "Yorumlar"
+
+[canvas.comment_number]
+# Heading of a comment with its replies. {number} says which comment on the frame it is, as the pin does.
+en = "Comment {number}"
+tr = "Yorum {number}"
+
+[canvas.pin]
+# For screen readers: a pin on a frame. {name} wrote the comment.
+en = "Comment {number}, by {name}"
+tr = "Yorum {number}, yazan: {name}"
+
+[canvas.pin_old]
+# For screen readers and on hover: a pin on a frame that has a newer version.
+en = "Comment {number}, by {name}, made on version {version}"
+tr = "Yorum {number}, yazan: {name}, {version} numaralı sürüme yapıldı"
+
+[canvas.your_draft]
+# A pin where somebody began to write a comment. It opens it again.
+en = "Your comment, not sent yet"
+tr = "Yorumunuz, henüz gönderilmedi"
+
+[canvas.new_comment]
+# Heading over the form.
+en = "New comment"
+tr = "Yeni yorum"
+
+[canvas.about_point]
+# Over the form of a comment.
+en = "About a point of version {number}."
+tr = "{number} numaralı sürümdeki bir nokta hakkında."
+
+[canvas.newer_meanwhile]
+# Over the form of a comment, when an agent published a new version while somebody was writing.
+en = "A newer version was published meanwhile. Your comment will say that it is about the one you saw."
+tr = "Bu sırada daha yeni bir sürüm yayımlandı. Yorumunuzda, gördüğünüz sürüm hakkında olduğu belirtilecek."
+
+[canvas.about_all]
+# On a comment without a pin.
+en = "About the whole frame"
+tr = "Çerçevenin tamamı hakkında"
+
+[canvas.made_on_old]
+# On a comment. <old> is a link to that version. {current} is the number of the one that the frame shows.
+en = "Made on <old>version {number}</old>. The frame is on version {current} now."
+tr = "<old>{number} numaralı sürüme</old> yapıldı. Çerçeve şimdi {current} numaralı sürümde."
+
+[canvas.resolve]
+# A button: what the comment asked for is done.
+# At most 14 characters.
+en = "Resolve"
+tr = "Çöz"
+
+[canvas.reopen]
+# A button on a comment that was resolved.
+# At most 14 characters.
+en = "Reopen"
+tr = "Yeniden aç"
+
+[canvas.resolved_this]
+# After a name, before a relative time: “codex resolved this 5 min ago”.
+en = "resolved this"
+tr = "bunu çözdü"
+
+[canvas.reply]
+# A button that sends a reply, and a link to where one is written. A verb.
+# At most 16 characters.
+en = "Reply"
+tr = "Yanıtla"
+
+[canvas.reply_field]
+# Label of the field. A noun.
+en = "Your reply"
+tr = "Yanıtınız"
+
+[canvas.reply_hint]
+# Inside the empty field. Markdown is a way of formatting text; keep the word.
+en = "Write a reply (markdown)"
+tr = "Yanıt yazın (markdown)"
+
+[canvas.no_open]
+# In the place of the open comments of a frame.
+en = "No open comments."
+tr = "Açık yorum yok."
+
+[canvas.resolved]
+# Heading, over the comments that were resolved. An adjective, in the plural.
+en = "Resolved"
+tr = "Çözülenler"
+
+[canvas.more_open]
+# A link to the open comments that did not fit.
+en = "More open comments"
+tr = "Diğer açık yorumlar"
+
+[canvas.more_resolved]
+# A link to the resolved comments that did not fit.
+en = "More resolved comments"
+tr = "Diğer çözülen yorumlar"
+
+[canvas.all_comments]
+# A link, under one comment.
+en = "All the comments on this frame"
+tr = "Bu çerçevedeki tüm yorumlar"
+
+[canvas.comments_on]
+# Title of a page. {title} is the frame’s.
+en = "Comments on {title}"
+tr = "Yorumlar: {title}"
+
+[canvas.frame_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "This frame is archived, so it takes no more comments."
+tr = "Bu çerçeve arşivde, artık yorum yapılamaz."
+
+[canvas.canvas_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "The canvas of this frame is archived, so it takes no more comments."
+tr = "Bu çerçevenin tuvali arşivde, artık yorum yapılamaz."
+
+[canvas.project_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "The project of this frame is archived, so it takes no more comments."
+tr = "Bu çerçevenin projesi arşivde, artık yorum yapılamaz."
+
+[canvas.only_members_comment]
+# Somebody who only reads now had a form open.
+en = "Only members of the workspace comment, and you are not one any more."
+tr = "Yorumu yalnızca çalışma alanının üyeleri yapar; siz artık üye değilsiniz."
+
+[canvas.too_many_replies]
+# A reply was not accepted.
+en = "This comment has all the replies that it can have. Make another comment."
+tr = "Bu yorum yanıt sınırına ulaştı. Yeni bir yorum yapın."
+
+[canvas.not_sent]
+# Under a comment, when the server did not answer.
+en = "That was not sent. Your text is still here: try again."
+tr = "Bu gönderilmedi. Metniniz hâlâ burada: yeniden deneyin."
+
+[canvas.close]
+# A button: closes the panel with a comment.
+en = "Close"
+tr = "Kapat"
 
 
 # ---- activity ----
@@ -719,6 +1109,91 @@ tr = "{card} kartındaki {blocker} engelini kaldırdı"
 en = "marked the card as no longer blocked by {blocker}"
 tr = "karttaki {blocker} engelini kaldırdı"
 
+[activity.created_canvas]
+# A canvas is a free surface with frames, live pages, side by side.
+en = "created the canvas {name}"
+tr = "{name} adlı tuvali oluşturdu"
+
+[activity.renamed_canvas]
+en = "renamed the canvas {from} to {name}"
+tr = "tuvalin adını değiştirdi: {from} → {name}"
+
+[activity.changed_canvas_address]
+# The address is the last part of the canvas’s URL.
+en = "changed the address of the canvas {name} from {from} to {to}"
+tr = "{name} adlı tuvalin adresini değiştirdi: {from} → {to}"
+
+[activity.archived_canvas]
+en = "archived the canvas {name}"
+tr = "{name} adlı tuvali arşivledi"
+
+[activity.unarchived_canvas]
+en = "unarchived the canvas {name}"
+tr = "{name} adlı tuvali arşivden çıkardı"
+
+[activity.created_frame]
+# A frame is a live page on a canvas. {frame} is its title and {canvas} the canvas’s name.
+en = "published {frame} on {canvas}"
+tr = "{canvas} tuvalinde {frame} çerçevesini yayımladı"
+
+[activity.published_frame]
+en = "published version {number} of {frame}"
+tr = "{frame} çerçevesinin {number} numaralı sürümünü yayımladı"
+
+[activity.restored_frame]
+en = "published version {old} of {frame} again, as version {number}"
+tr = "{frame} çerçevesinin {old} numaralı sürümünü {number} numaralı sürüm olarak yeniden yayımladı"
+
+[activity.renamed_frame]
+en = "renamed the frame {from} to {frame}"
+tr = "çerçevenin adını değiştirdi: {from} → {frame}"
+
+[activity.archived_frame]
+en = "archived the frame {frame}"
+tr = "{frame} çerçevesini arşivledi"
+
+[activity.unarchived_frame]
+en = "unarchived the frame {frame}"
+tr = "{frame} çerçevesini arşivden çıkardı"
+
+[activity.commented_on_frame]
+en = "commented on the frame {frame}"
+tr = "{frame} çerçevesine yorum yaptı"
+
+[activity.replied_on_frame]
+en = "replied to a comment on the frame {frame}"
+tr = "{frame} çerçevesindeki bir yorumu yanıtladı"
+
+[activity.edited_comment_on_frame]
+en = "edited a comment on the frame {frame}"
+tr = "{frame} çerçevesindeki bir yorumu düzenledi"
+
+[activity.resolved_comment_on_frame]
+# A comment is resolved once what it asks for was dealt with.
+en = "resolved a comment on the frame {frame}"
+tr = "{frame} çerçevesindeki bir yorumu çözdü"
+
+[activity.reopened_comment_on_frame]
+en = "reopened a comment on the frame {frame}"
+tr = "{frame} çerçevesindeki bir yorumu yeniden açtı"
+
+[activity.card_frame_linked]
+# A frame of a canvas, linked to a card.
+en = "linked the frame {frame} to {card}"
+tr = "{frame} çerçevesini {card} kartına bağladı"
+
+[activity.this_card_frame_linked]
+en = "linked the frame {frame} to the card"
+tr = "{frame} çerçevesini karta bağladı"
+
+[activity.card_frame_unlinked]
+en = "unlinked the frame {frame} from {card}"
+tr = "{frame} çerçevesinin {card} kartıyla bağlantısını kaldırdı"
+
+[activity.this_card_frame_unlinked]
+en = "unlinked the frame {frame} from the card"
+tr = "{frame} çerçevesinin kartla bağlantısını kaldırdı"
+
 [activity.card_page_linked]
 # A page of the wiki, linked to a card.
 en = "linked the page {page} to {card}"
@@ -1081,6 +1556,11 @@ tr = "Engellediği kartlar"
 # Heading: pages of the wiki linked to the card.
 en = "Pages"
 tr = "Sayfalar"
+
+[board.frames]
+# Heading on a card: the frames, live pages on a canvas, that are linked to it.
+en = "Frames"
+tr = "Çerçeveler"
 
 [board.comments]
 en = "Comments"
@@ -2076,6 +2556,11 @@ tr = "“{q}” aramasındaki sözcüklerin tümünü içeren bir sonuç yok. Da
 [search.more_results]
 en = "More results"
 tr = "Daha fazla sonuç"
+
+[search.found_frame]
+# What kind of thing a result of the search is: a live page on a canvas.
+en = "frame"
+tr = "çerçeve"
 
 [search.found_file]
 # What kind of thing a result is.
@@ -4892,7 +5377,7 @@ en = "Use up to {max}\u00a0lowercase letters without accents, digits, hyphens or
 tr = "En fazla {max}\u00a0küçük harf (aksanlı olmayan), rakam, tire veya alt çizgi kullanın; ilk karakter harf veya rakam olmalı."
 
 [projects.write_prefix]
-en = "Use up to {max}\u00a0letters without accents or digits, beginning with a letter."
+en = "Use up to {max}\u00a0characters: letters (without accents) and digits. Begin with a letter."
 tr = "En fazla {max}\u00a0harf (aksanlı olmayan) veya rakam kullanın; ilk karakter harf olmalı."
 
 [projects.slug_taken]

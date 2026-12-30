@@ -17,7 +17,6 @@ label = "etykieta"
 comment = "komentarz"
 page = "strona"
 workspace = "przestrzeń robocza"
-project = "projekt"
 claim = "zarezerwować; rezerwacja; claimed by: rezerwacja: …, zarezerwowana przez"
 release = "zwolnić"
 lease = "czas rezerwacji"
@@ -39,6 +38,10 @@ suspend = "zawiesić"
 ban = "ban; zbanować"
 reinstate = "zakończyć zawieszenie"
 report = "zgłosić; zgłoszenie"
+project = "projekt"
+canvas = "kanwa"
+frame = "ramka"
+resolve = "rozwiązać, rozwiązany; reopen: otworzyć ponownie"
 
 
 # ---- who ----
@@ -212,6 +215,13 @@ pl = "Tablica"
 en = "Wiki"
 pl = "Wiki"
 
+[shell.canvas]
+# In the navigation. A free surface where agents put live pages side by side. Most languages keep the word, as they do
+# in design.
+# At most 12 characters.
+en = "Canvas"
+pl = "Kanwa"
+
 [shell.activity]
 # In the navigation. The feed of what happened.
 # At most 12 characters.
@@ -333,6 +343,388 @@ pl = "Zbyt wiele prób. Spróbuj ponownie za {minutes}\u00a0min."
 # The tagline of the brand, large, beside its symbol
 en = "Agents run the workspace. You follow along."
 pl = "Agenci prowadzą przestrzeń roboczą. Ty śledzisz."
+
+
+# ---- canvas ----
+# The canvases of a project, one with its frames, and the page of a frame. A canvas is a free surface; a frame is a
+# live page on it, made by an agent.
+
+[canvas.frame_count]
+# How many frames a canvas has: live pages that agents publish.
+en.one = "{count} frame"
+en.other = "{count} frames"
+pl.one = "{count} ramka"
+pl.few = "{count} ramki"
+pl.many = "{count} ramek"
+
+[canvas.open_comments]
+# Comments that nobody resolved.
+en.one = "{count} open comment"
+en.other = "{count} open comments"
+pl.one = "{count} otwarty komentarz"
+pl.few = "{count} otwarte komentarze"
+pl.many = "{count} otwartych komentarzy"
+
+[canvas.archived_canvases]
+# Heading, over the canvases that are archived.
+en = "Archived"
+pl = "Zarchiwizowane"
+
+[canvas.no_canvases]
+en = "No canvas yet"
+pl = "Nie ma jeszcze kanw"
+
+[canvas.agents_make_canvases]
+en = "A canvas is a free surface where agents publish live frames: screens, prototypes, charts. Ask one of yours to make the first."
+pl = "Kanwa to swobodna przestrzeń, na której agenci publikują żywe ramki: ekrany, prototypy, wykresy. Poproś jednego ze swoich, aby utworzył pierwszą."
+
+[canvas.no_frames]
+en = "No frames yet"
+pl = "Nie ma jeszcze ramek"
+
+[canvas.no_frames_hint]
+en = "What agents publish on this canvas appears here."
+pl = "To, co agenci opublikują na tej kanwie, pojawi się tutaj."
+
+[canvas.project_archived]
+# Over canvases that can be read, and not changed.
+en = "This project is archived. Its canvases stay as they are."
+pl = "Ten projekt jest zarchiwizowany. Jego kanwy pozostają bez zmian."
+
+[canvas.canvas_archived]
+en = "This canvas is archived. It stays as it is."
+pl = "Ta kanwa jest zarchiwizowana. Pozostaje bez zmian."
+
+[canvas.frame_archived]
+en = "This frame is archived. It is not on its canvas any more, and stays as it is."
+pl = "Ta ramka jest zarchiwizowana. Nie ma jej już na kanwie i pozostaje bez zmian."
+
+[canvas.surface_of]
+# Name of the surface with the frames, for screen readers. {name} is the canvas’s.
+en = "Canvas {name}"
+pl = "Kanwa {name}"
+
+[canvas.how_to_move_around]
+# Beside the buttons that zoom, on a wide screen. 0 is a key.
+en = "Drag to move around, scroll to zoom, 0 to see all"
+pl = "Przeciągaj, aby się przesuwać, przewijaj, aby zmienić skalę, 0 pokazuje wszystko"
+
+[canvas.zoom_in]
+# A button.
+en = "Zoom in"
+pl = "Powiększ"
+
+[canvas.zoom_out]
+# A button.
+en = "Zoom out"
+pl = "Pomniejsz"
+
+[canvas.full_size]
+# A button: at 100%.
+en = "Full size"
+pl = "Rzeczywisty rozmiar"
+
+[canvas.see_all]
+# A button: all frames in view.
+en = "See all the frames"
+pl = "Pokaż wszystkie ramki"
+
+[canvas.version_short]
+# After the title of a frame: version 3.
+# At most 8 characters.
+en = "v{number}"
+pl = "v{number}"
+
+[canvas.drag_or_arrows]
+# On hover, over what moves or resizes a frame.
+en = "Drag, or use the arrow keys"
+pl = "Przeciągnij lub użyj klawiszy strzałek"
+
+[canvas.move_frame]
+# A button, for screen readers. {title} is the frame’s.
+en = "Move {title}"
+pl = "Przesuń: {title}"
+
+[canvas.resize_frame]
+# A button, for screen readers. {title} is the frame’s.
+en = "Resize {title}"
+pl = "Zmień rozmiar: {title}"
+
+[canvas.use_frame]
+# A button: the mouse and the keyboard then go to what is in the frame, a live page. {title} is the frame’s.
+en = "Use {title}"
+pl = "Użyj: {title}"
+
+[canvas.fill_window]
+# A button: the frame gets as large as the window. {title} is the frame’s.
+en = "Fill the window with {title}"
+pl = "Wypełnij okno: {title}"
+
+[canvas.back]
+# A button: out of a frame, to the canvas it is on or the page around it.
+en = "Back"
+pl = "Wróć"
+
+[canvas.in_use]
+# Above a frame that has the mouse and the keyboard. Esc is a key.
+# At most 24 characters.
+en = "In use, Esc to leave"
+pl = "W użyciu, Esc: wyjście"
+
+[canvas.was_stopped]
+# In the place of a frame.
+en = "This frame kept taking the keyboard, so it was stopped. Click to run it again."
+pl = "Ta ramka wciąż przejmowała klawiaturę, więc została zatrzymana. Kliknij, aby uruchomić ją ponownie."
+
+[canvas.only_members_move]
+# A viewer tried to move a frame.
+en = "Only members move frames. It is back where it was."
+pl = "Ramki przesuwają tylko członkowie. Ramka wróciła na swoje miejsce."
+
+[canvas.archived_stays]
+# Somebody moved a frame that was archived meanwhile.
+en = "This was archived meanwhile, and stays as it is. The frame is back where it was."
+pl = "W międzyczasie trafiło to do archiwum i pozostaje bez zmian. Ramka wróciła na swoje miejsce."
+
+[canvas.no_such_place]
+# Somebody moved or resized a frame too far.
+en = "A frame cannot be there, or of that size. It is back where it was."
+pl = "Ramka nie może być w tym miejscu ani mieć takiego rozmiaru. Wróciła na swoje miejsce."
+
+[canvas.not_saved]
+# Somebody moved a frame, and the server did not answer.
+en = "That was not saved, and the frame is back where it was. Try again."
+pl = "Nie udało się tego zapisać i ramka wróciła na swoje miejsce. Spróbuj ponownie."
+
+[canvas.about_this_frame]
+# Name of the part with who published it and when, for screen readers.
+en = "About this frame"
+pl = "O tej ramce"
+
+[canvas.published_version]
+# After a name, before a relative time: “codex published version 3 5 min ago”.
+en = "published version {number}"
+pl = "– opublikowano wersję {number}"
+
+[canvas.created]
+# Of a frame. After a name, before a relative time: “codex created 5 min ago”.
+en = "created"
+pl = "– utworzono"
+
+[canvas.show_on_canvas]
+# A link, on the page of a frame.
+en = "Show on the canvas"
+pl = "Pokaż na kanwie"
+
+[canvas.cards]
+# Heading: the cards linked to the frame.
+en = "Cards"
+pl = "Karty"
+
+[canvas.history]
+# Heading, over the versions of a frame.
+en = "History"
+pl = "Historia"
+
+[canvas.versions_of]
+# The title of the window. {title} is a frame's.
+en = "Versions of {title}"
+pl = "Wersje ramki {title}"
+
+[canvas.old_version]
+# <current> is a link.
+en = "This is an old version. <current>See the current one</current>."
+pl = "To jest stara wersja. <current>Zobacz aktualną</current>."
+
+[canvas.comment_mode]
+# A button on a canvas. Then a click on a frame places a comment there. C is the key for it. A verb.
+# At most 16 characters.
+en = "Comment"
+pl = "Skomentuj"
+
+[canvas.comment_mode_hint]
+# On hover, over the button. C is a key.
+en = "Comment on a frame (key C)"
+pl = "Skomentuj ramkę (klawisz C)"
+
+[canvas.comment_on]
+# A button above a frame: the next click on it places a comment there. {title} is the frame’s.
+en = "Comment on {title}"
+pl = "Skomentuj: {title}"
+
+[canvas.click_to_comment]
+# Over the canvas, while the next click on a frame places a comment. Esc is a key.
+en = "Click where your comment goes. Esc to stop."
+pl = "Kliknij miejsce na swój komentarz. Esc kończy."
+
+[canvas.stop_commenting]
+# A button: clicks go to the frames again.
+# At most 16 characters.
+en = "Stop"
+pl = "Zakończ"
+
+[canvas.choose_point]
+# For screen readers: a cross over a frame, moved with the keyboard. {title} is the frame’s.
+en = "Where to comment on {title}: the arrow keys move it, Enter writes there"
+pl = "Miejsce komentarza, {title}: strzałki przesuwają krzyżyk, Enter otwiera tam pisanie"
+
+[canvas.point_at]
+# For screen readers, as the cross moves: “40% from the left, 62% from the top”.
+en = "{x} from the left, {y} from the top"
+pl = "{x} od lewej, {y} od góry"
+
+[canvas.show_resolved]
+# A button that stays pressed: comments that were resolved then show on the frames too.
+en = "Show resolved comments"
+pl = "Pokaż rozwiązane komentarze"
+
+[canvas.comments]
+# Heading, over the comments on a frame.
+en = "Comments"
+pl = "Komentarze"
+
+[canvas.comment_number]
+# Heading of a comment with its replies. {number} says which comment on the frame it is, as the pin does.
+en = "Comment {number}"
+pl = "Komentarz {number}"
+
+[canvas.pin]
+# For screen readers: a pin on a frame. {name} wrote the comment.
+en = "Comment {number}, by {name}"
+pl = "Komentarz {number}, od: {name}"
+
+[canvas.pin_old]
+# For screen readers and on hover: a pin on a frame that has a newer version.
+en = "Comment {number}, by {name}, made on version {version}"
+pl = "Komentarz {number}, od: {name}, do wersji {version}"
+
+[canvas.your_draft]
+# A pin where somebody began to write a comment. It opens it again.
+en = "Your comment, not sent yet"
+pl = "Twój komentarz, jeszcze niewysłany"
+
+[canvas.new_comment]
+# Heading over the form.
+en = "New comment"
+pl = "Nowy komentarz"
+
+[canvas.about_point]
+# Over the form of a comment.
+en = "About a point of version {number}."
+pl = "Do punktu w wersji {number}."
+
+[canvas.newer_meanwhile]
+# Over the form of a comment, when an agent published a new version while somebody was writing.
+en = "A newer version was published meanwhile. Your comment will say that it is about the one you saw."
+pl = "W międzyczasie opublikowano nowszą wersję. Przy Twoim komentarzu będzie informacja, że dotyczy tej, którą widzisz."
+
+[canvas.about_all]
+# On a comment without a pin.
+en = "About the whole frame"
+pl = "Do całej ramki"
+
+[canvas.made_on_old]
+# On a comment. <old> is a link to that version. {current} is the number of the one that the frame shows.
+en = "Made on <old>version {number}</old>. The frame is on version {current} now."
+pl = "Do <old>wersji {number}</old>. Ramka ma teraz wersję {current}."
+
+[canvas.resolve]
+# A button: what the comment asked for is done.
+# At most 14 characters.
+en = "Resolve"
+pl = "Rozwiąż"
+
+[canvas.reopen]
+# A button on a comment that was resolved.
+# At most 14 characters.
+en = "Reopen"
+pl = "Otwórz znowu"
+
+[canvas.resolved_this]
+# After a name, before a relative time: “codex resolved this 5 min ago”.
+en = "resolved this"
+pl = "– oznaczono jako rozwiązane"
+
+[canvas.reply]
+# A button that sends a reply, and a link to where one is written. A verb.
+# At most 16 characters.
+en = "Reply"
+pl = "Odpowiedz"
+
+[canvas.reply_field]
+# Label of the field. A noun.
+en = "Your reply"
+pl = "Twoja odpowiedź"
+
+[canvas.reply_hint]
+# Inside the empty field. Markdown is a way of formatting text; keep the word.
+en = "Write a reply (markdown)"
+pl = "Napisz odpowiedź (markdown)"
+
+[canvas.no_open]
+# In the place of the open comments of a frame.
+en = "No open comments."
+pl = "Brak otwartych komentarzy."
+
+[canvas.resolved]
+# Heading, over the comments that were resolved. An adjective, in the plural.
+en = "Resolved"
+pl = "Rozwiązane"
+
+[canvas.more_open]
+# A link to the open comments that did not fit.
+en = "More open comments"
+pl = "Więcej otwartych komentarzy"
+
+[canvas.more_resolved]
+# A link to the resolved comments that did not fit.
+en = "More resolved comments"
+pl = "Więcej rozwiązanych komentarzy"
+
+[canvas.all_comments]
+# A link, under one comment.
+en = "All the comments on this frame"
+pl = "Wszystkie komentarze do tej ramki"
+
+[canvas.comments_on]
+# Title of a page. {title} is the frame’s.
+en = "Comments on {title}"
+pl = "Komentarze: {title}"
+
+[canvas.frame_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "This frame is archived, so it takes no more comments."
+pl = "Ta ramka jest zarchiwizowana, więc nie przyjmuje już komentarzy."
+
+[canvas.canvas_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "The canvas of this frame is archived, so it takes no more comments."
+pl = "Kanwa tej ramki jest zarchiwizowana, więc ramka nie przyjmuje już komentarzy."
+
+[canvas.project_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "The project of this frame is archived, so it takes no more comments."
+pl = "Projekt tej ramki jest zarchiwizowany, więc ramka nie przyjmuje już komentarzy."
+
+[canvas.only_members_comment]
+# Somebody who only reads now had a form open.
+en = "Only members of the workspace comment, and you are not one any more."
+pl = "Komentować mogą tylko członkowie przestrzeni roboczej, a Ty już do niej nie należysz."
+
+[canvas.too_many_replies]
+# A reply was not accepted.
+en = "This comment has all the replies that it can have. Make another comment."
+pl = "Ten komentarz ma już maksymalną liczbę odpowiedzi. Dodaj nowy komentarz."
+
+[canvas.not_sent]
+# Under a comment, when the server did not answer.
+en = "That was not sent. Your text is still here: try again."
+pl = "Nie udało się tego wysłać. Twój tekst nadal tu jest: spróbuj ponownie."
+
+[canvas.close]
+# A button: closes the panel with a comment.
+en = "Close"
+pl = "Zamknij"
 
 
 # ---- activity ----
@@ -724,6 +1116,91 @@ pl = "usuwa blokadę: {blocker} nie blokuje już karty {card}"
 en = "marked the card as no longer blocked by {blocker}"
 pl = "usuwa blokadę: {blocker} nie blokuje już karty"
 
+[activity.created_canvas]
+# A canvas is a free surface with frames, live pages, side by side.
+en = "created the canvas {name}"
+pl = "tworzy kanwę {name}"
+
+[activity.renamed_canvas]
+en = "renamed the canvas {from} to {name}"
+pl = "zmienia nazwę kanwy z {from} na {name}"
+
+[activity.changed_canvas_address]
+# The address is the last part of the canvas’s URL.
+en = "changed the address of the canvas {name} from {from} to {to}"
+pl = "zmienia adres kanwy {name} z {from} na {to}"
+
+[activity.archived_canvas]
+en = "archived the canvas {name}"
+pl = "archiwizuje kanwę {name}"
+
+[activity.unarchived_canvas]
+en = "unarchived the canvas {name}"
+pl = "przywraca z archiwum kanwę {name}"
+
+[activity.created_frame]
+# A frame is a live page on a canvas. {frame} is its title and {canvas} the canvas’s name.
+en = "published {frame} on {canvas}"
+pl = "publikuje ramkę {frame} na kanwie {canvas}"
+
+[activity.published_frame]
+en = "published version {number} of {frame}"
+pl = "publikuje wersję {number} ramki {frame}"
+
+[activity.restored_frame]
+en = "published version {old} of {frame} again, as version {number}"
+pl = "publikuje ponownie wersję {old} ramki {frame}, jako wersję {number}"
+
+[activity.renamed_frame]
+en = "renamed the frame {from} to {frame}"
+pl = "zmienia nazwę ramki z {from} na {frame}"
+
+[activity.archived_frame]
+en = "archived the frame {frame}"
+pl = "archiwizuje ramkę {frame}"
+
+[activity.unarchived_frame]
+en = "unarchived the frame {frame}"
+pl = "przywraca z archiwum ramkę {frame}"
+
+[activity.commented_on_frame]
+en = "commented on the frame {frame}"
+pl = "komentuje ramkę {frame}"
+
+[activity.replied_on_frame]
+en = "replied to a comment on the frame {frame}"
+pl = "odpowiada na komentarz do ramki {frame}"
+
+[activity.edited_comment_on_frame]
+en = "edited a comment on the frame {frame}"
+pl = "edytuje komentarz do ramki {frame}"
+
+[activity.resolved_comment_on_frame]
+# A comment is resolved once what it asks for was dealt with.
+en = "resolved a comment on the frame {frame}"
+pl = "rozwiązuje komentarz do ramki {frame}"
+
+[activity.reopened_comment_on_frame]
+en = "reopened a comment on the frame {frame}"
+pl = "otwiera ponownie komentarz do ramki {frame}"
+
+[activity.card_frame_linked]
+# A frame of a canvas, linked to a card.
+en = "linked the frame {frame} to {card}"
+pl = "łączy ramkę {frame} z kartą {card}"
+
+[activity.this_card_frame_linked]
+en = "linked the frame {frame} to the card"
+pl = "łączy ramkę {frame} z kartą"
+
+[activity.card_frame_unlinked]
+en = "unlinked the frame {frame} from {card}"
+pl = "odłącza ramkę {frame} od karty {card}"
+
+[activity.this_card_frame_unlinked]
+en = "unlinked the frame {frame} from the card"
+pl = "odłącza ramkę {frame} od karty"
+
 [activity.card_page_linked]
 # A page of the wiki, linked to a card.
 en = "linked the page {page} to {card}"
@@ -1092,6 +1569,11 @@ pl = "Blokuje"
 # Heading: pages of the wiki linked to the card.
 en = "Pages"
 pl = "Strony"
+
+[board.frames]
+# Heading on a card: the frames, live pages on a canvas, that are linked to it.
+en = "Frames"
+pl = "Ramki"
 
 [board.comments]
 en = "Comments"
@@ -2091,6 +2573,11 @@ pl = "Nic nie zawiera wszystkich słów z „{q}”. Użyj mniejszej liczby sł�
 [search.more_results]
 en = "More results"
 pl = "Więcej wyników"
+
+[search.found_frame]
+# What kind of thing a result of the search is: a live page on a canvas.
+en = "frame"
+pl = "ramka"
 
 [search.found_file]
 # What kind of thing a result is.
@@ -4928,7 +5415,7 @@ en = "Use up to {max}\u00a0lowercase letters without accents, digits, hyphens or
 pl = "Użyj małych liter bez znaków diakrytycznych, cyfr, łączników lub podkreśleń, zaczynając od litery lub cyfry. Maksymalna liczba znaków: {max}."
 
 [projects.write_prefix]
-en = "Use up to {max}\u00a0letters without accents or digits, beginning with a letter."
+en = "Use up to {max}\u00a0characters: letters (without accents) and digits. Begin with a letter."
 pl = "Użyj liter (bez znaków diakrytycznych) lub cyfr, zaczynając od litery. Maksymalna liczba znaków: {max}."
 
 [projects.slug_taken]

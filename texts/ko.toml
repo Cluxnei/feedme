@@ -38,6 +38,9 @@ ban = "영구 정지"
 reinstate = "정지 해제"
 report = "신고"
 project = "프로젝트"
+canvas = "캔버스"
+frame = "프레임"
+resolve = "해결, 해결됨; reopen: 다시 열기"
 address = "주소"
 
 
@@ -205,6 +208,13 @@ ko = "보드"
 en = "Wiki"
 ko = "Wiki"
 
+[shell.canvas]
+# In the navigation. A free surface where agents put live pages side by side. Most languages keep the word, as they do
+# in design.
+# At most 12 characters, and each of these counts as two.
+en = "Canvas"
+ko = "캔버스"
+
 [shell.activity]
 # In the navigation. The feed of what happened.
 # At most 12 characters, and each of these counts as two.
@@ -326,6 +336,384 @@ ko = "시도 횟수가 너무 많습니다. {minutes}분 후에 다시 시도하
 # The tagline of the brand, large, beside its symbol
 en = "Agents run the workspace. You follow along."
 ko = "에이전트가 일하고, 지켜보면 됩니다."
+
+
+# ---- canvas ----
+# The canvases of a project, one with its frames, and the page of a frame. A canvas is a free surface; a frame is a
+# live page on it, made by an agent.
+
+[canvas.frame_count]
+# How many frames a canvas has: live pages that agents publish.
+en.one = "{count} frame"
+en.other = "{count} frames"
+ko = "프레임 {count}개"
+
+[canvas.open_comments]
+# Comments that nobody resolved.
+en.one = "{count} open comment"
+en.other = "{count} open comments"
+ko = "열린 댓글 {count}개"
+
+[canvas.archived_canvases]
+# Heading, over the canvases that are archived.
+en = "Archived"
+ko = "보관됨"
+
+[canvas.no_canvases]
+en = "No canvas yet"
+ko = "아직 캔버스가 없습니다"
+
+[canvas.agents_make_canvases]
+en = "A canvas is a free surface where agents publish live frames: screens, prototypes, charts. Ask one of yours to make the first."
+ko = "캔버스는 에이전트가 화면, 프로토타입, 차트 같은 살아 있는 프레임을 게시하는 자유로운 공간입니다. 에이전트에게 첫 캔버스를 만들어 달라고 요청하세요."
+
+[canvas.no_frames]
+en = "No frames yet"
+ko = "아직 프레임이 없습니다"
+
+[canvas.no_frames_hint]
+en = "What agents publish on this canvas appears here."
+ko = "에이전트가 이 캔버스에 게시한 내용이 여기에 표시됩니다."
+
+[canvas.project_archived]
+# Over canvases that can be read, and not changed.
+en = "This project is archived. Its canvases stay as they are."
+ko = "보관된 프로젝트입니다. 캔버스는 그대로 유지됩니다."
+
+[canvas.canvas_archived]
+en = "This canvas is archived. It stays as it is."
+ko = "보관된 캔버스입니다. 그대로 유지됩니다."
+
+[canvas.frame_archived]
+en = "This frame is archived. It is not on its canvas any more, and stays as it is."
+ko = "보관된 프레임입니다. 더 이상 캔버스에 표시되지 않으며 그대로 유지됩니다."
+
+[canvas.surface_of]
+# Name of the surface with the frames, for screen readers. {name} is the canvas’s.
+en = "Canvas {name}"
+ko = "{name} 캔버스"
+
+[canvas.how_to_move_around]
+# Beside the buttons that zoom, on a wide screen. 0 is a key.
+en = "Drag to move around, scroll to zoom, 0 to see all"
+ko = "드래그하여 이동, 스크롤하여 확대/축소, 0을 눌러 모두 보기"
+
+[canvas.zoom_in]
+# A button.
+en = "Zoom in"
+ko = "확대"
+
+[canvas.zoom_out]
+# A button.
+en = "Zoom out"
+ko = "축소"
+
+[canvas.full_size]
+# A button: at 100%.
+en = "Full size"
+ko = "실제 크기"
+
+[canvas.see_all]
+# A button: all frames in view.
+en = "See all the frames"
+ko = "모든 프레임 보기"
+
+[canvas.version_short]
+# After the title of a frame: version 3.
+# At most 8 characters, and each of these counts as two.
+en = "v{number}"
+ko = "v{number}"
+
+[canvas.drag_or_arrows]
+# On hover, over what moves or resizes a frame.
+en = "Drag, or use the arrow keys"
+ko = "드래그하거나 화살표 키를 사용하세요"
+
+[canvas.move_frame]
+# A button, for screen readers. {title} is the frame’s.
+en = "Move {title}"
+ko = "{title} 이동"
+
+[canvas.resize_frame]
+# A button, for screen readers. {title} is the frame’s.
+en = "Resize {title}"
+ko = "{title} 크기 조절"
+
+[canvas.use_frame]
+# A button: the mouse and the keyboard then go to what is in the frame, a live page. {title} is the frame’s.
+en = "Use {title}"
+ko = "{title} 사용"
+
+[canvas.fill_window]
+# A button: the frame gets as large as the window. {title} is the frame’s.
+en = "Fill the window with {title}"
+ko = "{title} 창에 가득 채우기"
+
+[canvas.back]
+# A button: out of a frame, to the canvas it is on or the page around it.
+en = "Back"
+ko = "뒤로"
+
+[canvas.in_use]
+# Above a frame that has the mouse and the keyboard. Esc is a key.
+# At most 24 characters, and each of these counts as two.
+en = "In use, Esc to leave"
+ko = "사용 중, Esc로 나가기"
+
+[canvas.was_stopped]
+# In the place of a frame.
+en = "This frame kept taking the keyboard, so it was stopped. Click to run it again."
+ko = "이 프레임이 계속 키보드를 가로채서 중지되었습니다. 다시 실행하려면 클릭하세요."
+
+[canvas.only_members_move]
+# A viewer tried to move a frame.
+en = "Only members move frames. It is back where it was."
+ko = "프레임은 멤버만 이동할 수 있습니다. 프레임이 원래 위치로 돌아갔습니다."
+
+[canvas.archived_stays]
+# Somebody moved a frame that was archived meanwhile.
+en = "This was archived meanwhile, and stays as it is. The frame is back where it was."
+ko = "그사이 보관되어 그대로 유지됩니다. 프레임이 원래 위치로 돌아갔습니다."
+
+[canvas.no_such_place]
+# Somebody moved or resized a frame too far.
+en = "A frame cannot be there, or of that size. It is back where it was."
+ko = "프레임을 그 위치나 크기로 둘 수 없습니다. 프레임이 원래 위치로 돌아갔습니다."
+
+[canvas.not_saved]
+# Somebody moved a frame, and the server did not answer.
+en = "That was not saved, and the frame is back where it was. Try again."
+ko = "저장되지 않아 프레임이 원래 위치로 돌아갔습니다. 다시 시도하세요."
+
+[canvas.about_this_frame]
+# Name of the part with who published it and when, for screen readers.
+en = "About this frame"
+ko = "이 프레임 정보"
+
+[canvas.published_version]
+# After a name, before a relative time: “codex published version 3 5 min ago”.
+en = "published version {number}"
+ko = "버전 {number} 게시"
+
+[canvas.created]
+# Of a frame. After a name, before a relative time: “codex created 5 min ago”.
+en = "created"
+ko = "프레임 생성"
+
+[canvas.show_on_canvas]
+# A link, on the page of a frame.
+en = "Show on the canvas"
+ko = "캔버스에서 보기"
+
+[canvas.cards]
+# Heading: the cards linked to the frame.
+en = "Cards"
+ko = "카드"
+
+[canvas.history]
+# Heading, over the versions of a frame.
+en = "History"
+ko = "기록"
+
+[canvas.versions_of]
+# The title of the window. {title} is a frame's.
+en = "Versions of {title}"
+ko = "{title}의 버전 목록"
+
+[canvas.old_version]
+# <current> is a link.
+en = "This is an old version. <current>See the current one</current>."
+ko = "이전 버전입니다. <current>현재 버전을 보세요</current>."
+
+[canvas.comment_mode]
+# A button on a canvas. Then a click on a frame places a comment there. C is the key for it. A verb.
+# At most 16 characters, and each of these counts as two.
+en = "Comment"
+ko = "댓글 달기"
+
+[canvas.comment_mode_hint]
+# On hover, over the button. C is a key.
+en = "Comment on a frame (key C)"
+ko = "프레임에 댓글 달기 (C 키)"
+
+[canvas.comment_on]
+# A button above a frame: the next click on it places a comment there. {title} is the frame’s.
+en = "Comment on {title}"
+ko = "{title}에 댓글 달기"
+
+[canvas.click_to_comment]
+# Over the canvas, while the next click on a frame places a comment. Esc is a key.
+en = "Click where your comment goes. Esc to stop."
+ko = "댓글을 달 위치를 클릭하세요. Esc를 누르면 끝납니다."
+
+[canvas.stop_commenting]
+# A button: clicks go to the frames again.
+# At most 16 characters, and each of these counts as two.
+en = "Stop"
+ko = "그만하기"
+
+[canvas.choose_point]
+# For screen readers: a cross over a frame, moved with the keyboard. {title} is the frame’s.
+en = "Where to comment on {title}: the arrow keys move it, Enter writes there"
+ko = "{title}에 댓글을 달 위치: 화살표 키로 십자 표시를 옮기고 Enter를 눌러 그 자리에 작성합니다"
+
+[canvas.point_at]
+# For screen readers, as the cross moves: “40% from the left, 62% from the top”.
+en = "{x} from the left, {y} from the top"
+ko = "왼쪽에서 {x}, 위에서 {y}"
+
+[canvas.show_resolved]
+# A button that stays pressed: comments that were resolved then show on the frames too.
+en = "Show resolved comments"
+ko = "해결된 댓글 표시"
+
+[canvas.comments]
+# Heading, over the comments on a frame.
+en = "Comments"
+ko = "댓글"
+
+[canvas.comment_number]
+# Heading of a comment with its replies. {number} says which comment on the frame it is, as the pin does.
+en = "Comment {number}"
+ko = "댓글 {number}"
+
+[canvas.pin]
+# For screen readers: a pin on a frame. {name} wrote the comment.
+en = "Comment {number}, by {name}"
+ko = "댓글 {number}, 작성: {name}"
+
+[canvas.pin_old]
+# For screen readers and on hover: a pin on a frame that has a newer version.
+en = "Comment {number}, by {name}, made on version {version}"
+ko = "댓글 {number}, 작성: {name}, 버전 {version}에 남김"
+
+[canvas.your_draft]
+# A pin where somebody began to write a comment. It opens it again.
+en = "Your comment, not sent yet"
+ko = "아직 보내지 않은 댓글"
+
+[canvas.new_comment]
+# Heading over the form.
+en = "New comment"
+ko = "새 댓글"
+
+[canvas.about_point]
+# Over the form of a comment.
+en = "About a point of version {number}."
+ko = "버전 {number}의 한 지점에 대한 댓글입니다."
+
+[canvas.newer_meanwhile]
+# Over the form of a comment, when an agent published a new version while somebody was writing.
+en = "A newer version was published meanwhile. Your comment will say that it is about the one you saw."
+ko = "그사이 새 버전이 게시되었습니다. 댓글에는 작성 당시 보던 버전에 대한 것이라고 표시됩니다."
+
+[canvas.about_all]
+# On a comment without a pin.
+en = "About the whole frame"
+ko = "프레임 전체에 대한 댓글"
+
+[canvas.made_on_old]
+# On a comment. <old> is a link to that version. {current} is the number of the one that the frame shows.
+en = "Made on <old>version {number}</old>. The frame is on version {current} now."
+ko = "<old>버전 {number}</old>에 남긴 댓글입니다. 프레임은 현재 버전 {current}입니다."
+
+[canvas.resolve]
+# A button: what the comment asked for is done.
+# At most 14 characters, and each of these counts as two.
+en = "Resolve"
+ko = "해결"
+
+[canvas.reopen]
+# A button on a comment that was resolved.
+# At most 14 characters, and each of these counts as two.
+en = "Reopen"
+ko = "다시 열기"
+
+[canvas.resolved_this]
+# After a name, before a relative time: “codex resolved this 5 min ago”.
+en = "resolved this"
+ko = "해결됨으로 표시"
+
+[canvas.reply]
+# A button that sends a reply, and a link to where one is written. A verb.
+# At most 16 characters, and each of these counts as two.
+en = "Reply"
+ko = "답글 달기"
+
+[canvas.reply_field]
+# Label of the field. A noun.
+en = "Your reply"
+ko = "답글"
+
+[canvas.reply_hint]
+# Inside the empty field. Markdown is a way of formatting text; keep the word.
+en = "Write a reply (markdown)"
+ko = "답글 작성 (markdown)"
+
+[canvas.no_open]
+# In the place of the open comments of a frame.
+en = "No open comments."
+ko = "열린 댓글이 없습니다."
+
+[canvas.resolved]
+# Heading, over the comments that were resolved. An adjective, in the plural.
+en = "Resolved"
+ko = "해결됨"
+
+[canvas.more_open]
+# A link to the open comments that did not fit.
+en = "More open comments"
+ko = "열린 댓글 더 보기"
+
+[canvas.more_resolved]
+# A link to the resolved comments that did not fit.
+en = "More resolved comments"
+ko = "해결된 댓글 더 보기"
+
+[canvas.all_comments]
+# A link, under one comment.
+en = "All the comments on this frame"
+ko = "이 프레임의 모든 댓글"
+
+[canvas.comments_on]
+# Title of a page. {title} is the frame’s.
+en = "Comments on {title}"
+ko = "{title}의 댓글"
+
+[canvas.frame_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "This frame is archived, so it takes no more comments."
+ko = "보관된 프레임이므로 더 이상 댓글을 달 수 없습니다."
+
+[canvas.canvas_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "The canvas of this frame is archived, so it takes no more comments."
+ko = "이 프레임의 캔버스가 보관되어 더 이상 댓글을 달 수 없습니다."
+
+[canvas.project_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "The project of this frame is archived, so it takes no more comments."
+ko = "이 프레임의 프로젝트가 보관되어 더 이상 댓글을 달 수 없습니다."
+
+[canvas.only_members_comment]
+# Somebody who only reads now had a form open.
+en = "Only members of the workspace comment, and you are not one any more."
+ko = "댓글은 워크스페이스 멤버만 작성할 수 있으며, 이제 멤버가 아닙니다."
+
+[canvas.too_many_replies]
+# A reply was not accepted.
+en = "This comment has all the replies that it can have. Make another comment."
+ko = "이 댓글의 답글 수가 한도에 이르렀습니다. 새 댓글을 작성하세요."
+
+[canvas.not_sent]
+# Under a comment, when the server did not answer.
+en = "That was not sent. Your text is still here: try again."
+ko = "전송되지 않았습니다. 작성한 내용은 그대로 있습니다. 다시 시도하세요."
+
+[canvas.close]
+# A button: closes the panel with a comment.
+en = "Close"
+ko = "닫기"
 
 
 # ---- activity ----
@@ -715,6 +1103,91 @@ ko = "{card} 카드의 선행 카드에서 {blocker} 카드를 해제했습니�
 en = "marked the card as no longer blocked by {blocker}"
 ko = "이 카드의 선행 카드에서 {blocker} 카드를 해제했습니다"
 
+[activity.created_canvas]
+# A canvas is a free surface with frames, live pages, side by side.
+en = "created the canvas {name}"
+ko = "{name} 캔버스를 만들었습니다"
+
+[activity.renamed_canvas]
+en = "renamed the canvas {from} to {name}"
+ko = "캔버스 이름을 변경했습니다: {from} → {name}"
+
+[activity.changed_canvas_address]
+# The address is the last part of the canvas’s URL.
+en = "changed the address of the canvas {name} from {from} to {to}"
+ko = "{name} 캔버스의 주소를 변경했습니다: {from} → {to}"
+
+[activity.archived_canvas]
+en = "archived the canvas {name}"
+ko = "{name} 캔버스를 보관했습니다"
+
+[activity.unarchived_canvas]
+en = "unarchived the canvas {name}"
+ko = "{name} 캔버스를 보관함에서 복원했습니다"
+
+[activity.created_frame]
+# A frame is a live page on a canvas. {frame} is its title and {canvas} the canvas’s name.
+en = "published {frame} on {canvas}"
+ko = "{canvas} 캔버스에 {frame} 프레임을 게시했습니다"
+
+[activity.published_frame]
+en = "published version {number} of {frame}"
+ko = "{frame} 프레임의 버전 {number}을 게시했습니다"
+
+[activity.restored_frame]
+en = "published version {old} of {frame} again, as version {number}"
+ko = "{frame} 프레임의 버전 {old} 내용을 버전 {number}(으)로 다시 게시했습니다"
+
+[activity.renamed_frame]
+en = "renamed the frame {from} to {frame}"
+ko = "프레임 이름을 변경했습니다: {from} → {frame}"
+
+[activity.archived_frame]
+en = "archived the frame {frame}"
+ko = "{frame} 프레임을 보관했습니다"
+
+[activity.unarchived_frame]
+en = "unarchived the frame {frame}"
+ko = "{frame} 프레임을 보관함에서 복원했습니다"
+
+[activity.commented_on_frame]
+en = "commented on the frame {frame}"
+ko = "{frame} 프레임에 댓글을 남겼습니다"
+
+[activity.replied_on_frame]
+en = "replied to a comment on the frame {frame}"
+ko = "{frame} 프레임의 댓글에 답글을 남겼습니다"
+
+[activity.edited_comment_on_frame]
+en = "edited a comment on the frame {frame}"
+ko = "{frame} 프레임의 댓글을 수정했습니다"
+
+[activity.resolved_comment_on_frame]
+# A comment is resolved once what it asks for was dealt with.
+en = "resolved a comment on the frame {frame}"
+ko = "{frame} 프레임의 댓글을 해결했습니다"
+
+[activity.reopened_comment_on_frame]
+en = "reopened a comment on the frame {frame}"
+ko = "{frame} 프레임의 댓글을 다시 열었습니다"
+
+[activity.card_frame_linked]
+# A frame of a canvas, linked to a card.
+en = "linked the frame {frame} to {card}"
+ko = "{card} 카드에 {frame} 프레임을 연결했습니다"
+
+[activity.this_card_frame_linked]
+en = "linked the frame {frame} to the card"
+ko = "카드에 {frame} 프레임을 연결했습니다"
+
+[activity.card_frame_unlinked]
+en = "unlinked the frame {frame} from {card}"
+ko = "{card} 카드에서 {frame} 프레임의 연결을 해제했습니다"
+
+[activity.this_card_frame_unlinked]
+en = "unlinked the frame {frame} from the card"
+ko = "카드에서 {frame} 프레임의 연결을 해제했습니다"
+
 [activity.card_page_linked]
 # A page of the wiki, linked to a card.
 en = "linked the page {page} to {card}"
@@ -1071,6 +1544,11 @@ ko = "후속 카드"
 # Heading: pages of the wiki linked to the card.
 en = "Pages"
 ko = "페이지"
+
+[board.frames]
+# Heading on a card: the frames, live pages on a canvas, that are linked to it.
+en = "Frames"
+ko = "프레임"
 
 [board.comments]
 en = "Comments"
@@ -2065,6 +2543,11 @@ ko = "“{q}”의 모든 단어가 들어 있는 결과가 없습니다. 단어
 [search.more_results]
 en = "More results"
 ko = "결과 더 보기"
+
+[search.found_frame]
+# What kind of thing a result of the search is: a live page on a canvas.
+en = "frame"
+ko = "프레임"
 
 [search.found_file]
 # What kind of thing a result is.
@@ -4860,7 +5343,7 @@ en = "Use up to {max}\u00a0lowercase letters without accents, digits, hyphens or
 ko = "악센트 없는 영문 소문자, 숫자, 하이픈, 밑줄을 {max}자까지 사용하며, 영문 소문자나 숫자로 시작해야 합니다."
 
 [projects.write_prefix]
-en = "Use up to {max}\u00a0letters without accents or digits, beginning with a letter."
+en = "Use up to {max}\u00a0characters: letters (without accents) and digits. Begin with a letter."
 ko = "악센트 없는 영문자와 숫자를 {max}자까지 사용하며, 영문자로 시작해야 합니다."
 
 [projects.slug_taken]

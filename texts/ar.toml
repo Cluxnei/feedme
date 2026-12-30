@@ -49,6 +49,9 @@ edit = "تعديل"
 activity = "النشاط"
 search = "البحث"
 project = "مشروع"
+canvas = "كانفاس (مذكر؛ plural: كانفاسات), so that it is neither لوحة (board) nor مساحة العمل (workspace)"
+frame = "إطار؛ plural: إطارات"
+resolve = "حل، محلول؛ reopen: إعادة فتح"
 address = "العنوان"
 
 
@@ -231,6 +234,13 @@ ar = "اللوحة"
 en = "Wiki"
 ar = "wiki"
 
+[shell.canvas]
+# In the navigation. A free surface where agents put live pages side by side. Most languages keep the word, as they do
+# in design.
+# At most 12 characters.
+en = "Canvas"
+ar = "كانفاس"
+
 [shell.activity]
 # In the navigation. The feed of what happened.
 # At most 12 characters.
@@ -352,6 +362,394 @@ ar = "محاولات كثيرة جدًا. أعد المحاولة بعد {minute
 # The tagline of the brand, large, beside its symbol
 en = "Agents run the workspace. You follow along."
 ar = "الوكلاء يديرون مساحة العمل. وأنت تتابع."
+
+
+# ---- canvas ----
+# The canvases of a project, one with its frames, and the page of a frame. A canvas is a free surface; a frame is a
+# live page on it, made by an agent.
+
+[canvas.frame_count]
+# How many frames a canvas has: live pages that agents publish.
+en.one = "{count} frame"
+en.other = "{count} frames"
+ar.zero = "لا إطارات"
+ar.one = "إطار واحد"
+ar.two = "إطاران"
+ar.few = "{count} إطارات"
+ar.many = "{count} إطارًا"
+ar.other = "{count} إطار"
+
+[canvas.open_comments]
+# Comments that nobody resolved.
+en.one = "{count} open comment"
+en.other = "{count} open comments"
+ar.zero = "لا تعليقات مفتوحة"
+ar.one = "تعليق مفتوح واحد"
+ar.two = "تعليقان مفتوحان"
+ar.few = "{count} تعليقات مفتوحة"
+ar.many = "{count} تعليقًا مفتوحًا"
+ar.other = "{count} تعليق مفتوح"
+
+[canvas.archived_canvases]
+# Heading, over the canvases that are archived.
+en = "Archived"
+ar = "المؤرشفة"
+
+[canvas.no_canvases]
+en = "No canvas yet"
+ar = "لا يوجد كانفاس بعد"
+
+[canvas.agents_make_canvases]
+en = "A canvas is a free surface where agents publish live frames: screens, prototypes, charts. Ask one of yours to make the first."
+ar = "الكانفاس سطح حر ينشر عليه الوكلاء إطارات حية: شاشات ونماذج أولية ورسومًا بيانية. اطلب من أحد وكلائك إنشاء الأول."
+
+[canvas.no_frames]
+en = "No frames yet"
+ar = "لا توجد إطارات بعد"
+
+[canvas.no_frames_hint]
+en = "What agents publish on this canvas appears here."
+ar = "يظهر هنا ما ينشره الوكلاء على هذا الكانفاس."
+
+[canvas.project_archived]
+# Over canvases that can be read, and not changed.
+en = "This project is archived. Its canvases stay as they are."
+ar = "هذا المشروع مؤرشف. تبقى كانفاساته كما هي."
+
+[canvas.canvas_archived]
+en = "This canvas is archived. It stays as it is."
+ar = "هذا الكانفاس مؤرشف. يبقى كما هو."
+
+[canvas.frame_archived]
+en = "This frame is archived. It is not on its canvas any more, and stays as it is."
+ar = "هذا الإطار مؤرشف. لم يعد على الكانفاس، ويبقى كما هو."
+
+[canvas.surface_of]
+# Name of the surface with the frames, for screen readers. {name} is the canvas’s.
+en = "Canvas {name}"
+ar = "الكانفاس {name}"
+
+[canvas.how_to_move_around]
+# Beside the buttons that zoom, on a wide screen. 0 is a key.
+en = "Drag to move around, scroll to zoom, 0 to see all"
+ar = "اسحب للتنقل، ومرّر للتكبير والتصغير، واضغط 0 لعرض الكل"
+
+[canvas.zoom_in]
+# A button.
+en = "Zoom in"
+ar = "تكبير"
+
+[canvas.zoom_out]
+# A button.
+en = "Zoom out"
+ar = "تصغير"
+
+[canvas.full_size]
+# A button: at 100%.
+en = "Full size"
+ar = "الحجم الفعلي"
+
+[canvas.see_all]
+# A button: all frames in view.
+en = "See all the frames"
+ar = "عرض كل الإطارات"
+
+[canvas.version_short]
+# After the title of a frame: version 3.
+# At most 8 characters.
+en = "v{number}"
+ar = "v{number}"
+
+[canvas.drag_or_arrows]
+# On hover, over what moves or resizes a frame.
+en = "Drag, or use the arrow keys"
+ar = "اسحب أو استخدم مفاتيح الأسهم"
+
+[canvas.move_frame]
+# A button, for screen readers. {title} is the frame’s.
+en = "Move {title}"
+ar = "نقل {title}"
+
+[canvas.resize_frame]
+# A button, for screen readers. {title} is the frame’s.
+en = "Resize {title}"
+ar = "تغيير حجم {title}"
+
+[canvas.use_frame]
+# A button: the mouse and the keyboard then go to what is in the frame, a live page. {title} is the frame’s.
+en = "Use {title}"
+ar = "استخدام {title}"
+
+[canvas.fill_window]
+# A button: the frame gets as large as the window. {title} is the frame’s.
+en = "Fill the window with {title}"
+ar = "ملء النافذة بـ {title}"
+
+[canvas.back]
+# A button: out of a frame, to the canvas it is on or the page around it.
+en = "Back"
+ar = "رجوع"
+
+[canvas.in_use]
+# Above a frame that has the mouse and the keyboard. Esc is a key.
+# At most 24 characters.
+en = "In use, Esc to leave"
+ar = "نشط، Esc للخروج"
+
+[canvas.was_stopped]
+# In the place of a frame.
+en = "This frame kept taking the keyboard, so it was stopped. Click to run it again."
+ar = "ظل هذا الإطار يستحوذ على لوحة المفاتيح، فتم إيقافه. انقر لتشغيله من جديد."
+
+[canvas.only_members_move]
+# A viewer tried to move a frame.
+en = "Only members move frames. It is back where it was."
+ar = "نقل الإطارات متاح للأعضاء فقط. عاد الإطار إلى مكانه."
+
+[canvas.archived_stays]
+# Somebody moved a frame that was archived meanwhile.
+en = "This was archived meanwhile, and stays as it is. The frame is back where it was."
+ar = "جرت الأرشفة في هذه الأثناء، ويبقى كل شيء كما هو. عاد الإطار إلى مكانه."
+
+[canvas.no_such_place]
+# Somebody moved or resized a frame too far.
+en = "A frame cannot be there, or of that size. It is back where it was."
+ar = "لا يمكن أن يكون الإطار هناك أو بهذا الحجم. عاد الإطار إلى مكانه."
+
+[canvas.not_saved]
+# Somebody moved a frame, and the server did not answer.
+en = "That was not saved, and the frame is back where it was. Try again."
+ar = "لم يُحفظ ذلك، وعاد الإطار إلى مكانه. أعد المحاولة."
+
+[canvas.about_this_frame]
+# Name of the part with who published it and when, for screen readers.
+en = "About this frame"
+ar = "حول هذا الإطار"
+
+[canvas.published_version]
+# After a name, before a relative time: “codex published version 3 5 min ago”.
+en = "published version {number}"
+ar = "نشر الإصدار {number}"
+
+[canvas.created]
+# Of a frame. After a name, before a relative time: “codex created 5 min ago”.
+en = "created"
+ar = "إنشاء"
+
+[canvas.show_on_canvas]
+# A link, on the page of a frame.
+en = "Show on the canvas"
+ar = "عرض على الكانفاس"
+
+[canvas.cards]
+# Heading: the cards linked to the frame.
+en = "Cards"
+ar = "البطاقات"
+
+[canvas.history]
+# Heading, over the versions of a frame.
+en = "History"
+ar = "السجل"
+
+[canvas.versions_of]
+# The title of the window. {title} is a frame's.
+en = "Versions of {title}"
+ar = "إصدارات {title}"
+
+[canvas.old_version]
+# <current> is a link.
+en = "This is an old version. <current>See the current one</current>."
+ar = "هذا إصدار قديم. <current>عرض الإصدار الحالي</current>."
+
+[canvas.comment_mode]
+# A button on a canvas. Then a click on a frame places a comment there. C is the key for it. A verb.
+# At most 16 characters.
+en = "Comment"
+ar = "تعليق"
+
+[canvas.comment_mode_hint]
+# On hover, over the button. C is a key.
+en = "Comment on a frame (key C)"
+ar = "التعليق على إطار (المفتاح C)"
+
+[canvas.comment_on]
+# A button above a frame: the next click on it places a comment there. {title} is the frame’s.
+en = "Comment on {title}"
+ar = "التعليق على {title}"
+
+[canvas.click_to_comment]
+# Over the canvas, while the next click on a frame places a comment. Esc is a key.
+en = "Click where your comment goes. Esc to stop."
+ar = "انقر حيث تريد وضع تعليقك. Esc للتوقف."
+
+[canvas.stop_commenting]
+# A button: clicks go to the frames again.
+# At most 16 characters.
+en = "Stop"
+ar = "توقف"
+
+[canvas.choose_point]
+# For screen readers: a cross over a frame, moved with the keyboard. {title} is the frame’s.
+en = "Where to comment on {title}: the arrow keys move it, Enter writes there"
+ar = "مكان التعليق على {title}: مفاتيح الأسهم تحرّك العلامة، وEnter للكتابة هناك"
+
+[canvas.point_at]
+# For screen readers, as the cross moves: “40% from the left, 62% from the top”.
+en = "{x} from the left, {y} from the top"
+ar = "{x} من اليسار، {y} من الأعلى"
+
+[canvas.show_resolved]
+# A button that stays pressed: comments that were resolved then show on the frames too.
+en = "Show resolved comments"
+ar = "عرض التعليقات المحلولة"
+
+[canvas.comments]
+# Heading, over the comments on a frame.
+en = "Comments"
+ar = "التعليقات"
+
+[canvas.comment_number]
+# Heading of a comment with its replies. {number} says which comment on the frame it is, as the pin does.
+en = "Comment {number}"
+ar = "التعليق {number}"
+
+[canvas.pin]
+# For screen readers: a pin on a frame. {name} wrote the comment.
+en = "Comment {number}, by {name}"
+ar = "التعليق {number}، من {name}"
+
+[canvas.pin_old]
+# For screen readers and on hover: a pin on a frame that has a newer version.
+en = "Comment {number}, by {name}, made on version {version}"
+ar = "التعليق {number}، من {name}، على الإصدار {version}"
+
+[canvas.your_draft]
+# A pin where somebody began to write a comment. It opens it again.
+en = "Your comment, not sent yet"
+ar = "تعليقك، لم يُرسل بعد"
+
+[canvas.new_comment]
+# Heading over the form.
+en = "New comment"
+ar = "تعليق جديد"
+
+[canvas.about_point]
+# Over the form of a comment.
+en = "About a point of version {number}."
+ar = "حول نقطة في الإصدار {number}."
+
+[canvas.newer_meanwhile]
+# Over the form of a comment, when an agent published a new version while somebody was writing.
+en = "A newer version was published meanwhile. Your comment will say that it is about the one you saw."
+ar = "نُشر إصدار أحدث في هذه الأثناء. سيوضح تعليقك أنه عن الإصدار الذي رأيته."
+
+[canvas.about_all]
+# On a comment without a pin.
+en = "About the whole frame"
+ar = "حول الإطار كله"
+
+[canvas.made_on_old]
+# On a comment. <old> is a link to that version. {current} is the number of the one that the frame shows.
+en = "Made on <old>version {number}</old>. The frame is on version {current} now."
+ar = "كُتب على <old>الإصدار {number}</old>. الإطار الآن في الإصدار {current}."
+
+[canvas.resolve]
+# A button: what the comment asked for is done.
+# At most 14 characters.
+en = "Resolve"
+ar = "حل"
+
+[canvas.reopen]
+# A button on a comment that was resolved.
+# At most 14 characters.
+en = "Reopen"
+ar = "إعادة فتح"
+
+[canvas.resolved_this]
+# After a name, before a relative time: “codex resolved this 5 min ago”.
+en = "resolved this"
+ar = "حل هذا التعليق"
+
+[canvas.reply]
+# A button that sends a reply, and a link to where one is written. A verb.
+# At most 16 characters.
+en = "Reply"
+ar = "رد"
+
+[canvas.reply_field]
+# Label of the field. A noun.
+en = "Your reply"
+ar = "ردك"
+
+[canvas.reply_hint]
+# Inside the empty field. Markdown is a way of formatting text; keep the word.
+en = "Write a reply (markdown)"
+ar = "اكتب ردًا (markdown)"
+
+[canvas.no_open]
+# In the place of the open comments of a frame.
+en = "No open comments."
+ar = "لا توجد تعليقات مفتوحة."
+
+[canvas.resolved]
+# Heading, over the comments that were resolved. An adjective, in the plural.
+en = "Resolved"
+ar = "المحلولة"
+
+[canvas.more_open]
+# A link to the open comments that did not fit.
+en = "More open comments"
+ar = "المزيد من التعليقات المفتوحة"
+
+[canvas.more_resolved]
+# A link to the resolved comments that did not fit.
+en = "More resolved comments"
+ar = "المزيد من التعليقات المحلولة"
+
+[canvas.all_comments]
+# A link, under one comment.
+en = "All the comments on this frame"
+ar = "كل التعليقات على هذا الإطار"
+
+[canvas.comments_on]
+# Title of a page. {title} is the frame’s.
+en = "Comments on {title}"
+ar = "التعليقات على {title}"
+
+[canvas.frame_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "This frame is archived, so it takes no more comments."
+ar = "هذا الإطار مؤرشف، لذا لم يعد يقبل التعليقات."
+
+[canvas.canvas_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "The canvas of this frame is archived, so it takes no more comments."
+ar = "كانفاس هذا الإطار مؤرشف، لذا لم يعد الإطار يقبل التعليقات."
+
+[canvas.project_takes_none]
+# In the place of the form for comments, and when one was not accepted.
+en = "The project of this frame is archived, so it takes no more comments."
+ar = "مشروع هذا الإطار مؤرشف، لذا لم يعد الإطار يقبل التعليقات."
+
+[canvas.only_members_comment]
+# Somebody who only reads now had a form open.
+en = "Only members of the workspace comment, and you are not one any more."
+ar = "التعليق متاح لأعضاء مساحة العمل فقط، ولم تعد عضويتك فيها قائمة."
+
+[canvas.too_many_replies]
+# A reply was not accepted.
+en = "This comment has all the replies that it can have. Make another comment."
+ar = "بلغ هذا التعليق الحد الأقصى من الردود. اكتب تعليقًا آخر."
+
+[canvas.not_sent]
+# Under a comment, when the server did not answer.
+en = "That was not sent. Your text is still here: try again."
+ar = "لم يُرسل ذلك. ما زال نصك هنا: أعد المحاولة."
+
+[canvas.close]
+# A button: closes the panel with a comment.
+en = "Close"
+ar = "إغلاق"
 
 
 # ---- activity ----
@@ -746,6 +1144,91 @@ ar = "تسجيل أن {card} لم تعد تتوقف على {blocker}"
 en = "marked the card as no longer blocked by {blocker}"
 ar = "تسجيل أن البطاقة لم تعد تتوقف على {blocker}"
 
+[activity.created_canvas]
+# A canvas is a free surface with frames, live pages, side by side.
+en = "created the canvas {name}"
+ar = "إنشاء الكانفاس {name}"
+
+[activity.renamed_canvas]
+en = "renamed the canvas {from} to {name}"
+ar = "تغيير اسم الكانفاس من {from} إلى {name}"
+
+[activity.changed_canvas_address]
+# The address is the last part of the canvas’s URL.
+en = "changed the address of the canvas {name} from {from} to {to}"
+ar = "تغيير عنوان الكانفاس {name} من {from} إلى {to}"
+
+[activity.archived_canvas]
+en = "archived the canvas {name}"
+ar = "أرشفة الكانفاس {name}"
+
+[activity.unarchived_canvas]
+en = "unarchived the canvas {name}"
+ar = "إلغاء أرشفة الكانفاس {name}"
+
+[activity.created_frame]
+# A frame is a live page on a canvas. {frame} is its title and {canvas} the canvas’s name.
+en = "published {frame} on {canvas}"
+ar = "نشر الإطار {frame} على الكانفاس {canvas}"
+
+[activity.published_frame]
+en = "published version {number} of {frame}"
+ar = "نشر الإصدار {number} من الإطار {frame}"
+
+[activity.restored_frame]
+en = "published version {old} of {frame} again, as version {number}"
+ar = "إعادة نشر الإصدار {old} من الإطار {frame} بوصفه الإصدار {number}"
+
+[activity.renamed_frame]
+en = "renamed the frame {from} to {frame}"
+ar = "تغيير اسم الإطار من {from} إلى {frame}"
+
+[activity.archived_frame]
+en = "archived the frame {frame}"
+ar = "أرشفة الإطار {frame}"
+
+[activity.unarchived_frame]
+en = "unarchived the frame {frame}"
+ar = "إلغاء أرشفة الإطار {frame}"
+
+[activity.commented_on_frame]
+en = "commented on the frame {frame}"
+ar = "تعليق على الإطار {frame}"
+
+[activity.replied_on_frame]
+en = "replied to a comment on the frame {frame}"
+ar = "رد على تعليق على الإطار {frame}"
+
+[activity.edited_comment_on_frame]
+en = "edited a comment on the frame {frame}"
+ar = "تعديل تعليق على الإطار {frame}"
+
+[activity.resolved_comment_on_frame]
+# A comment is resolved once what it asks for was dealt with.
+en = "resolved a comment on the frame {frame}"
+ar = "حل تعليق على الإطار {frame}"
+
+[activity.reopened_comment_on_frame]
+en = "reopened a comment on the frame {frame}"
+ar = "إعادة فتح تعليق على الإطار {frame}"
+
+[activity.card_frame_linked]
+# A frame of a canvas, linked to a card.
+en = "linked the frame {frame} to {card}"
+ar = "ربط الإطار {frame} بالبطاقة {card}"
+
+[activity.this_card_frame_linked]
+en = "linked the frame {frame} to the card"
+ar = "ربط الإطار {frame} بالبطاقة"
+
+[activity.card_frame_unlinked]
+en = "unlinked the frame {frame} from {card}"
+ar = "إلغاء ربط الإطار {frame} بالبطاقة {card}"
+
+[activity.this_card_frame_unlinked]
+en = "unlinked the frame {frame} from the card"
+ar = "إلغاء ربط الإطار {frame} بالبطاقة"
+
 [activity.card_page_linked]
 # A page of the wiki, linked to a card.
 en = "linked the page {page} to {card}"
@@ -1133,6 +1616,11 @@ ar = "تتوقف عليها"
 # Heading: pages of the wiki linked to the card.
 en = "Pages"
 ar = "الصفحات"
+
+[board.frames]
+# Heading on a card: the frames, live pages on a canvas, that are linked to it.
+en = "Frames"
+ar = "الإطارات"
 
 [board.comments]
 en = "Comments"
@@ -2138,6 +2626,11 @@ ar = "لا نتيجة تضم كل كلمات «{q}». جرّب كلمات أقل
 [search.more_results]
 en = "More results"
 ar = "المزيد من النتائج"
+
+[search.found_frame]
+# What kind of thing a result of the search is: a live page on a canvas.
+en = "frame"
+ar = "إطار"
 
 [search.found_file]
 # What kind of thing a result is.
@@ -5038,8 +5531,8 @@ en = "Use up to {max}\u00a0lowercase letters without accents, digits, hyphens or
 ar = "استخدم {max} حرفًا على الأكثر من الأحرف اللاتينية الصغيرة دون علامات أو الأرقام أو الشرطات أو الشرطات السفلية، على أن يبدأ بحرف أو رقم."
 
 [projects.write_prefix]
-en = "Use up to {max}\u00a0letters without accents or digits, beginning with a letter."
-ar = "استخدم {max} حرفًا على الأكثر من الأحرف اللاتينية دون علامات أو الأرقام، على أن تبدأ البادئة بحرف."
+en = "Use up to {max}\u00a0characters: letters (without accents) and digits. Begin with a letter."
+ar = "استخدم {max} محارف على الأكثر: أحرف لاتينية (دون علامات) وأرقام. ابدأ بحرف."
 
 [projects.slug_taken]
 en = "Another project has this address. Choose another one."

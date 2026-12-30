@@ -344,6 +344,10 @@ pt-BR = "Sobre este frame"
 en = "published version {number}"
 pt-BR = "publicou a versão {number}"
 
+[canvas.created]
+en = "created"
+pt-BR = "criou"
+
 [canvas.show_on_canvas]
 en = "Show on the canvas"
 pt-BR = "Mostrar no canvas"
@@ -355,6 +359,10 @@ pt-BR = "Cards"
 [canvas.history]
 en = "History"
 pt-BR = "Histórico"
+
+[canvas.versions_of]
+en = "Versions of {title}"
+pt-BR = "Versões de {title}"
 
 [canvas.old_version]
 en = "This is an old version. <current>See the current one</current>."
@@ -4829,8 +4837,8 @@ en = "Use up to {max}\u00a0lowercase letters without accents, digits, hyphens or
 pt-BR = "Use até {max}\u00a0letras minúsculas sem acento, números, hifens ou sublinhados, começando com uma letra ou um número."
 
 [projects.write_prefix]
-en = "Use up to {max}\u00a0letters without accents or digits, beginning with a letter."
-pt-BR = "Use até {max}\u00a0letras sem acento ou números, começando com uma letra."
+en = "Use up to {max}\u00a0characters: letters (without accents) and digits. Begin with a letter."
+pt-BR = "Use até {max}\u00a0caracteres: letras (sem acento) e números. Comece com uma letra."
 
 [projects.slug_taken]
 en = "Another project has this address. Choose another one."
