@@ -4,8 +4,16 @@
 # 2026-12-22: the newest builds of python:3.14-alpine and rust:1.100-alpine still have these. The first only runs
 # our own scripts over feedme's database, with no sqlite3 shell; the second only builds, and nothing of its system
 # is in the image.
+#
+# 2027-01-01: the newest build of python:3.14-alpine has CVE-2026-154740 and CVE-2026-154739 too, both in FTS5's
+# searches. Only our own scripts run in it, over feedme's own database, and they make no FTS5 query: the integrity
+# check of sqlite-tool.py looks over the index without searching it.
 ignore:
   - vulnerability: CVE-2026-119586 # until 2027-01-22
+    package: { name: sqlite-libs, version: 3.54.1-r0 }
+  - vulnerability: CVE-2026-154740 # until 2027-01-22
+    package: { name: sqlite-libs, version: 3.54.1-r0 }
+  - vulnerability: CVE-2026-154739 # until 2027-01-22
     package: { name: sqlite-libs, version: 3.54.1-r0 }
   - vulnerability: CVE-2026-124747 # until 2027-01-22
     package: { name: busybox, version: 1.38.0-r9 }
