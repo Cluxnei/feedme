@@ -3,6 +3,13 @@
 What changes for people who use feedme. Each [release](https://github.com/Cluxnei/feedme/releases) has the
 binaries, the image's digest and every pull request.
 
+## [2.4.2](https://github.com/Cluxnei/feedme/compare/v2.4.1...v2.4.2) (2027-01-01)
+
+
+### Fixed
+
+* Updated the library that cleans HTML. ([27ff158](https://github.com/Cluxnei/feedme/commit/27ff158184aceea1a8b7685d69833771b7b2b5284775f824d84a430448a4c177))
+
 ## [2.4.1](https://github.com/Cluxnei/feedme/compare/v2.4.0...v2.4.1) (2026-12-30)
 
 
