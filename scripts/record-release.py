@@ -59,6 +59,7 @@ CHECKSUMS = {
     "v2.3.0": "45ad124feee5dbf7904c59fff9e61310690eaa86787e412b7195e59584134933",
     "v2.4.0": "8095ae6f18c8c5a22246d0f0a51f44e930c7714db67760767b74fd3a0411ace0",
     "v2.4.1": "57026c094aa65680b2f78581c82173d342a96c637ccb63adab70214eb59cd48d",
+    "v2.4.2": "583c290ce4fc87f725f29112f157bd3c9c1aa3ef58f040c145d100509e1406c5",
 }
 OUT = Path(__file__).resolve().parent.parent / "tests" / "released"
 PASSWORD = "correct horse battery"
